@@ -21,7 +21,7 @@ const REATTACH_ATTEMPTS: usize = 60;
 const REATTACH_BACKOFF: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// EOF or a reset socket from the daemon, as opposed to a client-side write failure.
-fn daemon_connection_lost(error: &anyhow::Error) -> bool {
+pub(super) fn daemon_connection_lost(error: &anyhow::Error) -> bool {
     let text = format!("{error:#}");
     text.contains("Jcode daemon disconnected")
         || error.chain().any(|cause| {
@@ -199,8 +199,10 @@ impl AcpRuntime {
         tokio::spawn(async move {
             if let Err(error) = runtime.read_idle_events(Arc::clone(&session)).await {
                 crate::logging::warn(&format!("ACP idle event reader stopped: {error:#}"));
-                if daemon_connection_lost(&error) {
-                    runtime.reattach_after_daemon_loss(session).await;
+                if daemon_connection_lost(&error)
+                    && let Some(session) = runtime.reattach_after_daemon_loss(&session, false).await
+                {
+                    runtime.spawn_idle_events(session);
                 }
             }
         });
@@ -208,14 +210,19 @@ impl AcpRuntime {
 
     /// The daemon restarted or crashed under this session. Attach it to the next
     /// daemon, so the client's later requests do not fail on a dead socket
-    /// (T3 Code otherwise shows them as a sign-in error).
-    async fn reattach_after_daemon_loss(&self, old: Arc<DaemonSession>) {
-        let Some(cwd) = old.working_dir.clone() else {
-            return;
-        };
+    /// (T3 Code otherwise shows them as a sign-in error). `prompt` hands the
+    /// new session to the running prompt, which reads it until the prompt ends.
+    /// `None` when the daemon stayed away or the client closed, replaced or
+    /// cancelled the session meanwhile.
+    pub(super) async fn reattach_after_daemon_loss(
+        &self,
+        old: &Arc<DaemonSession>,
+        prompt: bool,
+    ) -> Option<Arc<DaemonSession>> {
+        let cwd = old.working_dir.clone()?;
         for _ in 0..REATTACH_ATTEMPTS {
-            if !self.is_attached(&old).await {
-                return; // closed or replaced by the client meanwhile
+            if !self.is_attached(old).await || old.cancel_requested.load(Ordering::SeqCst) {
+                return None;
             }
             match self
                 .attach_existing_session(
@@ -237,14 +244,20 @@ impl AcpRuntime {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .clone();
+                    session.prompt_running.store(prompt, Ordering::SeqCst);
+                    // Replies to the old connection's ids may still be replayed here.
+                    session.next_request_id.fetch_max(
+                        old.next_request_id.load(Ordering::Relaxed),
+                        Ordering::Relaxed,
+                    );
                     let session = Arc::new(session);
                     {
                         let mut sessions = self.sessions.lock().await;
                         if !sessions
                             .get(&old.session_id)
-                            .is_some_and(|current| Arc::ptr_eq(current, &old))
+                            .is_some_and(|current| Arc::ptr_eq(current, old))
                         {
-                            return;
+                            return None;
                         }
                         sessions.insert(session.session_id.clone(), Arc::clone(&session));
                     }
@@ -252,8 +265,7 @@ impl AcpRuntime {
                         "ACP session {} reattached after the daemon went away",
                         session.session_id
                     ));
-                    self.spawn_idle_events(session);
-                    return;
+                    return Some(session);
                 }
                 Err(error) => {
                     crate::logging::warn(&format!(
@@ -264,6 +276,7 @@ impl AcpRuntime {
                 }
             }
         }
+        None
     }
 
     async fn is_attached(&self, session: &Arc<DaemonSession>) -> bool {

@@ -117,6 +117,7 @@ impl AcpRuntime {
             .await?;
         let mut id = target;
         let mut state = SessionUiState::default();
+        let mut reload_recovery = None;
         loop {
             match session.read_event().await? {
                 ServerEvent::Ack { .. } => {}
@@ -128,9 +129,28 @@ impl AcpRuntime {
                     available_models,
                     available_model_routes,
                     reasoning_effort,
+                    was_interrupted,
+                    reload_recovery: directive,
+                    activity,
                     ..
                 } => {
                     id = session_id.clone();
+                    // The same rule the TUI and the harness bridge apply to a reattach History.
+                    reload_recovery = (!messages.is_empty()
+                        && !activity.is_some_and(|activity| activity.is_processing))
+                    .then(|| {
+                        directive.or_else(|| {
+                            crate::tool::selfdev::ReloadContext::recovery_directive(
+                                None,
+                                was_interrupted == Some(true),
+                                "",
+                                None,
+                            )
+                        })
+                    })
+                    .flatten()
+                    .map(|directive| directive.continuation_message)
+                    .filter(|message| !message.trim().is_empty());
                     state = SessionUiState::from_history_fields(
                         provider_name,
                         provider_model,
@@ -157,6 +177,7 @@ impl AcpRuntime {
         session.session_id = id;
         session.ui_state = Mutex::new(state);
         session.mcp_servers = mcp_servers;
+        session.reload_recovery = reload_recovery;
         Ok(session.with_working_dir(cwd))
     }
     pub(super) async fn replay_history(

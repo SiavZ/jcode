@@ -26,7 +26,7 @@ impl AcpRuntime {
     pub(super) async fn run_prompt_inner(
         &self,
         rpc_id: Value,
-        session: Arc<DaemonSession>,
+        mut session: Arc<DaemonSession>,
         text: String,
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
@@ -108,20 +108,49 @@ impl AcpRuntime {
         // An earlier prompt here stopped before its turn ended: never queue behind that.
         let behind_own_turn = session.begin_own_turn(prompt_id).is_some();
         session.set_active_prompt(prompt_id);
-        session.send(&message(prompt_id)).await?;
         let mut queue = PromptQueue::default();
+        // A send that found the daemon gone: the loop reattaches, then sends there.
+        let mut lost = None;
+        if let Err(error) = session.send_turn(&message(prompt_id)).await {
+            if !daemon_events::daemon_connection_lost(&error) {
+                return Err(error);
+            }
+            session.prompt_queued.store(true, Ordering::SeqCst);
+            queue.retry_at = Some(tokio::time::Instant::now());
+            lost = Some(error);
+        }
         let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
         let mut outcome = TurnOutcome::default();
         let mut usage = TurnUsage::default();
         // In plan mode the reply after the last tool call is the plan.
         let mut plan = String::new();
         self.open_steering(&session, prompt_id).await;
+        // A server reload ends the turn early and then drops the connection.
+        // Its ends are held until the next daemon says whether it was interrupted.
+        let mut reloading = false;
+        let mut held = Vec::new();
+        let mut held_until = tokio::time::Instant::now();
+        // Admission of the session this prompt moved to after a daemon restart.
+        let mut _reattached = None;
         loop {
-            let event = match queue.retry_at {
-                None => session.read_event().await?,
-                Some(at) => match wait_queued(&session, at).await? {
-                    Queued::Event(event) => *event,
-                    Queued::Retry => {
+            let read = match queue.retry_at {
+                _ if lost.is_some() => Err(lost.take().unwrap()),
+                None if !held.is_empty() => {
+                    match tokio::time::timeout_at(held_until, session.read_event()).await {
+                        Ok(read) => read,
+                        // The daemon stayed up after all: the held ends are real.
+                        Err(_) => {
+                            reloading = false;
+                            session.deferred_extend(std::mem::take(&mut held));
+                            continue;
+                        }
+                    }
+                }
+                None => session.read_event().await,
+                Some(at) => match wait_queued(&session, at).await {
+                    Err(error) => Err(error),
+                    Ok(Queued::Event(event)) => Ok(*event),
+                    Ok(Queued::Retry) => {
                         let next = session.next_id();
                         self.retry_turn(&session, prompt_id, next).await;
                         prompt_id = next;
@@ -132,16 +161,141 @@ impl AcpRuntime {
                         queue.retry_at = None;
                         // From here a cancel must reach the daemon: this send may start the turn.
                         session.prompt_queued.store(false, Ordering::SeqCst);
-                        match session.send(&message(next)).await {
+                        match session.send_turn(&message(next)).await {
                             Ok(()) => continue,
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
+                            Err(error) if daemon_events::daemon_connection_lost(&error) => {
+                                session.prompt_queued.store(true, Ordering::SeqCst);
+                                queue.retry_at = Some(tokio::time::Instant::now());
+                                lost = Some(error);
+                                continue;
+                            }
                             Err(error) => return Err(error),
                         }
                         return self.end_queued_cancelled(&session, rpc_id).await;
                     }
-                    Queued::Cancelled => return self.end_queued_cancelled(&session, rpc_id).await,
+                    Ok(Queued::Cancelled) => {
+                        return self.end_queued_cancelled(&session, rpc_id).await;
+                    }
                 },
             };
+            let event = match read {
+                Ok(event) => event,
+                Err(error) if daemon_events::daemon_connection_lost(&error) => {
+                    crate::logging::info(&format!(
+                        "ACP: daemon went away during prompt {prompt_id} of session {}; reattaching",
+                        session.session_id
+                    ));
+                    let Some(next) = self.reattach_after_daemon_loss(&session, true).await else {
+                        session.end_own_turn();
+                        self.close_steering(&session).await?;
+                        if session.cancel_requested.load(Ordering::SeqCst) {
+                            return self
+                                .write_result(rpc_id, prompt_response("cancelled", &usage))
+                                .await;
+                        }
+                        return Err(error.context(
+                            "the Jcode daemon went away during the turn and did not come back",
+                        ));
+                    };
+                    // After the swap above, a cancel reaches `next`; before it, the old session.
+                    let cancelled = session.cancel_requested.load(Ordering::SeqCst);
+                    _reattached = Some(control::PromptGuard(Arc::clone(&next)));
+                    self.move_steering(&session, &next).await?;
+                    session = next;
+                    self.spawn_idle_events(Arc::clone(&session));
+                    if cancelled {
+                        // Cancelled while reattaching: do not resume the turn.
+                        session.end_own_turn();
+                        self.close_steering(&session).await?;
+                        return self
+                            .write_result(rpc_id, prompt_response("cancelled", &usage))
+                            .await;
+                    }
+                    reloading = false;
+                    let held = std::mem::take(&mut held);
+                    if queue.retry_at.is_some() {
+                        // The daemon never ran this message: send it now.
+                        session.prompt_queued.store(true, Ordering::SeqCst);
+                        queue.retry_at = Some(tokio::time::Instant::now());
+                        continue;
+                    }
+                    if let Some(reminder) = session.reload_recovery.clone() {
+                        // The TUI's reload continuation, sent verbatim: the daemon
+                        // matches it to its recovery intent and runs it once.
+                        let next = session.next_id();
+                        prompt_id = next;
+                        session.begin_own_turn(next);
+                        session.set_active_prompt(next);
+                        self.open_steering(&session, next).await;
+                        outcome = TurnOutcome::default();
+                        usage.begin_call();
+                        plan.clear();
+                        let sent = if session.cancel_requested.load(Ordering::SeqCst) {
+                            Err(anyhow::anyhow!(
+                                "cancelled before the continuation was sent"
+                            ))
+                        } else {
+                            session
+                                .send_turn(&Request::Message {
+                                    id: next,
+                                    jarvis_voice: false,
+                                    content: String::new(),
+                                    images: Vec::new(),
+                                    system_reminder: Some(reminder),
+                                    active_skill: active_skill.clone(),
+                                    no_reply: false,
+                                })
+                                .await
+                        };
+                        match sent {
+                            Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {
+                                session.end_own_turn();
+                                self.close_steering(&session).await?;
+                                return self
+                                    .write_result(rpc_id, prompt_response("cancelled", &usage))
+                                    .await;
+                            }
+                            // That daemon went away too: reattach to the next one.
+                            Err(error) if daemon_events::daemon_connection_lost(&error) => {
+                                lost = Some(error);
+                            }
+                            sent => sent?,
+                        }
+                    } else if !held.is_empty() {
+                        // Nothing was interrupted: the turn had finished.
+                        session.begin_own_turn(prompt_id);
+                        session.set_active_prompt(prompt_id);
+                        session.deferred_extend(held);
+                    } else {
+                        // Never sent again: without a request-scoped rejection, a turn
+                        // that ran but lost its end looks the same and would run twice.
+                        session.end_own_turn();
+                        self.close_steering(&session).await?;
+                        anyhow::bail!(
+                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume"
+                        );
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            match &event {
+                ServerEvent::Reloading { .. } => {
+                    reloading = true;
+                    continue;
+                }
+                ServerEvent::Done { id } | ServerEvent::Error { id, .. }
+                    if reloading && self.owns_turn(&session, *id).await =>
+                {
+                    if held.is_empty() {
+                        held_until = tokio::time::Instant::now() + RELOAD_EXIT_WAIT;
+                    }
+                    held.push(event);
+                    continue;
+                }
+                _ => {}
+            }
             if planning {
                 match &event {
                     ServerEvent::TextDelta { text } => plan.push_str(text),
@@ -257,6 +411,10 @@ impl AcpRuntime {
         Ok(())
     }
 }
+
+/// How long a reloading daemon may stay connected after ending the turn.
+/// It waits at most a few seconds for other sessions before it restarts.
+const RELOAD_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The daemon's answer to a message while its session is in another turn.
 const DAEMON_BUSY: &str = "Already processing a message";

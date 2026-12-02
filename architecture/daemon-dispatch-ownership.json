@@ -23,6 +23,7 @@
         {"target":"crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs","kind":"conditional","usage":"test","evidence":"cfg(test) path client_lifecycle_cancel_resume_tests.rs"},
         {"target":"crates/jcode-app-core/src/server/client_target_attach_tests.rs","kind":"conditional","usage":"test","evidence":"cfg(test) path client_target_attach_tests.rs"},
         {"target":"crates/jcode-app-core/src/server/session_accounts_tests.rs","kind":"conditional","usage":"test","evidence":"cfg(test) path session_accounts_tests.rs"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs","kind":"conditional","usage":"test","evidence":"cfg(test) path client_lifecycle_request_line_tests.rs"},
         {"target":"crates/jcode-app-core/src/server.rs","kind":"static","usage":"runtime","evidence":"parent shared server state, status helpers and run_blocking_io"},
         {"target":"crates/jcode-app-core/src/server/client_actions.rs","kind":"static","usage":"runtime","evidence":"legacy request handler calls"},
         {"target":"crates/jcode-app-core/src/server/client_comm.rs","kind":"static","usage":"runtime","evidence":"context and channel request handlers"},
