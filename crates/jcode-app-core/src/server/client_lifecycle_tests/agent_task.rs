@@ -141,6 +141,47 @@ async fn agent_task_leaves_the_request_loop_reading() {
     let (events, _) = broadcast::channel(8);
     let runtime = AwaitMembersRuntime::default();
     let (reply, mut response) = mpsc::unbounded_channel();
+    let current_report = fixture.swarm_members.read().await[&target]
+        .latest_completion_report
+        .clone();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    use super::super::super::await_members_state::{
+        PersistedAwaitMembersResult, PersistedAwaitMembersState, request_key, save_state,
+    };
+    save_state(&PersistedAwaitMembersState {
+        key: request_key(
+            &target,
+            "task-waiter",
+            std::slice::from_ref(&target),
+            &["completed".into()],
+            None,
+        ),
+        session_id: target.clone(),
+        swarm_id: "task-waiter".into(),
+        requested_ids: vec![target.clone()],
+        target_status: vec!["completed".into()],
+        mode: None,
+        created_at_unix_ms: now,
+        deadline_unix_ms: now + 60_000,
+        background: false,
+        notify: false,
+        wake: false,
+        final_response: Some(PersistedAwaitMembersResult {
+            completed: true,
+            summary: "cached prior AgentTask".into(),
+            members: vec![crate::protocol::AwaitedMemberStatus {
+                session_id: target.clone(),
+                friendly_name: None,
+                status: "completed".into(),
+                done: true,
+                completion_report: Some("cached prior AgentTask report".into()),
+            }],
+            resolved_at_unix_ms: now,
+        }),
+    });
     super::super::super::comm_await::handle_comm_await_members(
         6,
         target.clone(),
@@ -177,6 +218,7 @@ async fn agent_task_leaves_the_request_loop_reading() {
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].status, "completed");
     assert!(members[0].done);
+    assert_eq!(members[0].completion_report, current_report);
     drop(send);
     drop(reader);
     server_task.abort();
