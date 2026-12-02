@@ -200,8 +200,16 @@ fn latex_command_env_override_and_help() {
             .content
             .contains("JCODE_LATEX_RENDERING overrides")
     );
-    let raw = std::fs::read_to_string(crate::config::Config::path().unwrap()).unwrap();
-    assert!(raw.contains("latex_rendering = \"image\""));
+    // `/latex on` equals the default, so the diff-only save may write nothing.
+    // The saved state must still parse as image, without the env override.
+    crate::env::remove_var("JCODE_LATEX_RENDERING");
+    assert_eq!(
+        crate::config::Config::load_strict()
+            .unwrap()
+            .display
+            .latex_rendering,
+        crate::config::LatexRenderingMode::Image
+    );
     app.input = "/help latex".into();
     app.submit_input();
     let msg = app.display_messages().last().unwrap();
