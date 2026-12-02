@@ -13,6 +13,8 @@ first word of each user prompt:
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
+  bgfollow    -> a background task finishes after the turn, then Claude Code
+                 runs its own follow-up turn that calls the jcode tool `echo`
   session     -> reply with the argv session flags it was started with
   system      -> reply with the appendSystemPrompt from `initialize`
 
@@ -24,6 +26,7 @@ import json
 import os
 import sys
 import threading
+import time
 import uuid
 
 argv = sys.argv[1:]
@@ -343,6 +346,34 @@ def turn(msg):
                   "summary": "Agent \"Fake background agent\" completed"})
             send({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
         threading.Timer(0.3, finish).start()
+    elif cmd == "bgfollow":
+        task = {"task_id": "bgfollow1", "task_type": "local_bash", "description": "Fake long build"}
+        send({"type": "system", "subtype": "background_tasks_changed", "tasks": [task]})
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.5)
+        # Like the real CLI: notify, then run a follow-up turn nobody asked for.
+        send({"type": "system", "subtype": "task_updated", "task_id": "bgfollow1", "patch": {"status": "completed"}})
+        send({"type": "system", "subtype": "task_notification", "task_id": "bgfollow1",
+              "status": "completed", "output_file": "/tmp/bgfollow1.output", "summary": "build ok"})
+        send({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+        send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
+              "tools": ["Read", "Write", "Bash"] + [f"mcp__jcode__{t}" for t in mcp_tools]})
+        assistant_text("follow-up after bg")
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "message": {"id": "msg_bgf1", "role": "assistant", "content": [
+                  {"type": "tool_use", "id": "toolu_bgf", "name": "mcp__jcode__echo", "input": {"text": "BGOK"}}]}})
+        resp = wait_response(control_request({"subtype": "mcp_message", "server_name": "jcode",
+                                              "message": {"method": "tools/call", "params": {
+                                                  "name": "echo", "arguments": {"text": "BGOK"},
+                                                  "_meta": {"claudecode/toolUseId": "toolu_bgf"}},
+                                                  "jsonrpc": "2.0", "id": 4}}))
+        out = resp["response"]["mcp_response"]["result"]["content"][0]["text"]
+        send({"type": "user", "parent_tool_use_id": None, "session_id": session_id,
+              "message": {"role": "user", "content": [{"tool_use_id": "toolu_bgf", "type": "tool_result",
+                                                        "content": [{"type": "text", "text": out}]}]}})
+        assistant_text("follow-up tool:" + out)
+        result(None)
     elif cmd == "queued":
         # Like the real CLI when a background task just finished: its own
         # follow-up turn (no user_message_uuids) runs before ours starts.

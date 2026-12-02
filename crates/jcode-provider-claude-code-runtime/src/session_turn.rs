@@ -112,6 +112,13 @@ impl ClaudeCodeProvider {
             };
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             let user_line = prompt::user_line(&input, transcript.as_deref(), &turn_uuid);
+            // jcode's wake for a task Claude Code finished while idle: its
+            // model already has the result and answers in its own turn.
+            let adopt_followup = input.history_len == 0
+                && match prompt::background_notice_task_ids(&input.texts) {
+                    Some(tasks) => child.follows_up(&tasks).await,
+                    None => false,
+                };
 
             let binding = self.tool_approval_binding();
             let own_permission_mode = if binding.planning {
@@ -126,6 +133,7 @@ impl ClaudeCodeProvider {
                 child: &child,
                 user_line,
                 turn_uuid,
+                adopt_followup,
                 tools: &tools,
                 permission_mode: &child.launch.spec.permission_mode,
                 approver: binding.approver,

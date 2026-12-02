@@ -6,7 +6,7 @@
 //! turn's channel. Control requests that need no turn state are answered by
 //! the reader itself so a child never stalls between turns.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -27,6 +27,9 @@ use crate::settings::{self, ClaudeCodeInstance, SpawnSpec};
 const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Grace period after a control `interrupt` before the child is killed.
 pub const INTERRUPT_GRACE: Duration = Duration::from_secs(3);
+/// How long a held follow-up's control request waits for a turn to adopt it
+/// before it is answered as if no turn were listening.
+const ADOPT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Data the CLI reports in its `initialize` response.
 #[derive(Debug, Clone, Default)]
@@ -108,12 +111,66 @@ pub enum ChildEvent {
     Exited(String),
 }
 
+/// Where stdout lines go.
+#[derive(Default)]
+struct Route {
+    /// Sender for the active turn, if any.
+    turn: Option<mpsc::UnboundedSender<ChildEvent>>,
+    held: Held,
+}
+
+/// When a background task finishes, Claude Code runs its own follow-up turn.
+/// Lines of that turn arriving while no turn is attached are kept here for
+/// the turn that adopts them.
+#[derive(Default)]
+struct Held {
+    lines: Vec<Value>,
+    /// Claude Code turns among `lines`.
+    turns: usize,
+    /// The last of them has not sent its `result` yet.
+    open: bool,
+    /// Tasks Claude Code reported finished while idle, before a turn started.
+    pending: HashSet<String>,
+    /// Tasks the held turns follow up on.
+    followed: HashSet<String>,
+}
+
+impl Held {
+    /// Keep an idle line that belongs to a follow-up turn, else hand it back.
+    fn keep(&mut self, value: Value) -> Option<Value> {
+        let system = |subtype: &str| value["type"] == "system" && value["subtype"] == subtype;
+        if system("task_notification")
+            && let Some(id) = value["task_id"].as_str()
+        {
+            // A running follow-up turn gets it, else the next one does.
+            let tasks = if self.open {
+                &mut self.followed
+            } else {
+                &mut self.pending
+            };
+            tasks.insert(id.to_string());
+        }
+        if system("init") && !self.open && !self.pending.is_empty() {
+            self.followed.extend(self.pending.drain());
+            self.turns += 1;
+            self.open = true;
+        }
+        if !self.open {
+            return Some(value);
+        }
+        if value["type"] == "result" {
+            self.open = false;
+        }
+        self.lines.push(value);
+        None
+    }
+}
+
 /// What a turn sees of the child's stdin plus its routing table.
 pub struct ChildHandle {
     pub stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Option<Child>>,
-    /// Sender for the active turn, if any.
-    turn_tx: StdMutex<Option<mpsc::UnboundedSender<ChildEvent>>>,
+    route: StdMutex<Route>,
     /// Pending host -> child control requests awaiting a response.
     pending: StdMutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     stderr_tail: Arc<StdMutex<String>>,
@@ -206,13 +263,50 @@ impl ChildHandle {
         }
     }
 
-    /// Route stdout lines to `tx` until it is replaced or cleared.
-    pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) {
-        *self.turn_tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
+    /// Route stdout lines to `tx` until it is replaced or cleared. Held
+    /// follow-up lines go first; returns how many Claude Code turns they hold.
+    pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) -> usize {
+        let mut route = self.route.lock().unwrap_or_else(|p| p.into_inner());
+        // Tasks whose follow-up has not started yet stay for the next one.
+        let pending = std::mem::take(&mut route.held.pending);
+        let held = std::mem::replace(
+            &mut route.held,
+            Held {
+                pending,
+                ..Held::default()
+            },
+        );
+        for line in held.lines {
+            let _ = tx.send(ChildEvent::Line(line));
+        }
+        route.turn = Some(tx);
+        held.turns
     }
 
     pub fn detach_turn(&self) {
-        *self.turn_tx.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.route.lock().unwrap_or_else(|p| p.into_inner()).turn = None;
+    }
+
+    /// Whether Claude Code reported every one of `tasks` finished while idle
+    /// and runs its own follow-up turn for them. Waits briefly for that turn
+    /// to start, as the completion is published just before it does.
+    pub async fn follows_up(&self, tasks: &[String]) -> bool {
+        for _ in 0..50 {
+            {
+                let held = &self.route.lock().unwrap_or_else(|p| p.into_inner()).held;
+                if tasks.iter().all(|id| held.followed.contains(id)) {
+                    return true;
+                }
+                if !tasks
+                    .iter()
+                    .all(|id| held.followed.contains(id) || held.pending.contains(id))
+                {
+                    return false;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
     }
 
     pub fn stderr_tail(&self) -> String {
@@ -336,7 +430,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let handle = Arc::new(ChildHandle {
         stdin: Mutex::new(Some(stdin)),
         child: Mutex::new(Some(child)),
-        turn_tx: StdMutex::new(None),
+        route: StdMutex::default(),
         pending: StdMutex::new(HashMap::new()),
         stderr_tail: stderr_tail.clone(),
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
@@ -404,9 +498,10 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
                 let _ = tx.send(Err(format!("Claude Code exited. {tail}")));
             }
             let tx = handle
-                .turn_tx
+                .route
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
+                .turn
                 .clone();
             if let Some(tx) = tx {
                 let _ = tx.send(ChildEvent::Exited(tail));
@@ -501,33 +596,65 @@ async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
         }
         "keep_alive" | "control_cancel_request" => {}
         _ => {
-            // Background task events also arrive between turns, when no turn
-            // would see them.
-            if kind == "system" {
-                handle.background.observe(&value);
-            }
-            let tx = handle
-                .turn_tx
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone();
-            match tx {
-                Some(tx) => {
-                    if let Err(mpsc::error::SendError(ChildEvent::Line(value))) =
-                        tx.send(ChildEvent::Line(value))
-                    {
-                        answer_idle(handle, &value).await;
-                    }
+            let request_id = (kind == "control_request")
+                .then(|| value["request_id"].as_str().unwrap_or("").to_string());
+            // Checked and held under one lock, so `attach_turn` misses nothing.
+            let unheld = {
+                let mut route = handle.route.lock().unwrap_or_else(|p| p.into_inner());
+                // Background task events also arrive between turns, when no
+                // turn would see them. Idle: no turn, not even Claude Code's
+                // own, will tell the model.
+                if kind == "system" {
+                    let idle = route.turn.is_none() && !route.held.open;
+                    handle.background.observe(&value, idle);
                 }
-                None => answer_idle(handle, &value).await,
+                let value = match &route.turn {
+                    Some(tx) => match tx.send(ChildEvent::Line(value)) {
+                        Ok(()) => return,
+                        Err(mpsc::error::SendError(ChildEvent::Line(value))) => value,
+                        Err(_) => return,
+                    },
+                    None => value,
+                };
+                route.held.keep(value)
+            };
+            match (unheld, request_id) {
+                (Some(value), _) => answer_idle(handle, &value).await,
+                (None, Some(request_id)) => answer_unadopted(handle, request_id),
+                (None, None) => {}
             }
         }
     }
 }
 
+/// Answer a held control request the idle way if no turn adopts it in time,
+/// so the child never waits forever.
+fn answer_unadopted(handle: &Arc<ChildHandle>, request_id: String) {
+    let weak = Arc::downgrade(handle);
+    tokio::spawn(async move {
+        tokio::time::sleep(ADOPT_TIMEOUT).await;
+        let Some(handle) = weak.upgrade() else {
+            return;
+        };
+        let line = {
+            let mut route = handle.route.lock().unwrap_or_else(|p| p.into_inner());
+            let lines = &mut route.held.lines;
+            lines
+                .iter()
+                .position(|line| {
+                    line["type"] == "control_request" && line["request_id"] == request_id.as_str()
+                })
+                .map(|index| lines.remove(index))
+        };
+        if let Some(line) = line {
+            answer_idle(&handle, &line).await;
+        }
+    });
+}
+
 /// Answer control requests that arrive while no turn is listening, so the
 /// child never waits forever.
-pub(crate) async fn answer_idle(handle: &Arc<ChildHandle>, value: &Value) {
+async fn answer_idle(handle: &Arc<ChildHandle>, value: &Value) {
     if value.get("type").and_then(Value::as_str) != Some("control_request") {
         return;
     }
@@ -567,4 +694,26 @@ pub(crate) async fn answer_idle(handle: &Arc<ChildHandle>, value: &Value) {
         },
     };
     let _ = handle.send(&reply).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_follow_up_turns_are_held_with_the_tasks_they_follow_up() {
+        let system = |subtype: &str, task: &str| json!({"type": "system", "subtype": subtype, "task_id": task});
+        let mut held = Held::default();
+        // A turn no task notification started is not a follow-up.
+        assert!(held.keep(system("init", "")).is_some());
+        assert!(held.keep(system("task_notification", "a")).is_some());
+        assert!(held.keep(system("init", "")).is_none());
+        // Reported while the follow-up runs: that turn covers it too.
+        assert!(held.keep(system("task_notification", "b")).is_none());
+        assert!(held.keep(json!({"type": "result"})).is_none());
+        assert!(held.keep(system("background_tasks_changed", "")).is_some());
+        assert_eq!((held.turns, held.open, held.lines.len()), (1, false, 3));
+        assert!(held.pending.is_empty());
+        assert_eq!(held.followed, HashSet::from(["a".into(), "b".into()]));
+    }
 }

@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use crate::control::{self, McpAction};
 use crate::history::NativeHistory;
-use crate::process::{self, ChildEvent, ChildHandle, INTERRUPT_GRACE};
+use crate::process::{ChildEvent, ChildHandle, INTERRUPT_GRACE};
 use crate::translate::{ClaudeCodeRateLimits, Translator};
 
 /// Emit a status heartbeat after this much silence so long tool runs do not
@@ -52,6 +52,10 @@ pub struct TurnRequest<'a> {
     pub child: &'a Arc<ChildHandle>,
     pub user_line: Value,
     pub turn_uuid: String,
+    /// The input only reports background tasks whose completion Claude Code
+    /// already gave its model: adopt its follow-up turn instead of sending
+    /// `user_line`.
+    pub adopt_followup: bool,
     pub tools: &'a [ToolDefinition],
     pub permission_mode: &'a str,
     /// Asks the attached client about native tools the CLI did not pre-approve.
@@ -71,6 +75,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         child,
         user_line,
         turn_uuid,
+        adopt_followup,
         tools,
         permission_mode,
         approver,
@@ -81,22 +86,14 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         on_rate_limits,
     } = req;
 
-    let (line_tx, mut line_rx) = mpsc::unbounded_channel();
-    child.attach_turn(line_tx);
-    child.set_tools(tools);
-    // Drop results left over from an earlier, cancelled turn.
-    while results.try_recv().is_ok() {}
-
-    let mut translator = Translator::new(login_hint, Some(turn_uuid.clone()));
-    let mut queued = false;
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
     let mut native_history = NativeHistory::default();
 
     // The consumer may have cancelled while we waited for the turn lock or for
     // the CLI to start. Never send a cancelled prompt into the native session.
+    // Checked before attaching, so held follow-up lines stay held.
     if out.is_closed() {
-        child.detach_turn();
         return TurnOutcome {
             end: TurnEnd::CancelledBeforeSend,
             produced_output: false,
@@ -106,7 +103,21 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         };
     }
 
-    if let Err(err) = child.send(&user_line).await {
+    let (line_tx, mut line_rx) = mpsc::unbounded_channel();
+    let held_turns = child.attach_turn(line_tx);
+    child.set_tools(tools);
+    // Drop results left over from an earlier, cancelled turn.
+    while results.try_recv().is_ok() {}
+
+    let adopt = adopt_followup && held_turns > 0;
+    // An adopted turn has no user message of ours for its result to name.
+    let mut translator = Translator::new(login_hint, (!adopt).then(|| turn_uuid.clone()));
+    // Claude Code turns whose output precedes ours: the follow-ups it ran on
+    // its own after a background task finished. Their output is shown in this
+    // turn, but their `result` does not end it. Adopting, ours is the last.
+    let mut foreign = held_turns - usize::from(adopt);
+
+    if !adopt && let Err(err) = child.send(&user_line).await {
         child.detach_turn();
         let tail = child.stderr_tail();
         return TurnOutcome {
@@ -140,11 +151,16 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
-                    queued = line["state"] == "queued";
+                    foreign = if line["state"] == "queued" { foreign.max(1) } else { 0 };
                     continue;
                 }
-                if queued {
-                    process::answer_idle(child, &line).await;
+                if foreign > 0
+                    && line["type"] == "result"
+                    && !line["user_message_uuids"]
+                        .as_array()
+                        .is_some_and(|uuids| uuids.iter().any(|uuid| uuid == turn_uuid.as_str()))
+                {
+                    foreign -= 1;
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {

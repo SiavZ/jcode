@@ -129,6 +129,25 @@ pub fn turn_input(messages: &[Message]) -> TurnInput {
     }
 }
 
+/// Task ids of the jcode background-task notices that make up the whole new
+/// input, reminders aside, or `None` if it holds anything else.
+pub fn background_notice_task_ids(texts: &[String]) -> Option<Vec<String>> {
+    let mut ids = Vec::new();
+    for text in texts {
+        let text = text.trim_start();
+        if text.starts_with("<system-reminder>") {
+            continue;
+        }
+        // `Message::with_timestamps` tags user text with "[...] ".
+        let notice = text
+            .strip_prefix('[')
+            .and_then(|rest| rest.split_once("] "))
+            .map_or(text, |(_, rest)| rest);
+        ids.push(jcode_base::message::parse_background_task_notification_markdown(notice)?.task_id);
+    }
+    (!ids.is_empty()).then_some(ids)
+}
+
 /// Compact text transcript of `history` (user/assistant text only), keeping
 /// the most recent turns within [`TRANSCRIPT_CHAR_BUDGET`].
 pub fn transcript(history: &[Message]) -> Option<String> {
@@ -285,6 +304,46 @@ mod tests {
         assert_eq!(
             turn_input(&[user("please /compact later")]).texts,
             vec!["please /compact later"]
+        );
+    }
+
+    #[test]
+    fn background_notices_are_recognized_with_or_without_timestamp() {
+        let notice = jcode_base::message::format_background_task_notification_markdown(
+            &jcode_base::bus::BackgroundTaskCompleted {
+                task_id: "b7".into(),
+                tool_name: "shell".into(),
+                display_name: Some("shell: build".into()),
+                session_id: "s".into(),
+                status: jcode_base::bus::BackgroundTaskStatus::Completed,
+                exit_code: None,
+                output_preview: "ok".into(),
+                output_file: Default::default(),
+                duration_secs: 3.0,
+                notify: true,
+                wake: true,
+            },
+        );
+        let notice = notice.as_str();
+        let texts = |items: &[&str]| items.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            background_notice_task_ids(&texts(&[
+                &format!("[2026-12-01T10:50:42.936Z] {notice}"),
+                "<system-reminder>\nA background task finished.\n</system-reminder>",
+            ])),
+            Some(vec!["b7".to_string()])
+        );
+        assert_eq!(
+            background_notice_task_ids(&texts(&[notice])),
+            Some(vec!["b7".to_string()])
+        );
+        assert_eq!(
+            background_notice_task_ids(&texts(&[notice, "and also this"])),
+            None
+        );
+        assert_eq!(
+            background_notice_task_ids(&texts(&["<system-reminder>\nx\n</system-reminder>"])),
+            None
         );
     }
 

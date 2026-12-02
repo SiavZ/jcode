@@ -472,14 +472,138 @@ async fn background_task_rows_follow_claude_code_between_turns() {
 }
 
 #[tokio::test]
-async fn queued_turn_skips_claude_codes_own_follow_up_turn() {
+async fn queued_turn_shows_claude_codes_own_follow_up_turn() {
     let fake = Fake::new();
     let provider = fake.provider();
     let events = run_turn(&provider, &[Message::user("queued")], None).await;
-    // Not "follow-up": that turn belongs to Claude Code, and its result must
-    // not end ours. Its tool request was still answered, or this would hang.
-    assert_eq!(text(&events), "answer");
+    // Claude Code's own follow-up runs first and is shown, but its result
+    // does not end ours, and its tool request gets a real answer.
+    let text = text(&events);
+    assert!(text.starts_with("follow-up"), "{events:?}");
+    assert!(text.ends_with("answer"), "{events:?}");
     assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(!fake_said_turn_ended(&fake));
+    provider.shutdown().await;
+}
+
+/// Whether jcode answered a control request with the "turn has ended" denial.
+fn fake_said_turn_ended(fake: &Fake) -> bool {
+    fake.inputs().iter().any(|row| {
+        row["message"]
+            .to_string()
+            .contains("requested this tool has ended")
+    })
+}
+
+fn sent_prompts(fake: &Fake) -> Vec<Value> {
+    fake.inputs()
+        .into_iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"]["content"].clone())
+        .collect()
+}
+
+fn echo(_: &str, input: &Value) -> NativeToolResult {
+    NativeToolResult::success(
+        String::new(),
+        format!("echo:{}", input["text"].as_str().unwrap()),
+    )
+}
+
+#[tokio::test]
+async fn wake_turn_adopts_claude_codes_follow_up_after_an_idle_background_task() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-follow");
+    let mut bus = Bus::global().subscribe();
+    let first = run_turn(&provider, &[Message::user("bgfollow")], None).await;
+    assert_eq!(text(&first), "started");
+
+    let completed = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let BusEvent::BackgroundTaskCompleted(c) = bus.recv().await.unwrap()
+                && c.session_id == "session-fake-follow"
+            {
+                break c;
+            }
+        }
+    })
+    .await
+    .expect("background task finish published");
+    assert!(
+        completed.wake,
+        "finished while idle: only a jcode turn can show the follow-up"
+    );
+
+    // The server's wake turn, as `dispatch_background_task_completion` sends it.
+    let mut messages = vec![
+        Message::user("bgfollow"),
+        Message::assistant_text("started"),
+        Message::user(
+            &jcode_base::message::format_background_task_notification_markdown(&completed),
+        ),
+        Message::user(
+            "<system-reminder>\nA background task for this session just finished.\n</system-reminder>",
+        ),
+    ];
+    let wake = run_turn(&provider, &messages, Some(&echo)).await;
+    let wake_text = text(&wake);
+    assert!(wake_text.contains("follow-up after bg"), "{wake:?}");
+    assert!(wake_text.contains("follow-up tool:echo:BGOK"), "{wake:?}");
+    assert!(!fake_said_turn_ended(&fake));
+    // Claude Code's model already has the result: no second prompt for it.
+    assert_eq!(sent_prompts(&fake).len(), 1);
+
+    // The wake counts as seen: the next prompt is sent alone.
+    messages.push(Message::assistant_text(&wake_text));
+    messages.push(Message::user("text"));
+    let next = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&next), "Hello from fake claude");
+    assert_eq!(
+        sent_prompts(&fake).last().unwrap(),
+        &json!([{"type": "text", "text": "text"}])
+    );
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn unadopted_follow_up_is_answered_and_shown_in_the_next_turn() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("bgfollow")], None).await;
+    // No session is bound, so no wake turn comes. The held tool call is
+    // still answered the idle way once nobody adopts it.
+    let answered = || {
+        fake.inputs().iter().any(|row| {
+            row["message"]["type"] == "control_response"
+                && row["message"]["response"]["response"]["mcp_response"]["id"] == 4
+        })
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while !answered() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "held tool call never answered"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    // What Claude Code said meanwhile reaches the next turn, before its own answer.
+    let next = run_turn(
+        &provider,
+        &[
+            Message::user("bgfollow"),
+            Message::assistant_text("started"),
+            Message::user("text"),
+        ],
+        None,
+    )
+    .await;
+    let next_text = text(&next);
+    assert!(next_text.starts_with("follow-up after bg"), "{next:?}");
+    assert!(next_text.ends_with("Hello from fake claude"), "{next:?}");
+    assert_eq!(sent_prompts(&fake).len(), 2);
     provider.shutdown().await;
 }
 

@@ -25,6 +25,9 @@ struct Outcome {
     failed: bool,
     summary: String,
     output_file: String,
+    /// Reported while no jcode turn was attached: Claude Code then runs its
+    /// own follow-up turn, which only a jcode wake turn can show.
+    idle: bool,
 }
 
 pub struct BackgroundTasks {
@@ -62,8 +65,9 @@ impl BackgroundTasks {
         }
     }
 
-    /// Feed every `system` line from the child, in or out of a turn.
-    pub fn observe(&self, line: &Value) {
+    /// Feed every `system` line from the child, in or out of a turn. `idle`:
+    /// no jcode turn is attached.
+    pub fn observe(&self, line: &Value, idle: bool) {
         let str_of = |value: &Value, key: &str| value[key].as_str().unwrap_or("").to_string();
         match line["subtype"].as_str() {
             Some("task_notification") => {
@@ -73,6 +77,7 @@ impl BackgroundTasks {
                         failed: !matches!(line["status"].as_str(), Some("completed") | None),
                         summary: str_of(line, "summary"),
                         output_file: str_of(line, "output_file"),
+                        idle,
                     },
                 );
             }
@@ -146,6 +151,7 @@ impl BackgroundTasks {
             return;
         };
         let failed = outcome.as_ref().is_some_and(|o| o.failed);
+        let wake = outcome.as_ref().is_some_and(|o| o.idle);
         Bus::global().publish(BusEvent::BackgroundTaskCompleted(BackgroundTaskCompleted {
             task_id: id.to_string(),
             tool_name: task.kind,
@@ -163,9 +169,10 @@ impl BackgroundTasks {
             output_file: outcome.map_or_else(Default::default, |o| o.output_file.into()),
             duration_secs: task.started.elapsed().as_secs_f64(),
             notify: true,
-            // Claude Code delivers the result to its own model; jcode only
-            // updates the row.
-            wake: false,
+            // Claude Code delivers the result to its own model. During a jcode
+            // turn it does so inside that turn; otherwise the wake turn adopts
+            // Claude Code's follow-up instead of resending the result.
+            wake,
         }));
     }
 }
@@ -182,6 +189,7 @@ impl Drop for BackgroundTasks {
                     failed: true,
                     summary: "Claude Code process ended".to_string(),
                     output_file: String::new(),
+                    idle: false,
                 }),
             );
         }
@@ -203,17 +211,26 @@ mod tests {
         let mut rx = Bus::global().subscribe();
         let tasks = BackgroundTasks::new(session);
 
-        tasks.observe(&snapshot(json!([
-            {"task_id": "b1", "task_type": "local_bash", "description": "sleep probe"}
-        ])));
+        tasks.observe(
+            &snapshot(json!([
+                {"task_id": "b1", "task_type": "local_bash", "description": "sleep probe"}
+            ])),
+            false,
+        );
         // Unchanged snapshot: no duplicate start.
-        tasks.observe(&snapshot(json!([
-            {"task_id": "b1", "task_type": "local_bash", "description": "sleep probe"}
-        ])));
-        tasks.observe(&json!({"type": "system", "subtype": "task_notification",
+        tasks.observe(
+            &snapshot(json!([
+                {"task_id": "b1", "task_type": "local_bash", "description": "sleep probe"}
+            ])),
+            false,
+        );
+        tasks.observe(
+            &json!({"type": "system", "subtype": "task_notification",
             "task_id": "b1", "status": "failed", "summary": "exit 1",
-            "output_file": "/tmp/b1.output"}));
-        tasks.observe(&snapshot(json!([])));
+            "output_file": "/tmp/b1.output"}),
+            false,
+        );
+        tasks.observe(&snapshot(json!([])), false);
 
         let mut started = Vec::new();
         let mut finished = Vec::new();
@@ -238,6 +255,7 @@ mod tests {
         assert_eq!(parsed.label, "shell: sleep probe");
         assert_eq!(finished.len(), 1);
         assert!(matches!(finished[0].status, BackgroundTaskStatus::Failed));
+        // Reported during a jcode turn: Claude Code tells its model there.
         assert!(!finished[0].wake);
         // The TUI finishes the same row from the completion markdown.
         let markdown =
