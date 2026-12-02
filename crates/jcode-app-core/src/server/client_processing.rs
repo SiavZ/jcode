@@ -243,6 +243,12 @@ pub(super) async fn start_processing_message(
             return;
         }
     };
+    // The dispatcher's check ran unlocked; a provider switch since then must
+    // not turn a forwarded wake into a prompt for another model.
+    if images.is_empty() && agent_guard.provider_handle().is_stale_wake(&content) {
+        let _ = client_event_tx.send(ServerEvent::Done { id });
+        return;
+    }
     let reminder_already_delivered = match system_reminder.as_deref() {
         Some(reminder) => {
             match super::super::reload_recovery::is_delivered_continuation(

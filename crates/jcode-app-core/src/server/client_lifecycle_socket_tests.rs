@@ -943,3 +943,64 @@ async fn sdk_socket_cancel_workflow(
         .unwrap()
         .unwrap();
 }
+
+/// The provider can change between the dispatcher's unlocked wake check and
+/// the turn claim; the recheck under the agent lock still ends the wake.
+#[tokio::test]
+async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let session_id = "session_wake_recheck";
+    // Any model call fails, so a turn would end in an Error, not Done.
+    let provider: Arc<dyn Provider> = Arc::new(super::UsageLimitedStreamProvider);
+    let registry = Registry::new(Arc::clone(&provider)).await;
+    let session = crate::session::Session::create_with_id(session_id.to_string(), None, None);
+    let agent = Arc::new(Mutex::new(Agent::new_with_session(
+        provider, registry, session, None,
+    )));
+    let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
+    let swarm_members = Arc::new(RwLock::new(HashMap::new()));
+    let swarms_by_id = Arc::new(RwLock::new(HashMap::new()));
+    let event_history = Arc::new(RwLock::new(std::collections::VecDeque::new()));
+    let event_counter = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (swarm_event_tx, _) = broadcast::channel(8);
+    let (processing_done_tx, _processing_done_rx) = mpsc::unbounded_channel();
+    let (mut processing, mut message_id, mut processing_session, mut task) =
+        (false, None, None, None);
+    start_processing_message(
+        ProcessingMessage {
+            id: 92,
+            jarvis_voice: false,
+            server_failover: false,
+            content: format!("{} (wake gone)", jcode_message_types::PROVIDER_WAKE_MESSAGE),
+            images: Vec::new(),
+            system_reminder: None,
+            active_skill: None,
+        },
+        session_id,
+        &mut ProcessingState {
+            client_is_processing: &mut processing,
+            message_id: &mut message_id,
+            session_id: &mut processing_session,
+            task: &mut task,
+        },
+        &agent,
+        &client_tx,
+        &processing_done_tx,
+        Vec::new(),
+        &SwarmStatusRefs {
+            members: &swarm_members,
+            swarms_by_id: &swarms_by_id,
+            event_history: &event_history,
+            event_counter: &event_counter,
+            event_tx: &swarm_event_tx,
+        },
+    )
+    .await;
+    let event = tokio::time::timeout(Duration::from_secs(5), client_rx.recv())
+        .await
+        .expect("terminal event")
+        .expect("channel open");
+    assert!(matches!(event, ServerEvent::Done { id: 92 }), "{event:?}");
+    assert!(task.is_none() && !processing, "no turn was started");
+}
