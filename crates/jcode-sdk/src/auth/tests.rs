@@ -142,6 +142,9 @@ sys.exit(1 if mode in ('warning', 'legacy-warning') else 0)
         )
         .unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // macOS can assess a new executable for seconds on its first exec, longer
+        // than the 3 s login timeout. Pay that once here, outside any timed flow.
+        std::process::Command::new(&binary).output().unwrap();
         std::fs::write(dir.path().join("mode"), mode).unwrap();
         let client = AuthClient::new(AuthOptions {
             binary,
@@ -186,9 +189,11 @@ sys.exit(1 if mode in ('warning', 'legacy-warning') else 0)
         let notified = thread::spawn(move || {
             use std::io::BufRead;
             let (stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .unwrap();
+            // macOS reports EINVAL once the peer has written and closed; the
+            // line is already buffered then, so only that error is harmless.
+            if let Err(error) = stream.set_read_timeout(Some(Duration::from_secs(2))) {
+                assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{error}");
+            }
             let mut line = String::new();
             std::io::BufReader::new(stream)
                 .read_line(&mut line)
