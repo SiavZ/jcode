@@ -332,7 +332,9 @@ async fn spawn_reserved_live_turn(
     let session_id = session_id.to_string();
     let agent_arc = OwnedMutexGuard::mutex(&agent).clone();
     let follow_up_agent = Arc::clone(&agent_arc);
-    crate::runtime_activity::spawn_session(&session_id.clone(), async move {
+    // No client request started this turn, so run it as the session's lane.
+    let owner = session_id.clone();
+    let turn = crate::session_env::with_session_client_terminal_env(&owner, async move {
         let start_message_index = agent.message_count();
         let resume_reminder = system_reminder.clone();
         let pending_queue = agent.soft_interrupt_queue();
@@ -452,6 +454,7 @@ async fn spawn_reserved_live_turn(
         );
         run_stranded_background_completions(session_id, follow_up_agent, follow_up).await;
     });
+    crate::runtime_activity::spawn_session(&owner, turn);
     true
 }
 

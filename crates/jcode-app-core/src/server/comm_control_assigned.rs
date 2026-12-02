@@ -60,7 +60,9 @@ pub(super) fn spawn_assigned_task_run(
     swarm_event_tx: broadcast::Sender<SwarmEvent>,
 ) -> tokio::task::JoinHandle<()> {
     let admission = crate::runtime_activity::global().try_enter_session(&target_session);
-    tokio::spawn(async move {
+    // No client request started this turn, so run it as the session's lane.
+    let lane = target_session.clone();
+    let run = async move {
         let admission = match admission {
             Ok(admission) => admission,
             Err(error) => {
@@ -453,5 +455,8 @@ pub(super) fn spawn_assigned_task_run(
         events.finish().await;
         drop(turn_lease);
         }).await;
-    })
+    };
+    tokio::spawn(crate::session_env::with_session_client_terminal_env(
+        &lane, run,
+    ))
 }
