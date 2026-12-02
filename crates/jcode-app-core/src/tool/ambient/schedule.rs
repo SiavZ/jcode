@@ -99,6 +99,12 @@ impl ScheduleTool {
         params: ScheduleToolInput,
         ctx: ToolContext,
     ) -> Result<ToolOutput> {
+        // T3 Code neither lists nor runs jcode's queue, so a task queued here is
+        // invisible to the user of a T3-driven session.
+        anyhow::ensure!(
+            !crate::session_env::session_mcp_servers(&ctx.session_id).contains_key("t3-code"),
+            "This session runs in T3 Code, which does not see jcode's schedule queue. Nothing was scheduled. Use the t3-code MCP server's `schedule_task` tool with `bindToCurrentThread: true` instead."
+        );
         let task = params
             .task
             .clone()
