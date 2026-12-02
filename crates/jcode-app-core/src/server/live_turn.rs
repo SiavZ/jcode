@@ -626,7 +626,7 @@ pub(super) async fn run_live_turn_if_idle_and(
     message: &str,
     sessions: &SessionAgents,
     swarm: LiveTurnSwarmContext,
-    accepts: fn(&Agent) -> bool,
+    accepts: impl Fn(&Agent) -> bool,
 ) -> Option<bool> {
     let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
         return Some(false);
@@ -684,6 +684,11 @@ pub(super) fn run_stranded_background_completions(
             let Ok(mut pending) = queue.lock() else {
                 return;
             };
+            // A wake whose output a turn already showed has nothing to run.
+            pending.retain(|message| {
+                !(matches!(message.source, SoftInterruptSource::BackgroundTask)
+                    && agent.provider_handle().is_stale_wake(&message.content))
+            });
             let Some(index) = pending.iter().position(|message| {
                 matches!(
                     message.source,

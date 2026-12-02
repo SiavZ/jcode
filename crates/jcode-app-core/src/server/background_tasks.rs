@@ -441,11 +441,14 @@ pub(super) async fn dispatch_provider_turn_started(
     // provider would take the wake as a prompt. Its output stays held for
     // the next Claude Code turn. Checked here for an idle session that
     // cannot take a turn now, and again under the lock that reserves one.
-    // shortcut: a busy session is not checked, as its agent is locked;
-    // check there too if switching mid-turn matters.
+    // A busy session's queue drops the wake when it drains, if by then the
+    // provider changed or a prompt showed the output (`is_stale_wake`).
+    let accepts = |agent: &crate::agent::Agent| {
+        on_claude_code(agent) && !agent.provider_handle().is_stale_wake(&event.message)
+    };
     if let Some(agent) = sessions.read().await.get(&event.session_id).cloned()
         && let Ok(agent) = agent.try_lock()
-        && !on_claude_code(&agent)
+        && !accepts(&agent)
     {
         return;
     }
@@ -457,7 +460,7 @@ pub(super) async fn dispatch_provider_turn_started(
         sessions,
         soft_interrupt_queues,
         swarm,
-        on_claude_code,
+        accepts,
     )
     .await;
 }
@@ -479,7 +482,7 @@ async fn deliver_wake_message(
     sessions: &SessionAgents,
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
-    accepts: fn(&crate::agent::Agent) -> bool,
+    accepts: impl Fn(&crate::agent::Agent) -> bool,
 ) {
     if emit_external_wake(session_id, reason, &message, &swarm.members).await {
         return;

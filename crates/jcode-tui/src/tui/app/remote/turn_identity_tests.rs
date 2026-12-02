@@ -491,3 +491,32 @@ fn new_turn_starts_with_fresh_response_output() {
     assert!(app.streaming.response_output.no_reply());
     assert!(!app.streaming.response_output.has_final_response());
 }
+
+/// Reconnecting into a turn that started while disconnected (no
+/// `TurnStarted` seen) also starts with fresh response output.
+#[test]
+fn reconnect_into_a_new_turn_starts_with_fresh_response_output() {
+    let mut app = create_test_app();
+    app.is_remote = true;
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _guard = runtime.enter();
+    let mut remote = RemoteConnection::dummy();
+    remote.mark_history_loaded();
+    start(&mut app, &mut remote, "runtime", 1);
+    app.streaming.response_output.text("real reply");
+    app.streaming.response_output.finish(Some("end_turn"));
+    handle_server_event(
+        &mut app,
+        ServerEvent::TurnState {
+            session_id: "session".into(),
+            runtime_generation: "runtime".into(),
+            latest_turn_id: 2,
+            turn_id: Some(2),
+        },
+        &mut remote,
+    );
+    app.streaming
+        .response_output
+        .finish(Some(crate::message::NO_REPLY_STOP_REASON));
+    assert!(app.streaming.response_output.no_reply());
+}

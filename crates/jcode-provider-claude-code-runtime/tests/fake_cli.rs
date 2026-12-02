@@ -601,6 +601,7 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
             break event.message;
         }
     };
+    assert!(!provider.is_stale_wake(&wake), "its output is still held");
     // A prompt runs first and shows the held turn.
     let history = [
         Message::user("selfdone"),
@@ -610,6 +611,8 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
     let events = run_turn(&provider, &history, None).await;
     let shown = text(&events);
     assert!(shown.contains("continued"), "{events:?}");
+    // jcode drops it now instead of running a turn for it.
+    assert!(provider.is_stale_wake(&wake));
     let messages = [
         Message::user("selfdone"),
         Message::assistant_text("started"),
@@ -658,8 +661,9 @@ async fn wake_after(provider: &ClaudeCodeProvider, session: &str, prompt: &str) 
     }
 }
 
-/// A wake from a child that died is still known to its replacement, which
-/// ends the turn instead of sending the wake as a prompt.
+/// A wake from a child that died with its follow-up unshown is still known to
+/// the replacement, which reports the loss instead of sending the wake as a
+/// prompt or ending as if there was nothing.
 #[tokio::test]
 async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
     wake_from_an_exited_child(false).await;
@@ -686,15 +690,51 @@ async fn wake_from_an_exited_child(forget_session: bool) {
         Message::assistant_text("started"),
         Message::user(&wake),
     ];
+    assert!(!provider.is_stale_wake(&wake), "the loss is still reported");
     let events = run_turn(&provider, &messages, None).await;
-    assert!(ended(&events), "{events:?}");
-    assert!(errors(&events).is_empty(), "{events:?}");
+    let errors = errors(&events);
+    assert!(
+        errors
+            .iter()
+            .any(|(message, _)| message.contains("restarted")),
+        "{events:?}"
+    );
     let prompts = fake
         .inputs()
         .iter()
         .filter(|row| row["message"]["type"] == "user")
         .count();
     assert_eq!(prompts, 1, "the wake is not sent to the new child");
+    provider.shutdown().await;
+}
+
+/// A wake drained beside a real follow-up is stripped from the prompt; the
+/// prompt's turn shows the held output.
+#[tokio::test]
+async fn wake_beside_a_prompt_is_not_sent() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-mixed", "selfdone").await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("continued"), "{events:?}");
+    let prompts: Vec<String> = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"].to_string())
+        .collect();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(
+        prompts[1].contains("text") && !prompts[1].contains("(wake "),
+        "{prompts:?}"
+    );
+    assert!(provider.is_stale_wake(&wake));
     provider.shutdown().await;
 }
 

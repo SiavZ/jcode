@@ -656,6 +656,14 @@ pub trait Provider: Send + Sync {
         true
     }
 
+    /// Whether queued input `text` is only provider wakes with nothing left to
+    /// show, to drop instead of running as a turn. Only Claude Code sends
+    /// wakes and answers for its own; any other provider would read one as a
+    /// prompt, so drops them all.
+    fn is_stale_wake(&self, text: &str) -> bool {
+        jcode_message_types::is_provider_wake(text)
+    }
+
     /// Get a sender for native tool results (if the provider supports it).
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
         None

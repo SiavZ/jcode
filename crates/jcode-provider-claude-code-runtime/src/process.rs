@@ -21,7 +21,7 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::control;
-use crate::self_turn::SelfTurns;
+use crate::self_turn::{SelfTurns, WakeTokens, Wakes};
 use crate::settings::{self, ClaudeCodeInstance, SpawnSpec};
 
 /// How long the `initialize` control round trip may take.
@@ -101,7 +101,7 @@ pub struct LaunchConfig {
     pub jcode_session: crate::background::SessionSlot,
     /// Tokens of wakes sent and not yet adopted, shared with the provider
     /// so a replacement child still knows a wake its predecessor sent.
-    pub wake_tokens: Arc<StdMutex<Vec<String>>>,
+    pub wake_tokens: Arc<StdMutex<WakeTokens>>,
 }
 
 /// A line routed to the active turn.
@@ -225,6 +225,8 @@ impl ChildHandle {
     pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) -> bool {
         let mut self_turns = lock(&self.self_turns);
         let (held, present) = self_turns.take_for_attach();
+        // This turn shows the held output, so wakes sent for it are stale.
+        lock(&self.launch.wake_tokens).spend_all();
         for line in held {
             let _ = tx.send(ChildEvent::SelfStarted(line));
         }
@@ -243,14 +245,7 @@ impl ChildHandle {
             return false;
         };
         let token = uuid::Uuid::new_v4().simple().to_string();
-        {
-            let mut tokens = lock(&self.launch.wake_tokens);
-            // Wakes nobody delivers (e.g. external wake mode) must not pile up.
-            if tokens.len() >= 16 {
-                tokens.remove(0);
-            }
-            tokens.push(token.clone());
-        }
+        lock(&self.launch.wake_tokens).issue(token.clone());
         jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
             jcode_base::bus::ProviderTurnStarted {
                 session_id,
@@ -260,15 +255,19 @@ impl ChildHandle {
         true
     }
 
-    /// The tokens, now spent, when a turn's new input is only wakes this
-    /// child sent.
-    pub fn take_wake(&self, texts: &[String]) -> Option<Vec<String>> {
-        crate::self_turn::take_wake(texts, &mut lock(&self.launch.wake_tokens))
+    /// Take the wakes out of a turn's new input (see `self_turn::split_wakes`).
+    pub fn split_wakes(&self, texts: &mut Vec<String>) -> Wakes {
+        crate::self_turn::split_wakes(texts, &mut lock(&self.launch.wake_tokens))
     }
 
     /// Give back wakes whose turn never reached the child; it is retried.
-    pub fn restore_wakes(&self, tokens: Vec<String>) {
-        lock(&self.launch.wake_tokens).extend(tokens);
+    pub fn restore_wakes(&self, wakes: Wakes) {
+        lock(&self.launch.wake_tokens).restore(wakes);
+    }
+
+    /// Whether output of a turn Claude Code started itself is held unshown.
+    pub fn holds_self_turn(&self) -> bool {
+        lock(&self.self_turns).holds()
     }
 
     pub(crate) fn labels_results(&self) -> bool {

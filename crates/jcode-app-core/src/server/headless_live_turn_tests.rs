@@ -460,6 +460,43 @@ async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     .expect("the stranded completion must start a follow-up turn");
 }
 
+/// A queued wake with nothing to show (this provider cannot adopt it) is
+/// dropped, not run as a turn.
+#[tokio::test]
+async fn stranded_stale_wake_starts_no_turn() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let before = agent.lock().await.messages().len();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: format!(
+            "{} (wake abc123)",
+            jcode_message_types::PROVIDER_WAKE_MESSAGE
+        ),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm).await;
+    assert!(queue.lock().unwrap().is_empty());
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(agent.lock().await.messages().len(), before, "no turn");
+    assert!(
+        idle_live_agent(&id, &sessions, &members).await.is_some(),
+        "not reserved"
+    );
+}
+
 #[tokio::test]
 async fn stranded_completion_starts_after_the_client_releases_the_finished_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};

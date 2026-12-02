@@ -41,12 +41,19 @@ pub(in crate::tui::app) fn handle_server_event(
             turn_id,
             latest_turn_id,
         } => {
+            let before = app.remote_turn_fence.active.clone();
             if app.remote_turn_fence.bootstrap(
                 session_id,
                 runtime_generation,
                 latest_turn_id,
                 turn_id,
             ) {
+                // A turn started while disconnected: its endings must not
+                // merge with the last turn's, as on `TurnStarted`.
+                if app.remote_turn_fence.active.is_some() && app.remote_turn_fence.active != before
+                {
+                    app.streaming.response_output.reset();
+                }
                 if !app
                     .deferred_stream_done_identity
                     .as_ref()

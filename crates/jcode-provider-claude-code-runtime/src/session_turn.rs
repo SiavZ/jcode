@@ -51,7 +51,7 @@ impl ClaudeCodeProvider {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
                     if let Some(child) = state.child.take() {
-                        child.shutdown().await;
+                        self.retire_child(&child).await;
                     }
                     state.resume_id = None;
                     state.seeded = false;
@@ -102,7 +102,7 @@ impl ClaudeCodeProvider {
             // previous request must not be resent as new input. Fresh children
             // instead seed from the entire (bounded) conversation transcript.
             let start = if state.seeded { missing_start } else { 0 };
-            let input = prompt::turn_input(&messages[start..]);
+            let mut input = prompt::turn_input(&messages[start..]);
             let transcript = if state.seeded && state.history.is_none() {
                 // A persisted resume hint has no local checkpoint yet. Preserve
                 // the native resume contract for that first request.
@@ -113,12 +113,21 @@ impl ClaudeCodeProvider {
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
             // Claude Code already has the background event in its transcript.
-            let spent_wakes = input
-                .images
-                .is_empty()
-                .then(|| child.take_wake(&input.texts))
-                .flatten();
-            let adopt = spent_wakes.is_some();
+            // Beside a real prompt, the prompt's turn shows the held output.
+            let wakes = child.split_wakes(&mut input.texts);
+            let adopt = wakes.only && input.images.is_empty();
+            if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
+                // The child holding the follow-up was replaced before it was
+                // shown. Its session transcript keeps it; say so rather than
+                // end as if there was nothing.
+                let _ = out
+                    .send(Ok(StreamEvent::Error {
+                        message: "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.".into(),
+                        retry_after_secs: None,
+                    }))
+                    .await;
+                return;
+            }
             // Unseen turns with no text (images, tool calls) count too. With
             // no checkpoint (a resume hint), the native session has them.
             let unseen = transcript.is_some()
@@ -134,7 +143,7 @@ impl ClaudeCodeProvider {
                 // checkpoint past it, so end quietly: the next prompt carries
                 // that history and shows anything still held. The wake stays
                 // unseen, so a later wake joined to it must still match.
-                child.restore_wakes(spent_wakes.unwrap_or_default());
+                child.restore_wakes(wakes);
                 let _ = out
                     .send(Ok(StreamEvent::MessageEnd {
                         stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
@@ -162,8 +171,8 @@ impl ClaudeCodeProvider {
             // Nothing reached the child, so the seen-history checkpoint must
             // stay put: the next request resends the full history.
             if outcome.end == TurnEnd::CancelledBeforeSend {
-                if let Some(tokens) = spent_wakes {
-                    child.restore_wakes(tokens);
+                if adopt {
+                    child.restore_wakes(wakes);
                 }
                 return;
             }

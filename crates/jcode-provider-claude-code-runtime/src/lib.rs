@@ -228,7 +228,7 @@ pub struct ClaudeCodeProvider {
     /// jcode session served, for background-task rows between turns.
     jcode_session: background::SessionSlot,
     /// Wakes sent and not yet adopted; they outlive the child that sent them.
-    wake_tokens: Arc<StdMutex<Vec<String>>>,
+    wake_tokens: Arc<StdMutex<self_turn::WakeTokens>>,
     host_tool_executor: Arc<AtomicBool>,
     /// Client MCP servers and tool env of the jcode session served.
     session_context: Arc<StdMutex<jcode_provider_core::SessionLaunchContext>>,
@@ -471,6 +471,18 @@ impl ClaudeCodeProvider {
         Ok(identity)
     }
 
+    /// Shut down a child being replaced. Output it held for a wake goes with
+    /// it, so that wake's turn reports the loss instead of ending quietly.
+    async fn retire_child(&self, child: &ChildHandle) {
+        if child.holds_self_turn() {
+            self.wake_tokens
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .lose_all();
+        }
+        child.shutdown().await;
+    }
+
     /// The live child for this session, spawning (or respawning with
     /// `--resume`) when needed.
     async fn ensure_child(
@@ -543,7 +555,7 @@ impl ClaudeCodeProvider {
                 state.resume_id = None;
                 state.seeded = false;
             }
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
 
         let hint = if state.hint_spent {
@@ -863,6 +875,13 @@ impl Provider for ClaudeCodeProvider {
 
     fn offers_todo_tool(&self) -> bool {
         control::is_exposed_tool("todo")
+    }
+
+    fn is_stale_wake(&self, text: &str) -> bool {
+        self.wake_tokens
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_stale(text)
     }
 
     async fn complete_simple(&self, prompt_text: &str, system: &str) -> Result<String> {

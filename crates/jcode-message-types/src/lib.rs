@@ -809,6 +809,37 @@ impl std::fmt::Display for ConnectionPhase {
 /// reply is final, never an upstream failure to retry.
 pub const NO_REPLY_STOP_REASON: &str = "no_reply";
 
+/// Text of the input that wakes a jcode session to show a turn Claude Code
+/// started on its own. Followed by ` (wake <token>)`.
+pub const PROVIDER_WAKE_MESSAGE: &str =
+    "Claude Code continued on its own after a background task event.";
+
+/// The token of `part` when it is one provider wake, alone or behind one
+/// `[...]` tag such as a client's timestamp.
+pub fn provider_wake_token(part: &str) -> Option<&str> {
+    let part = part.trim();
+    let start = part.find(PROVIDER_WAKE_MESSAGE)?;
+    let prefix = part[..start].trim_end();
+    let tagged =
+        prefix.starts_with('[') && prefix.ends_with(']') && prefix.matches('[').count() == 1;
+    if !prefix.is_empty() && !tagged {
+        return None;
+    }
+    let token = part[start + PROVIDER_WAKE_MESSAGE.len()..]
+        .strip_prefix(" (wake ")?
+        .strip_suffix(')')?;
+    (!token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric())).then_some(token)
+}
+
+/// Whether `text` is only provider wakes; queued ones arrive joined by blank lines.
+pub fn is_provider_wake(text: &str) -> bool {
+    let mut parts = text
+        .split("\n\n")
+        .filter(|part| !part.trim().is_empty())
+        .peekable();
+    parts.peek().is_some() && parts.all(|part| provider_wake_token(part).is_some())
+}
+
 /// Streaming event from provider.
 #[derive(Debug, Clone)]
 pub enum StreamEvent {
