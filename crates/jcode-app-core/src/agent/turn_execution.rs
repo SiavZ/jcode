@@ -87,6 +87,8 @@ impl Agent {
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("run");
+        // This loop never reports `no_reply`; drop a streaming turn's flag.
+        self.last_turn_no_reply = false;
         let result = self.run_turn(true).await.map(|_| ());
         // `jcode run` uses this path, so headless turns fire the same
         // lifecycle hooks as streaming turns (docs/HOOKS.md).
@@ -458,6 +460,11 @@ impl Agent {
         start_message_index: usize,
     ) {
         if !crate::hooks::hook_configured("turn_end") {
+            return;
+        }
+        // A turn of deliberate empty replies (a stale provider wake) did no
+        // work; a completion hook would announce a second finish.
+        if result.is_ok() && self.last_turn_no_reply {
             return;
         }
         let status = if result.is_ok() { "ok" } else { "error" };
