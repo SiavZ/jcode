@@ -16,10 +16,6 @@ pub const WAKE_MESSAGE: &str = "Claude Code continued on its own after a backgro
 /// How long held tool requests wait for an adopting turn before they are refused.
 pub const ADOPT_WAIT: Duration = Duration::from_secs(45);
 
-/// Past this many held lines, token deltas are dropped; the final `assistant`
-/// lines still carry the text.
-const LINE_CAP: usize = 50_000;
-
 #[derive(Default)]
 pub struct SelfTurns {
     lines: Vec<Value>,
@@ -78,7 +74,11 @@ impl SelfTurns {
         if self.abandoned && is(&line, "control_request") {
             return (Some(line), armed);
         }
-        if self.lines.len() < LINE_CAP || !is(&line, "stream_event") {
+        // Unadopted, token deltas are not kept: the `assistant` lines carry
+        // the text. shortcut: a message streaming across the abandonment
+        // shows only its tail if adopted later; keep per-message state if
+        // late adoption becomes common.
+        if !(self.abandoned && is(&line, "stream_event")) {
             self.lines.push(line);
         }
         (None, armed)
@@ -129,33 +129,50 @@ impl SelfTurns {
             return Vec::new();
         }
         self.abandoned = true;
-        let (refused, kept) = std::mem::take(&mut self.lines)
+        let (refused, kept): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.lines)
             .into_iter()
+            .filter(|line| !is(line, "stream_event"))
             .partition(|line| is(line, "control_request"));
         self.lines = kept;
         refused
     }
 }
 
-/// Whether a jcode turn's new input is only the wake for a self-started turn
-/// (plus reminders jcode adds), so it must adopt instead of prompting.
-pub fn is_wake_input(texts: &[String]) -> bool {
-    // Queued wakes of one source arrive joined by blank lines.
-    let mut parts = texts
-        .iter()
-        .flat_map(|text| text.split("\n\n"))
-        .filter(|part| !part.trim().is_empty())
-        .peekable();
-    parts.peek().is_some()
-        && texts.iter().any(|text| text.contains(WAKE_MESSAGE))
-        && parts
-            .all(|part| is_wake_text(part) || part.trim_start().starts_with("<system-reminder>"))
+/// The wake for one self-started turn. The token makes it one only the child
+/// that sent it recognizes, so no user text is mistaken for it.
+pub fn wake_message(token: &str) -> String {
+    format!("{WAKE_MESSAGE} (wake {token})")
 }
 
-/// The wake alone, or behind one `[...]` tag such as a client's timestamp. A
-/// user message that quotes the wake is a real prompt.
-fn is_wake_text(text: &str) -> bool {
-    let Some(prefix) = text.trim().strip_suffix(WAKE_MESSAGE) else {
+/// Whether a jcode turn's new input is only wakes from `issued` (plus
+/// reminders jcode adds), so it must adopt instead of prompting. The matched
+/// tokens are used up.
+pub fn take_wake(texts: &[String], issued: &mut Vec<String>) -> bool {
+    let mut matched = Vec::new();
+    // Queued wakes of one source arrive joined by blank lines.
+    for part in texts.iter().flat_map(|text| text.split("\n\n")) {
+        if part.trim().is_empty() || part.trim_start().starts_with("<system-reminder>") {
+            continue;
+        }
+        match issued.iter().position(|token| is_wake_text(part, token)) {
+            Some(index) => matched.push(index),
+            None => return false,
+        }
+    }
+    if matched.is_empty() {
+        return false;
+    }
+    matched.sort_unstable();
+    matched.dedup();
+    for index in matched.into_iter().rev() {
+        issued.remove(index);
+    }
+    true
+}
+
+/// The wake alone, or behind one `[...]` tag such as a client's timestamp.
+fn is_wake_text(text: &str, token: &str) -> bool {
+    let Some(prefix) = text.trim().strip_suffix(wake_message(token).as_str()) else {
         return false;
     };
     let prefix = prefix.trim_end();
@@ -214,8 +231,12 @@ mod tests {
         turns.route_detached(started(), || true);
         let ask = json!({"type": "control_request", "request_id": "r1"});
         turns.route_detached(ask.clone(), || true);
+        let delta = json!({"type": "stream_event"});
+        turns.route_detached(delta.clone(), || true);
         assert!(turns.abandon(0).is_empty(), "stale timer");
         assert_eq!(turns.abandon(1), vec![ask.clone()]);
+        // Unadopted, token deltas are no longer kept.
+        turns.route_detached(delta, || true);
         // Later requests of the same turn are refused at once.
         assert_eq!(turns.route_detached(ask.clone(), || true).0, Some(ask));
         // The rest is still shown by the next turn.
@@ -250,23 +271,33 @@ mod tests {
 
     #[test]
     fn wake_input_detection() {
-        let wake = format!("[2026-12-02T07:08:46Z] {WAKE_MESSAGE}");
-        assert!(is_wake_input(std::slice::from_ref(&wake)));
-        assert!(is_wake_input(&[
-            wake.clone(),
-            "<system-reminder>x</system-reminder>".into()
-        ]));
-        assert!(!is_wake_input(&[wake, "please also fix the test".into()]));
-        assert!(!is_wake_input(&["hello".into()]));
-        // Quoting the wake is a real question.
-        assert!(!is_wake_input(&[format!(
-            "What does \"{WAKE_MESSAGE}\" mean?"
-        )]));
-        assert!(!is_wake_input(&[format!("[a] explain [b] {WAKE_MESSAGE}")]));
-        assert!(is_wake_input(&[format!(
-            "{WAKE_MESSAGE}\n\n{WAKE_MESSAGE}"
-        )]));
-        assert!(!is_wake_input(&[format!("Task done.\n\n{WAKE_MESSAGE}")]));
+        let issued = || vec!["t1".to_string(), "t2".to_string()];
+        let wake = format!("[2026-12-02T07:08:46Z] {}", wake_message("t1"));
+        let mut tokens = issued();
+        assert!(take_wake(std::slice::from_ref(&wake), &mut tokens));
+        assert_eq!(tokens, vec!["t2"], "a used wake is spent");
+        assert!(!take_wake(std::slice::from_ref(&wake), &mut tokens));
+        let mut tokens = issued();
+        assert!(take_wake(
+            &[wake.clone(), "<system-reminder>x</system-reminder>".into()],
+            &mut tokens
+        ));
+        let joined = format!("{}\n\n{}", wake_message("t1"), wake_message("t2"));
+        let mut tokens = issued();
+        assert!(take_wake(&[joined], &mut tokens) && tokens.is_empty());
+        for text in [
+            format!("{wake}\n\nplease also fix the test"),
+            "hello".to_string(),
+            // Unissued token, the bare notice, or a user's tag in front.
+            wake_message("t9"),
+            WAKE_MESSAGE.to_string(),
+            format!("What does \"{}\" mean?", wake_message("t1")),
+            format!("[a] explain [b] {}", wake_message("t1")),
+        ] {
+            let mut tokens = issued();
+            assert!(!take_wake(&[text.clone()], &mut tokens), "{text}");
+            assert_eq!(tokens, issued(), "nothing spent: {text}");
+        }
     }
 
     #[test]

@@ -15,6 +15,8 @@ first word of each user prompt:
                  tool, then a follow-up turn of the CLI's own (the real CLI)
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
+  selfdone    -> end the turn, then a self-started turn with no tool request
+  racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
@@ -435,6 +437,17 @@ def turn(msg):
                                      "params": {"name": "echo", "arguments": {"text": "late"},
                                                 "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
         assistant_text("ended")
+        result(user_uuid)
+    elif cmd == "selfdone":
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        assistant_text("continued")
+        result(None)
+    elif cmd == "racefollow":
+        assistant_text("follow")
+        result(None)
+        assistant_text("answer")
         result(user_uuid)
     elif cmd == "idlemcp":
         # A jcode tool call arrives after the turn ended (e.g. a background subagent).

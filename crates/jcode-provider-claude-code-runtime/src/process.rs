@@ -132,6 +132,10 @@ pub struct ChildHandle {
     /// Lines of turns Claude Code started while no turn was attached.
     /// Lock order: this, then `turn_tx`.
     self_turns: StdMutex<SelfTurns>,
+    /// Tokens of wakes sent and not yet adopted.
+    wake_tokens: StdMutex<Vec<String>>,
+    /// The CLI names the prompt on its results, so one naming none is its own.
+    labels_results: std::sync::atomic::AtomicBool,
 }
 
 impl ChildHandle {
@@ -235,13 +239,38 @@ impl ChildHandle {
         let Some(session_id) = lock(&self.launch.jcode_session).clone() else {
             return false;
         };
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        {
+            let mut tokens = lock(&self.wake_tokens);
+            // Wakes nobody delivers (e.g. external wake mode) must not pile up.
+            if tokens.len() >= 16 {
+                tokens.remove(0);
+            }
+            tokens.push(token.clone());
+        }
         jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
             jcode_base::bus::ProviderTurnStarted {
                 session_id,
-                message: crate::self_turn::WAKE_MESSAGE.to_string(),
+                message: crate::self_turn::wake_message(&token),
             },
         ));
         true
+    }
+
+    /// Whether a turn's new input is only wakes this child sent, which it
+    /// then counts as used.
+    pub fn take_wake(&self, texts: &[String]) -> bool {
+        crate::self_turn::take_wake(texts, &mut lock(&self.wake_tokens))
+    }
+
+    pub(crate) fn labels_results(&self) -> bool {
+        self.labels_results
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_labelled_result(&self) {
+        self.labels_results
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Send a line to the attached turn, else hold or return it for an idle
@@ -394,6 +423,8 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         stderr_tail: stderr_tail.clone(),
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
         self_turns: StdMutex::new(SelfTurns::default()),
+        wake_tokens: StdMutex::new(Vec::new()),
+        labels_results: std::sync::atomic::AtomicBool::new(false),
         launch,
         init: StdMutex::new(InitInfo::default()),
         exited: exited.clone(),

@@ -498,6 +498,8 @@ async fn rejected_follow_up_does_not_end_the_queued_prompt() {
     let provider = fake.provider();
     let events = run_turn(&provider, &[Message::user("queuedlimit")], None).await;
     assert!(text(&events).ends_with("answer"), "{events:?}");
+    // The server ends a request at any error.
+    assert!(errors(&events).is_empty(), "{events:?}");
     assert!(ended(&events), "{events:?}");
     provider.shutdown().await;
 }
@@ -530,24 +532,67 @@ async fn open_jcode_tool_call_is_answered_when_the_turn_ends() {
 /// A wake whose turn a prompt already showed ends cleanly and sends nothing.
 #[tokio::test]
 async fn stale_wake_ends_with_message_end_and_sends_nothing() {
+    use jcode_base::bus::{Bus, BusEvent};
     let fake = Fake::new();
     let provider = fake.provider();
     provider.bind_session("session-fake-stale");
-    run_turn(&provider, &[Message::user("text")], None).await;
-    let wake = "Claude Code continued on its own after a background task event.";
-    let messages = [
+    let mut bus = Bus::global().subscribe();
+    run_turn(&provider, &[Message::user("selfdone")], None).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-stale"
+        {
+            break event.message;
+        }
+    };
+    // A prompt runs first and shows the held turn.
+    let history = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
         Message::user("text"),
-        Message::assistant_text("Hello from fake claude"),
-        Message::user(wake),
+    ];
+    let events = run_turn(&provider, &history, None).await;
+    let shown = text(&events);
+    assert!(shown.contains("continued"), "{events:?}");
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("text"),
+        Message::assistant_text(&shown),
+        Message::user(&wake),
     ];
     let events = run_turn(&provider, &messages, None).await;
     assert!(ended(&events), "{events:?}");
+    assert!(text(&events).is_empty(), "{events:?}");
     let prompts = fake
         .inputs()
         .iter()
         .filter(|row| row["message"]["type"] == "user")
         .count();
-    assert_eq!(prompts, 1, "the stale wake is not sent to Claude Code");
+    assert_eq!(prompts, 2, "the stale wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
+/// The real CLI names the prompt on its results and not on its own turns'.
+/// Once it has, a result naming nothing does not end a prompt's turn, even
+/// when that turn's start was not seen while detached.
+#[tokio::test]
+async fn unnamed_result_does_not_end_a_prompt_once_the_cli_names_prompts() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("text")], None).await;
+    let messages = [
+        Message::user("text"),
+        Message::assistant_text("Hello from fake claude"),
+        Message::user("racefollow"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).ends_with("answer"), "{events:?}");
     provider.shutdown().await;
 }
 

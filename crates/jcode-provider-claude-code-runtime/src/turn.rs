@@ -83,6 +83,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     child.set_tools(tools);
     let self_started = child.attach_turn(line_tx);
     let adopt_only = user_line.is_none();
+    // The prompt whose result ends this turn; an adopting turn takes any.
+    let owner = (!adopt_only).then_some(turn_uuid.as_str());
     // Drop results left over from an earlier, cancelled turn.
     while results.try_recv().is_ok() {}
 
@@ -168,7 +170,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 // result that names our prompt is ours whatever its tag.
                 let foreign = (queued || (self_started_line && !adopt_only))
                     && !names_turn(&line, &turn_uuid);
-                if foreign && line["type"] == "result" {
+                if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
@@ -192,6 +194,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     events.push(StreamEvent::SessionId(session_id));
                 }
                 events.extend(outcome.events);
+                // The server ends a request at an error, so one from Claude
+                // Code's own turn must not reach ours.
+                if foreign {
+                    events.retain(|event| !matches!(event, StreamEvent::Error { .. }));
+                }
                 if !emit_all(out, events, &mut native_history).await {
                     break TurnEnd::Cancelled;
                 }
@@ -226,13 +233,36 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         // Claude Code ends a rejected turn itself. An interrupt would put a
         // false "[Request interrupted by user]" in its transcript, which the
         // model reads on the next turn (e.g. a reload's continuation).
-        child_usable =
-            match await_result(child, &mut line_rx, permission_mode, INTERRUPT_GRACE).await {
-                Some(usable) => usable,
-                None => interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await,
-            };
+        child_usable = match await_result(
+            child,
+            &mut line_rx,
+            permission_mode,
+            owner,
+            INTERRUPT_GRACE,
+        )
+        .await
+        {
+            Some(usable) => usable,
+            None => {
+                interrupt(
+                    child,
+                    &mut line_rx,
+                    &mut pending_tools,
+                    permission_mode,
+                    owner,
+                )
+                .await
+            }
+        };
     } else if end == TurnEnd::Cancelled {
-        child_usable = interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await;
+        child_usable = interrupt(
+            child,
+            &mut line_rx,
+            &mut pending_tools,
+            permission_mode,
+            owner,
+        )
+        .await;
     }
     // A background subagent's jcode tool call can still be open when the
     // turn ends. Late results are dropped by the next turn, so answer every
@@ -401,6 +431,23 @@ fn names_turn(line: &Value, turn_uuid: &str) -> bool {
         .is_some_and(|uuids| uuids.iter().any(|u| u.as_str() == Some(turn_uuid)))
 }
 
+/// Whether a `result` line ends the turn of prompt `owner` (`None`: any turn).
+/// Once the CLI has named a prompt on a result, one naming none is the CLI's
+/// own follow-up turn, never a prompt's.
+fn result_is_ours(child: &ChildHandle, line: &Value, owner: Option<&str>) -> bool {
+    let uuids = line["user_message_uuids"]
+        .as_array()
+        .filter(|uuids| !uuids.is_empty());
+    if uuids.is_some() {
+        child.note_labelled_result();
+    }
+    match (owner, uuids) {
+        (None, _) => true,
+        (Some(owner), Some(uuids)) => uuids.iter().any(|u| u.as_str() == Some(owner)),
+        (Some(_), None) => !child.labels_results(),
+    }
+}
+
 /// Answer every bridged jcode tool call still open with an error.
 async fn refuse_pending_tools(
     child: &Arc<ChildHandle>,
@@ -425,6 +472,7 @@ async fn interrupt(
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
     pending_tools: &mut PendingTools,
     permission_mode: &str,
+    owner: Option<&str>,
 ) -> bool {
     // Unblock tool calls jcode will no longer answer.
     refuse_pending_tools(child, pending_tools, "Cancelled by the user.").await;
@@ -440,7 +488,7 @@ async fn interrupt(
         child.shutdown().await;
         return false;
     }
-    match await_result(child, line_rx, permission_mode, INTERRUPT_GRACE).await {
+    match await_result(child, line_rx, permission_mode, owner, INTERRUPT_GRACE).await {
         Some(usable) => usable,
         None => {
             jcode_base::logging::warn(
@@ -452,13 +500,14 @@ async fn interrupt(
     }
 }
 
-/// Wait up to `grace` for the running turn's `result`, refusing new requests
-/// meanwhile. `Some(usable)` when the turn ended or the child exited, `None`
-/// on timeout.
+/// Wait up to `grace` for the `result` of `owner`'s turn (any turn's when
+/// `None`), refusing new requests meanwhile. `Some(usable)` when the turn ended
+/// or the child exited, `None` on timeout.
 async fn await_result(
     child: &Arc<ChildHandle>,
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
     permission_mode: &str,
+    owner: Option<&str>,
     grace: Duration,
 ) -> Option<bool> {
     let deadline = tokio::time::Instant::now() + grace;
@@ -466,7 +515,18 @@ async fn await_result(
         match tokio::time::timeout_at(deadline, line_rx.recv()).await {
             Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
-                    Some("result") => return Some(true),
+                    Some("result") if result_is_ours(child, &line, owner) => return Some(true),
+                    // A prompt still queued behind Claude Code's own turn may
+                    // be dropped with no result of its own.
+                    Some("command_lifecycle")
+                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
+                            && matches!(
+                                line["state"].as_str(),
+                                Some("cancelled" | "completed")
+                            ) =>
+                    {
+                        return Some(true);
+                    }
                     Some("control_request") => {
                         // Deny anything new while the turn winds down.
                         let mut ignored = HashMap::new();
