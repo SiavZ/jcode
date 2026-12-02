@@ -52,8 +52,13 @@ const LEDGER: &[(&str, Disposition)] = &[
     ("CancelSoftInterrupts", Covered),
     ("Clear", Covered),
     ("ClientDebugResponse", ClientInternal),
-    // Terminal focus/visibility hint that lets the daemon coarsen stream batching.
-    ("ClientFocus", ClientInternal),
+    (
+        "ClientFocus",
+        Gap(
+            "clients cannot report window focus or visibility, so an attached SDK \
+             client counts as focused and keeps the session's stream unbatched while hidden",
+        ),
+    ),
     (
         "CommStop",
         Gap(
