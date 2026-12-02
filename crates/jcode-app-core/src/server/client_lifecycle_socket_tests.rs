@@ -950,14 +950,44 @@ async fn sdk_socket_cancel_workflow(
 async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
     let _guard = crate::storage::lock_test_env();
     let _runtime = IsolatedRuntimeDir::new();
-    let session_id = "session_wake_recheck";
+    let agent = wake_test_agent("session_wake_recheck").await;
+    let (event, started) = start_wake(&agent, 92, "gone").await;
+    assert!(matches!(event, ServerEvent::Done { id: 92 }), "{event:?}");
+    assert!(!started, "no turn was started");
+}
+
+/// A wake forwarded while another turn still holds the session joins its
+/// queue instead of failing as "already processing".
+#[tokio::test]
+async fn wake_for_a_busy_session_joins_its_queue() {
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let agent = wake_test_agent("session_wake_busy").await;
+    let lease = agent.lock().await.claim_server_turn().expect("first turn");
+    let (event, started) = start_wake(&agent, 93, "live").await;
+    assert!(matches!(event, ServerEvent::Done { id: 93 }), "{event:?}");
+    assert!(!started, "no turn was started");
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let queued = queue.lock().unwrap();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].source, SoftInterruptSource::BackgroundTask);
+    drop(lease);
+}
+
+async fn wake_test_agent(session_id: &str) -> Arc<Mutex<Agent>> {
     // Any model call fails, so a turn would end in an Error, not Done.
     let provider: Arc<dyn Provider> = Arc::new(super::UsageLimitedStreamProvider);
     let registry = Registry::new(Arc::clone(&provider)).await;
     let session = crate::session::Session::create_with_id(session_id.to_string(), None, None);
-    let agent = Arc::new(Mutex::new(Agent::new_with_session(
+    Arc::new(Mutex::new(Agent::new_with_session(
         provider, registry, session, None,
-    )));
+    )))
+}
+
+/// Forward wake `token` as a client message; returns its terminal event and
+/// whether a turn started.
+async fn start_wake(agent: &Arc<Mutex<Agent>>, id: u64, token: &str) -> (ServerEvent, bool) {
+    let session_id = agent.lock().await.session_id().to_string();
     let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
     let swarm_members = Arc::new(RwLock::new(HashMap::new()));
     let swarms_by_id = Arc::new(RwLock::new(HashMap::new()));
@@ -969,22 +999,25 @@ async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
         (false, None, None, None);
     start_processing_message(
         ProcessingMessage {
-            id: 92,
+            id,
             jarvis_voice: false,
             server_failover: false,
-            content: format!("{} (wake gone)", jcode_message_types::PROVIDER_WAKE_MESSAGE),
+            content: format!(
+                "{} (wake {token})",
+                jcode_message_types::PROVIDER_WAKE_MESSAGE
+            ),
             images: Vec::new(),
             system_reminder: None,
             active_skill: None,
         },
-        session_id,
+        &session_id,
         &mut ProcessingState {
             client_is_processing: &mut processing,
             message_id: &mut message_id,
             session_id: &mut processing_session,
             task: &mut task,
         },
-        &agent,
+        agent,
         &client_tx,
         &processing_done_tx,
         Vec::new(),
@@ -1001,8 +1034,7 @@ async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
         .await
         .expect("terminal event")
         .expect("channel open");
-    assert!(matches!(event, ServerEvent::Done { id: 92 }), "{event:?}");
-    assert!(task.is_none() && !processing, "no turn was started");
+    (event, task.is_some() || processing)
 }
 
 /// A live wake forwarded while a turn waits for a usage-limit reset joins that

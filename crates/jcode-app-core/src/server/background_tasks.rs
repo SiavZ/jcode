@@ -465,7 +465,7 @@ pub(super) async fn dispatch_provider_turn_started(
     .await;
 }
 
-fn on_claude_code(agent: &crate::agent::Agent) -> bool {
+pub(super) fn on_claude_code(agent: &crate::agent::Agent) -> bool {
     matches!(
         agent.provider_handle().name(),
         "Claude Code" | "claude-code"

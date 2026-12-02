@@ -877,6 +877,24 @@ async fn resume_turn_after_usage_limit_inner(
             _ = ticket.token.cancelled() => return ResumeOutcome::Superseded,
             guard = Arc::clone(&agent).lock_owned() => guard,
         };
+        // A wake turn adopts output only Claude Code holds. After a provider
+        // switch during the wait, resuming would send the wake to the new
+        // model as a prompt, so the turn ends having done nothing.
+        if guard.last_message_role() == Some(crate::message::Role::User)
+            && guard
+                .last_message_text()
+                .is_some_and(jcode_message_types::is_provider_wake)
+            && !super::background_tasks::on_claude_code(&guard)
+        {
+            if let Err(error) = clear_current_wait(session_id, &generation) {
+                crate::logging::warn(&format!("Could not clear a dropped wake's wait: {error:#}"));
+            }
+            guard.end_turn_without_reply();
+            return ResumeOutcome::Completed {
+                guard,
+                completion_report: None,
+            };
+        }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,
             ResumeKind::ProviderOverload => overload_used += 1,

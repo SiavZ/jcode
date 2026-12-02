@@ -233,6 +233,18 @@ pub(super) async fn start_processing_message(
     let mut agent_guard = agent.lock().await;
     let turn_lease = match agent_guard.claim_server_turn() {
         Ok(lease) => lease,
+        // A wake forwarded as another turn ends joins that turn's queue; the
+        // runner started at its release delivers it.
+        Err(_) if images.is_empty() && jcode_message_types::is_provider_wake(&content) => {
+            agent_guard.queue_soft_interrupt(
+                content,
+                Vec::new(),
+                false,
+                SoftInterruptSource::BackgroundTask,
+            );
+            let _ = client_event_tx.send(ServerEvent::Done { id });
+            return;
+        }
         Err(error) => {
             let _ = client_event_tx.send(ServerEvent::Error {
                 server_resumes: false,

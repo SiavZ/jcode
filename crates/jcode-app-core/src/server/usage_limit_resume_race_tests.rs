@@ -8,6 +8,13 @@ use usage_limit_resume::ResumeOutcome;
 /// Run the real initial turn and resume driver, retaining its outcome so a
 /// superseded turn can be awaited without relying on an absent terminal event.
 async fn spawn_resume(fx: &Fixture) -> tokio::task::JoinHandle<ResumeOutcome> {
+    spawn_resume_of(fx, "[scheduled task] summarize the build log").await
+}
+
+async fn spawn_resume_of(
+    fx: &Fixture,
+    prompt: &'static str,
+) -> tokio::task::JoinHandle<ResumeOutcome> {
     let agent = fx.agent.clone();
     let session_id = fx.session_id.clone();
     let swarm = fx.ctx();
@@ -15,12 +22,7 @@ async fn spawn_resume(fx: &Fixture) -> tokio::task::JoinHandle<ResumeOutcome> {
     tokio::spawn(async move {
         let mut guard = agent.clone().lock_owned().await;
         let error = guard
-            .run_once_streaming_mpsc(
-                "[scheduled task] summarize the build log",
-                vec![],
-                None,
-                event_tx.clone(),
-            )
+            .run_once_streaming_mpsc(prompt, vec![], None, event_tx.clone())
             .await
             .expect_err("initial request must hit the usage limit");
         usage_limit_resume::resume_turn_after_usage_limit_with_publication(
@@ -201,4 +203,28 @@ async fn cancellation_during_provider_continuation_drops_future_and_releases_age
         .await
         .expect("new user message should run after cancellation");
     assert_eq!(provider.inner.calls(), 3);
+}
+
+/// A wake turn parked on a usage limit has nothing to resume once the session
+/// is on a provider other than Claude Code (the fixture's provider is not).
+#[tokio::test(start_paused = true)]
+async fn parked_wake_on_another_provider_ends_without_a_call() {
+    const WAKE: &str = concat!(
+        "Claude Code continued on its own after a background task event.",
+        " (wake t1)"
+    );
+    assert!(jcode_message_types::is_provider_wake(WAKE));
+    let provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(2)));
+    let fx = Fixture::new(&provider).await;
+    let task = spawn_resume_of(&fx, WAKE).await;
+    let ResumeOutcome::Completed {
+        guard,
+        completion_report,
+    } = finish(task).await
+    else {
+        panic!("the dropped wake completes quietly");
+    };
+    assert_eq!(provider.calls(), 1, "no resume request");
+    assert!(completion_report.is_none() && guard.last_turn_no_reply());
+    assert!(!usage_limit_resume::has_pending_resume(&fx.session_id));
 }
