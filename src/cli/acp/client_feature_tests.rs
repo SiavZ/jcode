@@ -174,10 +174,10 @@ async fn client_requests_resolve_errors_and_ignore_other_messages() {
     assert!(!runtime.route_client_response("not json"));
     let reply = json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32601,"message":"no"}});
     assert!(runtime.route_client_response(&reply.to_string()));
-    assert_eq!(
-        pending.await.unwrap().unwrap(),
-        None,
-        "an error is unanswered"
+    let error = pending.await.unwrap().unwrap_err().to_string();
+    assert!(
+        error.contains("-32601"),
+        "an error reply is an Err: {error}"
     );
     // A late answer to a request that already ended is consumed, never answered back.
     assert!(runtime.route_client_response(&reply.to_string()));

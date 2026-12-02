@@ -234,7 +234,8 @@ impl AcpRuntime {
                 .await
             {
                 Ok(session) => {
-                    let planning = permission::enable_tool_approval(&session).await;
+                    // Mid-prompt the new connection keeps answering for it.
+                    let planning = permission::set_tool_approval(&session, prompt).await;
                     session.ui_state.lock().await.planning_mode = planning;
                     *session
                         .always_allowed

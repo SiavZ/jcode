@@ -111,8 +111,9 @@ impl AcpRuntime {
     }
 
     /// Send `method` to the client for `session` and await its result. `None`
-    /// when it ends unanswered: the client returned an error, the session's
-    /// prompt was cancelled or closed, or the client disconnected.
+    /// when it ends unanswered: the session's prompt was cancelled or closed,
+    /// or the client disconnected. An error reply is `Err`: the client could
+    /// not handle the request, which is not the user's answer.
     pub(super) async fn request_client(
         &self,
         session: &DaemonSession,
@@ -138,8 +139,7 @@ impl AcpRuntime {
             return Ok(None);
         };
         if let Some(error) = response.get("error") {
-            crate::logging::warn(&format!("ACP {method} failed: {error}"));
-            return Ok(None);
+            anyhow::bail!("ACP {method} failed: {error}");
         }
         Ok(Some(response["result"].clone()))
     }
