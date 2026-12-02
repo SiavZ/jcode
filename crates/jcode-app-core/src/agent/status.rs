@@ -80,6 +80,21 @@ impl Agent {
         self.session.messages.last().map(|m| m.role.clone())
     }
 
+    /// Whether the input after the last assistant message holds a provider
+    /// wake (reminders may follow it), so the pending turn is a wake turn.
+    pub fn pending_input_has_wake(&self) -> bool {
+        self.session
+            .messages
+            .iter()
+            .rev()
+            .take_while(|message| message.role == Role::User)
+            .flat_map(|message| &message.content)
+            .any(|block| {
+                matches!(block, ContentBlock::Text { text, .. }
+                    if jcode_message_types::is_provider_wake(text))
+            })
+    }
+
     /// Get the text content of the last message (first Text block)
     pub fn last_message_text(&self) -> Option<&str> {
         self.session.messages.last().and_then(|m| {

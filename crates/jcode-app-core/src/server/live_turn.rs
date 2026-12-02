@@ -371,8 +371,6 @@ async fn spawn_reserved_live_turn(
             .is_ok()
             .then(|| agent.latest_assistant_text_after(start_message_index))
             .flatten();
-        // A deliberate empty reply (a stale provider wake) did no work.
-        let quiet = result.is_ok() && agent.last_turn_no_reply();
         // A usage limit that resets later is a pause, not a failure: wait for
         // the reset and continue the same turn (bounded, see
         // usage_limit_resume). Other errors and panics fail as before.
@@ -413,6 +411,12 @@ async fn spawn_reserved_live_turn(
             }
             Ok(()) => (Ok(()), completion_report, Some(agent)),
         };
+        // A deliberate empty reply (a stale provider wake, also one dropped
+        // at a usage-limit resume) did no work.
+        let quiet = result.is_ok()
+            && reservation
+                .as_ref()
+                .is_some_and(|agent| agent.last_turn_no_reply());
         // Keep the reservation until after the terminal status is published.
         // Releasing it earlier lets a follow-up wake reserve the agent and
         // publish `running`, which this turn's later `ready`/`failed` would
@@ -661,11 +665,21 @@ pub(super) fn run_stranded_background_completions(
     agent: Arc<tokio::sync::Mutex<Agent>>,
     swarm: LiveTurnSwarmContext,
 ) -> futures::future::BoxFuture<'static, ()> {
-    use jcode_agent_runtime::SoftInterruptSource;
     Box::pin(async move {
         let Ok(agent) = agent.try_lock_owned() else {
             return; // Its holder's turn drains the queue.
         };
+        run_stranded_locked(session_id, agent, swarm).await;
+    })
+}
+
+fn run_stranded_locked(
+    session_id: String,
+    agent: tokio::sync::OwnedMutexGuard<Agent>,
+    swarm: LiveTurnSwarmContext,
+) -> futures::future::BoxFuture<'static, ()> {
+    use jcode_agent_runtime::SoftInterruptSource;
+    Box::pin(async move {
         // A session refusing automatic turns (e.g. a pending usage-limit
         // resume), or one that moved elsewhere or is a stale copy, keeps them
         // queued for whichever copy can run them.
@@ -736,7 +750,10 @@ pub(super) fn spawn_stranded_background_completions_after_release(
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         released.await;
-        run_stranded_background_completions(session_id, agent, swarm).await;
+        // Waits for the mutex: its holder may be no turn at all (a client
+        // queuing a wake), so nothing else would drain what it queued.
+        let agent = agent.lock_owned().await;
+        run_stranded_locked(session_id, agent, swarm).await;
     })
 }
 

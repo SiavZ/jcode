@@ -553,6 +553,46 @@ async fn stranded_completion_starts_after_the_client_releases_the_finished_turn(
     .expect("the stranded completion must start a follow-up turn");
 }
 
+/// A client queuing a wake holds the agent mutex, but runs no turn that
+/// would drain it; the runner waits for the mutex instead of giving up.
+#[tokio::test]
+async fn stranded_wake_starts_after_a_client_queued_it_under_the_mutex() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let released = {
+        let lease = agent.lock().await.claim_server_turn().unwrap();
+        lease.released()
+    };
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let forwarding_client = agent.lock().await;
+    let follow_up = spawn_stranded_background_completions_after_release(
+        released,
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-3".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    drop(forwarding_client);
+    follow_up.await.unwrap();
+    assert!(queue.lock().unwrap().is_empty(), "the runner took the wake");
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the

@@ -880,12 +880,7 @@ async fn resume_turn_after_usage_limit_inner(
         // A wake turn adopts output only Claude Code holds. After a provider
         // switch during the wait, resuming would send the wake to the new
         // model as a prompt, so the turn ends having done nothing.
-        if guard.last_message_role() == Some(crate::message::Role::User)
-            && guard
-                .last_message_text()
-                .is_some_and(jcode_message_types::is_provider_wake)
-            && !super::background_tasks::on_claude_code(&guard)
-        {
+        if guard.pending_input_has_wake() && !super::background_tasks::on_claude_code(&guard) {
             if let Err(error) = clear_current_wait(session_id, &generation) {
                 crate::logging::warn(&format!("Could not clear a dropped wake's wait: {error:#}"));
             }
