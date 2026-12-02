@@ -1125,7 +1125,8 @@ fn test_tui_openai_compatible_empty_catalog_does_not_switch_to_profile_default()
                     panic!("empty local catalog must not publish final login failure: {login:?}")
                 }
                 Ok(Ok(crate::bus::BusEvent::UiActivity(activity)))
-                    if activity.message.contains("Model Discovery Still Updating") =>
+                    if activity.session_id.as_deref() == Some(own_session.as_str())
+                        && activity.message.contains("Model Discovery Still Updating") =>
                 {
                     break activity;
                 }
