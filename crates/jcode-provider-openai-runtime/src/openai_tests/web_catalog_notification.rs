@@ -20,6 +20,10 @@ async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes(
     jcode_base::bus::reset_models_updated_publish_state_for_tests();
     let bus = Bus::global();
     let mut updates = bus.subscribe();
+    // The provider fixes its API base at construction, so point it at the fixture first.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    let _api_base = EnvVarGuard::set("JCODE_OPENAI_API_BASE", &base);
     let provider = OpenAIProvider::new(api_key_creds("sk-delayed-browser-test"));
     let routes = MultiProvider::from_auth_status(Default::default());
     let has_web = |items: Vec<jcode_base::provider::ModelRoute>| {
@@ -38,9 +42,6 @@ async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes(
         Ok(models)
     });
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}/v1", listener.local_addr().unwrap());
-    let _api_base = EnvVarGuard::set("JCODE_OPENAI_API_BASE", &base);
     let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
         let mut bytes = [0; 8192];
