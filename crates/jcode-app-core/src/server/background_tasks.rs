@@ -509,7 +509,14 @@ async fn deliver_wake_message(
     }
     let agent = sessions.read().await.get(session_id).cloned();
     if let Some(agent) = agent {
-        run_stranded_background_completions(session_id.to_string(), agent, swarm).await;
+        // Waits for the mutex in its own task: a brief holder, such as a
+        // settings request, runs no turn that would drain the queue.
+        super::live_turn::spawn_stranded_background_completions_after_release(
+            std::future::ready(()),
+            session_id.to_string(),
+            agent,
+            swarm,
+        );
     }
 }
 

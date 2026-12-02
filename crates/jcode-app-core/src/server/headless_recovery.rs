@@ -1,6 +1,6 @@
 //! Reconstruct headless runtimes, then hand their unfinished turns to the same
 //! publication, retry, and completion machinery used by ordinary server wakes.
-use super::live_turn::{LiveTurnSwarmContext, complete_live_turn};
+use super::live_turn::{LiveTurnSwarmContext, finish_live_turn};
 use super::usage_limit_resume::{ResumeOutcome, ResumeState};
 use super::*;
 
@@ -367,11 +367,17 @@ async fn spawn_wait_restore(
             ResumeOutcome::NotUsageLimit { error, guard } => (Err((error, None)), None, guard),
             ResumeOutcome::Superseded => return,
         };
-        complete_live_turn(
+        // A restored wake the resume dropped did no work (see live_turn).
+        let quiet = result.is_ok()
+            && reservation
+                .as_ref()
+                .is_some_and(|agent| agent.last_turn_no_reply());
+        finish_live_turn(
             &session_id,
             &publication,
             result,
             report,
+            quiet,
             crate::protocol::TurnStopReason::Failure,
             &event_tx,
             &swarm,

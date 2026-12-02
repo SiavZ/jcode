@@ -240,3 +240,24 @@ async fn parked_wake_on_another_provider_ends_without_a_call() {
     assert!(completion_report.is_none() && guard.last_turn_no_reply());
     assert!(!usage_limit_resume::has_pending_resume(&fx.session_id));
 }
+
+/// A wake dropped earlier stays in history; a later task parked on a usage
+/// limit still resumes.
+#[tokio::test(start_paused = true)]
+async fn earlier_dropped_wake_does_not_cancel_a_later_resume() {
+    let provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(2)));
+    let fx = Fixture::new(&provider).await;
+    fx.agent
+        .lock()
+        .await
+        .append_user_context_message(
+            &format!("{} (wake t0)", jcode_message_types::PROVIDER_WAKE_MESSAGE),
+            Vec::new(),
+        )
+        .unwrap();
+    let ResumeOutcome::Completed { guard, .. } = finish(spawn_resume(&fx).await).await else {
+        panic!("the task resumes and completes");
+    };
+    assert_eq!(provider.calls(), 2, "the task resumed");
+    assert!(!guard.last_turn_no_reply());
+}

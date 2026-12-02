@@ -593,6 +593,44 @@ async fn stranded_wake_starts_after_a_client_queued_it_under_the_mutex() {
     assert!(queue.lock().unwrap().is_empty(), "the runner took the wake");
 }
 
+/// A message queued while a request that runs no turn (e.g. saving a
+/// setting) holds the agent mutex is delivered once that request ends.
+#[tokio::test]
+async fn message_queued_behind_a_settings_lock_is_delivered() {
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let settings_request = agent.lock().await;
+    super::super::background_tasks::dispatch_peer_message(
+        &crate::bus::PeerMessageReceived {
+            session_id: id.clone(),
+            notification: "<channel source=\"claude-peers\" from_id=\"p\">hi</channel>".into(),
+        },
+        &sessions,
+        &queues,
+        swarm,
+    )
+    .await;
+    assert_eq!(queue.lock().unwrap().len(), 1);
+    drop(settings_request);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the queued message must be delivered");
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the
