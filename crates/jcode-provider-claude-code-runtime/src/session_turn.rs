@@ -137,7 +137,7 @@ impl ClaudeCodeProvider {
                 child.restore_wakes(spent_wakes.unwrap_or_default());
                 let _ = out
                     .send(Ok(StreamEvent::MessageEnd {
-                        stop_reason: Some("end_turn".into()),
+                        stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
                     }))
                     .await;
                 return;
@@ -193,7 +193,7 @@ impl ClaudeCodeProvider {
                     // the wake to a new one as a prompt.
                     let _ = out
                         .send(Ok(StreamEvent::MessageEnd {
-                            stop_reason: Some("end_turn".into()),
+                            stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
                         }))
                         .await;
                     return;

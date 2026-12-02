@@ -620,6 +620,14 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
     let events = run_turn(&provider, &messages, None).await;
     assert!(ended(&events), "{events:?}");
     assert!(text(&events).is_empty(), "{events:?}");
+    // Final as it is: jcode must not retry it as a failed empty response.
+    assert!(
+        events.iter().any(
+            |e| matches!(e, StreamEvent::MessageEnd { stop_reason: Some(r) }
+            if r == jcode_message_types::NO_REPLY_STOP_REASON)
+        ),
+        "{events:?}"
+    );
     let prompts = fake
         .inputs()
         .iter()

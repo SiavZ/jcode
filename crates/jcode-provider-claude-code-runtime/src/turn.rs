@@ -115,7 +115,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     if adopt_only && !self_started {
         let _ = out
             .send(Ok(StreamEvent::MessageEnd {
-                stop_reason: Some("end_turn".into()),
+                stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
             }))
             .await;
         process::detach_turn(child, &mut line_rx).await;

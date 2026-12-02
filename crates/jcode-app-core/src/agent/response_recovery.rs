@@ -195,7 +195,10 @@ impl Agent {
         stop_reason: Option<&str>,
         attempts: &mut u32,
     ) -> Result<bool> {
-        if !visible_text_empty || !prompt_has_recent_tool_result {
+        if !visible_text_empty
+            || !prompt_has_recent_tool_result
+            || stop_reason == Some(jcode_message_types::NO_REPLY_STOP_REASON)
+        {
             return Ok(false);
         }
         // A model-side refusal is deliberate; retrying it just burns tokens.

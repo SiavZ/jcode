@@ -2766,6 +2766,17 @@ async fn empty_post_tool_response_is_retried_in_shared_helper() {
         .expect("helper must not error");
     assert!(!retried);
 
+    // A provider's deliberate empty reply is final.
+    let retried = agent
+        .maybe_continue_empty_post_tool_response(
+            true,
+            true,
+            Some(jcode_message_types::NO_REPLY_STOP_REASON),
+            &mut attempts,
+        )
+        .unwrap();
+    assert!(!retried);
+
     // Visible output or no recent tool result: no retry.
     assert!(
         !agent

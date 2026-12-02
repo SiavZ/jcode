@@ -804,6 +804,11 @@ impl std::fmt::Display for ConnectionPhase {
     }
 }
 
+/// `MessageEnd` stop reason of a provider turn that deliberately has nothing
+/// to say (e.g. a Claude Code wake whose output was already shown). Its empty
+/// reply is final, never an upstream failure to retry.
+pub const NO_REPLY_STOP_REASON: &str = "no_reply";
+
 /// Streaming event from provider.
 #[derive(Debug, Clone)]
 pub enum StreamEvent {
