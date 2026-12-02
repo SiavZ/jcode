@@ -654,34 +654,32 @@ fn test_new_local_session_does_not_run_post_login_model_refresh() {
 
 #[test]
 fn test_tui_api_key_auth_refreshes_catalog_shows_diff_without_opening_picker() {
-    ensure_test_jcode_home_if_unset();
-    clear_persisted_test_ui_state();
-    crate::tui::ui::clear_test_render_state_for_tests();
+    with_temp_jcode_home(|| {
+        let _activation_env = AuthEnvSnapshot(std::env::vars_os().collect());
+        clear_persisted_test_ui_state();
+        crate::tui::ui::clear_test_render_state_for_tests();
 
-    let provider = AuthUxStateSpaceProvider {
-        authed: StdArc::new(AtomicBool::new(false)),
-        refreshes: StdArc::new(AtomicUsize::new(0)),
-        model: StdArc::new(StdMutex::new("pre-auth-model".to_string())),
-        set_model_requests: StdArc::new(StdMutex::new(Vec::new())),
-        provider_id: "state-space",
-        provider_label: "StateSpace",
-        models: &["state-space-alpha", "state-space-beta"],
-        include_wrong_profile_first: true,
-        include_generic_profile_duplicate: false,
-    };
-    let refreshes = provider.refreshes.clone();
-    let provider: Arc<dyn Provider> = Arc::new(provider);
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let registry = rt.block_on(crate::tool::Registry::new(provider.clone()));
-    let mut app = App::new_for_test_harness(provider, registry);
-    app.queue_mode = false;
-    app.diff_mode = crate::config::DiffDisplayMode::Inline;
+        let provider = AuthUxStateSpaceProvider {
+            authed: StdArc::new(AtomicBool::new(false)),
+            refreshes: StdArc::new(AtomicUsize::new(0)),
+            model: StdArc::new(StdMutex::new("pre-auth-model".to_string())),
+            set_model_requests: StdArc::new(StdMutex::new(Vec::new())),
+            provider_id: "state-space",
+            provider_label: "StateSpace",
+            models: &["state-space-alpha", "state-space-beta"],
+            include_wrong_profile_first: true,
+            include_generic_profile_duplicate: false,
+        };
+        let refreshes = provider.refreshes.clone();
+        let provider: Arc<dyn Provider> = Arc::new(provider);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let registry = rt.block_on(crate::tool::Registry::new(provider.clone()));
+        let mut app = App::new_for_test_harness(provider, registry);
+        app.queue_mode = false;
+        app.diff_mode = crate::config::DiffDisplayMode::Inline;
 
-    let mut bus_rx = crate::bus::Bus::global().subscribe();
-    while bus_rx.try_recv().is_ok() {}
-    {
-        // Keep synthetic broadcasts out of other fixtures holding the env lock.
-        let _noise_lock = crate::storage::lock_test_env();
+        let mut bus_rx = crate::bus::Bus::global().subscribe();
+        while bus_rx.try_recv().is_ok() {}
         crate::bus::Bus::global().publish(crate::bus::BusEvent::ProviderModelActivated {
             session_id: "other-fixture-session".into(),
             model: "foreign-fixture-model".into(),
@@ -689,24 +687,23 @@ fn test_tui_api_key_auth_refreshes_catalog_shows_diff_without_opening_picker() {
             message: "foreign fixture activation".into(),
             open_picker: false,
         });
-    }
 
-    let _guard = rt.enter();
-    app.start_openai_compatible_post_login_activation(
-        "state-space".to_string(),
-        "StateSpace".to_string(),
-    );
-    assert_eq!(
-        app.status_notice(),
-        Some("StateSpace: fetching models...".to_string())
-    );
-    assert!(
-        app.inline_interactive_state.is_none(),
-        "auth-triggered discovery should not open /model automatically"
-    );
+        let _guard = rt.enter();
+        app.start_openai_compatible_post_login_activation(
+            "state-space".to_string(),
+            "StateSpace".to_string(),
+        );
+        assert_eq!(
+            app.status_notice(),
+            Some("StateSpace: fetching models...".to_string())
+        );
+        assert!(
+            app.inline_interactive_state.is_none(),
+            "auth-triggered discovery should not open /model automatically"
+        );
 
-    let own_session = app.session.id.clone();
-    let activation = rt.block_on(async {
+        let own_session = app.session.id.clone();
+        let activation = rt.block_on(async {
         loop {
             match tokio::time::timeout(Duration::from_secs(2), bus_rx.recv()).await {
                 Ok(Ok(event @ crate::bus::BusEvent::ProviderModelActivated { .. }))
@@ -716,34 +713,35 @@ fn test_tui_api_key_auth_refreshes_catalog_shows_diff_without_opening_picker() {
             }
         }
     });
-    assert_eq!(
-        refreshes.load(Ordering::SeqCst),
-        1,
-        "auth completion must refresh the model catalog exactly once"
-    );
+        assert_eq!(
+            refreshes.load(Ordering::SeqCst),
+            1,
+            "auth completion must refresh the model catalog exactly once"
+        );
 
-    super::local::handle_bus_event(&mut app, Ok(activation));
-    assert!(
-        app.inline_interactive_state.is_none(),
-        "activation completion should still not open /model automatically"
-    );
-    assert_eq!(app.session.model.as_deref(), Some("state-space-alpha"));
-    let last = app.display_messages.last().expect("activation message");
-    assert!(last.content.contains("Added models:"));
-    assert!(last.content.contains("state-space-alpha"));
-    assert!(last.content.contains("state-space-beta"));
-    assert!(last.content.contains("Use /model"));
-    assert!(!last.content.contains("model picker is open"));
+        super::local::handle_bus_event(&mut app, Ok(activation));
+        assert!(
+            app.inline_interactive_state.is_none(),
+            "activation completion should still not open /model automatically"
+        );
+        assert_eq!(app.session.model.as_deref(), Some("state-space-alpha"));
+        let last = app.display_messages.last().expect("activation message");
+        assert!(last.content.contains("Added models:"));
+        assert!(last.content.contains("state-space-alpha"));
+        assert!(last.content.contains("state-space-beta"));
+        assert!(last.content.contains("Use /model"));
+        assert!(!last.content.contains("model picker is open"));
 
-    assert!(super::model_context::handle_model_command(
-        &mut app,
-        "/model state-space-beta"
-    ));
-    assert_eq!(app.session.model.as_deref(), Some("state-space-beta"));
-    assert_eq!(
-        app.status_notice(),
-        Some("Model → state-space-beta".to_string())
-    );
+        assert!(super::model_context::handle_model_command(
+            &mut app,
+            "/model state-space-beta"
+        ));
+        assert_eq!(app.session.model.as_deref(), Some("state-space-beta"));
+        assert_eq!(
+            app.status_notice(),
+            Some("Model → state-space-beta".to_string())
+        );
+    });
 }
 
 #[test]
@@ -1075,26 +1073,25 @@ fn test_tui_cerebras_paste_key_lifecycle_has_no_degraded_success_messages() {
 
 #[test]
 fn test_tui_openai_compatible_empty_catalog_does_not_switch_to_profile_default() {
-    ensure_test_jcode_home_if_unset();
-    clear_persisted_test_ui_state();
-    crate::tui::ui::clear_test_render_state_for_tests();
+    with_temp_jcode_home(|| {
+        let _activation_env = AuthEnvSnapshot(std::env::vars_os().collect());
+        clear_persisted_test_ui_state();
+        crate::tui::ui::clear_test_render_state_for_tests();
 
-    let refreshes = StdArc::new(AtomicUsize::new(0));
-    let set_model_attempts = StdArc::new(AtomicUsize::new(0));
-    let provider: Arc<dyn Provider> = Arc::new(EmptyPostLoginCatalogProvider {
-        refreshes: StdArc::clone(&refreshes),
-        set_model_attempts: StdArc::clone(&set_model_attempts),
-    });
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let registry = rt.block_on(crate::tool::Registry::new(provider.clone()));
-    let mut app = App::new_for_test_harness(provider, registry);
-    app.queue_mode = false;
-    app.diff_mode = crate::config::DiffDisplayMode::Inline;
+        let refreshes = StdArc::new(AtomicUsize::new(0));
+        let set_model_attempts = StdArc::new(AtomicUsize::new(0));
+        let provider: Arc<dyn Provider> = Arc::new(EmptyPostLoginCatalogProvider {
+            refreshes: StdArc::clone(&refreshes),
+            set_model_attempts: StdArc::clone(&set_model_attempts),
+        });
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let registry = rt.block_on(crate::tool::Registry::new(provider.clone()));
+        let mut app = App::new_for_test_harness(provider, registry);
+        app.queue_mode = false;
+        app.diff_mode = crate::config::DiffDisplayMode::Inline;
 
-    let mut bus_rx = crate::bus::Bus::global().subscribe();
-    while bus_rx.try_recv().is_ok() {}
-    {
-        let _noise_lock = crate::storage::lock_test_env();
+        let mut bus_rx = crate::bus::Bus::global().subscribe();
+        while bus_rx.try_recv().is_ok() {}
         crate::bus::Bus::global().publish(crate::bus::BusEvent::ProviderModelActivated {
             session_id: "other-fixture-session".into(),
             model: "foreign-fixture-model".into(),
@@ -1102,51 +1099,61 @@ fn test_tui_openai_compatible_empty_catalog_does_not_switch_to_profile_default()
             message: "foreign fixture activation".into(),
             open_picker: false,
         });
-    }
 
-    let _guard = rt.enter();
-    app.start_openai_compatible_post_login_activation(
-        "cerebras".to_string(),
-        "Cerebras".to_string(),
-    );
+        crate::bus::Bus::global().publish(crate::bus::BusEvent::UiActivity(
+            crate::bus::UiActivity::new(
+                Some("other-fixture-session".into()),
+                crate::bus::UiActivityKind::Catalog,
+                "Model Discovery Still Updating: foreign fixture",
+                None::<String>,
+            ),
+        ));
+        let _guard = rt.enter();
+        app.start_openai_compatible_post_login_activation(
+            "cerebras".to_string(),
+            "Cerebras".to_string(),
+        );
 
-    let own_session = app.session.id.clone();
-    let activity = rt.block_on(async {
-        loop {
-            match tokio::time::timeout(Duration::from_secs(2), bus_rx.recv()).await {
-                Ok(Ok(crate::bus::BusEvent::ProviderModelActivated { session_id, .. }))
-                    if session_id == own_session =>
-                {
-                    panic!("empty catalog must not activate a provider model")
+        let own_session = app.session.id.clone();
+        let activity = rt.block_on(async {
+            loop {
+                match tokio::time::timeout(Duration::from_secs(2), bus_rx.recv()).await {
+                    Ok(Ok(crate::bus::BusEvent::ProviderModelActivated { session_id, .. }))
+                        if session_id == own_session =>
+                    {
+                        panic!("empty catalog must not activate a provider model")
+                    }
+                    Ok(Ok(crate::bus::BusEvent::LoginCompleted(login)))
+                        if login.provider == "Cerebras" =>
+                    {
+                        panic!(
+                            "empty local catalog must not publish final login failure: {login:?}"
+                        )
+                    }
+                    Ok(Ok(crate::bus::BusEvent::UiActivity(activity)))
+                        if activity.session_id.as_deref() == Some(own_session.as_str())
+                            && activity.message.contains("Model Discovery Still Updating") =>
+                    {
+                        break activity;
+                    }
+                    Ok(Ok(_)) => continue,
+                    other => panic!("expected pending catalog activity, got {other:?}"),
                 }
-                Ok(Ok(crate::bus::BusEvent::LoginCompleted(login)))
-                    if login.provider == "Cerebras" =>
-                {
-                    panic!("empty local catalog must not publish final login failure: {login:?}")
-                }
-                Ok(Ok(crate::bus::BusEvent::UiActivity(activity)))
-                    if activity.session_id.as_deref() == Some(own_session.as_str())
-                        && activity.message.contains("Model Discovery Still Updating") =>
-                {
-                    break activity;
-                }
-                Ok(Ok(_)) => continue,
-                other => panic!("expected pending catalog activity, got {other:?}"),
             }
-        }
-    });
+        });
 
-    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        set_model_attempts.load(Ordering::SeqCst),
-        0,
-        "post-login activation must not try the metadata default when the catalog has no selectable route"
-    );
-    assert!(activity.message.contains("Saved credentials are active"));
-    assert!(activity.message.contains("Jcode is still processing"));
-    assert!(!activity.message.contains("did not switch models"));
-    assert!(!activity.message.contains("documented default"));
-    assert!(!activity.message.contains("qwen-3-coder-480b"));
+        assert_eq!(refreshes.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            set_model_attempts.load(Ordering::SeqCst),
+            0,
+            "post-login activation must not try the metadata default when the catalog has no selectable route"
+        );
+        assert!(activity.message.contains("Saved credentials are active"));
+        assert!(activity.message.contains("Jcode is still processing"));
+        assert!(!activity.message.contains("did not switch models"));
+        assert!(!activity.message.contains("documented default"));
+        assert!(!activity.message.contains("qwen-3-coder-480b"));
+    });
 }
 
 #[test]

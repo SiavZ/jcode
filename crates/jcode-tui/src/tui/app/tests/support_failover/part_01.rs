@@ -480,6 +480,25 @@ impl Drop for EnvRestoreGuard {
     }
 }
 
+// Auth callbacks hold the common env lock and may introduce arbitrary keys.
+struct AuthEnvSnapshot(Vec<(std::ffi::OsString, std::ffi::OsString)>);
+
+impl Drop for AuthEnvSnapshot {
+    fn drop(&mut self) {
+        let saved: std::collections::HashMap<_, _> = self.0.drain(..).collect();
+        for (key, _) in std::env::vars_os() {
+            if !saved.contains_key(&key) {
+                crate::env::remove_var(&key);
+            }
+        }
+        for (key, value) in saved {
+            if std::env::var_os(&key).as_ref() != Some(&value) {
+                crate::env::set_var(&key, value);
+            }
+        }
+    }
+}
+
 fn with_temp_jcode_home<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
     let _provider_env = ProviderEnvGuard::clear();
@@ -507,6 +526,39 @@ fn with_temp_jcode_home<T>(f: impl FnOnce() -> T) -> T {
     // test, which is process-global state shared across this suite.
     crate::config::invalidate_config_cache();
     result
+}
+
+#[test]
+fn auth_callback_environment_restores_unknown_values_on_return_and_unwind() {
+    with_temp_jcode_home(|| {
+        let _restore = EnvRestoreGuard::capture([
+            "JCODE_TUI_SNAPSHOT_EXISTING",
+            "JCODE_TUI_SNAPSHOT_REMOVED",
+            "JCODE_TUI_SNAPSHOT_ADDED",
+        ]);
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "outer-界");
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_REMOVED", "outer");
+        crate::env::remove_var("JCODE_TUI_SNAPSHOT_ADDED");
+        for panic in [false, true] {
+            let result = std::panic::catch_unwind(|| {
+                let _scope = AuthEnvSnapshot(std::env::vars_os().collect());
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "changed");
+                crate::env::remove_var("JCODE_TUI_SNAPSHOT_REMOVED");
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_ADDED", "new");
+                assert!(!panic, "exercise callback unwind");
+            });
+            assert_eq!(result.is_err(), panic);
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_EXISTING").unwrap(),
+                "outer-界"
+            );
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_REMOVED").unwrap(),
+                "outer"
+            );
+            assert!(std::env::var_os("JCODE_TUI_SNAPSHOT_ADDED").is_none());
+        }
+    });
 }
 
 /// Run `f` in a hermetic `JCODE_HOME` with reasoning display pinned to
