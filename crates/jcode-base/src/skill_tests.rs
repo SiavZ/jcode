@@ -66,6 +66,37 @@ fn reloading_skill_replaces_only_the_mutated_snapshot() {
     assert!(snapshot.get("reloadable").is_some());
 }
 
+/// Points `JCODE_HOME` at an empty temp dir for the test's lifetime, so
+/// global skills and Claude plugins resolve there instead of the real home.
+struct IsolatedHome {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    previous: Option<std::ffi::OsString>,
+    dir: tempfile::TempDir,
+}
+
+impl IsolatedHome {
+    fn new() -> Self {
+        let lock = crate::storage::lock_test_env();
+        let dir = tempfile::tempdir().unwrap();
+        let previous = std::env::var_os("JCODE_HOME");
+        crate::env::set_var("JCODE_HOME", dir.path());
+        Self {
+            _lock: lock,
+            previous,
+            dir,
+        }
+    }
+}
+
+impl Drop for IsolatedHome {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => crate::env::set_var("JCODE_HOME", value),
+            None => crate::env::remove_var("JCODE_HOME"),
+        }
+    }
+}
+
 fn test_skill(name: &str, description: &str, content: &str) -> Skill {
     Skill {
         name: name.to_string(),
@@ -286,6 +317,7 @@ fn skill_as_memory_entry_formats_invocation_and_prompt() {
 
 #[test]
 fn project_skill_precedence_covers_all_source_combinations() {
+    let _home = IsolatedHome::new();
     let scopes = [".jcode", ".agents", ".claude"];
     for mask in 1u32..8 {
         let temp = tempfile::tempdir().expect("tempdir");
@@ -321,19 +353,8 @@ fn project_skill_precedence_covers_all_source_combinations() {
 
 #[test]
 fn global_skill_precedence_is_identical_on_load_and_reload() {
-    let _guard = crate::storage::lock_test_env();
-    struct RestoreHome(Option<std::ffi::OsString>);
-    impl Drop for RestoreHome {
-        fn drop(&mut self) {
-            match self.0.take() {
-                Some(value) => crate::env::set_var("JCODE_HOME", value),
-                None => crate::env::remove_var("JCODE_HOME"),
-            }
-        }
-    }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
-    let temp = tempfile::tempdir().unwrap();
-    crate::env::set_var("JCODE_HOME", temp.path());
+    let home = IsolatedHome::new();
+    let temp = &home.dir;
     let install = temp
         .path()
         .join("external/.claude/plugins/cache/test/plugin/1");
@@ -372,6 +393,7 @@ fn global_skill_precedence_is_identical_on_load_and_reload() {
 
 #[test]
 fn load_for_working_dir_reads_project_local_jcode_skills() {
+    let _home = IsolatedHome::new();
     let temp = tempfile::tempdir().expect("tempdir");
     write_test_skill(temp.path(), ".jcode", "wd-only");
 
@@ -386,6 +408,7 @@ fn load_for_working_dir_reads_project_local_jcode_skills() {
 
 #[test]
 fn load_for_working_dir_reads_project_local_agents_skills() {
+    let _home = IsolatedHome::new();
     let temp = tempfile::tempdir().expect("tempdir");
     write_test_skill(temp.path(), ".agents", "agents-only");
 
@@ -508,6 +531,7 @@ fn malformed_skill_does_not_block_directory_loaders() {
 
 #[test]
 fn project_overlay_is_session_scoped_and_composes_over_globals() {
+    let _home = IsolatedHome::new();
     let temp = tempfile::tempdir().expect("tempdir");
     write_test_skill(temp.path(), ".jcode", "session-skill");
 
@@ -540,8 +564,8 @@ fn project_overlay_is_session_scoped_and_composes_over_globals() {
 
 #[test]
 fn reload_global_excludes_project_local_skills() {
-    // chdir is process-global; serialize with other env-sensitive tests.
-    let _env_guard = crate::storage::lock_test_env();
+    // chdir is process-global; the guard also serializes env-sensitive tests.
+    let _home = IsolatedHome::new();
     let temp = tempfile::tempdir().expect("tempdir");
     write_test_skill(temp.path(), ".jcode", "session-skill");
 
