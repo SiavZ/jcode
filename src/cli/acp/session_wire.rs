@@ -209,11 +209,12 @@ impl DaemonSession {
         let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut *line).await?;
-        let line = String::from_utf8(std::mem::take(&mut *line))?;
         // A frame cut short by EOF: the daemon died mid-write.
-        if n == 0 || !line.ends_with('\n') {
+        if n == 0 || line.last() != Some(&b'\n') {
+            line.clear();
             anyhow::bail!("Jcode daemon disconnected");
         }
+        let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
         Ok(super::super::commands::unwrap_turn_event(event))

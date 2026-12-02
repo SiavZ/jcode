@@ -130,6 +130,8 @@ impl AcpRuntime {
         let mut reloading = false;
         let mut held = Vec::new();
         let mut held_until = tokio::time::Instant::now();
+        // Nothing but acks since the last message went out: the daemon may not have run it.
+        let mut quiet = true;
         // Admission of the session this prompt moved to after a daemon restart.
         let mut _reattached = None;
         loop {
@@ -161,6 +163,7 @@ impl AcpRuntime {
                         queue.retry_at = None;
                         // From here a cancel must reach the daemon: this send may start the turn.
                         session.prompt_queued.store(false, Ordering::SeqCst);
+                        quiet = true;
                         match session.send_turn(&message(next)).await {
                             Ok(()) => continue,
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
@@ -231,18 +234,32 @@ impl AcpRuntime {
                         outcome = TurnOutcome::default();
                         usage.begin_call();
                         plan.clear();
-                        let sent = session
-                            .send_turn(&Request::Message {
-                                id: next,
-                                jarvis_voice: false,
-                                content: String::new(),
-                                images: Vec::new(),
-                                system_reminder: Some(reminder),
-                                active_skill: active_skill.clone(),
-                                no_reply: false,
-                            })
-                            .await;
+                        quiet = true;
+                        let sent = if session.cancel_requested.load(Ordering::SeqCst) {
+                            Err(anyhow::anyhow!(
+                                "cancelled before the continuation was sent"
+                            ))
+                        } else {
+                            session
+                                .send_turn(&Request::Message {
+                                    id: next,
+                                    jarvis_voice: false,
+                                    content: String::new(),
+                                    images: Vec::new(),
+                                    system_reminder: Some(reminder),
+                                    active_skill: active_skill.clone(),
+                                    no_reply: false,
+                                })
+                                .await
+                        };
                         match sent {
+                            Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {
+                                session.end_own_turn();
+                                self.close_steering(&session).await?;
+                                return self
+                                    .write_result(rpc_id, prompt_response("cancelled", &usage))
+                                    .await;
+                            }
                             // That daemon went away too: reattach to the next one.
                             Err(error) if daemon_events::daemon_connection_lost(&error) => {
                                 lost = Some(error);
@@ -254,15 +271,29 @@ impl AcpRuntime {
                         session.begin_own_turn(prompt_id);
                         session.set_active_prompt(prompt_id);
                         session.deferred_extend(held);
-                    } else {
-                        // No turn ran: a reloading daemon rejects new messages. Send it again.
+                    } else if quiet {
+                        // A reloading daemon rejects a new message with a bare
+                        // Reloading: the turn never started. Send it again.
                         session.prompt_queued.store(true, Ordering::SeqCst);
                         queue.retry_at = Some(tokio::time::Instant::now());
+                    } else {
+                        // It ran but its end never arrived: sending it again could repeat it.
+                        session.end_own_turn();
+                        self.close_steering(&session).await?;
+                        anyhow::bail!(
+                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume"
+                        );
                     }
                     continue;
                 }
                 Err(error) => return Err(error),
             };
+            if !matches!(
+                event,
+                ServerEvent::Ack { .. } | ServerEvent::Reloading { .. }
+            ) {
+                quiet = false;
+            }
             match &event {
                 ServerEvent::Reloading { .. } => {
                     reloading = true;

@@ -127,7 +127,18 @@ async fn serve_next_daemon(
 
 /// `jcode server reload` mid-turn: the daemon ends the turn, drops the
 /// connection and comes back on the same socket with the turn marked interrupted.
-async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum OldDaemon {
+    /// Runs the turn, announces the reload and ends the turn.
+    Interrupted,
+    /// Already reloading: rejects the message, dies partway through a frame.
+    Rejects,
+    /// Runs the turn, then dies before its end reaches the client.
+    DiesAfterOutput,
+}
+
+async fn prompt_across_a_reload(drop_first: usize, old_daemon: OldDaemon) {
+    let interrupted = old_daemon == OldDaemon::Interrupted;
     let _env = crate::storage::lock_test_env();
     let _restore = RestoreSocket(std::env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
@@ -168,18 +179,44 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     let Request::Message { id, .. } = serde_json::from_str(&line).unwrap() else {
         panic!("expected the prompt's message, got {line}");
     };
-    if interrupted {
-        send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
-        send_line(&mut write, json!({"type":"reloading"})).await;
-        send_line(&mut write, json!({"type":"done","id":id})).await;
-    } else {
-        // Reload already starting: the message is rejected, and the daemon
-        // dies partway through its next frame.
-        send_line(&mut write, json!({"type":"reloading"})).await;
-        write.write_all(br#"{"type":"text_del"#).await.unwrap();
+    match old_daemon {
+        OldDaemon::Interrupted => {
+            send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
+            send_line(&mut write, json!({"type":"reloading"})).await;
+            send_line(&mut write, json!({"type":"done","id":id})).await;
+        }
+        OldDaemon::Rejects => {
+            send_line(&mut write, json!({"type":"reloading"})).await;
+            // Cut inside a two-byte character.
+            write
+                .write_all(b"{\"type\":\"text_delta\",\"text\":\"\xc3")
+                .await
+                .unwrap();
+        }
+        OldDaemon::DiesAfterOutput => {
+            send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
+        }
     }
     drop((read, write));
 
+    if old_daemon == OldDaemon::DiesAfterOutput {
+        let daemon = tokio::spawn(async move { serve_next_daemon(&listener, 0, false).await });
+        let ended = tokio::time::timeout(Duration::from_secs(10), prompt)
+            .await
+            .expect("the prompt never ended")
+            .unwrap();
+        assert!(
+            ended.is_err(),
+            "the prompt must fail, not finish: {ended:?}"
+        );
+        assert!(
+            !daemon.is_finished(),
+            "the prompt sent its message again: {:?}",
+            daemon.await
+        );
+        daemon.abort();
+        return;
+    }
     let continuation = tokio::time::timeout(
         Duration::from_secs(10),
         serve_next_daemon(&listener, drop_first, interrupted),
@@ -224,15 +261,20 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
 
 #[tokio::test]
 async fn prompt_continues_on_the_daemon_that_replaces_a_reloading_one() {
-    prompt_across_a_reload(0, true).await;
+    prompt_across_a_reload(0, OldDaemon::Interrupted).await;
 }
 
 #[tokio::test]
 async fn prompt_reconnects_again_when_the_continuation_finds_the_daemon_gone() {
-    prompt_across_a_reload(1, true).await;
+    prompt_across_a_reload(1, OldDaemon::Interrupted).await;
 }
 
 #[tokio::test]
 async fn prompt_sent_while_the_daemon_starts_a_reload_runs_on_the_next_one() {
-    prompt_across_a_reload(0, false).await;
+    prompt_across_a_reload(0, OldDaemon::Rejects).await;
+}
+
+#[tokio::test]
+async fn prompt_that_ran_is_never_sent_again_when_its_end_was_lost() {
+    prompt_across_a_reload(0, OldDaemon::DiesAfterOutput).await;
 }
