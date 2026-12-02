@@ -98,6 +98,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
     // wake counts as seen and is never sent to Claude Code.
     if adopt_only && !self_started {
+        let _ = out
+            .send(Ok(StreamEvent::MessageEnd {
+                stop_reason: Some("end_turn".into()),
+            }))
+            .await;
         process::detach_turn(child, &mut line_rx).await;
         return TurnOutcome {
             end: TurnEnd::Finished,
@@ -159,8 +164,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     continue;
                 }
                 // That turn's work is shown and its tool requests answered,
-                // but its end is not ours unless this turn only adopts it.
-                if (queued || (self_started_line && !adopt_only)) && line["type"] == "result" {
+                // but its end is not ours unless this turn only adopts it. A
+                // result that names our prompt is ours whatever its tag.
+                let foreign = (queued || (self_started_line && !adopt_only))
+                    && !names_turn(&line, &turn_uuid);
+                if foreign && line["type"] == "result" {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
@@ -187,7 +195,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if !emit_all(out, events, &mut native_history).await {
                     break TurnEnd::Cancelled;
                 }
-                if outcome.rate_limit_rejected {
+                // A rejection of Claude Code's own turn; ours, still queued,
+                // gets its own.
+                if outcome.rate_limit_rejected && !foreign {
                     break TurnEnd::RateLimited;
                 }
                 if outcome.turn_finished {
@@ -224,6 +234,18 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     } else if end == TurnEnd::Cancelled {
         child_usable = interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await;
     }
+    // A background subagent's jcode tool call can still be open when the
+    // turn ends. Late results are dropped by the next turn, so answer every
+    // call now or Claude Code waits on it forever.
+    while let Ok(result) = results.try_recv() {
+        answer_tool_call(child, &mut pending_tools, result).await;
+    }
+    refuse_pending_tools(
+        child,
+        &mut pending_tools,
+        "The jcode turn that requested this tool has ended.",
+    )
+    .await;
     process::detach_turn(child, &mut line_rx).await;
     TurnOutcome {
         end,
@@ -372,6 +394,31 @@ async fn answer_tool_call(
     }
 }
 
+/// Whether a `result` line ends the prompt `turn_uuid`.
+fn names_turn(line: &Value, turn_uuid: &str) -> bool {
+    line["user_message_uuids"]
+        .as_array()
+        .is_some_and(|uuids| uuids.iter().any(|u| u.as_str() == Some(turn_uuid)))
+}
+
+/// Answer every bridged jcode tool call still open with an error.
+async fn refuse_pending_tools(
+    child: &Arc<ChildHandle>,
+    pending_tools: &mut PendingTools,
+    reason: &str,
+) {
+    for (call_id, (control_id, jsonrpc_id)) in pending_tools.drain() {
+        let reply = control::control_success(
+            &control_id,
+            control::mcp_response_body(control::mcp_tool_result(
+                &jsonrpc_id,
+                &NativeToolResult::error(call_id, reason.into()),
+            )),
+        );
+        let _ = child.send(&reply).await;
+    }
+}
+
 /// Stop the running turn. Returns whether the child can be reused.
 async fn interrupt(
     child: &Arc<ChildHandle>,
@@ -380,16 +427,7 @@ async fn interrupt(
     permission_mode: &str,
 ) -> bool {
     // Unblock tool calls jcode will no longer answer.
-    for (call_id, (control_id, jsonrpc_id)) in pending_tools.drain() {
-        let reply = control::control_success(
-            &control_id,
-            control::mcp_response_body(control::mcp_tool_result(
-                &jsonrpc_id,
-                &NativeToolResult::error(call_id, "Cancelled by the user.".into()),
-            )),
-        );
-        let _ = child.send(&reply).await;
-    }
+    refuse_pending_tools(child, pending_tools, "Cancelled by the user.").await;
     let request_id = format!("jcode-interrupt-{}", uuid::Uuid::new_v4());
     if child
         .send(&control::control_request(

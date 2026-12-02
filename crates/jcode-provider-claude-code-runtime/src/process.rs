@@ -221,7 +221,12 @@ impl ChildHandle {
         for line in held {
             let _ = tx.send(ChildEvent::SelfStarted(line));
         }
-        *lock(&self.turn_tx) = Some(tx);
+        *lock(&self.turn_tx) = Some(tx.clone());
+        // The stdout reader sets `exited` before it looks for a turn to tell,
+        // so a child that died just before this attach is caught here.
+        if self.exited.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = tx.send(ChildEvent::Exited(self.stderr_tail()));
+        }
         present
     }
 

@@ -366,6 +366,12 @@ fn text(events: &[StreamEvent]) -> String {
         .collect()
 }
 
+fn ended(events: &[StreamEvent]) -> bool {
+    events
+        .iter()
+        .any(|e| matches!(e, StreamEvent::MessageEnd { .. }))
+}
+
 fn errors(events: &[StreamEvent]) -> Vec<(String, Option<u64>)> {
     events
         .iter()
@@ -478,10 +484,70 @@ async fn queued_turn_shows_claude_codes_own_follow_up_turn() {
     let events = run_turn(&provider, &[Message::user("queued")], None).await;
     // The follow-up turn ahead of ours is shown and its tool request served,
     // but its result does not end ours.
-    let shown = text(&events);
-    assert!(shown.starts_with("follow-up"), "{shown}");
-    assert!(shown.ends_with("answer"), "{shown}");
+    assert_eq!(text(&events), "follow-up\n\nfollow-up tool allow\n\nanswer");
     assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// A limit rejection of Claude Code's own turn, queued ahead of ours, does
+/// not end ours.
+#[tokio::test]
+async fn rejected_follow_up_does_not_end_the_queued_prompt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("queuedlimit")], None).await;
+    assert!(text(&events).ends_with("answer"), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// A subagent's jcode tool call still open at the turn's end gets an answer,
+/// or Claude Code would wait on it forever.
+#[tokio::test]
+async fn open_jcode_tool_call_is_answered_when_the_turn_ends() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("lateresult")], None).await;
+    assert_eq!(text(&events), "ended");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        let reply = fake
+            .inputs()
+            .into_iter()
+            .find(|row| row["message"]["response"]["response"]["mcp_response"]["id"] == 7);
+        if let Some(reply) = reply {
+            break reply;
+        }
+        assert!(std::time::Instant::now() < deadline, "open call answered");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let result = &reply["message"]["response"]["response"]["mcp_response"]["result"];
+    assert_eq!(result["isError"], true, "{result}");
+    provider.shutdown().await;
+}
+
+/// A wake whose turn a prompt already showed ends cleanly and sends nothing.
+#[tokio::test]
+async fn stale_wake_ends_with_message_end_and_sends_nothing() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-stale");
+    run_turn(&provider, &[Message::user("text")], None).await;
+    let wake = "Claude Code continued on its own after a background task event.";
+    let messages = [
+        Message::user("text"),
+        Message::assistant_text("Hello from fake claude"),
+        Message::user(wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the stale wake is not sent to Claude Code");
     provider.shutdown().await;
 }
 
@@ -536,9 +602,11 @@ async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
 
 /// The live shape of a background subagent (probe, 2026-12-02): after our
 /// turn ends, the subagent calls a jcode tool over SDK MCP, then Claude Code
-/// runs a follow-up turn of its own with no command_lifecycle.
+/// runs a follow-up turn of its own with no command_lifecycle. The subagent's
+/// work alone must not wake jcode: that would hold the session busy for as
+/// long as it runs. Its idle call is refused; the follow-up is adopted.
 #[tokio::test]
-async fn background_subagent_tool_call_and_follow_up_are_adopted() {
+async fn background_subagent_follow_up_is_adopted_and_its_idle_call_refused() {
     use jcode_base::bus::{Bus, BusEvent};
     let fake = Fake::new();
     let provider = fake.provider();
@@ -552,7 +620,7 @@ async fn background_subagent_tool_call_and_follow_up_are_adopted() {
     let wake = loop {
         let event = tokio::time::timeout_at(deadline, bus.recv())
             .await
-            .expect("the subagent's work wakes the session")
+            .expect("the follow-up turn wakes the session")
             .unwrap();
         if let BusEvent::ProviderTurnStarted(event) = event
             && event.session_id == "session-fake-bgagent"
@@ -561,24 +629,15 @@ async fn background_subagent_tool_call_and_follow_up_are_adopted() {
         }
     };
 
-    let answer = |name: &str, input: &Value| {
-        assert_eq!(name, "echo");
-        NativeToolResult::success(
-            String::new(),
-            format!("echo:{}", input["text"].as_str().unwrap()),
-        )
-    };
     let messages = [
         Message::user("bgagent"),
         Message::assistant_text("launched"),
         Message::user(&wake),
     ];
-    let events = run_turn(&provider, &messages, Some(&answer)).await;
+    let events = run_turn(&provider, &messages, None).await;
     assert!(errors(&events).is_empty(), "{events:?}");
-    assert!(
-        text(&events).ends_with(" subagent said echo:from-subagent"),
-        "the subagent's jcode tool call is served and the follow-up shown: {events:?}"
-    );
+    assert_eq!(text(&events), " subagent said denied");
+    assert!(ended(&events), "{events:?}");
     let prompts = fake
         .inputs()
         .iter()

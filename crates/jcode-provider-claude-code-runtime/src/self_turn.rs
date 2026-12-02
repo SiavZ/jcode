@@ -33,11 +33,15 @@ pub struct SelfTurns {
 }
 
 /// Whether a line, arriving while no jcode turn listens, means Claude Code is
-/// running a turn. Trailing lines of a finished turn (its `command_lifecycle`
-/// end state, background bookkeeping) do not.
+/// running a top-level turn, which always ends with a `result`. Trailing lines
+/// of a finished turn (its `command_lifecycle` end state, background
+/// bookkeeping) do not, nor does a background subagent's work: its lines carry
+/// `parent_tool_use_id`, and it ends with no `result` of its own, so holding
+/// for it would keep the jcode session busy for as long as the subagent runs.
+/// Its tool requests are answered idle instead.
 fn starts_turn(line: &Value) -> bool {
     match line["type"].as_str() {
-        Some("stream_event" | "assistant" | "user" | "control_request") => true,
+        Some("stream_event" | "assistant" | "user") => line["parent_tool_use_id"].is_null(),
         Some("command_lifecycle") => line["state"] == "started",
         _ => false,
     }
@@ -136,10 +140,21 @@ impl SelfTurns {
 /// Whether a jcode turn's new input is only the wake for a self-started turn
 /// (plus reminders jcode adds), so it must adopt instead of prompting.
 pub fn is_wake_input(texts: &[String]) -> bool {
-    texts.iter().any(|text| text.contains(WAKE_MESSAGE))
-        && texts.iter().all(|text| {
-            text.contains(WAKE_MESSAGE) || text.trim_start().starts_with("<system-reminder>")
-        })
+    texts.iter().any(|text| is_wake_text(text))
+        && texts
+            .iter()
+            .all(|text| is_wake_text(text) || text.trim_start().starts_with("<system-reminder>"))
+}
+
+/// The wake alone, or behind one `[...]` tag such as a client's timestamp. A
+/// user message that quotes the wake is a real prompt.
+fn is_wake_text(text: &str) -> bool {
+    let Some(prefix) = text.trim().strip_suffix(WAKE_MESSAGE) else {
+        return false;
+    };
+    let prefix = prefix.trim_end();
+    prefix.is_empty()
+        || (prefix.starts_with('[') && prefix.ends_with(']') && prefix.matches('[').count() == 1)
 }
 
 #[cfg(test)]
@@ -237,5 +252,21 @@ mod tests {
         ]));
         assert!(!is_wake_input(&[wake, "please also fix the test".into()]));
         assert!(!is_wake_input(&["hello".into()]));
+        // Quoting the wake is a real question.
+        assert!(!is_wake_input(&[format!(
+            "What does \"{WAKE_MESSAGE}\" mean?"
+        )]));
+        assert!(!is_wake_input(&[format!("[a] explain [b] {WAKE_MESSAGE}")]));
+    }
+
+    #[test]
+    fn background_subagent_lines_do_not_start_a_turn() {
+        let mut turns = SelfTurns::default();
+        let sub = json!({"type": "assistant", "parent_tool_use_id": "toolu_agent"});
+        assert!(turns.route_detached(sub, || panic!("no wake")).0.is_some());
+        let ask = json!({"type": "control_request", "request": {"subtype": "can_use_tool"}});
+        assert!(turns.route_detached(ask, || panic!("no wake")).0.is_some());
+        let own = json!({"type": "assistant", "parent_tool_use_id": null});
+        assert_eq!(turns.route_detached(own, || true).1, Some(1));
     }
 }

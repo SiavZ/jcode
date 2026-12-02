@@ -13,6 +13,8 @@ first word of each user prompt:
   limit       -> rejected rate_limit_event, then end the turn itself (the real CLI)
   bgagent     -> end the turn, then a background subagent calls the jcode MCP
                  tool, then a follow-up turn of the CLI's own (the real CLI)
+  queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
+  lateresult  -> a subagent's jcode MCP call is still open when the turn ends
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
@@ -416,6 +418,24 @@ def turn(msg):
         send({"type": "system", "subtype": "status", "status": "requesting", "session_id": session_id})
         assistant_text(" subagent said " + out)
         result(None)
+    elif cmd == "queuedlimit":
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        lifecycle("queued")
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+              "rateLimitType": "five_hour"}})
+        result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
+        lifecycle("started")
+        assistant_text("answer")
+        result(user_uuid)
+        lifecycle("completed")
+    elif cmd == "lateresult":
+        control_request({"subtype": "mcp_message", "server_name": "jcode",
+                         "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 7,
+                                     "params": {"name": "echo", "arguments": {"text": "late"},
+                                                "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
+        assistant_text("ended")
+        result(user_uuid)
     elif cmd == "idlemcp":
         # A jcode tool call arrives after the turn ended (e.g. a background subagent).
         assistant_text("ended")
