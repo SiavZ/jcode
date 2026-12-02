@@ -295,7 +295,10 @@ mod tests {
             format!("[a] explain [b] {}", wake_message("t1")),
         ] {
             let mut tokens = issued();
-            assert!(!take_wake(&[text.clone()], &mut tokens), "{text}");
+            assert!(
+                !take_wake(std::slice::from_ref(&text), &mut tokens),
+                "{text}"
+            );
             assert_eq!(tokens, issued(), "nothing spent: {text}");
         }
     }
