@@ -210,7 +210,8 @@ impl DaemonSession {
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut *line).await?;
         let line = String::from_utf8(std::mem::take(&mut *line))?;
-        if n == 0 {
+        // A frame cut short by EOF: the daemon died mid-write.
+        if n == 0 || !line.ends_with('\n') {
             anyhow::bail!("Jcode daemon disconnected");
         }
         let event = serde_json::from_str(&line)

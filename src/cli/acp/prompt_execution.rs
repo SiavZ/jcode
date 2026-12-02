@@ -129,13 +129,14 @@ impl AcpRuntime {
         // Its ends are held until the next daemon says whether it was interrupted.
         let mut reloading = false;
         let mut held = Vec::new();
+        let mut held_until = tokio::time::Instant::now();
         // Admission of the session this prompt moved to after a daemon restart.
         let mut _reattached = None;
         loop {
             let read = match queue.retry_at {
                 _ if lost.is_some() => Err(lost.take().unwrap()),
                 None if !held.is_empty() => {
-                    match tokio::time::timeout(RELOAD_EXIT_WAIT, session.read_event()).await {
+                    match tokio::time::timeout_at(held_until, session.read_event()).await {
                         Ok(read) => read,
                         // The daemon stayed up after all: the held ends are real.
                         Err(_) => {
@@ -197,10 +198,20 @@ impl AcpRuntime {
                             "the Jcode daemon went away during the turn and did not come back",
                         ));
                     };
+                    // After the swap above, a cancel reaches `next`; before it, the old session.
+                    let cancelled = session.cancel_requested.load(Ordering::SeqCst);
                     _reattached = Some(control::PromptGuard(Arc::clone(&next)));
                     self.move_steering(&session, &next).await?;
                     session = next;
                     self.spawn_idle_events(Arc::clone(&session));
+                    if cancelled {
+                        // Cancelled while reattaching: do not resume the turn.
+                        session.end_own_turn();
+                        self.close_steering(&session).await?;
+                        return self
+                            .write_result(rpc_id, prompt_response("cancelled", &usage))
+                            .await;
+                    }
                     reloading = false;
                     let held = std::mem::take(&mut held);
                     if queue.retry_at.is_some() {
@@ -244,11 +255,9 @@ impl AcpRuntime {
                         session.set_active_prompt(prompt_id);
                         session.deferred_extend(held);
                     } else {
-                        session.end_own_turn();
-                        self.close_steering(&session).await?;
-                        anyhow::bail!(
-                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume"
-                        );
+                        // No turn ran: a reloading daemon rejects new messages. Send it again.
+                        session.prompt_queued.store(true, Ordering::SeqCst);
+                        queue.retry_at = Some(tokio::time::Instant::now());
                     }
                     continue;
                 }
@@ -262,6 +271,9 @@ impl AcpRuntime {
                 ServerEvent::Done { id } | ServerEvent::Error { id, .. }
                     if reloading && self.owns_turn(&session, *id).await =>
                 {
+                    if held.is_empty() {
+                        held_until = tokio::time::Instant::now() + RELOAD_EXIT_WAIT;
+                    }
                     held.push(event);
                     continue;
                 }

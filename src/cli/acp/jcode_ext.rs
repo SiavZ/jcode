@@ -883,7 +883,7 @@ impl AcpRuntime {
                     let turn = session.next_id();
                     let planning = session.ui_state.lock().await.planning_mode;
                     session
-                        .send(&Request::Message {
+                        .send_turn(&Request::Message {
                             id: turn,
                             jarvis_voice: false,
                             content: steer.content.clone(),

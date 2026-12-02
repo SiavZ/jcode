@@ -76,7 +76,11 @@ async fn send_line(write: &mut tokio::net::unix::OwnedWriteHalf, event: Value) {
 /// The next daemon on the same socket: answers the reattach handshake, then
 /// runs the continuation turn, which it returns. The first `drop_first`
 /// connections close right after the handshake.
-async fn serve_next_daemon(listener: &tokio::net::UnixListener, drop_first: usize) -> Value {
+async fn serve_next_daemon(
+    listener: &tokio::net::UnixListener,
+    drop_first: usize,
+    interrupted: bool,
+) -> Value {
     let mut dropped = 0;
     loop {
         let (stream, _) = listener.accept().await.unwrap();
@@ -94,7 +98,7 @@ async fn serve_next_daemon(listener: &tokio::net::UnixListener, drop_first: usiz
                     send_line(
                         &mut write,
                         json!({"type":"history","id":1,"session_id":"fixture",
-                        "messages":[{"role":"user","content":"hello"}],"was_interrupted":true}),
+                        "messages":[{"role":"user","content":"hello"}],"was_interrupted":interrupted}),
                     )
                     .await;
                     json!({"type":"done","id":1})
@@ -123,7 +127,7 @@ async fn serve_next_daemon(listener: &tokio::net::UnixListener, drop_first: usiz
 
 /// `jcode server reload` mid-turn: the daemon ends the turn, drops the
 /// connection and comes back on the same socket with the turn marked interrupted.
-async fn prompt_across_a_reload(drop_first: usize) {
+async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     let _env = crate::storage::lock_test_env();
     let _restore = RestoreSocket(std::env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
@@ -164,22 +168,33 @@ async fn prompt_across_a_reload(drop_first: usize) {
     let Request::Message { id, .. } = serde_json::from_str(&line).unwrap() else {
         panic!("expected the prompt's message, got {line}");
     };
-    send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
-    send_line(&mut write, json!({"type":"reloading"})).await;
-    send_line(&mut write, json!({"type":"done","id":id})).await;
+    if interrupted {
+        send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
+        send_line(&mut write, json!({"type":"reloading"})).await;
+        send_line(&mut write, json!({"type":"done","id":id})).await;
+    } else {
+        // Reload already starting: the message is rejected, and the daemon
+        // dies partway through its next frame.
+        send_line(&mut write, json!({"type":"reloading"})).await;
+        write.write_all(br#"{"type":"text_del"#).await.unwrap();
+    }
     drop((read, write));
 
     let continuation = tokio::time::timeout(
         Duration::from_secs(10),
-        serve_next_daemon(&listener, drop_first),
+        serve_next_daemon(&listener, drop_first, interrupted),
     )
     .await
     .expect("the prompt never sent its continuation to the next daemon");
-    assert_eq!(continuation["content"], "");
-    assert_eq!(
-        continuation["system_reminder"],
-        crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()
-    );
+    if interrupted {
+        assert_eq!(continuation["content"], "");
+        assert_eq!(
+            continuation["system_reminder"],
+            crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()
+        );
+    } else {
+        assert_eq!(continuation["content"], "hello", "{continuation}");
+    }
 
     let mut output = BufReader::new(capture);
     let mut text = String::new();
@@ -198,16 +213,26 @@ async fn prompt_across_a_reload(drop_first: usize) {
         }
     };
     assert_eq!(result["result"]["stopReason"], "end_turn", "{result}");
-    assert_eq!(text, "started continued");
+    let expected = if interrupted {
+        "started continued"
+    } else {
+        "continued"
+    };
+    assert_eq!(text, expected);
     prompt.await.unwrap().unwrap();
 }
 
 #[tokio::test]
 async fn prompt_continues_on_the_daemon_that_replaces_a_reloading_one() {
-    prompt_across_a_reload(0).await;
+    prompt_across_a_reload(0, true).await;
 }
 
 #[tokio::test]
 async fn prompt_reconnects_again_when_the_continuation_finds_the_daemon_gone() {
-    prompt_across_a_reload(1).await;
+    prompt_across_a_reload(1, true).await;
+}
+
+#[tokio::test]
+async fn prompt_sent_while_the_daemon_starts_a_reload_runs_on_the_next_one() {
+    prompt_across_a_reload(0, false).await;
 }
