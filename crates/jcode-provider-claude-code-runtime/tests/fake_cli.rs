@@ -708,6 +708,29 @@ async fn wake_from_an_exited_child(forget_session: bool) {
     provider.shutdown().await;
 }
 
+/// A child stopped with its follow-up still held loses that follow-up; the
+/// next child must not take the wake as its own.
+#[tokio::test]
+async fn wake_from_a_stopped_child_reports_the_loss() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-stopped", "selfdone").await;
+    provider.shutdown().await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(
+        errors(&events)
+            .iter()
+            .any(|(message, _)| message.contains("restarted")),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
 /// A wake drained beside a real follow-up is stripped from the prompt; the
 /// prompt's turn shows the held output.
 #[tokio::test]

@@ -190,7 +190,8 @@ impl ClaudeCodeProvider {
                 && let Some(dead) = state.child.take()
             {
                 state.resume_id = Some(dead.session_id().to_string());
-                dead.shutdown().await;
+                // Output it still held dies with it; its wakes must say so.
+                self.retire_child(&dead).await;
             }
             match outcome.end {
                 TurnEnd::Finished

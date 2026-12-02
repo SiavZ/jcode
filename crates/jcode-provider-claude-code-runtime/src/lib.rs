@@ -434,7 +434,7 @@ impl ClaudeCodeProvider {
     pub async fn shutdown(&self) {
         let child = self.state.lock().await.child.take();
         if let Some(child) = child {
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
     }
 
@@ -666,7 +666,7 @@ impl Provider for ClaudeCodeProvider {
         // never resurrect the discarded branch, even after this child exits.
         state.hint_spent = true;
         if let Some(child) = child {
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
         let mut results = self.result_rx.lock().await;
         while results.try_recv().is_ok() {}

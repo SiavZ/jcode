@@ -1290,6 +1290,16 @@ server_resumes: false,
                     .await;
                     continue;
                 }
+                // A forwarded wake whose output a turn already showed, or that
+                // reached a provider other than its own, has nothing to adopt.
+                if images.is_empty()
+                    && session_control
+                        .provider_handle()
+                        .is_some_and(|provider| provider.is_stale_wake(&content))
+                {
+                    let _ = client_event_tx.send(ServerEvent::Done { id });
+                    continue;
+                }
                 // The user's message supersedes a server-initiated turn that
                 // is waiting for a usage-limit reset. Cancellation only wakes
                 // that turn's task; it still holds the turn lease until it is

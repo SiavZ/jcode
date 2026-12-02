@@ -320,6 +320,21 @@ async fn sdk_socket_cancel_workflow(
             "expected only this session's second write, got: {next:?}"
         );
     }
+    {
+        // A forwarded wake that no turn here can adopt (this provider has no
+        // self-started turns) ends without reaching the model.
+        let wake = format!("{} (wake gone)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+        send(
+            &mut client_writer,
+            json!({"type":"message","id":90,"content":wake}),
+        )
+        .await;
+        until(&mut client_reader, |e| {
+            matches!(e, ServerEvent::Done { id: 90 })
+        })
+        .await;
+        assert_eq!(terminal_provider.calls.load(Ordering::SeqCst), 0);
+    }
     if catalog_failure {
         let session_id = sessions.read().await.keys().next().unwrap().clone();
         terminal_provider
