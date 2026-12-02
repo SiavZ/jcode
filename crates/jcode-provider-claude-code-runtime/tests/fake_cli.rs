@@ -704,9 +704,12 @@ async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
         Message::assistant_text("answered elsewhere"),
         Message::user(&wake),
     ];
-    let events = run_turn(&provider, &messages, None).await;
-    assert!(ended(&events), "{events:?}");
-    assert!(text(&events).is_empty(), "{events:?}");
+    // Twice: the wake stays unseen, so it is still recognized.
+    for _ in 0..2 {
+        let events = run_turn(&provider, &messages, None).await;
+        assert!(ended(&events), "{events:?}");
+        assert!(text(&events).is_empty(), "{events:?}");
+    }
     messages.push(Message::user("text"));
     let events = run_turn(&provider, &messages, None).await;
     assert!(
@@ -721,6 +724,19 @@ async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
         .collect();
     assert_eq!(prompts.len(), 2, "{prompts:?}");
     assert!(prompts[1].contains("answered elsewhere"), "{prompts:?}");
+    provider.shutdown().await;
+}
+
+/// The CLI's own follow-up was shown before the child died, so the prompt is
+/// not retried: the retry's checkpoint would lack that output.
+#[tokio::test]
+async fn exit_after_shown_follow_up_is_not_retried() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("queuedexit")], None).await;
+    assert!(text(&events).contains("follow-up"), "{events:?}");
+    assert!(!errors(&events).is_empty(), "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "no retry");
     provider.shutdown().await;
 }
 

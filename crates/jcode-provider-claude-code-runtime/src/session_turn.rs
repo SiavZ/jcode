@@ -123,7 +123,9 @@ impl ClaudeCodeProvider {
                 // The child lacks part of the conversation (a fresh session,
                 // or turns another provider ran). Adopting would move the
                 // checkpoint past it, so end quietly: the next prompt carries
-                // that history and shows anything still held.
+                // that history and shows anything still held. The wake stays
+                // unseen, so a later wake joined to it must still match.
+                child.restore_wakes(spent_wakes.unwrap_or_default());
                 let _ = out
                     .send(Ok(StreamEvent::MessageEnd {
                         stop_reason: Some("end_turn".into()),

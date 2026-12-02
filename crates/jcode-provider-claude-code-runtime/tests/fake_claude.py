@@ -470,6 +470,12 @@ def turn(msg):
         time.sleep(0.3)
         assistant_text("stale")
         lifecycle("cancelled")
+    elif cmd == "queuedexit":
+        # The CLI shows its own follow-up while ours is queued, then dies.
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "queued"})
+        assistant_text("follow-up")
+        time.sleep(0.2)
+        os._exit(3)
     elif cmd == "selfexit":
         # The CLI starts its own turn, which wakes the session, then dies.
         assistant_text("started")

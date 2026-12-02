@@ -308,7 +308,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     process::detach_turn(child, &mut line_rx).await;
     TurnOutcome {
         end,
-        produced_output: translator.produced_output(),
+        // Shown output of Claude Code's own turn counts: a retry would store
+        // a checkpoint without it.
+        produced_output: translator.produced_output() || foreign_translator.produced_output(),
         child_usable,
         session_id: reported_session,
         native_history,
