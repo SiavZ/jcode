@@ -75,13 +75,14 @@ impl AcpRuntime {
     }
 }
 
-/// Route this session's tool approvals to us. Returns the daemon's planning
-/// mode; an older daemon without approvals reports normal mode.
-pub(super) async fn enable_tool_approval(session: &DaemonSession) -> bool {
+/// Route this session's tool approvals to us, or stop. Returns the daemon's
+/// planning mode; an older daemon without approvals reports normal mode.
+/// Attaching leaves the route off: only a running prompt of ours turns it on.
+pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) -> bool {
     let id = session.next_id();
     let reply =
         match session
-            .send(&Request::SetToolApproval { id, enabled: true })
+            .send(&Request::SetToolApproval { id, enabled })
             .await
         {
             // An older daemon rejects the unknown request with id 0.
@@ -140,4 +141,20 @@ pub(super) fn permission_request(
             {"optionId": REJECT_ONCE, "name": "Reject", "kind": REJECT_ONCE},
         ],
     })
+}
+
+/// Route approvals to us for the length of one prompt, without waiting for
+/// the reply (the event readers ignore it). Between prompts the daemon
+/// decides by the session's own policy, as if no client were attached, and
+/// never asks a client that has nobody to show the request to.
+pub(super) async fn route_approvals_for_prompt(session: &DaemonSession, enabled: bool) {
+    // Id 0 takes no request id, so the reply and ack match nothing pending.
+    let request = Request::SetToolApproval { id: 0, enabled };
+    if let Err(error) = session.send(&request).await {
+        crate::logging::warn(&format!(
+            "ACP: could not {} tool approvals for session {}: {error:#}",
+            if enabled { "route" } else { "stop routing" },
+            session.session_id
+        ));
+    }
 }

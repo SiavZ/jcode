@@ -74,8 +74,24 @@ impl Fixture {
         .await;
     }
 
-    /// Next request the ACP layer wrote to the daemon.
+    /// Next request the ACP layer wrote to the daemon, past the approval
+    /// routing that brackets each prompt.
     async fn request(&mut self) -> Request {
+        loop {
+            let mut line = String::new();
+            tokio::time::timeout(WAIT, self.requests.read_line(&mut line))
+                .await
+                .expect("expected a daemon request")
+                .unwrap();
+            match serde_json::from_str(&line).unwrap() {
+                Request::SetToolApproval { .. } => continue,
+                request => return request,
+            }
+        }
+    }
+
+    /// Next daemon request, approval routing included.
+    async fn raw_request(&mut self) -> Request {
         let mut line = String::new();
         tokio::time::timeout(WAIT, self.requests.read_line(&mut line))
             .await
@@ -607,3 +623,32 @@ fn account_usage_maps_to_usage_windows() {
 mod idle;
 #[path = "jcode_ext_subagent_tests.rs"]
 mod subagents;
+
+#[tokio::test]
+async fn a_prompt_routes_approvals_only_while_it_runs() {
+    let mut fx = Fixture::new(&[]).await;
+    fx.prompt().await;
+    // On before the turn starts, so its approvals reach this client.
+    assert!(matches!(
+        fx.raw_request().await,
+        Request::SetToolApproval {
+            id: 0,
+            enabled: true
+        }
+    ));
+    assert!(matches!(
+        fx.raw_request().await,
+        Request::Message { id: 1, .. }
+    ));
+    fx.event(json!({"type":"done","id":1})).await;
+    assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
+    // Off once it ends: later turns (wakes, schedules, other clients) use the
+    // session's own policy and never wait on a client with nobody to ask.
+    assert!(matches!(
+        fx.raw_request().await,
+        Request::SetToolApproval {
+            id: 0,
+            enabled: false
+        }
+    ));
+}

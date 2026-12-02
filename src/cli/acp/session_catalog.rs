@@ -118,8 +118,8 @@ impl AcpRuntime {
             "fork attached as '{}', expected '{new_session_id}'",
             session.session_id
         );
-        // Like session/new and load: the copy asks this client before gated calls.
-        let planning = permission::enable_tool_approval(&session).await;
+        // Like session/new and load: a prompt of ours routes the copy's approvals.
+        let planning = permission::set_tool_approval(&session, false).await;
         session.ui_state.lock().await.planning_mode = planning;
         Ok(session)
     }
