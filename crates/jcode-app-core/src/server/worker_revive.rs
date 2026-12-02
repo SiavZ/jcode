@@ -125,6 +125,7 @@ async fn restore_agent(
         )
         .await;
     let mut agent = Agent::new_with_session(provider.clone(), registry, session, None);
+    agent.restore_persisted_soft_interrupts();
     agent.set_debug(headless || agent.is_debug());
     if headless
         && matches!(
@@ -158,19 +159,18 @@ async fn restore_agent(
 /// The agent this server owns for `session_id`, restoring it from disk under
 /// the session reservation when none is loaded. A scheduled turn that runs on
 /// it shares one writer with any client that resumes the session meanwhile.
-/// The flag is true when this call restored it. `None`: no server registered.
+/// `None`: no server registered in this process.
 pub(crate) async fn owned_session_agent(
     session_id: &str,
     provider: &Arc<dyn Provider>,
-) -> Option<anyhow::Result<(Arc<Mutex<Agent>>, bool)>> {
+) -> Option<anyhow::Result<Arc<Mutex<Agent>>>> {
     let context = CONTEXT.get()?;
-    let restored = std::sync::atomic::AtomicBool::new(false);
-    let agent = context
-        .sessions
-        .get_or_start(session_id, || {
-            restored.store(true, std::sync::atomic::Ordering::Relaxed);
-            restore_agent(context, session_id, provider.fork(), false)
-        })
-        .await;
-    Some(agent.map(|agent| (agent, restored.into_inner())))
+    Some(
+        context
+            .sessions
+            .get_or_start(session_id, || {
+                restore_agent(context, session_id, provider.fork(), false)
+            })
+            .await,
+    )
 }

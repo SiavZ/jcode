@@ -103,10 +103,12 @@ async fn notify_session(
             .await);
 
     // With no client and no headless worker, nothing here drains a queued
-    // message. Report not-live so the scheduler runs it on the server's agent.
+    // message. Report not-live so the scheduler runs it on the server's agent,
+    // unless a usage-limit wait owns the continuation and will drain it.
     if !ran_immediately
         && !park_when_unowned
         && !target_has_client
+        && !super::usage_limit_resume::has_pending_resume(&session_id)
         && !ctx
             .swarm_members
             .read()

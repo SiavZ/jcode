@@ -78,8 +78,9 @@ impl AmbientRunnerHandle {
         let reminder = ambient::format_scheduled_session_message(item);
         // Run on the server's own agent so a client resuming the session
         // during this turn attaches to it instead of restoring a second writer.
-        if let Some(owned) = crate::server::owned_session_agent(session_id, provider).await {
-            let (agent, restored) = owned?;
+        // It stays loaded, so closing it here could close an attached client.
+        if let Some(agent) = crate::server::owned_session_agent(session_id, provider).await {
+            let agent = agent?;
             let mut agent = agent.lock().await;
             anyhow::ensure!(
                 !agent.session_lease_blocked(),
@@ -91,9 +92,6 @@ impl AmbientRunnerHandle {
                     Some(crate::session::StoredDisplayRole::System),
                 )
                 .await?;
-            if restored {
-                agent.mark_closed();
-            }
             return Ok(());
         }
         let session = Session::load(session_id)?;
