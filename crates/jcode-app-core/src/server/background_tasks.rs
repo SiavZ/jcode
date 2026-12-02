@@ -1,5 +1,6 @@
 use super::live_turn::{
-    LiveTurnSwarmContext, run_live_turn_if_idle, run_stranded_background_completions,
+    LiveTurnSwarmContext, run_live_turn_if_idle, run_live_turn_if_idle_and,
+    run_stranded_background_completions,
 };
 use super::state::SwarmEvent;
 use super::{
@@ -424,6 +425,7 @@ pub(super) async fn dispatch_peer_message(
         sessions,
         soft_interrupt_queues,
         swarm,
+        |_| true,
     )
     .await;
 }
@@ -437,14 +439,13 @@ pub(super) async fn dispatch_provider_turn_started(
 ) {
     // The session may have switched away from Claude Code since; another
     // provider would take the wake as a prompt. Its output stays held for
-    // the next Claude Code turn. shortcut: a busy session is not checked,
-    // as its agent is locked; check there too if switching mid-turn matters.
+    // the next Claude Code turn. Checked here for an idle session that
+    // cannot take a turn now, and again under the lock that reserves one.
+    // shortcut: a busy session is not checked, as its agent is locked;
+    // check there too if switching mid-turn matters.
     if let Some(agent) = sessions.read().await.get(&event.session_id).cloned()
         && let Ok(agent) = agent.try_lock()
-        && !matches!(
-            agent.provider_handle().name(),
-            "Claude Code" | "claude-code"
-        )
+        && !on_claude_code(&agent)
     {
         return;
     }
@@ -456,11 +457,20 @@ pub(super) async fn dispatch_provider_turn_started(
         sessions,
         soft_interrupt_queues,
         swarm,
+        on_claude_code,
     )
     .await;
 }
 
-/// Wake an idle session with `message`, or queue it for a busy one.
+fn on_claude_code(agent: &crate::agent::Agent) -> bool {
+    matches!(
+        agent.provider_handle().name(),
+        "Claude Code" | "claude-code"
+    )
+}
+
+/// Wake an idle session `accepts` with `message`, or queue it for a busy one.
+#[allow(clippy::too_many_arguments)]
 async fn deliver_wake_message(
     session_id: &str,
     message: String,
@@ -469,11 +479,14 @@ async fn deliver_wake_message(
     sessions: &SessionAgents,
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
+    accepts: fn(&crate::agent::Agent) -> bool,
 ) {
     if emit_external_wake(session_id, reason, &message, &swarm.members).await {
         return;
     }
-    if run_live_turn_if_idle(session_id, &message, None, sessions, swarm.clone()).await {
+    if run_live_turn_if_idle_and(session_id, &message, sessions, swarm.clone(), accepts).await
+        != Some(false)
+    {
         return;
     }
     if !queue_soft_interrupt_for_session(

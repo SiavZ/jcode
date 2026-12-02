@@ -351,6 +351,27 @@ async fn provider_wake_skips_a_session_on_another_provider() {
     assert_eq!(agent.lock().await.messages().len(), before);
 }
 
+/// The provider is checked again under the lock that reserves the turn, so a
+/// switch between the first check and the reservation still starts no turn.
+#[tokio::test]
+async fn refused_agent_under_the_reserving_lock_starts_no_turn() {
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let started = run_live_turn_if_idle_and(&id, "wake", &sessions, swarm, |_| false).await;
+    assert_eq!(started, None);
+    assert!(
+        idle_live_agent(&id, &sessions, &members).await.is_some(),
+        "not reserved"
+    );
+}
+
 #[tokio::test]
 async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};

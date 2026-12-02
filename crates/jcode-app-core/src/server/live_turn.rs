@@ -564,6 +564,36 @@ pub(super) async fn run_live_turn_if_idle(
     .await
 }
 
+/// Like [`run_live_turn_if_idle`], for an agent `accepts` approves, checked
+/// under the lock that reserves the turn. `None` when it refused the agent.
+pub(super) async fn run_live_turn_if_idle_and(
+    session_id: &str,
+    message: &str,
+    sessions: &SessionAgents,
+    swarm: LiveTurnSwarmContext,
+    accepts: fn(&Agent) -> bool,
+) -> Option<bool> {
+    let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
+        return Some(false);
+    };
+    if !accepts(&agent) {
+        return None;
+    }
+    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
+    Some(
+        spawn_tracked_live_turn(
+            session_id,
+            agent,
+            message.to_string(),
+            None,
+            None,
+            detail,
+            swarm,
+        )
+        .await,
+    )
+}
+
 /// A background completion or peer message arriving after the last interrupt
 /// drain, while the turn still holds the agent, is queued, and nothing drains
 /// it until the user prompts. Once the turn has released the agent, start the
