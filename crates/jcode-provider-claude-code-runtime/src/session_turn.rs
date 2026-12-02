@@ -119,7 +119,16 @@ impl ClaudeCodeProvider {
                 .then(|| child.take_wake(&input.texts))
                 .flatten();
             let adopt = spent_wakes.is_some();
-            if adopt && (!state.seeded || transcript.is_some()) {
+            // Unseen turns with no text (images, tool calls) count too. With
+            // no checkpoint (a resume hint), the native session has them.
+            let unseen = transcript.is_some()
+                || state.history.is_some()
+                    && messages[start..start + input.history_len].iter().any(|m| {
+                        m.content
+                            .iter()
+                            .any(|b| !matches!(b, jcode_message_types::ContentBlock::Text { .. }))
+                    });
+            if adopt && (!state.seeded || unseen) {
                 // The child lacks part of the conversation (a fresh session,
                 // or turns another provider ran). Adopting would move the
                 // checkpoint past it, so end quietly: the next prompt carries

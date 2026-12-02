@@ -128,10 +128,13 @@ impl SelfTurns {
     /// self-started turn is held or still running.
     pub fn take_for_attach(&mut self) -> (Vec<Value>, bool) {
         let present = self.active || !self.lines.is_empty();
-        self.limit_event = None;
         self.wake_pending = false;
         self.abandoned = false;
-        (std::mem::take(&mut self.lines), present)
+        let mut lines = std::mem::take(&mut self.lines);
+        // Last, after every held turn's result: a turn that ends at one
+        // leaves it unread, and it is routed back to wait for its own turn.
+        lines.extend(self.limit_event.take());
+        (lines, present)
     }
 
     /// The jcode turn detached. Lines it left unread were routed back first;
@@ -326,6 +329,22 @@ mod tests {
             turns.take_for_attach().0,
             vec![json!({"type": "assistant"})]
         );
+    }
+
+    #[test]
+    fn limit_event_after_held_turns_goes_last() {
+        let mut turns = SelfTurns::default();
+        turns.route_detached(started(), || true);
+        turns.route_detached(json!({"type": "result"}), || true);
+        let limit = json!({"type": "rate_limit_event"});
+        turns.route_detached(limit.clone(), || panic!());
+        let (lines, present) = turns.take_for_attach();
+        assert!(present);
+        assert_eq!(lines.last(), Some(&limit));
+        // Routed back unread, it waits for the next turn again.
+        turns.route_detached(limit.clone(), || panic!());
+        turns.route_detached(json!({"type": "assistant"}), || true);
+        assert_eq!(turns.take_for_attach().0[0], limit);
     }
 
     #[test]

@@ -773,6 +773,26 @@ async fn exit_after_shown_follow_up_is_not_retried() {
     provider.shutdown().await;
 }
 
+/// An unseen exchange with no text (an image, a tool result) also keeps a
+/// wake from adopting past it.
+#[tokio::test]
+async fn wake_after_an_unseen_textless_exchange_does_not_adopt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-textless", "selfdone").await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user_with_images("", vec![("image/png".into(), "aGk=".into())]),
+        Message::tool_result("toolu_x", "", false),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    assert!(text(&events).is_empty(), "not adopted: {events:?}");
+    provider.shutdown().await;
+}
+
 /// The real CLI names the prompt on its results and not on its own turns'.
 /// Once it has, a result naming nothing does not end a prompt's turn, even
 /// when that turn's start was not seen while detached.
