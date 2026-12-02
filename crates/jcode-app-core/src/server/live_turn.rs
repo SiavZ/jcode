@@ -109,6 +109,7 @@ fn member_accepts_explicit_turn(member: &SwarmMember) -> bool {
         member.status.as_str(),
         "stopped" | "completed" | "done" | "suspended" | "paused"
     ) && !super::usage_limit_resume::has_pending_resume(&member.session_id)
+        && !super::usage_limit_resume::replacement_pending(&member.session_id)
 }
 
 /// An explicit resume sweep continues unanswered work, never an empty or

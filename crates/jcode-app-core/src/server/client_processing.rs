@@ -269,6 +269,20 @@ pub(super) async fn start_processing_message_with_lease(
                 false,
                 SoftInterruptSource::BackgroundTask,
             );
+            // The holder may be no turn (a mutation such as `/clear`) that
+            // would drain it at release.
+            crate::server::live_turn::spawn_stranded_background_completions_after_release(
+                std::future::ready(()),
+                client_session_id.to_string(),
+                Arc::clone(agent),
+                crate::server::live_turn::LiveTurnSwarmContext::new(
+                    swarm.members,
+                    swarm.swarms_by_id,
+                    swarm.event_history,
+                    swarm.event_counter,
+                    swarm.event_tx,
+                ),
+            );
             let _ = client_event_tx.send(ServerEvent::Done { id });
             return;
         }

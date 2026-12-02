@@ -1313,9 +1313,12 @@ server_resumes: false,
                 // The turn is claimed as the old one releases, so an automatic
                 // turn cannot take the agent before this message does.
                 let mut claimed = None;
-                if !jcode_message_types::is_provider_wake(&content)
-                    && super::usage_limit_resume::cancel_pending_resume(&client_session_id)
-                {
+                let replacement = if jcode_message_types::is_provider_wake(&content) {
+                    None
+                } else {
+                    super::usage_limit_resume::cancel_pending_resume_for_replacement(&client_session_id)
+                };
+                if replacement.is_some() {
                     let release = agent.lock().await.turn_release_signal();
                     match tokio::time::timeout(std::time::Duration::from_secs(5), release.claim()).await {
                         Ok(Ok(lease)) => claimed = Some(lease),
@@ -1369,6 +1372,7 @@ server_resumes: false,
                     claimed,
                 )
                 .await;
+                drop(replacement);
                 // Other windows attached to this session only see the turn's
                 // stream events, never the message that started it. Tell them
                 // so the prompt (or auto-poke notice) shows up everywhere.

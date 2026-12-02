@@ -767,6 +767,43 @@ async fn message_queued_during_a_mutation_is_delivered_after_it() {
     );
 }
 
+/// While a user message replaces a cancelled usage-limit retry, automatic
+/// turns stay refused, so a queued message cannot take the agent first.
+#[tokio::test]
+async fn queued_message_waits_while_a_prompt_replaces_a_retry() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let ticket = super::super::usage_limit_resume::register_pending_resume(&id);
+    let replacement = super::super::usage_limit_resume::cancel_pending_resume_for_replacement(&id)
+        .expect("the parked retry is cancelled");
+    drop(ticket);
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-7".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm.clone()).await;
+    assert_eq!(queue.lock().unwrap().len(), 1, "refused while replacing");
+    drop(replacement);
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm).await;
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "admitted once the prompt claimed"
+    );
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the

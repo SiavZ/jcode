@@ -974,6 +974,33 @@ async fn wake_for_a_busy_session_joins_its_queue() {
     drop(lease);
 }
 
+/// A wake forwarded while a mutation such as `/clear` holds the session is
+/// drained by a runner of its own: no finishing turn would drain it.
+#[tokio::test]
+async fn wake_queued_behind_a_mutation_is_drained() {
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let agent = wake_test_agent("session_wake_mutation").await;
+    let mutation = agent
+        .lock()
+        .await
+        .claim_runtime_mutation()
+        .expect("mutation");
+    let (event, started) = start_wake_as(&agent, 94, "gone", true).await;
+    assert!(matches!(event, ServerEvent::Done { id: 94 }), "{event:?}");
+    assert!(!started, "no turn was started");
+    let queue = agent.lock().await.soft_interrupt_queue();
+    // This provider knows no wake, so the drain drops it unrun.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("a runner drains the queued wake");
+    drop(mutation);
+}
+
 async fn wake_test_agent(session_id: &str) -> Arc<Mutex<Agent>> {
     // Any model call fails, so a turn would end in an Error, not Done.
     let provider: Arc<dyn Provider> = Arc::new(super::UsageLimitedStreamProvider);
@@ -987,9 +1014,46 @@ async fn wake_test_agent(session_id: &str) -> Arc<Mutex<Agent>> {
 /// Forward wake `token` as a client message; returns its terminal event and
 /// whether a turn started.
 async fn start_wake(agent: &Arc<Mutex<Agent>>, id: u64, token: &str) -> (ServerEvent, bool) {
+    start_wake_as(agent, id, token, false).await
+}
+
+/// `member`: the session is a headless swarm member, so queued work drains.
+async fn start_wake_as(
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    token: &str,
+    member: bool,
+) -> (ServerEvent, bool) {
     let session_id = agent.lock().await.session_id().to_string();
     let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
     let swarm_members = Arc::new(RwLock::new(HashMap::new()));
+    if member {
+        swarm_members.write().await.insert(
+            session_id.clone(),
+            SwarmMember {
+                session_id: session_id.clone(),
+                event_tx: mpsc::unbounded_channel().0,
+                event_txs: HashMap::new(),
+                working_dir: None,
+                swarm_id: None,
+                swarm_enabled: false,
+                status: "ready".into(),
+                detail: None,
+                task_label: None,
+                friendly_name: None,
+                report_back_to_session_id: None,
+                latest_completion_report: None,
+                role: "agent".into(),
+                joined_at: std::time::Instant::now(),
+                last_status_change: std::time::Instant::now(),
+                is_headless: true,
+                output_tail: None,
+                todo_progress: None,
+                todo_items: Vec::new(),
+                runtime: Default::default(),
+            },
+        );
+    }
     let swarms_by_id = Arc::new(RwLock::new(HashMap::new()));
     let event_history = Arc::new(RwLock::new(std::collections::VecDeque::new()));
     let event_counter = Arc::new(std::sync::atomic::AtomicU64::new(0));
