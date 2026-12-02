@@ -1,5 +1,6 @@
 //! Purpose: Ask the ACP client to approve gated tool calls with `session/request_permission`.
 //! Invariants: Every daemon approval request gets one answer; cancellation and unknown outcomes reject.
+//! A turn this client is not driving, or a failed client request, defers to the session's own policy.
 //! Requests go through `client_requests`, which also carries ask_user forms.
 use super::*;
 
@@ -11,6 +12,8 @@ impl AcpRuntime {
     /// Answer the daemon's `tool_approval` by asking the client, unless the
     /// user already allowed this tool for the session. Runs beside the event
     /// reader, so parallel tool calls can wait for answers together.
+    /// Defers when no prompt of ours is running (nobody is there to ask) or
+    /// the client's handler fails, so the session's own policy decides.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -26,46 +29,60 @@ impl AcpRuntime {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(&tool_name);
-            let allow = always || {
+            // `None`: defer to the session's own policy.
+            let allow = if always {
+                Some(true)
+            } else if !session.drives_running_turn() {
+                crate::logging::info(&format!(
+                    "ACP: {tool_name} approval in a turn this client is not driving; deferring"
+                ));
+                None
+            } else {
                 let params =
                     permission_request(&session.session_id, &tool_call_id, &tool_name, &input);
-                let response = runtime
+                match runtime
                     .request_client(&session, "session/request_permission", params)
                     .await
-                    .unwrap_or_else(|error| {
-                        crate::logging::warn(&format!("ACP permission request failed: {error:#}"));
+                {
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "ACP permission request failed, deferring to the session's policy: {error:#}"
+                        ));
                         None
-                    });
-                match response.as_ref().and_then(selected_option) {
-                    Some(ALLOW_ALWAYS) => {
-                        session
-                            .always_allowed
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(tool_name);
-                        true
                     }
-                    Some(ALLOW_ONCE) => true,
-                    _ => false,
+                    Ok(response) => Some(match response.as_ref().and_then(selected_option) {
+                        Some(ALLOW_ALWAYS) => {
+                            session
+                                .always_allowed
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(tool_name);
+                            true
+                        }
+                        Some(ALLOW_ONCE) => true,
+                        _ => false,
+                    }),
                 }
             };
             let answer = Request::ToolApprovalResponse {
                 id: session.next_id(),
                 request_id,
-                allow,
+                allow: allow == Some(true),
+                defer: allow.is_none(),
             };
             runtime.answer_daemon(&session, answer).await;
         });
     }
 }
 
-/// Route this session's tool approvals to us. Returns the daemon's planning
-/// mode; an older daemon without approvals reports normal mode.
-pub(super) async fn enable_tool_approval(session: &DaemonSession) -> bool {
+/// Route this session's tool approvals to us, or stop. Returns the daemon's
+/// planning mode; an older daemon without approvals reports normal mode.
+/// Attaching leaves the route off: only a running prompt of ours turns it on.
+pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) -> bool {
     let id = session.next_id();
     let reply =
         match session
-            .send(&Request::SetToolApproval { id, enabled: true })
+            .send(&Request::SetToolApproval { id, enabled })
             .await
         {
             // An older daemon rejects the unknown request with id 0.
@@ -124,4 +141,20 @@ pub(super) fn permission_request(
             {"optionId": REJECT_ONCE, "name": "Reject", "kind": REJECT_ONCE},
         ],
     })
+}
+
+/// Route approvals to us for the length of one prompt, without waiting for
+/// the reply (the event readers ignore it). Between prompts the daemon
+/// decides by the session's own policy, as if no client were attached, and
+/// never asks a client that has nobody to show the request to.
+pub(super) async fn route_approvals_for_prompt(session: &DaemonSession, enabled: bool) {
+    // Id 0 takes no request id, so the reply and ack match nothing pending.
+    let request = Request::SetToolApproval { id: 0, enabled };
+    if let Err(error) = session.send(&request).await {
+        crate::logging::warn(&format!(
+            "ACP: could not {} tool approvals for session {}: {error:#}",
+            if enabled { "route" } else { "stop routing" },
+            session.session_id
+        ));
+    }
 }

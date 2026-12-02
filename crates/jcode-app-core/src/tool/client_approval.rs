@@ -1,5 +1,6 @@
 //! Purpose: Ask the attached client (an ACP host) to approve gated tool calls before they run.
-//! Invariants: Off unless a connection routed the session's approvals to itself; an unanswerable request rejects.
+//! Invariants: Off unless a connection routed the session's approvals to itself; an
+//! unanswerable request falls back to the session's own policy, never to a reject.
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;
 use serde_json::Value;
@@ -42,8 +43,13 @@ fn client(session_id: &str) -> Option<Client> {
         .cloned()
 }
 
-/// Ask `client`. False when nobody answers.
-async fn ask(client: &Client, tool_call_id: String, tool_name: String, input: Value) -> bool {
+/// Ask `client`. `None` when nobody answers.
+async fn ask(
+    client: &Client,
+    tool_call_id: String,
+    tool_name: String,
+    input: Value,
+) -> Option<bool> {
     let (response_tx, response) = tokio::sync::oneshot::channel();
     let request = ToolApprovalInputRequest {
         request_id: format!(
@@ -57,8 +63,8 @@ async fn ask(client: &Client, tool_call_id: String, tool_name: String, input: Va
     };
     client
         .send(ClientInputRequest::ToolApproval(request))
-        .is_ok()
-        && response.await == Ok(true)
+        .ok()?;
+    response.await.ok().flatten()
 }
 
 /// Registry gate, after input transforms and hooks: an agent's gated call
@@ -77,14 +83,15 @@ pub(super) async fn admit(
     let Some(client) = client(&ctx.session_id) else {
         return Ok(());
     };
-    let allowed = ask(
+    let answer = ask(
         &client,
         ctx.tool_call_id.clone(),
         name.to_string(),
         input.clone(),
     )
     .await;
-    anyhow::ensure!(allowed, "The user rejected this {name} call.");
+    // Unanswered: the same as no client routed, which runs unasked.
+    anyhow::ensure!(answer != Some(false), "The user rejected this {name} call.");
     Ok(())
 }
 
@@ -95,12 +102,7 @@ pub fn approver(session_id: &str) -> Option<jcode_provider_core::ToolApprover> {
     Some(Arc::new(move |tool_call_id, tool_name, input| {
         // Resolved per call: the answering connection may have changed.
         let client = client(&session_id);
-        Box::pin(async move {
-            match client {
-                Some(client) => ask(&client, tool_call_id, tool_name, input).await,
-                None => false,
-            }
-        })
+        Box::pin(async move { ask(&client?, tool_call_id, tool_name, input).await })
     }))
 }
 

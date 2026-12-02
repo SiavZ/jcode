@@ -22,13 +22,15 @@ impl std::fmt::Debug for SessionLaunchContext {
 }
 
 /// Asks the session's attached client to approve one provider-owned tool call
-/// (`tool_call_id`, `tool_name`, `input`). Resolves to whether it was allowed.
+/// (`tool_call_id`, `tool_name`, `input`). Resolves to whether it was allowed,
+/// or `None` when the client cannot answer and the session's own permission
+/// policy must decide.
 pub type ToolApprover = std::sync::Arc<
     dyn Fn(
             String,
             String,
             serde_json::Value,
-        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>>
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<bool>> + Send>>
         + Send
         + Sync,
 >;

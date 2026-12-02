@@ -35,7 +35,7 @@ impl AcpRuntime {
         match self.create_new_session(cwd, mcp_servers).await {
             Ok(session) => {
                 let session_id = session.session_id.clone();
-                let planning = permission::enable_tool_approval(&session).await;
+                let planning = permission::set_tool_approval(&session, false).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -104,7 +104,7 @@ impl AcpRuntime {
             .await
         {
             Ok(session) => {
-                let planning = permission::enable_tool_approval(&session).await;
+                let planning = permission::set_tool_approval(&session, false).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -179,8 +179,24 @@ impl AcpRuntime {
         let runtime = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
+            permission::route_approvals_for_prompt(&session, true).await;
             let result = runtime
-                .run_prompt_inner(id.clone(), session, text, images, explicit_skill)
+                .run_prompt_inner(
+                    id.clone(),
+                    Arc::clone(&session),
+                    text,
+                    images,
+                    explicit_skill,
+                )
+                .await;
+            // A daemon restart may have moved the prompt to a new connection.
+            let current = runtime
+                .sessions
+                .lock()
+                .await
+                .get(&session.session_id)
+                .cloned();
+            permission::route_approvals_for_prompt(current.as_deref().unwrap_or(&session), false)
                 .await;
             if let Err(error) = result {
                 if let Err(error) = runtime

@@ -1183,7 +1183,12 @@ fn launched_permission_mode(fake: &Fake) -> String {
 
 #[tokio::test]
 async fn approving_client_answers_native_permission_requests() {
-    for allow in [false, true] {
+    // `None`: the client cannot answer, so the configured bypass decides.
+    for (answer, expected) in [
+        (Some(false), "permission:deny"),
+        (Some(true), "permission:allow"),
+        (None, "permission:allow"),
+    ] {
         let fake = Fake::new();
         // The configured bypass default must yield to the approving client.
         let provider = fake.provider();
@@ -1195,16 +1200,11 @@ async fn approving_client_answers_native_permission_requests() {
                 seen.lock()
                     .unwrap()
                     .push((id, name, input["file_path"].clone()));
-                Box::pin(async move { allow })
+                Box::pin(async move { answer })
             })),
         });
         let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;
-        let expected = if allow {
-            "permission:allow"
-        } else {
-            "permission:deny"
-        };
-        assert_eq!(text(&events), expected);
+        assert_eq!(text(&events), expected, "{answer:?}");
         assert_eq!(launched_permission_mode(&fake), "default");
         assert_eq!(
             *asked.lock().unwrap(),
@@ -1224,11 +1224,29 @@ async fn planning_binding_launches_plan_mode_and_denies_edits() {
     let provider = fake.provider();
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: true,
-        approver: Some(std::sync::Arc::new(|_, _, _| Box::pin(async { true }))),
+        approver: Some(std::sync::Arc::new(|_, _, _| {
+            Box::pin(async { Some(true) })
+        })),
     });
     let events = run_turn(&provider, &[Message::user("perm Write")], None).await;
     assert_eq!(text(&events), "permission:deny");
     assert_eq!(launched_permission_mode(&fake), "plan");
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn unanswered_approval_keeps_a_restrictive_configured_mode() {
+    let fake = Fake::new();
+    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        permission_mode: "default".into(),
+        ..fake.settings()
+    });
+    provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
+        planning: false,
+        approver: Some(std::sync::Arc::new(|_, _, _| Box::pin(async { None }))),
+    });
+    let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;
+    assert_eq!(text(&events), "permission:deny");
     provider.shutdown().await;
 }
 

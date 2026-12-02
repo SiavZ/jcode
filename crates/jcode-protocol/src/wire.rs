@@ -717,6 +717,11 @@ pub enum Request {
         id: u64,
         request_id: String,
         allow: bool,
+        /// The client cannot answer (its handler failed, or the turn is not
+        /// its own): the session's own permission policy decides instead.
+        /// Older daemons ignore it and read `allow: false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        defer: bool,
     },
 
     /// Send stdin input to a running command that requested it

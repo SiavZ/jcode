@@ -95,6 +95,18 @@ impl DaemonSession {
         *self.own_turn.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
+    /// Whether the running daemon turn is this client's live prompt. Other
+    /// turns (peer wakes, schedules, another client's) are not ours to approve.
+    pub(super) fn drives_running_turn(&self) -> bool {
+        self.prompt_running.load(Ordering::SeqCst)
+            && !self.prompt_queued.load(Ordering::SeqCst)
+            && self
+                .own_turn
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some()
+    }
+
     /// Between prompts: the turn an early-stopped prompt left running ended.
     pub(super) fn observe_own_turn_end(&self, event: &ServerEvent) {
         let (ServerEvent::Done { id } | ServerEvent::Error { id, .. }) = event else {

@@ -165,13 +165,23 @@ impl ClaudeCodeProvider {
             let user_line =
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
+            let binding = self.tool_approval_binding();
+            let own_permission_mode = if binding.planning {
+                "plan"
+            } else {
+                crate::settings::effective_permission_mode(
+                    &self.settings().permission_mode,
+                    &child.launch.spec.launch_args,
+                )
+            };
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
                 turn_uuid,
                 tools: &tools,
                 permission_mode: &child.launch.spec.permission_mode,
-                approver: self.tool_approval_binding().approver,
+                approver: binding.approver,
+                own_permission_mode,
                 login_hint: login_hint.clone(),
                 out: &out,
                 results: &mut results,
