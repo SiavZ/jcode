@@ -111,7 +111,13 @@ impl ClaudeCodeProvider {
                 prompt::transcript(&messages[start..start + input.history_len])
             };
             let turn_uuid = uuid::Uuid::new_v4().to_string();
-            let user_line = prompt::user_line(&input, transcript.as_deref(), &turn_uuid);
+            // A wake for a turn Claude Code started itself adopts that turn;
+            // Claude Code already has the background event in its transcript.
+            let adopt = state.seeded
+                && input.images.is_empty()
+                && crate::self_turn::is_wake_input(&input.texts);
+            let user_line =
+                (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,

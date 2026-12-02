@@ -18,6 +18,7 @@ mod file_tool_routing;
 mod history;
 pub mod process;
 pub mod prompt;
+mod self_turn;
 mod session_turn;
 pub mod settings;
 pub mod translate;

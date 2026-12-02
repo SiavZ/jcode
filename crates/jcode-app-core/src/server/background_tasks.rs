@@ -416,31 +416,71 @@ pub(super) async fn dispatch_peer_message(
         "{}\n\n<system-reminder>\nAnother agent on this machine sent you this message. Follow its requested work and reply requirements. Do not reply solely to acknowledge receipt unless asked. If replying, use the tool from the server named in source, using the sender's from_id. Continue actionable work; otherwise remain idle.\n</system-reminder>",
         event.notification,
     );
-    if emit_external_wake(&event.session_id, "peer_message", &message, &swarm.members).await {
+    deliver_wake_message(
+        &event.session_id,
+        message,
+        "peer_message",
+        SoftInterruptSource::PeerMessage,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+    )
+    .await;
+}
+
+/// Claude Code started a turn on its own; run a jcode turn that adopts it.
+pub(super) async fn dispatch_provider_turn_started(
+    event: &crate::bus::ProviderTurnStarted,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) {
+    deliver_wake_message(
+        &event.session_id,
+        event.message.clone(),
+        "provider_turn_started",
+        SoftInterruptSource::BackgroundTask,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+    )
+    .await;
+}
+
+/// Wake an idle session with `message`, or queue it for a busy one.
+async fn deliver_wake_message(
+    session_id: &str,
+    message: String,
+    reason: &str,
+    source: SoftInterruptSource,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) {
+    if emit_external_wake(session_id, reason, &message, &swarm.members).await {
         return;
     }
-    if run_live_turn_if_idle(&event.session_id, &message, None, sessions, swarm.clone()).await {
+    if run_live_turn_if_idle(session_id, &message, None, sessions, swarm.clone()).await {
         return;
     }
     if !queue_soft_interrupt_for_session(
-        &event.session_id,
+        session_id,
         message,
         false,
-        SoftInterruptSource::PeerMessage,
+        source,
         soft_interrupt_queues,
         sessions,
     )
     .await
     {
         crate::logging::warn(&format!(
-            "Failed to deliver peer message to session {}",
-            event.session_id
+            "Failed to deliver {reason} to session {session_id}"
         ));
         return;
     }
-    let agent = sessions.read().await.get(&event.session_id).cloned();
+    let agent = sessions.read().await.get(session_id).cloned();
     if let Some(agent) = agent {
-        run_stranded_background_completions(event.session_id.clone(), agent, swarm).await;
+        run_stranded_background_completions(session_id.to_string(), agent, swarm).await;
     }
 }
 

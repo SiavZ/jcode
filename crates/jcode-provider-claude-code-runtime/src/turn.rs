@@ -50,7 +50,8 @@ pub struct TurnOutcome {
 /// Inputs of one turn.
 pub struct TurnRequest<'a> {
     pub child: &'a Arc<ChildHandle>,
-    pub user_line: Value,
+    /// `None` adopts a turn Claude Code started on its own instead of prompting.
+    pub user_line: Option<Value>,
     pub turn_uuid: String,
     pub tools: &'a [ToolDefinition],
     pub permission_mode: &'a str,
@@ -79,12 +80,14 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     } = req;
 
     let (line_tx, mut line_rx) = mpsc::unbounded_channel();
-    child.attach_turn(line_tx);
     child.set_tools(tools);
+    let self_started = child.attach_turn(line_tx);
+    let adopt_only = user_line.is_none();
     // Drop results left over from an earlier, cancelled turn.
     while results.try_recv().is_ok() {}
 
-    let mut translator = Translator::new(login_hint, Some(turn_uuid.clone()));
+    // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
+    let mut translator = Translator::new(login_hint, (!adopt_only).then(|| turn_uuid.clone()));
     let mut queued = false;
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
@@ -92,8 +95,20 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
 
     // The consumer may have cancelled while we waited for the turn lock or for
     // the CLI to start. Never send a cancelled prompt into the native session.
+    // Nothing left to adopt (a prompt already showed it): end quietly, so the
+    // wake counts as seen and is never sent to Claude Code.
+    if adopt_only && !self_started {
+        process::detach_turn(child, &mut line_rx).await;
+        return TurnOutcome {
+            end: TurnEnd::Finished,
+            produced_output: false,
+            child_usable: true,
+            session_id: None,
+            native_history,
+        };
+    }
     if out.is_closed() {
-        child.detach_turn();
+        process::detach_turn(child, &mut line_rx).await;
         return TurnOutcome {
             end: TurnEnd::CancelledBeforeSend,
             produced_output: false,
@@ -103,8 +118,10 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         };
     }
 
-    if let Err(err) = child.send(&user_line).await {
-        child.detach_turn();
+    if let Some(user_line) = &user_line
+        && let Err(err) = child.send(user_line).await
+    {
+        process::detach_turn(child, &mut line_rx).await;
         let tail = child.stderr_tail();
         return TurnOutcome {
             end: TurnEnd::Exited(if tail.is_empty() {
@@ -128,8 +145,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             biased;
             _ = out.closed() => break TurnEnd::Cancelled,
             event = line_rx.recv() => {
-                let line = match event {
-                    Some(ChildEvent::Line(line)) => line,
+                let (line, self_started_line) = match event {
+                    Some(ChildEvent::Line(line)) => (line, false),
+                    Some(ChildEvent::SelfStarted(line)) => (line, true),
                     Some(ChildEvent::Exited(tail)) => break TurnEnd::Exited(tail),
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
@@ -140,8 +158,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     queued = line["state"] == "queued";
                     continue;
                 }
-                if queued {
-                    process::answer_idle(child, &line).await;
+                // That turn's work is shown and its tool requests answered,
+                // but its end is not ours unless this turn only adopts it.
+                if (queued || (self_started_line && !adopt_only)) && line["type"] == "result" {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
@@ -196,7 +215,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     if matches!(end, TurnEnd::Cancelled | TurnEnd::RateLimited) {
         child_usable = interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await;
     }
-    child.detach_turn();
+    process::detach_turn(child, &mut line_rx).await;
     TurnOutcome {
         end,
         produced_output: translator.produced_output(),
@@ -377,7 +396,7 @@ async fn interrupt(
     let deadline = tokio::time::Instant::now() + INTERRUPT_GRACE;
     loop {
         match tokio::time::timeout_at(deadline, line_rx.recv()).await {
-            Ok(Some(ChildEvent::Line(line))) => {
+            Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
                     Some("result") => return true,
                     Some("control_request") => {

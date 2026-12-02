@@ -1,0 +1,241 @@
+// Purpose: Hold turns Claude Code starts on its own and hand them to the jcode turn that adopts them.
+//! Turns Claude Code starts on its own.
+//!
+//! When a background task finishes (or a monitor fires) between jcode turns,
+//! Claude Code runs a follow-up turn nobody prompted. No jcode turn listens
+//! then, so its lines are held here and the jcode session is woken. The woken
+//! turn adopts them: it shows the output and answers the held tool requests
+//! instead of sending a prompt of its own.
+
+use serde_json::Value;
+use std::time::Duration;
+
+/// Message of the jcode turn that adopts a self-started turn.
+pub const WAKE_MESSAGE: &str = "Claude Code continued on its own after a background task event.";
+
+/// How long held tool requests wait for an adopting turn before they are refused.
+pub const ADOPT_WAIT: Duration = Duration::from_secs(45);
+
+/// Past this many held lines, token deltas are dropped; the final `assistant`
+/// lines still carry the text.
+const LINE_CAP: usize = 50_000;
+
+#[derive(Default)]
+pub struct SelfTurns {
+    lines: Vec<Value>,
+    /// A self-started turn is running (its `result` has not arrived).
+    active: bool,
+    /// A wake for the held lines is on its way to the jcode session.
+    wake_pending: bool,
+    /// Nobody adopted the turn in time; its tool requests are refused.
+    abandoned: bool,
+    generation: u64,
+}
+
+/// Whether a line, arriving while no jcode turn listens, means Claude Code is
+/// running a turn. Trailing lines of a finished turn (its `command_lifecycle`
+/// end state, background bookkeeping) do not.
+fn starts_turn(line: &Value) -> bool {
+    match line["type"].as_str() {
+        Some("stream_event" | "assistant" | "user" | "control_request") => true,
+        Some("command_lifecycle") => line["state"] == "started",
+        _ => false,
+    }
+}
+
+fn is(line: &Value, kind: &str) -> bool {
+    line["type"].as_str() == Some(kind)
+}
+
+impl SelfTurns {
+    /// Route a line no jcode turn listens to. `wake` asks the jcode session for
+    /// an adopting turn and returns false when there is no session to wake.
+    /// Returns the line when it must be answered idle, and the generation to
+    /// time out when a new self-started turn began.
+    pub fn route_detached(
+        &mut self,
+        line: Value,
+        wake: impl FnOnce() -> bool,
+    ) -> (Option<Value>, Option<u64>) {
+        let mut armed = None;
+        if !self.active {
+            if !starts_turn(&line) || !(self.wake_pending || wake()) {
+                return (Some(line), None);
+            }
+            self.wake_pending = true;
+            self.active = true;
+            self.abandoned = false;
+            self.generation += 1;
+            armed = Some(self.generation);
+        }
+        if is(&line, "result") {
+            self.active = false;
+        }
+        if self.abandoned && is(&line, "control_request") {
+            return (Some(line), armed);
+        }
+        if self.lines.len() < LINE_CAP || !is(&line, "stream_event") {
+            self.lines.push(line);
+        }
+        (None, armed)
+    }
+
+    /// A line goes to an attached jcode turn. True when it belongs to a turn
+    /// Claude Code started on its own.
+    pub fn deliver_attached(&mut self, line: &Value) -> bool {
+        let own = self.active;
+        if own && is(line, "result") {
+            self.active = false;
+        }
+        own
+    }
+
+    /// A jcode turn attaches: hand it the held lines. The bool says whether a
+    /// self-started turn is held or still running.
+    pub fn take_for_attach(&mut self) -> (Vec<Value>, bool) {
+        let present = self.active || !self.lines.is_empty();
+        self.wake_pending = false;
+        self.abandoned = false;
+        (std::mem::take(&mut self.lines), present)
+    }
+
+    /// The jcode turn detached. Lines it left unread were routed back first;
+    /// if a self-started turn is still held with no wake on its way, wake again.
+    /// Returns the generation to time out, or the requests to refuse when
+    /// nothing can be woken.
+    pub fn after_detach(&mut self, wake: impl FnOnce() -> bool) -> Result<Option<u64>, Vec<Value>> {
+        if self.wake_pending || (!self.active && self.lines.is_empty()) {
+            return Ok(None);
+        }
+        if wake() {
+            self.wake_pending = true;
+            self.abandoned = false;
+            self.generation += 1;
+            Ok(Some(self.generation))
+        } else {
+            self.wake_pending = true;
+            Err(self.abandon(self.generation))
+        }
+    }
+
+    /// The adoption wait for `generation` ran out. Refuse its held tool
+    /// requests (and later ones of the same turn) so Claude Code is not stuck.
+    pub fn abandon(&mut self, generation: u64) -> Vec<Value> {
+        if generation != self.generation || !self.wake_pending {
+            return Vec::new();
+        }
+        self.abandoned = true;
+        let (refused, kept) = std::mem::take(&mut self.lines)
+            .into_iter()
+            .partition(|line| is(line, "control_request"));
+        self.lines = kept;
+        refused
+    }
+}
+
+/// Whether a jcode turn's new input is only the wake for a self-started turn
+/// (plus reminders jcode adds), so it must adopt instead of prompting.
+pub fn is_wake_input(texts: &[String]) -> bool {
+    texts.iter().any(|text| text.contains(WAKE_MESSAGE))
+        && texts.iter().all(|text| {
+            text.contains(WAKE_MESSAGE) || text.trim_start().starts_with("<system-reminder>")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn started() -> Value {
+        json!({"type": "command_lifecycle", "state": "started", "command_uuid": "n1"})
+    }
+
+    #[test]
+    fn idle_noise_is_not_held() {
+        let mut turns = SelfTurns::default();
+        let end = json!({"type": "command_lifecycle", "state": "completed", "idle": true});
+        assert!(turns.route_detached(end, || panic!("no wake")).0.is_some());
+        let ping = json!({"type": "rate_limit_event"});
+        assert!(turns.route_detached(ping, || panic!("no wake")).0.is_some());
+        assert!(!turns.take_for_attach().1);
+    }
+
+    #[test]
+    fn self_started_turn_is_held_woken_once_and_adopted() {
+        let mut turns = SelfTurns::default();
+        let mut wakes = 0;
+        let (idle, armed) = turns.route_detached(started(), || {
+            wakes += 1;
+            true
+        });
+        assert!(idle.is_none() && armed == Some(1));
+        let ask = json!({"type": "control_request", "request": {"subtype": "can_use_tool"}});
+        assert!(
+            turns
+                .route_detached(ask, || panic!("woken twice"))
+                .0
+                .is_none()
+        );
+        let (_, armed) = turns.route_detached(json!({"type": "result"}), || panic!());
+        assert!(armed.is_none());
+        assert_eq!(wakes, 1);
+
+        let (lines, present) = turns.take_for_attach();
+        assert!(present);
+        assert_eq!(lines.len(), 3);
+        assert!(turns.abandon(1).is_empty(), "adopted turns are not refused");
+    }
+
+    #[test]
+    fn unadopted_tool_requests_are_refused_after_the_wait() {
+        let mut turns = SelfTurns::default();
+        turns.route_detached(started(), || true);
+        let ask = json!({"type": "control_request", "request_id": "r1"});
+        turns.route_detached(ask.clone(), || true);
+        assert!(turns.abandon(0).is_empty(), "stale timer");
+        assert_eq!(turns.abandon(1), vec![ask.clone()]);
+        // Later requests of the same turn are refused at once.
+        assert_eq!(turns.route_detached(ask.clone(), || true).0, Some(ask));
+        // The rest is still shown by the next turn.
+        assert_eq!(turns.take_for_attach().0, vec![started()]);
+    }
+
+    #[test]
+    fn no_session_means_answer_idle() {
+        let mut turns = SelfTurns::default();
+        assert!(turns.route_detached(started(), || false).0.is_some());
+    }
+
+    #[test]
+    fn attached_lines_are_tagged_until_the_self_started_result() {
+        let mut turns = SelfTurns::default();
+        turns.route_detached(started(), || true);
+        turns.take_for_attach();
+        assert!(turns.deliver_attached(&json!({"type": "assistant"})));
+        assert!(turns.deliver_attached(&json!({"type": "result"})));
+        assert!(!turns.deliver_attached(&json!({"type": "assistant"})));
+    }
+
+    #[test]
+    fn leftover_turn_after_detach_is_woken_again() {
+        let mut turns = SelfTurns::default();
+        turns.route_detached(started(), || true);
+        turns.take_for_attach();
+        // The adopting turn ended at an earlier result; this one is still running.
+        assert_eq!(turns.after_detach(|| true), Ok(Some(2)));
+        assert_eq!(turns.after_detach(|| panic!("already pending")), Ok(None));
+    }
+
+    #[test]
+    fn wake_input_detection() {
+        let wake = format!("[2026-12-02T07:08:46Z] {WAKE_MESSAGE}");
+        assert!(is_wake_input(std::slice::from_ref(&wake)));
+        assert!(is_wake_input(&[
+            wake.clone(),
+            "<system-reminder>x</system-reminder>".into()
+        ]));
+        assert!(!is_wake_input(&[wake, "please also fix the test".into()]));
+        assert!(!is_wake_input(&["hello".into()]));
+    }
+}

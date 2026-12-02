@@ -341,6 +341,15 @@ pub struct PeerMessageReceived {
     pub notification: String,
 }
 
+/// A provider that runs its own agent loop (Claude Code) started a turn by
+/// itself while no jcode turn was listening, e.g. after one of its background
+/// tasks finished. The session needs a turn to show and serve that work.
+#[derive(Clone, Debug)]
+pub struct ProviderTurnStarted {
+    pub session_id: String,
+    pub message: String,
+}
+
 /// Result of a `/productivity` report generation run.
 ///
 /// Carries already-rendered outputs (markdown + PNG bytes) so the TUI layer can
@@ -479,6 +488,7 @@ pub enum BusEvent {
     SwarmWorkerReported(SwarmWorkerReported),
     /// An MCP channel server delivered a message for its owning session.
     PeerMessageReceived(PeerMessageReceived),
+    ProviderTurnStarted(ProviderTurnStarted),
     /// Usage report fetched from providers
     UsageReport(Vec<jcode_usage_types::ProviderUsage>),
     /// Progressive usage report update while providers are still loading
@@ -573,6 +583,7 @@ impl BusEvent {
             Self::SwarmAwaitCompleted(event) => Some(&event.session_id),
             Self::SwarmWorkerReported(event) => Some(&event.session_id),
             Self::PeerMessageReceived(event) => Some(&event.session_id),
+            Self::ProviderTurnStarted(event) => Some(&event.session_id),
             Self::UiActivity(event) => event.session_id.as_deref(),
             Self::ToolUpdated(event) => Some(&event.session_id),
             Self::SubagentStatus(event) => Some(&event.session_id),
@@ -712,6 +723,7 @@ impl Bus {
                 | BusEvent::SwarmAwaitCompleted(_)
                 | BusEvent::SwarmWorkerReported(_)
                 | BusEvent::PeerMessageReceived(_)
+                | BusEvent::ProviderTurnStarted(_)
                 | BusEvent::UiActivity(_)
                 | BusEvent::ToolUpdated(_)
                 | BusEvent::SubagentStatus(_)

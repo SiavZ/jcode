@@ -472,14 +472,65 @@ async fn background_task_rows_follow_claude_code_between_turns() {
 }
 
 #[tokio::test]
-async fn queued_turn_skips_claude_codes_own_follow_up_turn() {
+async fn queued_turn_shows_claude_codes_own_follow_up_turn() {
     let fake = Fake::new();
     let provider = fake.provider();
     let events = run_turn(&provider, &[Message::user("queued")], None).await;
-    // Not "follow-up": that turn belongs to Claude Code, and its result must
-    // not end ours. Its tool request was still answered, or this would hang.
-    assert_eq!(text(&events), "answer");
+    // The follow-up turn ahead of ours is shown and its tool request served,
+    // but its result does not end ours.
+    let shown = text(&events);
+    assert!(shown.starts_with("follow-up"), "{shown}");
+    assert!(shown.ends_with("answer"), "{shown}");
     assert!(errors(&events).is_empty(), "{events:?}");
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-self");
+    let mut bus = Bus::global().subscribe();
+
+    let events = run_turn(&provider, &[Message::user("selfturn")], None).await;
+    assert_eq!(text(&events), "started");
+
+    // Claude Code starts its own turn after ours ended; jcode is asked to wake.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-self"
+        {
+            break event.message;
+        }
+    };
+
+    // The woken turn shows that turn and answers its held tool request,
+    // without sending the wake to Claude Code as a prompt.
+    let messages = [
+        Message::user("selfturn"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let shown = text(&events);
+    assert!(shown.starts_with("continued"), "{shown}");
+    assert!(
+        shown.ends_with("tool allow"),
+        "held tool request served: {shown}"
+    );
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
     provider.shutdown().await;
 }
 

@@ -24,6 +24,7 @@ import json
 import os
 import sys
 import threading
+import time
 import uuid
 
 argv = sys.argv[1:]
@@ -358,6 +359,18 @@ def turn(msg):
         assistant_text("answer")
         result(user_uuid)
         lifecycle("completed")
+    elif cmd == "selfturn":
+        # Like the real CLI when a background task finishes after the turn:
+        # it runs a follow-up turn of its own while no host turn listens.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        send({"type": "command_lifecycle", "command_uuid": "notify-1", "state": "started"})
+        assistant_text("continued")
+        decision = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "Bash",
+                                                  "input": {"command": "true"}, "tool_use_id": "toolu_s1"}))
+        assistant_text(" tool " + decision["response"]["behavior"])
+        result("notify-1")
     elif cmd == "session":
         assistant_text("session:" + ("resume" if resume else "new") + ":" + session_id)
         result(user_uuid)
