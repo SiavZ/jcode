@@ -118,8 +118,9 @@ impl ClaudeCodeProvider {
             // Beside a real prompt, the prompt's turn shows the held output.
             let wakes = child.split_wakes(&mut input.texts);
             let adopt = wakes.only && input.images.is_empty();
-            if !adopt && !wakes.lost.is_empty() {
-                // The prompt still runs; the resumed session has the follow-up.
+            if !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
+                // A prompt or a live wake still runs; the resumed session has
+                // the lost follow-up.
                 let _ = out
                     .send(Ok(StreamEvent::StatusDetail {
                         detail: LOST_FOLLOW_UP.into(),

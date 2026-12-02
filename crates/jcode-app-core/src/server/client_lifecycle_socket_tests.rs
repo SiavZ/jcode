@@ -1004,3 +1004,31 @@ async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
     assert!(matches!(event, ServerEvent::Done { id: 92 }), "{event:?}");
     assert!(task.is_none() && !processing, "no turn was started");
 }
+
+/// A live wake forwarded while a turn waits for a usage-limit reset joins that
+/// turn's queue instead of cancelling its retry.
+#[test]
+fn wake_for_a_parked_turn_joins_its_queue() {
+    let _lock = crate::storage::lock_test_env();
+    let _home = IsolatedReloadRecoveryEnv::new();
+    let queue = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let control = SessionControlHandle::new(
+        "session_parked_wake",
+        Arc::clone(&queue),
+        InterruptSignal::new(),
+        InterruptSignal::new(),
+    );
+    let wake = format!("{} (wake live)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+    assert!(
+        !queue_wake_for_parked_turn(&control, &wake),
+        "no parked turn"
+    );
+    let ticket = crate::server::usage_limit_resume::register_pending_resume(&control.session_id);
+    let queued = queue_wake_for_parked_turn(&control, &wake)
+        && !queue_wake_for_parked_turn(&control, "hello");
+    let pending = crate::server::usage_limit_resume::has_pending_resume(&control.session_id);
+    crate::server::usage_limit_resume::cancel_pending_resume(&control.session_id);
+    drop(ticket);
+    assert!(queued && pending, "the retry stays and the wake is queued");
+    assert_eq!(queue.lock().unwrap().len(), 1);
+}

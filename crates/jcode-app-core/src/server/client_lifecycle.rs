@@ -1292,10 +1292,12 @@ server_resumes: false,
                 }
                 // A forwarded wake whose output a turn already showed, or that
                 // reached a provider other than its own, has nothing to adopt.
+                // One for a turn parked on a usage limit waits for that turn.
                 if images.is_empty()
-                    && session_control
+                    && (session_control
                         .provider_handle()
                         .is_some_and(|provider| provider.is_stale_wake(&content))
+                        || queue_wake_for_parked_turn(&session_control, &content))
                 {
                     let _ = client_event_tx.send(ServerEvent::Done { id });
                     continue;
@@ -3914,8 +3916,8 @@ pub(super) use client_processing::complete_client_turn;
 use client_processing::{
     append_context_message, cancel_processing_message, cancel_soft_interrupts_by_id,
     clear_soft_interrupts, move_tool_to_background, queue_soft_interrupt,
-    reconcile_processing_completions, record_processing_completion, send_pending_account_notices,
-    start_processing_message, try_available_models_snapshot,
+    queue_wake_for_parked_turn, reconcile_processing_completions, record_processing_completion,
+    send_pending_account_notices, start_processing_message, try_available_models_snapshot,
 };
 
 /// Process a message and stream events (mpsc channel - per-client)

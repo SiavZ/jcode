@@ -124,6 +124,7 @@ async fn complete(
                 &result,
                 report,
                 TurnStopReason::Failure,
+                false,
                 tx,
                 swarm,
             )
@@ -974,4 +975,63 @@ async fn quiet_live_turn_keeps_report_and_notifies_no_owner() {
     // Control: an ordinary empty completion does notify the owner.
     let (_, _, notified) = finish_with_kept_report(false).await;
     assert!(notified);
+}
+
+/// A client turn that did no work (a deliberate empty reply, or a wake dropped
+/// before it ran) keeps the worker's last report and tells its owner nothing.
+#[tokio::test]
+async fn quiet_client_turn_keeps_the_last_report() {
+    let mut fixture = Fixture::new();
+    super::update_member_status_with_report(
+        &fixture.worker,
+        "ready",
+        None,
+        Some("earlier report".into()),
+        &fixture.swarm.members,
+        &fixture.swarm.swarms_by_id,
+        None,
+        None,
+        None,
+    )
+    .await;
+    super::update_member_status(
+        &fixture.worker,
+        "running",
+        None,
+        &fixture.swarm.members,
+        &fixture.swarm.swarms_by_id,
+        None,
+        None,
+        None,
+    )
+    .await;
+    while fixture.coordinator_rx.try_recv().is_ok() {}
+    let publication = begin_turn_publication(&fixture.worker).await;
+    let tx = fixture.worker_tx().await;
+    client_lifecycle::complete_client_turn(
+        18,
+        &fixture.worker,
+        &publication,
+        &Ok(()),
+        None,
+        TurnStopReason::Failure,
+        true,
+        &tx,
+        &fixture.swarm,
+    )
+    .await;
+    let members = fixture.swarm.members.read().await;
+    let worker = &members[&fixture.worker];
+    assert_eq!(worker.status, "ready");
+    assert_eq!(
+        worker.latest_completion_report.as_deref(),
+        Some("earlier report")
+    );
+    drop(members);
+    while let Ok(event) = fixture.coordinator_rx.try_recv() {
+        assert!(
+            !matches!(event, ServerEvent::Notification { .. }),
+            "{event:?}"
+        );
+    }
 }
