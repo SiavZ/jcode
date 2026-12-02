@@ -507,6 +507,8 @@ mod tests {
 
     #[tokio::test]
     async fn gateway_turn_routes_agent_tools_over_reverse_connected_worker() {
+        // Agent sessions persist under JCODE_HOME, which other tests repoint and delete.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let storage_dir = tempfile::tempdir().unwrap();
         let local_workspace = tempfile::tempdir().unwrap();
         let signer = TenantGrantSigner::new(SecretString::new("reverse-worker-e2e-key"));
@@ -589,6 +591,8 @@ mod tests {
 
     #[tokio::test]
     async fn multi_tenant_concurrent_reverse_workers_and_turns_are_strictly_isolated() {
+        // Agent sessions persist under JCODE_HOME, which other tests repoint and delete.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let storage_dir = tempfile::tempdir().unwrap();
         let ws_a = tempfile::tempdir().unwrap();
         let ws_b = tempfile::tempdir().unwrap();

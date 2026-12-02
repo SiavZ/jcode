@@ -415,6 +415,38 @@ fn normalize_skill_name(name: Option<String>, action: &str) -> Result<String> {
 mod tests {
     use super::*;
 
+    /// Points `JCODE_HOME` at an empty temp dir for the test's lifetime, so
+    /// global skills (`~/.claude/skills`, `~/.agents/skills`, `~/.jcode/skills`)
+    /// and Claude plugins resolve there instead of the developer's real home.
+    struct IsolatedHome {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        previous: Option<std::ffi::OsString>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl IsolatedHome {
+        fn new() -> Self {
+            let lock = crate::storage::lock_test_env();
+            let dir = tempfile::tempdir().unwrap();
+            let previous = std::env::var_os("JCODE_HOME");
+            crate::env::set_var("JCODE_HOME", dir.path());
+            Self {
+                _lock: lock,
+                previous,
+                _dir: dir,
+            }
+        }
+    }
+
+    impl Drop for IsolatedHome {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(previous) => crate::env::set_var("JCODE_HOME", previous),
+                None => crate::env::remove_var("JCODE_HOME"),
+            }
+        }
+    }
+
     fn create_test_tool() -> SkillTool {
         let registry = Arc::new(RwLock::new(SkillRegistry::default()));
         SkillTool::new(registry)
@@ -472,6 +504,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_list_empty() {
+        let _home = IsolatedHome::new();
         let tool = create_test_tool();
         let empty_project = tempfile::tempdir().unwrap();
         let mut ctx = create_test_context();
@@ -486,6 +519,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_list_includes_endorsed_skills() {
+        let _home = IsolatedHome::new();
         let tool = create_test_tool();
         let ctx = create_test_context();
         let input = json!({"action": "list"});
@@ -517,6 +551,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_load_accepts_skill_alias_and_args() {
+        let _home = IsolatedHome::new();
         let (tool, _temp_dir) = create_test_tool_with_skill("optimization");
         let ctx = create_test_context();
         let input = json!({"skill": "optimization", "args": "optimize this"});
@@ -528,6 +563,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_load_strips_leading_slash_from_name() {
+        let _home = IsolatedHome::new();
         let (tool, _temp_dir) = create_test_tool_with_skill("optimization");
         let ctx = create_test_context();
         let input = json!({"action": "load", "name": "/optimization"});
@@ -580,21 +616,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_reload_all() {
+        let _home = IsolatedHome::new();
         let tool = create_test_tool();
         let ctx = create_test_context();
         let input = json!({"action": "reload_all"});
 
         let result = tool.execute(input, ctx).await.unwrap();
-        // The output format is "Reloaded N skills" where N is any number
-        // (depends on what skills exist on the system)
+        // JCODE_HOME is empty, so no global skill from the real home leaks in.
         assert!(
-            result.output.contains("Reloaded"),
-            "Expected 'Reloaded' in output, got: {}",
-            result.output
-        );
-        assert!(
-            result.output.contains("skills"),
-            "Expected 'skills' in output, got: {}",
+            result.output.contains("Reloaded 0 global skills"),
+            "Expected 'Reloaded 0 global skills' in output, got: {}",
             result.output
         );
     }
@@ -621,6 +652,7 @@ mod tests {
     /// their own project skills, immediately and without reload_all.
     #[tokio::test]
     async fn test_project_skills_are_scoped_to_tool_context_working_dir() {
+        let _home = IsolatedHome::new();
         let tool = create_test_tool();
         let repo_a = tempfile::tempdir().unwrap();
         let repo_b = tempfile::tempdir().unwrap();

@@ -46,6 +46,7 @@ impl DaemonSession {
             catalog_fetch: Default::default(),
             ext: Default::default(),
             mcp_servers: Default::default(),
+            reload_recovery: None,
         }
     }
 
@@ -140,7 +141,8 @@ impl DaemonSession {
     pub(super) async fn send(&self, request: &Request) -> Result<()> {
         let mut json = serde_json::to_string(request)?;
         json.push('\n');
-        tokio::time::timeout(self.control_timeout, async {
+        let deadline = tokio::time::Instant::now() + self.control_timeout;
+        let mut writer = tokio::time::timeout_at(deadline, async {
             if !matches!(
                 request,
                 Request::Cancel { .. } | Request::CancelSoftInterrupts { .. }
@@ -153,14 +155,46 @@ impl DaemonSession {
                 self.reader_handoff.notify_waiters();
                 drop(self.idle_reader.lock().await);
             }
-            let mut writer = self.writer.lock().await;
-            writer.write_all(json.as_bytes()).await?;
-            writer.flush().await?;
-            Ok::<(), anyhow::Error>(())
+            Ok(self.writer.lock().await)
         })
         .await
-        .context("ACP daemon write timed out; execution outcome may be unknown")??;
+        .map_err(|_| anyhow::Error::new(NotSent))??;
+        // The deadline only stops a write that has not started: a line cut
+        // short would garble every later request on this connection.
+        let line = json.as_bytes();
+        let first = tokio::time::timeout_at(deadline, writer.write(line))
+            .await
+            .map_err(|_| anyhow::Error::new(NotSent))??;
+        if first == 0 {
+            return Err(std::io::Error::from(std::io::ErrorKind::WriteZero).into());
+        }
+        writer.write_all(&line[first..]).await?;
+        writer.flush().await?;
         Ok(())
+    }
+
+    /// Send a turn's message. One the daemon never got is sent again: under
+    /// load the wire can stay busy past the deadline with nothing wrong.
+    pub(super) async fn send_turn(&self, request: &Request) -> Result<()> {
+        loop {
+            match self.send(request).await {
+                Err(error) if not_sent(&error) && !self.cancel_requested.load(Ordering::SeqCst) => {
+                    crate::logging::warn(&format!(
+                        "ACP: turn for session {} not sent yet, retrying: {error:#}",
+                        self.session_id
+                    ));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    /// Queue events to be read again, ahead of the wire.
+    pub(super) fn deferred_extend(&self, events: Vec<ServerEvent>) {
+        let mut deferred = self.deferred.lock().unwrap_or_else(|e| e.into_inner());
+        for event in events.into_iter().rev() {
+            deferred.push_front(event);
+        }
     }
 
     pub(super) async fn read_event(&self) -> Result<ServerEvent> {
@@ -175,12 +209,28 @@ impl DaemonSession {
         let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut *line).await?;
-        let line = String::from_utf8(std::mem::take(&mut *line))?;
-        if n == 0 {
+        // A frame cut short by EOF: the daemon died mid-write.
+        if n == 0 || line.last() != Some(&b'\n') {
+            line.clear();
             anyhow::bail!("Jcode daemon disconnected");
         }
+        let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
         Ok(super::super::commands::unwrap_turn_event(event))
     }
+}
+
+/// A request the daemon never got: its write could not start before the deadline.
+#[derive(Debug)]
+pub(super) struct NotSent;
+impl std::fmt::Display for NotSent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ACP daemon write timed out before the request was sent")
+    }
+}
+impl std::error::Error for NotSent {}
+
+pub(super) fn not_sent(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<NotSent>().is_some()
 }

@@ -22,6 +22,16 @@ pub(in crate::server) async fn refresh_session(
             .filter_map(|(id, info)| Some((id.clone(), info.ask_user_tx.clone()?)))
             .collect();
         crate::tool::ask_user_route::sync(session_id, capable);
+        if let Some(info) = connections
+            .values()
+            .filter(|info| info.session_id == session_id && !info.terminal_env.is_empty())
+            .max_by_key(|info| info.last_seen)
+        {
+            crate::session_env::set_session_client_terminal_env(
+                session_id,
+                info.terminal_env.clone(),
+            );
+        }
     }
     let Some(agent) = sessions.read().await.get(session_id).cloned() else {
         return;

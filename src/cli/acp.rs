@@ -181,6 +181,8 @@ struct DaemonSession {
     ext: jcode_ext::SessionExt,
     /// The `mcpServers` the client attached with, kept to reattach after a daemon restart.
     mcp_servers: AcpMcpServers,
+    /// The reload-recovery continuation the daemon offered when this session attached.
+    reload_recovery: Option<String>,
 }
 #[derive(Clone, Debug, Default)]
 struct SessionUiState {
@@ -281,6 +283,8 @@ mod control_dispatch_tests;
 mod control_edge_tests;
 #[cfg(test)]
 mod control_tests;
+#[cfg(test)]
+mod daemon_recovery_tests;
 #[cfg(test)]
 mod event_mapper_tests;
 #[cfg(test)]

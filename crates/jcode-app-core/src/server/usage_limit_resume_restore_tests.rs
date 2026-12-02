@@ -95,6 +95,7 @@ async fn disk_only_wait_restores_deadline_and_original_transcript() {
         recovered_assignment: None,
         recovery_reload_id: None,
         recovery_swarm: None,
+        explicit_target: false,
         members: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
         swarms_by_id: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
         event_history: Arc::new(tokio::sync::RwLock::new(std::collections::VecDeque::new())),

@@ -1008,6 +1008,39 @@ fn cache_stats_uses_remote_history_token_usage_totals() {
 }
 
 #[test]
+fn id_command_is_offered_by_slash_autocomplete() {
+    let app = create_test_app();
+    let suggestions = app.get_suggestions_for("/id");
+    assert!(
+        suggestions.iter().any(|(name, _)| name == "/id"),
+        "{suggestions:?}"
+    );
+}
+
+#[test]
+fn every_help_overlay_command_is_in_native_catalog() {
+    // A handled command missing from the catalog is absent from autocomplete and help fallback.
+    let catalog: std::collections::BTreeSet<_> =
+        crate::protocol::command::native::native_command_names().collect();
+    let advertised: Vec<&str> = include_str!("../ui_overlays.rs")
+        .split("help_entry(")
+        .skip(1)
+        .filter_map(|call| call.trim_start().strip_prefix('"'))
+        .filter_map(|literal| literal.split(['"', ' ']).next())
+        .filter(|name| name.starts_with('/'))
+        .collect();
+    assert!(advertised.len() > 40, "{advertised:?}");
+    let missing: Vec<_> = advertised
+        .iter()
+        .filter(|name| !catalog.contains(*name))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "missing from NATIVE_COMMANDS: {missing:?}"
+    );
+}
+
+#[test]
 fn id_command_shows_and_copies_server_client_and_session_identity() {
     let mut app = create_test_app();
     app.is_remote = true;

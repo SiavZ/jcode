@@ -504,6 +504,7 @@ use self::util::{
     debug_control_allowed, embedding_idle_unload_secs, git_common_dir_for, reload_exec_target,
     startup_headless_recovery_test_delay, swarm_id_for_dir, swarm_id_for_session,
 };
+pub(crate) use self::worker_revive::owned_session_agent;
 
 mod file_activity;
 use self::file_activity::{

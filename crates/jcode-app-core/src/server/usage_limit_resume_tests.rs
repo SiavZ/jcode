@@ -144,7 +144,10 @@ impl Provider for UsageLimitedProvider {
 
 #[tokio::test]
 async fn usage_limit_recovery_resumes_server_turn_without_waiting_for_the_old_reset() {
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(5 * 3600)));
+    provider.name = "claude-code";
+    // The fixture owns the auth sandbox, so build it before touching config.
+    let mut fx = Fixture::new(&provider).await;
     crate::config::invalidate_config_cache();
     let probed = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
@@ -166,9 +169,6 @@ async fn usage_limit_recovery_resumes_server_turn_without_waiting_for_the_old_re
             })
         }
     });
-    let mut provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(5 * 3600)));
-    provider.name = "claude-code";
-    let mut fx = Fixture::new(&provider).await;
     fx.start_scheduled_turn().await;
     assert!(matches!(
         tokio::time::timeout(Duration::from_secs(5), fx.next_terminal())
@@ -212,6 +212,8 @@ struct Fixture {
     event_counter: Arc<AtomicU64>,
     swarm_event_tx: broadcast::Sender<super::SwarmEvent>,
     events: mpsc::UnboundedReceiver<ServerEvent>,
+    // Agents persist under JCODE_HOME. Declared last so the agent drops first.
+    _sandbox: crate::auth::test_sandbox::AuthTestSandbox,
 }
 
 impl Fixture {
@@ -220,6 +222,7 @@ impl Fixture {
     }
 
     async fn with_provider(provider: Arc<dyn Provider>) -> Self {
+        let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let registry = Registry::new(provider.clone()).await;
         let agent = Arc::new(Mutex::new(Agent::new(provider, registry)));
         let session_id = agent.lock().await.session_id().to_string();
@@ -258,6 +261,7 @@ impl Fixture {
             session_id,
             agent,
             events,
+            _sandbox: sandbox,
         }
     }
 

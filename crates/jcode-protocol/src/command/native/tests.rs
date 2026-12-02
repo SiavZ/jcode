@@ -11,13 +11,13 @@
 use super::*;
 
 #[test]
-fn all_141_native_spellings_match_audited_order_visibility_help_and_route() {
+fn all_142_native_spellings_match_audited_order_visibility_help_and_route() {
     let inventory: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../docs/audits/slashcommands/jcode-evidence/registry.json"
     ))
     .unwrap();
     let expected = inventory["commands"].as_array().unwrap();
-    assert_eq!(expected.len(), 141);
+    assert_eq!(expected.len(), 142);
     assert_eq!(NATIVE_COMMANDS.len(), expected.len());
     for (actual, expected) in NATIVE_COMMANDS.iter().zip(expected) {
         assert_eq!(actual.name, expected["name"].as_str().unwrap());
@@ -47,8 +47,8 @@ fn all_141_native_spellings_match_audited_order_visibility_help_and_route() {
         );
         assert!(!actual.has_typed_handler());
     }
-    assert_eq!(native_command_entries().count(), 124);
-    assert_eq!(native_command_names().count(), 141);
+    assert_eq!(native_command_entries().count(), 125);
+    assert_eq!(native_command_names().count(), 142);
     validate_native_catalog().unwrap();
 }
 #[test]

@@ -31,17 +31,51 @@ impl Provider for UnusedProvider {
     }
 }
 
-async fn fixture(
-    headless: bool,
-    status: &str,
-    attached: bool,
-) -> (
+/// Records the lane (`AM_ME`) each provider call ran as.
+#[derive(Clone, Default)]
+struct LaneProbe(Arc<std::sync::Mutex<Vec<Option<String>>>>);
+#[async_trait]
+impl Provider for LaneProbe {
+    async fn complete(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        system: &str,
+        resume: Option<&str>,
+    ) -> anyhow::Result<EventStream> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(crate::hooks::current_client_terminal_var("AM_ME"));
+        UnusedProvider
+            .complete(messages, tools, system, resume)
+            .await
+    }
+    fn name(&self) -> &str {
+        "test"
+    }
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(self.clone())
+    }
+}
+
+type Fixture = (
     String,
     SessionAgents,
     Arc<RwLock<HashMap<String, SwarmMember>>>,
     Option<mpsc::UnboundedReceiver<ServerEvent>>,
-) {
-    let provider: Arc<dyn Provider> = Arc::new(UnusedProvider);
+);
+
+async fn fixture(headless: bool, status: &str, attached: bool) -> Fixture {
+    fixture_with(Arc::new(UnusedProvider), headless, status, attached).await
+}
+
+async fn fixture_with(
+    provider: Arc<dyn Provider>,
+    headless: bool,
+    status: &str,
+    attached: bool,
+) -> Fixture {
     let registry = Registry::new(provider.clone()).await;
     let agent = Arc::new(Mutex::new(Agent::new(provider, registry)));
     let id = agent.lock().await.session_id().to_string();
@@ -532,4 +566,50 @@ async fn completion_retry_leaves_the_active_turn_its_terminal_event() {
     publication.complete(async { completed = true }).await;
     assert!(completed, "the active turn must still publish Done/Error");
     drop(lease);
+}
+
+#[tokio::test]
+async fn server_started_turn_runs_as_the_lane_that_drove_the_session() {
+    let probe = LaneProbe::default();
+    let (id, sessions, members, _receiver) =
+        fixture_with(Arc::new(probe.clone()), false, "ready", true).await;
+    let pane = |session_id: &str| crate::server::ClientConnectionInfo {
+        client_id: "pane".into(),
+        session_id: session_id.into(),
+        client_instance_id: None,
+        debug_client_id: None,
+        connected_at: Instant::now(),
+        last_seen: Instant::now(),
+        is_processing: false,
+        current_tool_name: None,
+        terminal_env: vec![("AM_ME".into(), "hub-lane".into())],
+        supports_user_response: false,
+        ask_user_tx: None,
+        disconnect_tx: mpsc::unbounded_channel().0,
+    };
+    let connections = Arc::new(RwLock::new(HashMap::from([("pane".into(), pane(&id))])));
+    let refresh = crate::server::client_session::response_capability::refresh_session;
+    refresh(&sessions, &connections, &id).await;
+    // The pane leaving must not strip the lane from later wakes.
+    connections.write().await.clear();
+    refresh(&sessions, &connections, &id).await;
+
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    assert!(run_live_turn_if_idle(&id, "peer message", None, &sessions, swarm).await);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while probe.0.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the peer message must start a turn");
+    crate::session_env::remove_session_env(&id);
+    assert_eq!(*probe.0.lock().unwrap(), vec![Some("hub-lane".to_string())]);
 }

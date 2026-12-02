@@ -64,55 +64,8 @@ pub(super) async fn live_or_revived_agent(
         return None;
     }
     let restored = sessions
-        .get_or_start(session_id, || async {
-            let session = crate::session::Session::load(session_id)?;
-            // A migrated source or partially received destination must not be revived
-            // by a delayed wake. The transfer importer clears the inbound lease only
-            // after every selected transcript and swarm snapshot has landed.
-            if session.migration_lease_block().is_some() {
-                anyhow::bail!("session migration is still in progress");
-            }
-            let provider = context.provider.fork();
-            let registry = crate::tool::Registry::new(provider.clone()).await;
-            if session.is_canary {
-                registry.register_selfdev_tools().await;
-            }
-            let mcp_pool = super::get_shared_mcp_pool(&context.mcp_pool).await;
-            registry
-                .register_mcp_tools_for_dir(
-                    None,
-                    Some(mcp_pool),
-                    Some("headless".to_string()),
-                    session.working_dir.as_ref().map(std::path::PathBuf::from),
-                )
-                .await;
-            let mut agent = Agent::new_with_session(provider.clone(), registry, session, None);
-            agent.set_debug(true);
-            if matches!(
-                crate::config::config().agents.swarm_spawn_mode,
-                crate::config::SwarmSpawnMode::Inline
-            ) {
-                agent.set_inline_output_tap(true);
-            }
-            let agent = Arc::new(Mutex::new(agent));
-            super::client_state::register_agent_provider(&agent, provider);
-
-            {
-                let guard = agent.lock().await;
-                register_session_interrupt_queue(
-                    &context.soft_interrupt_queues,
-                    session_id,
-                    guard.soft_interrupt_queue(),
-                )
-                .await;
-                context
-                    .shutdown_signals
-                    .write()
-                    .await
-                    .insert(session_id.to_string(), guard.graceful_shutdown_signal());
-                register_background_tool_signal(session_id, guard.background_tool_signal());
-            }
-            Ok(agent)
+        .get_or_start(session_id, || {
+            restore_agent(context, session_id, context.provider.fork(), true)
         })
         .await;
     let agent = match restored {
@@ -141,4 +94,83 @@ pub(super) async fn live_or_revived_agent(
         "Revived headless swarm worker {session_id} from disk"
     ));
     Some(agent)
+}
+
+/// Build a server-owned agent for a persisted session. Headless workers keep
+/// their debug visibility and inline tap; other sessions keep their own flags.
+async fn restore_agent(
+    context: &WorkerReviveContext,
+    session_id: &str,
+    provider: Arc<dyn Provider>,
+    headless: bool,
+) -> anyhow::Result<Arc<Mutex<Agent>>> {
+    let session = crate::session::Session::load(session_id)?;
+    // A migrated source or partially received destination must not be revived
+    // by a delayed wake. The transfer importer clears the inbound lease only
+    // after every selected transcript and swarm snapshot has landed.
+    if session.migration_lease_block().is_some() {
+        anyhow::bail!("session migration is still in progress");
+    }
+    let registry = crate::tool::Registry::new(provider.clone()).await;
+    if session.is_canary {
+        registry.register_selfdev_tools().await;
+    }
+    let mcp_pool = super::get_shared_mcp_pool(&context.mcp_pool).await;
+    registry
+        .register_mcp_tools_for_dir(
+            None,
+            Some(mcp_pool),
+            Some("headless".to_string()),
+            session.working_dir.as_ref().map(std::path::PathBuf::from),
+        )
+        .await;
+    let mut agent = Agent::new_with_session(provider.clone(), registry, session, None);
+    agent.restore_persisted_soft_interrupts();
+    agent.set_debug(headless || agent.is_debug());
+    if headless
+        && matches!(
+            crate::config::config().agents.swarm_spawn_mode,
+            crate::config::SwarmSpawnMode::Inline
+        )
+    {
+        agent.set_inline_output_tap(true);
+    }
+    let agent = Arc::new(Mutex::new(agent));
+    super::client_state::register_agent_provider(&agent, provider);
+
+    {
+        let guard = agent.lock().await;
+        register_session_interrupt_queue(
+            &context.soft_interrupt_queues,
+            session_id,
+            guard.soft_interrupt_queue(),
+        )
+        .await;
+        context
+            .shutdown_signals
+            .write()
+            .await
+            .insert(session_id.to_string(), guard.graceful_shutdown_signal());
+        register_background_tool_signal(session_id, guard.background_tool_signal());
+    }
+    Ok(agent)
+}
+
+/// The agent this server owns for `session_id`, restoring it from disk under
+/// the session reservation when none is loaded. A scheduled turn that runs on
+/// it shares one writer with any client that resumes the session meanwhile.
+/// `None`: no server registered in this process.
+pub(crate) async fn owned_session_agent(
+    session_id: &str,
+    provider: &Arc<dyn Provider>,
+) -> Option<anyhow::Result<Arc<Mutex<Agent>>>> {
+    let context = CONTEXT.get()?;
+    Some(
+        context
+            .sessions
+            .get_or_start(session_id, || {
+                restore_agent(context, session_id, provider.fork(), false)
+            })
+            .await,
+    )
 }

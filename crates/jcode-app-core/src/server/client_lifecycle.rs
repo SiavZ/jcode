@@ -17,6 +17,7 @@
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
 //! ├── crates/jcode-app-core/src/server/client_processing.rs
@@ -706,6 +707,7 @@ pub(super) async fn handle_client(
     let mut last_pushed_todos: Option<(String, String)> = None;
     let mut provisional_session = true;
     let mut pending_request = Some(initial_request);
+    let mut frame = Vec::new();
 
     let connection_result: Result<()> = async {
     loop {
@@ -717,17 +719,15 @@ pub(super) async fn handle_client(
             biased;
             // Prioritize direct client I/O so subscribe/ping/message requests do not get
             // starved behind noisy background bus traffic.
-            n = reader.read_line(&mut line) => {
-                let n = match n {
-                    Ok(n) => n,
+            read = read_request_line(&mut reader, &mut frame) => {
+                line = match read {
+                    Ok(Some(read)) => read,
+                    Ok(None) => break, // Client disconnected
                     Err(e) => {
                         crate::logging::error(&format!("Client read error: {}", e));
                         break;
                     }
                 };
-                if n == 0 {
-                    break; // Client disconnected
-                }
                 let mut connections = client_connections.write().await;
                 if let Some(info) = connections.get_mut(&client_connection_id) {
                     info.last_seen = Instant::now();
@@ -3875,6 +3875,20 @@ server_resumes: false,
     connection_result
 }
 
+/// One request line. Unlike `read_line`, this survives losing a `select!`:
+/// the bytes of a long line read so far stay in `frame` for the next call.
+async fn read_request_line(
+    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    frame: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    if reader.read_until(b'\n', frame).await? == 0 {
+        return Ok(None);
+    }
+    String::from_utf8(std::mem::take(frame))
+        .map(Some)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
 #[path = "model_catalog_retry.rs"]
 mod model_catalog_retry;
 use model_catalog_retry::ModelCatalogRetry;
@@ -4013,3 +4027,7 @@ mod target_attach_tests;
 #[cfg(test)]
 #[path = "session_accounts_tests.rs"]
 mod session_accounts_tests;
+
+#[cfg(test)]
+#[path = "client_lifecycle_request_line_tests.rs"]
+mod request_line_tests;

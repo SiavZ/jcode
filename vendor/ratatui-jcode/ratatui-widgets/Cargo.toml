@@ -67,6 +67,8 @@ unstable-rendered-line-info = []
 [lib]
 name = "ratatui_widgets"
 path = "src/lib.rs"
+# ratatui-jcode: doc examples import the `ratatui` facade, which this vendored crate does not depend on.
+doctest = false
 
 
 

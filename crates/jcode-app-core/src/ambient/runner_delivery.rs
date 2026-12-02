@@ -75,6 +75,25 @@ impl AmbientRunnerHandle {
         item: &ScheduledItem,
         session_id: &str,
     ) -> anyhow::Result<()> {
+        let reminder = ambient::format_scheduled_session_message(item);
+        // Run on the server's own agent so a client resuming the session
+        // during this turn attaches to it instead of restoring a second writer.
+        // It stays loaded, so closing it here could close an attached client.
+        if let Some(agent) = crate::server::owned_session_agent(session_id, provider).await {
+            let agent = agent?;
+            let mut agent = agent.lock().await;
+            anyhow::ensure!(
+                !agent.session_lease_blocked(),
+                "session {session_id} is leased elsewhere"
+            );
+            let _ = agent
+                .run_once_capture_with_display_role(
+                    &reminder,
+                    Some(crate::session::StoredDisplayRole::System),
+                )
+                .await?;
+            return Ok(());
+        }
         let session = Session::load(session_id)?;
         let cycle_provider = provider.fork();
         let registry = tool::Registry::new(cycle_provider.clone()).await;
@@ -84,7 +103,6 @@ impl AmbientRunnerHandle {
         let mut agent = Agent::new(cycle_provider, registry);
         agent.set_debug(session.is_debug);
         agent.restore_session(session_id)?;
-        let reminder = ambient::format_scheduled_session_message(item);
         let _ = agent
             .run_once_capture_with_display_role(
                 &reminder,
