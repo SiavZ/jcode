@@ -139,6 +139,9 @@ pub struct ChildHandle {
     labels_results: std::sync::atomic::AtomicBool,
     /// The CLI reports `command_lifecycle` for prompts.
     acknowledges_prompts: std::sync::atomic::AtomicBool,
+    /// Being replaced: wakes it sends from now on cannot be shown. Set and
+    /// read under the `wake_tokens` lock.
+    retired: std::sync::atomic::AtomicBool,
 }
 
 impl ChildHandle {
@@ -245,7 +248,11 @@ impl ChildHandle {
             return false;
         };
         let token = uuid::Uuid::new_v4().simple().to_string();
-        lock(&self.launch.wake_tokens).issue(token.clone());
+        {
+            let mut tokens = lock(&self.launch.wake_tokens);
+            let retired = self.retired.load(std::sync::atomic::Ordering::Relaxed);
+            tokens.issue(token.clone(), retired);
+        }
         jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
             jcode_base::bus::ProviderTurnStarted {
                 session_id,
@@ -265,9 +272,14 @@ impl ChildHandle {
         lock(&self.launch.wake_tokens).restore(wakes);
     }
 
-    /// Whether output of a turn Claude Code started itself is held unshown.
-    pub fn holds_self_turn(&self) -> bool {
-        lock(&self.self_turns).holds()
+    /// This child is being replaced. Output it holds, or still sends, for a
+    /// wake goes with it, so those wakes report the loss instead of being
+    /// spent by the replacement as if a turn had shown them.
+    pub fn retire_wakes(&self) {
+        let mut tokens = lock(&self.launch.wake_tokens);
+        self.retired
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        tokens.lose_all();
     }
 
     pub(crate) fn labels_results(&self) -> bool {
@@ -445,6 +457,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         self_turns: StdMutex::new(SelfTurns::default()),
         labels_results: std::sync::atomic::AtomicBool::new(false),
         acknowledges_prompts: std::sync::atomic::AtomicBool::new(false),
+        retired: std::sync::atomic::AtomicBool::new(false),
         launch,
         init: StdMutex::new(InitInfo::default()),
         exited: exited.clone(),

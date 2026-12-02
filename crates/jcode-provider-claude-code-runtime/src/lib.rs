@@ -471,15 +471,12 @@ impl ClaudeCodeProvider {
         Ok(identity)
     }
 
-    /// Shut down a child being replaced. Output it held for a wake goes with
-    /// it, so that wake's turn reports the loss instead of ending quietly.
+    /// Shut down a child being replaced. Output it held for a wake, or emits
+    /// while shutting down, goes with it, so that wake's turn reports the loss
+    /// instead of ending quietly. Forks share the child, so every live wake
+    /// is this child's.
     async fn retire_child(&self, child: &ChildHandle) {
-        if child.holds_self_turn() {
-            self.wake_tokens
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .lose_all();
-        }
+        child.retire_wakes();
         child.shutdown().await;
     }
 

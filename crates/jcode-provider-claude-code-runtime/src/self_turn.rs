@@ -108,11 +108,6 @@ impl SelfTurns {
         (None, armed)
     }
 
-    /// Whether a self-started turn is held or still running.
-    pub fn holds(&self) -> bool {
-        self.active || !self.lines.is_empty()
-    }
-
     /// A line goes to an attached jcode turn. True when it belongs to a turn
     /// Claude Code started on its own.
     pub fn deliver_attached(&mut self, line: &Value) -> bool {
@@ -198,8 +193,9 @@ pub struct WakeTokens {
 }
 
 impl WakeTokens {
-    pub fn issue(&mut self, token: String) {
-        keep(&mut self.live, [token]);
+    /// `lost`: the issuing child is being replaced, so nothing can show it.
+    pub fn issue(&mut self, token: String, lost: bool) {
+        keep(if lost { &mut self.lost } else { &mut self.live }, [token]);
     }
 
     /// A turn took the held output, so wakes sent for it have nothing left.
@@ -436,8 +432,8 @@ mod tests {
     fn wake_input_detection() {
         let issued = || {
             let mut tokens = WakeTokens::default();
-            tokens.issue("t1".into());
-            tokens.issue("t2".into());
+            tokens.issue("t1".into(), false);
+            tokens.issue("t2".into(), false);
             tokens
         };
         let split = |texts: &[String], tokens: &mut WakeTokens| {
@@ -476,10 +472,13 @@ mod tests {
             (wakes.only, wakes.live, rest),
             (false, vec!["t2".into()], vec!["please".into()])
         );
-        // The child holding a wake's output was replaced.
+        // The child holding a wake's output was replaced, or was being
+        // replaced when it sent the wake.
         let mut tokens = issued();
         tokens.lose_all();
-        assert!(!tokens.is_stale(&wake));
+        tokens.issue("t3".into(), true);
+        tokens.spend_all();
+        assert!(!tokens.is_stale(&wake) && !tokens.is_stale(&wake_message("t3")));
         assert_eq!(
             split(std::slice::from_ref(&wake), &mut tokens).0.lost,
             vec!["t1"]

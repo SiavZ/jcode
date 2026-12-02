@@ -345,6 +345,14 @@ pub(super) async fn retry_turn_with_server_failover(
         if agent.last_message_role() != Some(crate::message::Role::User) {
             break;
         }
+        // A provider wake adopts a turn only that provider's child holds;
+        // another account or provider would get the notice as a prompt.
+        if agent
+            .last_message_text()
+            .is_some_and(jcode_message_types::is_provider_wake)
+        {
+            break;
+        }
         let Some(target) = pick_failover_target(agent, &message) else {
             break;
         };
@@ -570,43 +578,52 @@ mod tests {
                 };
                 pool.save().unwrap();
 
-                let provider = TwoAccountProvider {
-                    on_openai: Arc::new(StdMutex::new(false)),
-                    calls: Arc::new(StdMutex::new(Vec::new())),
-                };
-                let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
-                let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
-                let session = crate::session::Session::create_with_id(
-                    "session_swarm_failover".into(),
-                    None,
-                    None,
-                );
-                let agent = Arc::new(Mutex::new(Agent::new_with_session(
-                    provider_dyn,
-                    registry,
-                    session,
-                    None,
-                )));
-                let (tx, _rx) = mpsc::unbounded_channel();
-                let result = process_server_initiated_message(
-                    Arc::clone(&agent),
-                    "swarm task",
-                    Vec::new(),
-                    None,
-                    tx,
-                )
-                .await;
-                let calls = provider.calls.lock().unwrap().clone();
+                // A provider wake is no request another account can answer.
+                let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+                let mut outcomes = Vec::new();
+                for content in ["swarm task", wake.as_str()] {
+                    let provider = TwoAccountProvider {
+                        on_openai: Arc::new(StdMutex::new(false)),
+                        calls: Arc::new(StdMutex::new(Vec::new())),
+                    };
+                    let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
+                    let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
+                    let session = crate::session::Session::create_with_id(
+                        "session_swarm_failover".into(),
+                        None,
+                        None,
+                    );
+                    let agent = Arc::new(Mutex::new(Agent::new_with_session(
+                        provider_dyn,
+                        registry,
+                        session,
+                        None,
+                    )));
+                    let (tx, _rx) = mpsc::unbounded_channel();
+                    let result = process_server_initiated_message(
+                        Arc::clone(&agent),
+                        content,
+                        Vec::new(),
+                        None,
+                        tx,
+                    )
+                    .await;
+                    let calls = provider.calls.lock().unwrap().clone();
+                    outcomes.push((
+                        result.is_ok(),
+                        calls.iter().map(|(openai, _)| *openai).collect::<Vec<_>>(),
+                    ));
+                }
                 match prev_home {
                     Some(value) => crate::env::set_var("JCODE_HOME", value),
                     None => crate::env::remove_var("JCODE_HOME"),
                 }
                 crate::config::Config::invalidate_cache();
 
-                assert!(result.is_ok(), "worker turn should fail over: {result:?}");
                 assert_eq!(
-                    calls.iter().map(|(openai, _)| *openai).collect::<Vec<_>>(),
-                    vec![false, true]
+                    outcomes,
+                    vec![(true, vec![false, true]), (false, vec![false])],
+                    "a worker turn fails over; a provider wake does not"
                 );
             });
     }
