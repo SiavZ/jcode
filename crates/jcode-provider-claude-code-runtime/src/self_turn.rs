@@ -140,10 +140,16 @@ impl SelfTurns {
 /// Whether a jcode turn's new input is only the wake for a self-started turn
 /// (plus reminders jcode adds), so it must adopt instead of prompting.
 pub fn is_wake_input(texts: &[String]) -> bool {
-    texts.iter().any(|text| is_wake_text(text))
-        && texts
-            .iter()
-            .all(|text| is_wake_text(text) || text.trim_start().starts_with("<system-reminder>"))
+    // Queued wakes of one source arrive joined by blank lines.
+    let mut parts = texts
+        .iter()
+        .flat_map(|text| text.split("\n\n"))
+        .filter(|part| !part.trim().is_empty())
+        .peekable();
+    parts.peek().is_some()
+        && texts.iter().any(|text| text.contains(WAKE_MESSAGE))
+        && parts
+            .all(|part| is_wake_text(part) || part.trim_start().starts_with("<system-reminder>"))
 }
 
 /// The wake alone, or behind one `[...]` tag such as a client's timestamp. A
@@ -257,6 +263,10 @@ mod tests {
             "What does \"{WAKE_MESSAGE}\" mean?"
         )]));
         assert!(!is_wake_input(&[format!("[a] explain [b] {WAKE_MESSAGE}")]));
+        assert!(is_wake_input(&[format!(
+            "{WAKE_MESSAGE}\n\n{WAKE_MESSAGE}"
+        )]));
+        assert!(!is_wake_input(&[format!("Task done.\n\n{WAKE_MESSAGE}")]));
     }
 
     #[test]
