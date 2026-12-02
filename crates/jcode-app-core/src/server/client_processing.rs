@@ -200,6 +200,33 @@ pub(super) async fn start_processing_message(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
 ) {
+    start_processing_message_with_lease(
+        message,
+        client_session_id,
+        state,
+        agent,
+        client_event_tx,
+        processing_done_tx,
+        client_terminal_env,
+        swarm,
+        None,
+    )
+    .await;
+}
+
+/// `claimed`: a turn lease the caller already holds for this message.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn start_processing_message_with_lease(
+    message: ProcessingMessage,
+    client_session_id: &str,
+    state: &mut ProcessingState<'_>,
+    agent: &Arc<Mutex<Agent>>,
+    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    processing_done_tx: &mpsc::UnboundedSender<ProcessingCompletion>,
+    client_terminal_env: Vec<(String, String)>,
+    swarm: &SwarmStatusRefs<'_>,
+    claimed: Option<crate::agent::TurnLease>,
+) {
     let ProcessingMessage {
         jarvis_voice,
         id,
@@ -231,7 +258,7 @@ pub(super) async fn start_processing_message(
     // Serialize recovery acceptance with the agent lock across connections.
     // A stale History frame may submit the same reminder after its first turn.
     let mut agent_guard = agent.lock().await;
-    let turn_lease = match agent_guard.claim_server_turn() {
+    let turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
         Ok(lease) => lease,
         // A wake forwarded as another turn ends joins that turn's queue; the
         // runner started at its release delivers it.

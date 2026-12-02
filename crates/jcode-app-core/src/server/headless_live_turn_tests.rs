@@ -724,6 +724,49 @@ async fn waiting_runner_does_not_take_the_gate_from_a_client() {
     );
 }
 
+/// A message queued while a runtime mutation (e.g. `/clear` in another
+/// window) holds the agent is delivered once the mutation ends.
+#[tokio::test]
+async fn message_queued_during_a_mutation_is_delivered_after_it() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let mutation = agent.lock().await.claim_runtime_mutation().unwrap();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-6".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(queue.lock().unwrap().len(), 1, "kept during the mutation");
+    drop(mutation);
+    tokio::time::timeout(std::time::Duration::from_secs(5), runner)
+        .await
+        .expect("the runner retries after the mutation")
+        .unwrap();
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "the message started a turn"
+    );
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the
