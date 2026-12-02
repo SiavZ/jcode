@@ -7,6 +7,8 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 struct TurnState {
     latest: u64,
     active: Option<TurnIdentity>,
+    /// Resolves once the active turn's reservation drops.
+    active_released: Option<tokio::sync::watch::Receiver<()>>,
 }
 
 /// Read-only runtime identity snapshot, available while the Agent is locked.
@@ -19,6 +21,24 @@ pub(crate) struct TurnObserver {
 impl TurnObserver {
     pub(crate) fn runtime_generation(&self) -> &str {
         &self.generation
+    }
+
+    /// Resolves once the turn active now, if any, releases its reservation.
+    /// Unlike [`TurnReleaseSignal`], it never takes the gate, so it cannot
+    /// hand the gate to this waiter ahead of a claimant.
+    pub(crate) fn active_released(
+        &self,
+    ) -> Option<impl std::future::Future<Output = ()> + Send + 'static> {
+        let mut released = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active_released
+            .clone()?;
+        Some(async move {
+            // Errs once the sender is dropped with the reservation.
+            let _ = released.changed().await;
+        })
     }
 
     pub(crate) fn snapshot(&self) -> (u64, Option<TurnIdentity>) {
@@ -81,6 +101,7 @@ impl Drop for Reservation {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.active.as_ref() == Some(&self.identity) {
             state.active = None;
+            state.active_released = None;
         }
     }
 }
@@ -182,12 +203,14 @@ impl TurnOwnership {
             turn_id: state.latest,
         };
         state.active = Some(identity.clone());
+        let released = tokio::sync::watch::Sender::new(());
+        state.active_released = Some(released.subscribe());
         Ok(TurnLease {
             reservation: Arc::new(Reservation {
                 _guard: guard,
                 observer: self.observer.clone(),
                 identity,
-                released: tokio::sync::watch::Sender::new(()),
+                released,
             }),
         })
     }

@@ -285,3 +285,45 @@ async fn wake_beside_a_prompt_keeps_its_resume() {
     assert_eq!(provider.calls(), 2, "the prompt resumed");
     assert!(!guard.last_turn_no_reply());
 }
+
+/// An image drained beside a wake (one request) is real input: it resumes.
+#[tokio::test(start_paused = true)]
+async fn image_beside_a_wake_keeps_its_resume() {
+    let provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(2)));
+    let fx = Fixture::new(&provider).await;
+    let agent = fx.agent.clone();
+    let session_id = fx.session_id.clone();
+    let swarm = fx.ctx();
+    let event_tx = fx.members.read().await[&session_id].event_tx.clone();
+    let task = tokio::spawn(async move {
+        let mut guard = agent.clone().lock_owned().await;
+        let image = vec![("image/png".to_string(), "aGk=".to_string())];
+        let error = guard
+            .run_once_streaming_mpsc(
+                &format!("{} (wake t3)", jcode_message_types::PROVIDER_WAKE_MESSAGE),
+                image,
+                None,
+                event_tx.clone(),
+            )
+            .await
+            .expect_err("initial request must hit the usage limit");
+        usage_limit_resume::resume_turn_after_usage_limit_with_publication(
+            agent,
+            Some(guard),
+            &session_id,
+            error,
+            None,
+            &event_tx,
+            &swarm,
+            &usage_limit_resume::no_wait_hook,
+            None,
+            None,
+        )
+        .await
+    });
+    let ResumeOutcome::Completed { guard, .. } = finish(task).await else {
+        panic!("the image resumes and completes");
+    };
+    assert_eq!(provider.calls(), 2, "the image resumed");
+    assert!(!guard.last_turn_no_reply());
+}

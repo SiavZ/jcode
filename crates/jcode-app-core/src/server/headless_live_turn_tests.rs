@@ -679,6 +679,51 @@ async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
     );
 }
 
+/// A runner waiting for a finishing turn never takes the turn gate, so a
+/// client that waited first claims the agent once the turn ends.
+#[tokio::test]
+async fn waiting_runner_does_not_take_the_gate_from_a_client() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let lease = agent.lock().await.claim_server_turn().unwrap();
+    let signal = agent.lock().await.turn_release_signal();
+    let client_agent = Arc::clone(&agent);
+    let client = tokio::spawn(async move {
+        signal.wait().await;
+        client_agent.lock().await.claim_server_turn().is_ok()
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-5".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let _runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    drop(lease);
+    assert!(
+        client.await.unwrap(),
+        "the client claims the ended turn's agent"
+    );
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the

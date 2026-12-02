@@ -757,14 +757,16 @@ pub(super) fn spawn_stranded_background_completions_after_release(
             // Waits for the mutex: its holder may be no turn at all (a client
             // queuing a wake), so nothing else would drain what it queued.
             let guard = Arc::clone(&agent).lock_owned().await;
-            let leased = guard.server_turn_observer().snapshot().1.is_some();
-            let release = guard.turn_release_signal();
-            if !(run_stranded_locked(session_id.clone(), guard, swarm.clone()).await && leased) {
+            let release = guard.server_turn_observer().active_released();
+            if !run_stranded_locked(session_id.clone(), guard, swarm.clone()).await {
                 return;
             }
             // A finishing turn still holds its lease and may have run its
             // final drain already; look again once it lets go.
-            release.wait().await;
+            let Some(release) = release else {
+                return;
+            };
+            release.await;
         }
     })
 }
