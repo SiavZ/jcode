@@ -200,7 +200,7 @@ pub(super) async fn start_processing_message(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
 ) {
-    start_processing_message_with_lease(
+    start_processing_turn(
         message,
         client_session_id,
         state,
@@ -214,9 +214,57 @@ pub(super) async fn start_processing_message(
     .await;
 }
 
-/// `claimed`: a turn lease the caller already holds for this message.
+/// Start a runner that delivers the session's queued messages once it can.
+fn spawn_queue_drain(session_id: &str, agent: &Arc<Mutex<Agent>>, swarm: &SwarmStatusRefs<'_>) {
+    crate::server::live_turn::spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        session_id.to_string(),
+        Arc::clone(agent),
+        crate::server::live_turn::LiveTurnSwarmContext::new(
+            swarm.members,
+            swarm.swarms_by_id,
+            swarm.event_history,
+            swarm.event_counter,
+            swarm.event_tx,
+        ),
+    );
+}
+
+/// `claimed`: a turn lease the caller took over from a cancelled retry.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn start_processing_message_with_lease(
+    message: ProcessingMessage,
+    client_session_id: &str,
+    state: &mut ProcessingState<'_>,
+    agent: &Arc<Mutex<Agent>>,
+    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    processing_done_tx: &mpsc::UnboundedSender<ProcessingCompletion>,
+    client_terminal_env: Vec<(String, String)>,
+    swarm: &SwarmStatusRefs<'_>,
+    claimed: Option<crate::agent::TurnLease>,
+) {
+    let replaced = claimed.is_some();
+    start_processing_turn(
+        message,
+        client_session_id,
+        state,
+        agent,
+        client_event_tx,
+        processing_done_tx,
+        client_terminal_env,
+        swarm,
+        claimed,
+    )
+    .await;
+    // Rejected (e.g. an unknown skill): the cancelled retry ran no final
+    // drain, so what it queued, such as a wake, still needs one.
+    if replaced && !*state.client_is_processing {
+        spawn_queue_drain(client_session_id, agent, swarm);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn start_processing_turn(
     message: ProcessingMessage,
     client_session_id: &str,
     state: &mut ProcessingState<'_>,
@@ -271,18 +319,7 @@ pub(super) async fn start_processing_message_with_lease(
             );
             // The holder may be no turn (a mutation such as `/clear`) that
             // would drain it at release.
-            crate::server::live_turn::spawn_stranded_background_completions_after_release(
-                std::future::ready(()),
-                client_session_id.to_string(),
-                Arc::clone(agent),
-                crate::server::live_turn::LiveTurnSwarmContext::new(
-                    swarm.members,
-                    swarm.swarms_by_id,
-                    swarm.event_history,
-                    swarm.event_counter,
-                    swarm.event_tx,
-                ),
-            );
+            spawn_queue_drain(client_session_id, agent, swarm);
             let _ = client_event_tx.send(ServerEvent::Done { id });
             return;
         }
@@ -937,11 +974,13 @@ pub(super) fn send_pending_account_notices(
     }
 }
 
-/// A Claude Code wake forwarded while a turn waits for a usage-limit reset
-/// joins that turn's queue; as a prompt it would cancel the parked retry.
+/// A Claude Code wake forwarded while a turn waits for a usage-limit reset,
+/// or while a user message replaces that retry, joins the queue: as a prompt
+/// it would cancel the retry or take the turn from that message.
 pub(super) fn queue_wake_for_parked_turn(control: &SessionControlHandle, content: &str) -> bool {
     jcode_message_types::is_provider_wake(content)
-        && super::super::usage_limit_resume::has_pending_resume(&control.session_id)
+        && (super::super::usage_limit_resume::has_pending_resume(&control.session_id)
+            || super::super::usage_limit_resume::replacement_pending(&control.session_id))
         && control.queue_soft_interrupt(
             content.to_string(),
             Vec::new(),

@@ -1024,6 +1024,23 @@ async fn start_wake_as(
     token: &str,
     member: bool,
 ) -> (ServerEvent, bool) {
+    let wake = format!(
+        "{} (wake {token})",
+        jcode_message_types::PROVIDER_WAKE_MESSAGE
+    );
+    start_message_as(agent, id, wake, None, member, None).await
+}
+
+/// Send `content` as a client message, optionally on a lease the caller took
+/// over from a cancelled retry.
+async fn start_message_as(
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    content: String,
+    active_skill: Option<String>,
+    member: bool,
+    claimed: Option<crate::agent::TurnLease>,
+) -> (ServerEvent, bool) {
     let session_id = agent.lock().await.session_id().to_string();
     let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
     let swarm_members = Arc::new(RwLock::new(HashMap::new()));
@@ -1061,18 +1078,15 @@ async fn start_wake_as(
     let (processing_done_tx, _processing_done_rx) = mpsc::unbounded_channel();
     let (mut processing, mut message_id, mut processing_session, mut task) =
         (false, None, None, None);
-    start_processing_message(
+    start_processing_message_with_lease(
         ProcessingMessage {
             id,
             jarvis_voice: false,
             server_failover: false,
-            content: format!(
-                "{} (wake {token})",
-                jcode_message_types::PROVIDER_WAKE_MESSAGE
-            ),
+            content,
             images: Vec::new(),
             system_reminder: None,
-            active_skill: None,
+            active_skill,
         },
         &session_id,
         &mut ProcessingState {
@@ -1092,6 +1106,7 @@ async fn start_wake_as(
             event_counter: &event_counter,
             event_tx: &swarm_event_tx,
         },
+        claimed,
     )
     .await;
     let event = tokio::time::timeout(Duration::from_secs(5), client_rx.recv())
@@ -1099,6 +1114,44 @@ async fn start_wake_as(
         .expect("terminal event")
         .expect("channel open");
     (event, task.is_some() || processing)
+}
+
+/// A replacement prompt the daemon rejects (an unknown skill) still drains
+/// what the cancelled retry left queued.
+#[tokio::test]
+async fn rejected_replacement_drains_the_queue() {
+    use jcode_agent_runtime::SoftInterruptSource;
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let agent = wake_test_agent("session_rejected_replacement").await;
+    let wake = format!(
+        "{} (wake queued)",
+        jcode_message_types::PROVIDER_WAKE_MESSAGE
+    );
+    let lease = {
+        let mut guard = agent.lock().await;
+        guard.queue_soft_interrupt(wake, Vec::new(), false, SoftInterruptSource::BackgroundTask);
+        guard.claim_server_turn().expect("lease")
+    };
+    let (event, started) = start_message_as(
+        &agent,
+        95,
+        "hello".into(),
+        Some("no-such-skill".into()),
+        true,
+        Some(lease),
+    )
+    .await;
+    assert!(matches!(event, ServerEvent::Error { .. }), "{event:?}");
+    assert!(!started, "no turn was started");
+    let queue = agent.lock().await.soft_interrupt_queue();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("a runner drains the queued wake");
 }
 
 /// A live wake forwarded while a turn waits for a usage-limit reset joins that
@@ -1126,5 +1179,32 @@ fn wake_for_a_parked_turn_joins_its_queue() {
     crate::server::usage_limit_resume::cancel_pending_resume(&control.session_id);
     drop(ticket);
     assert!(queued && pending, "the retry stays and the wake is queued");
+    assert_eq!(queue.lock().unwrap().len(), 1);
+}
+
+/// A wake forwarded while a user message replaces a cancelled retry joins the
+/// queue, even after a second message found no retry to cancel.
+#[test]
+fn wake_during_a_replacement_joins_its_queue() {
+    use crate::server::usage_limit_resume as resume;
+    let _lock = crate::storage::lock_test_env();
+    let _home = IsolatedReloadRecoveryEnv::new();
+    let queue = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let control = SessionControlHandle::new(
+        "session_replacing_wake",
+        Arc::clone(&queue),
+        InterruptSignal::new(),
+        InterruptSignal::new(),
+    );
+    let wake = format!("{} (wake live)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+    let ticket = resume::register_pending_resume(&control.session_id);
+    let first = resume::cancel_pending_resume_for_replacement(&control.session_id);
+    drop(ticket);
+    assert!(first.is_some(), "the first message cancels the retry");
+    assert!(resume::cancel_pending_resume_for_replacement(&control.session_id).is_none());
+    let queued = queue_wake_for_parked_turn(&control, &wake);
+    drop(first);
+    assert!(queued, "the wake waits for the replacing message");
+    assert!(!resume::replacement_pending(&control.session_id));
     assert_eq!(queue.lock().unwrap().len(), 1);
 }
