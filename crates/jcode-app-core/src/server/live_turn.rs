@@ -358,6 +358,8 @@ async fn spawn_reserved_live_turn(
             .is_ok()
             .then(|| agent.latest_assistant_text_after(start_message_index))
             .flatten();
+        // A deliberate empty reply (a stale provider wake) did no work.
+        let quiet = result.is_ok() && agent.last_turn_no_reply();
         // A usage limit that resets later is a pause, not a failure: wait for
         // the reset and continue the same turn (bounded, see
         // usage_limit_resume). Other errors and panics fail as before.
@@ -419,11 +421,12 @@ async fn spawn_reserved_live_turn(
                 })
                 .await;
         }
-        complete_live_turn(
+        finish_live_turn(
             &session_id,
             &publication,
             result,
             completion_report,
+            quiet,
             stop_reason,
             &event_tx,
             &swarm,
@@ -454,6 +457,32 @@ pub(super) async fn complete_live_turn(
     event_tx: &tokio::sync::mpsc::UnboundedSender<ServerEvent>,
     swarm: &LiveTurnSwarmContext,
 ) {
+    finish_live_turn(
+        session_id,
+        publication,
+        result,
+        completion_report,
+        false,
+        stop_reason,
+        event_tx,
+        swarm,
+    )
+    .await;
+}
+
+/// `quiet`: the turn was a deliberate empty reply, so the member returns to
+/// `ready` keeping its last report, and no owner is notified.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn finish_live_turn(
+    session_id: &str,
+    publication: &super::swarm::TurnPublication,
+    result: Result<(), (anyhow::Error, Option<u64>)>,
+    completion_report: Option<String>,
+    quiet: bool,
+    stop_reason: crate::protocol::TurnStopReason,
+    event_tx: &tokio::sync::mpsc::UnboundedSender<ServerEvent>,
+    swarm: &LiveTurnSwarmContext,
+) {
     publication
         .complete(async {
             if let Some(reload_id) = &swarm.recovery_reload_id {
@@ -477,6 +506,18 @@ pub(super) async fn complete_live_turn(
                 assignment.complete(result.is_ok(), error.as_deref()).await;
             }
             match result {
+                Ok(()) if quiet => {
+                    super::swarm::settle_quiet_member_turn(
+                        session_id,
+                        &swarm.members,
+                        &swarm.swarms_by_id,
+                        Some(&swarm.event_history),
+                        Some(&swarm.event_counter),
+                        Some(&swarm.event_tx),
+                    )
+                    .await;
+                    let _ = event_tx.send(ServerEvent::Done { id: 0 });
+                }
                 Ok(()) => {
                     update_member_status_with_report(
                         session_id,

@@ -933,3 +933,45 @@ async fn uncancelled_actual_usage_limit_wait_resumes_with_reservation() {
         &fixture.worker
     ));
 }
+
+async fn finish_with_kept_report(quiet: bool) -> (String, Option<String>, bool) {
+    let mut fixture = Fixture::new();
+    fixture
+        .swarm
+        .members
+        .write()
+        .await
+        .get_mut(&fixture.worker)
+        .unwrap()
+        .latest_completion_report = Some("real report".to_string());
+    let publication = begin_turn_publication(&fixture.worker).await;
+    let tx = fixture.worker_tx().await;
+    live_turn::finish_live_turn(
+        &fixture.worker,
+        &publication,
+        Ok(()),
+        None,
+        quiet,
+        TurnStopReason::Failure,
+        &tx,
+        &fixture.swarm,
+    )
+    .await;
+    let worker = fixture.swarm.members.read().await[&fixture.worker].clone();
+    let notified = std::iter::from_fn(|| fixture.coordinator_rx.try_recv().ok())
+        .any(|event| matches!(event, ServerEvent::Notification { .. }));
+    (worker.status, worker.latest_completion_report, notified)
+}
+
+/// A stale provider wake (a deliberate empty reply) returns the worker to
+/// `ready` without erasing its real report or notifying its owner again.
+#[tokio::test]
+async fn quiet_live_turn_keeps_report_and_notifies_no_owner() {
+    let (status, report, notified) = finish_with_kept_report(true).await;
+    assert_eq!(status, "ready");
+    assert_eq!(report.as_deref(), Some("real report"));
+    assert!(!notified);
+    // Control: an ordinary empty completion does notify the owner.
+    let (_, _, notified) = finish_with_kept_report(false).await;
+    assert!(notified);
+}

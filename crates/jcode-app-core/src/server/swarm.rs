@@ -1813,6 +1813,7 @@ pub(super) async fn update_member_status_with_report_tldr(
         event_history,
         event_counter,
         swarm_event_tx,
+        false,
     )
     .await;
 }
@@ -1845,6 +1846,34 @@ pub(super) async fn update_member_status_if(
         event_history,
         event_counter,
         swarm_event_tx,
+        false,
+    )
+    .await;
+}
+
+/// Return a member from a turn that did no work (a deliberate empty reply)
+/// to `ready`, keeping its last report and notifying no one.
+pub(super) async fn settle_quiet_member_turn(
+    session_id: &str,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
+    event_history: Option<&Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>>,
+    event_counter: Option<&Arc<std::sync::atomic::AtomicU64>>,
+    swarm_event_tx: Option<&broadcast::Sender<SwarmEvent>>,
+) {
+    update_member_status_inner(
+        session_id,
+        None,
+        "ready",
+        None,
+        None,
+        None,
+        swarm_members,
+        swarms_by_id,
+        event_history,
+        event_counter,
+        swarm_event_tx,
+        true,
     )
     .await;
 }
@@ -1865,6 +1894,7 @@ async fn update_member_status_inner(
     event_history: Option<&Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>>,
     event_counter: Option<&Arc<std::sync::atomic::AtomicU64>>,
     swarm_event_tx: Option<&broadcast::Sender<SwarmEvent>>,
+    quiet: bool,
 ) {
     let completion_report = normalize_completion_report(completion_report);
     let detail_present = detail.is_some();
@@ -1930,7 +1960,7 @@ async fn update_member_status_inner(
                 "ready" | "completed" | "done" | "failed" | "crashed" | "stopped"
             ) {
                 member.output_tail = None;
-                if status_changed {
+                if status_changed && !quiet {
                     member.latest_completion_report = completion_report.clone();
                 }
             }
@@ -1998,7 +2028,8 @@ async fn update_member_status_inner(
 
         broadcast_swarm_status(id, swarm_members, swarms_by_id).await;
 
-        let should_notify_coordinator = status_changed
+        let should_notify_coordinator = !quiet
+            && status_changed
             && ((status == "completed")
                 || (report_back_to_session_id.is_some()
                     && matches!(old_status.as_str(), "running" | "streaming" | "thinking" | "running_stale")
