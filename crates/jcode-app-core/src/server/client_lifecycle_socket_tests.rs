@@ -1129,7 +1129,7 @@ async fn rejected_replacement_drains_the_queue() {
         jcode_message_types::PROVIDER_WAKE_MESSAGE
     );
     let lease = {
-        let mut guard = agent.lock().await;
+        let guard = agent.lock().await;
         guard.queue_soft_interrupt(wake, Vec::new(), false, SoftInterruptSource::BackgroundTask);
         guard.claim_server_turn().expect("lease")
     };
