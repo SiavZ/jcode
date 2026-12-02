@@ -52,6 +52,20 @@ const LEDGER: &[(&str, Disposition)] = &[
     ("CancelSoftInterrupts", Covered),
     ("Clear", Covered),
     ("ClientDebugResponse", ClientInternal),
+    (
+        "ClientFocus",
+        Gap(
+            "clients cannot report window focus or visibility, so an attached SDK \
+             client counts as focused and keeps the session's stream unbatched while hidden",
+        ),
+    ),
+    (
+        "CommStop",
+        Gap(
+            "clients can list swarm members through the Swarm runtime command, which \
+             is status-only, but cannot stop a spawned agent",
+        ),
+    ),
     ("Compact", Covered),
     ("ConfigureTools", Covered),
     ("CycleModel", ClientInternal),
@@ -83,6 +97,13 @@ const LEDGER: &[(&str, Disposition)] = &[
     ("RunSubagent", ClientInternal),
     // The same typed runtime-command gateway is exposed by ApiRequest.
     ("RuntimeCommand", Covered),
+    (
+        "ScreenContext",
+        Gap(
+            "clients cannot feed passive screen and window context to a session; only \
+             the TUI's compositor bridge can tell the agent what the user is looking at",
+        ),
+    ),
     // Per-window account pins, default account and failover toggle, like
     // the legacy Switch*Account requests, drive the TUI's /accounts flow.
     ("SetAccountFailover", ClientInternal),
@@ -91,6 +112,13 @@ const LEDGER: &[(&str, Disposition)] = &[
     ("SetDefaultAccount", ClientInternal),
     ("SetFeature", ClientInternal),
     ("SetModel", Covered),
+    (
+        "SetPlanningMode",
+        Gap(
+            "clients cannot switch a session into or out of daemon-enforced planning \
+             mode, where the daemon denies mutating tools before a planning prompt runs",
+        ),
+    ),
     ("SetPremiumMode", ClientInternal),
     ("SetReasoningEffort", Covered),
     ("SetRoute", ClientInternal),

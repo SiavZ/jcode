@@ -332,6 +332,7 @@ async fn system_prompt_socket_creation_attach_resume_fork_and_no_leaking() {
                 .await
                 .expect("parent agent should become idle"),
         );
+        drop(parent);
         send(&mut owner_writer, json!({"type":"clear","id":109})).await;
         until(&mut owner_reader, |e| {
             matches!(e, ServerEvent::Done { id: 109 })

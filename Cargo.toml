@@ -325,6 +325,12 @@ incremental = true
 [profile.dev.package."*"]
 opt-level = 0
 
+# Unoptimized clap derive gives every builder temporary its own stack slot, so
+# building the root `Args` command overflows the 2 MiB libtest thread. Test
+# builds only; `cargo run` and release binaries keep their own profiles.
+[profile.test.package.jcode]
+opt-level = 1
+
 # Keep the idle-animation math kernels fully optimized even in debug-style
 # builds. This crate is pure, dependency-free numeric code (the trig-heavy 3D
 # samplers that otherwise dominate idle CPU). Pinning it to opt-level = 3 here
