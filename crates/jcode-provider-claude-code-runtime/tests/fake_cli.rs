@@ -534,6 +534,60 @@ async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
     provider.shutdown().await;
 }
 
+/// The live shape of a background subagent (probe, 2026-12-02): after our
+/// turn ends, the subagent calls a jcode tool over SDK MCP, then Claude Code
+/// runs a follow-up turn of its own with no command_lifecycle.
+#[tokio::test]
+async fn background_subagent_tool_call_and_follow_up_are_adopted() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-bgagent");
+    let mut bus = Bus::global().subscribe();
+
+    let events = run_turn(&provider, &[Message::user("bgagent")], None).await;
+    assert_eq!(text(&events), "launched");
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("the subagent's work wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-bgagent"
+        {
+            break event.message;
+        }
+    };
+
+    let answer = |name: &str, input: &Value| {
+        assert_eq!(name, "echo");
+        NativeToolResult::success(
+            String::new(),
+            format!("echo:{}", input["text"].as_str().unwrap()),
+        )
+    };
+    let messages = [
+        Message::user("bgagent"),
+        Message::assistant_text("launched"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, Some(&answer)).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(
+        text(&events).ends_with(" subagent said echo:from-subagent"),
+        "the subagent's jcode tool call is served and the follow-up shown: {events:?}"
+    );
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
 #[tokio::test]
 async fn idle_jcode_tool_call_says_the_turn_ended() {
     let fake = Fake::new();

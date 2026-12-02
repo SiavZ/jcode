@@ -11,6 +11,8 @@ first word of each user prompt:
   mcp         -> call the jcode SDK MCP tool `echo` and report its result
   ratelimit   -> rejected rate_limit_event, then park until interrupted
   limit       -> rejected rate_limit_event, then end the turn itself (the real CLI)
+  bgagent     -> end the turn, then a background subagent calls the jcode MCP
+                 tool, then a follow-up turn of the CLI's own (the real CLI)
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
@@ -383,6 +385,37 @@ def turn(msg):
                                                   "input": {"command": "true"}, "tool_use_id": "toolu_s1"}))
         assistant_text(" tool " + decision["response"]["behavior"])
         result("notify-1")
+    elif cmd == "bgagent":
+        # Line order recorded from the real CLI (2026-12-02): the subagent works
+        # after our result, then the CLI runs its own turn with no
+        # command_lifecycle and no user_message_uuids.
+        agent = "toolu_agent1"
+        def sub(content, kind="assistant"):
+            send({"type": kind, "parent_tool_use_id": agent, "session_id": session_id,
+                  "message": {"id": f"msg_{uuid.uuid4().hex[:12]}", "role": kind, "content": content}})
+        assistant_text("launched")
+        result(user_uuid)
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "completed"})
+        time.sleep(0.3)
+        send({"type": "system", "subtype": "task_progress", "task_id": "agent1", "tool_use_id": agent})
+        sub([{"type": "tool_use", "id": "toolu_sub1", "name": "mcp__jcode__echo", "input": {"text": "from-subagent"}}])
+        perm = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "mcp__jcode__echo",
+                                              "input": {"text": "from-subagent"}, "tool_use_id": "toolu_sub1"}))
+        out = "denied"
+        if perm["response"]["behavior"] == "allow":
+            resp = wait_response(control_request({"subtype": "mcp_message", "server_name": "jcode",
+                "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 2,
+                            "params": {"name": "echo", "arguments": {"text": "from-subagent"},
+                                       "_meta": {"claudecode/toolUseId": "toolu_sub1"}}}}))
+            out = resp["response"]["mcp_response"]["result"]["content"][0]["text"]
+        sub([{"tool_use_id": "toolu_sub1", "type": "tool_result", "content": [{"type": "text", "text": out}]}], "user")
+        sub([{"type": "text", "text": "finished"}])
+        send({"type": "system", "subtype": "task_notification", "task_id": "agent1", "tool_use_id": agent,
+              "status": "completed", "summary": "Agent completed"})
+        send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
+        send({"type": "system", "subtype": "status", "status": "requesting", "session_id": session_id})
+        assistant_text(" subagent said " + out)
+        result(None)
     elif cmd == "idlemcp":
         # A jcode tool call arrives after the turn ended (e.g. a background subagent).
         assistant_text("ended")
