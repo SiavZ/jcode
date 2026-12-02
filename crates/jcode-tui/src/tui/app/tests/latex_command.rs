@@ -187,6 +187,10 @@ fn latex_command_rerenders_existing_math_in_the_terminal() {
 #[test]
 fn latex_command_env_override_and_help() {
     let _env = LatexCommandEnv::new();
+    // Start from a saved non-default mode, so the check below proves `/latex on` saved.
+    let path = crate::config::Config::path().unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "[display]\nlatex_rendering = \"none\"\n").unwrap();
     crate::env::set_var("JCODE_LATEX_RENDERING", "unicode");
     crate::config::Config::invalidate_cache();
     let mut app = create_test_app();
@@ -200,8 +204,7 @@ fn latex_command_env_override_and_help() {
             .content
             .contains("JCODE_LATEX_RENDERING overrides")
     );
-    // `/latex on` equals the default, so the diff-only save may write nothing.
-    // The saved state must still parse as image, without the env override.
+    // The saved state must parse as image without the env override.
     crate::env::remove_var("JCODE_LATEX_RENDERING");
     assert_eq!(
         crate::config::Config::load_strict()
