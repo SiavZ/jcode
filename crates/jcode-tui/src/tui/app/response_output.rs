@@ -5,6 +5,7 @@ pub(super) struct ResponseOutput {
     has_text: bool,
     has_tools: bool,
     ended_normally: bool,
+    no_reply: bool,
 }
 
 impl ResponseOutput {
@@ -25,12 +26,18 @@ impl ResponseOutput {
     }
 
     pub(super) fn finish(&mut self, stop_reason: Option<&str>) {
+        self.no_reply = stop_reason == Some(crate::message::NO_REPLY_STOP_REASON);
         // Unknown, truncated, tool-use, and guardrail endings are not evidence
         // that a final answer was delivered. None is normal for some providers.
         self.ended_normally = matches!(
             stop_reason,
             None | Some("end_turn" | "stop" | "stop_sequence" | "completed")
         );
+    }
+
+    /// The turn was a deliberate empty reply and did no work.
+    pub(super) fn no_reply(&self) -> bool {
+        self.no_reply
     }
 
     pub(super) fn has_final_response(&self) -> bool {

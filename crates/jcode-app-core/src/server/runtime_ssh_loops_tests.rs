@@ -178,6 +178,7 @@ struct RecordingProvider {
     calls: Arc<AtomicUsize>,
     progress_session: Arc<std::sync::Mutex<Option<String>>>,
     progress_turns: usize,
+    no_reply_turns: usize,
 }
 
 #[async_trait::async_trait]
@@ -190,6 +191,13 @@ impl Provider for RecordingProvider {
         _: Option<&str>,
     ) -> Result<EventStream> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+        if call <= self.no_reply_turns {
+            return Ok(Box::pin(futures::stream::iter([Ok(
+                StreamEvent::MessageEnd {
+                    stop_reason: Some(crate::message::NO_REPLY_STOP_REASON.into()),
+                },
+            )])));
+        }
         if call <= self.progress_turns {
             if let Some(session_id) = self.progress_session.lock().unwrap().as_ref() {
                 let mut snapshot = open_snapshot();
@@ -246,6 +254,7 @@ async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progre
             calls: Arc::clone(&calls),
             progress_session: Arc::clone(&progress_session),
             progress_turns: 40,
+            no_reply_turns: 0,
         }),
         crate::tool::Registry::empty(),
         home.path().to_str(),
@@ -449,6 +458,45 @@ async fn ordinary_session_respects_host_default_off_and_explicit_on() {
         }
     }
     assert_eq!(notices, 3, "observers see every daemon-owned continuation");
+}
+
+#[tokio::test]
+async fn deliberate_empty_reply_starts_no_daemon_continuation() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::config::Config::invalidate_cache();
+    let provider = RecordingProvider {
+        no_reply_turns: 1,
+        ..Default::default()
+    };
+    let mut agent = Agent::new_with_initial_working_dir(
+        Arc::new(provider.clone()),
+        crate::tool::Registry::empty(),
+        home.path().to_str(),
+    );
+    let session_id = agent.session_id().to_string();
+    todo::save_todos(&session_id, &open_snapshot().todos).unwrap();
+    control(&session_id, "poke", &["on".into()])
+        .unwrap()
+        .unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    super::super::turn_failover::process_locked_message_with_server_failover(
+        &mut agent,
+        "provider wake",
+        Vec::new(),
+        None,
+        tx,
+    )
+    .await
+    .unwrap();
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1, "no poke request");
+    while let Ok(event) = rx.try_recv() {
+        if let ServerEvent::Notification { from_name, .. } = event {
+            assert_ne!(from_name.as_deref(), Some("daemon continuation"));
+        }
+    }
 }
 
 #[tokio::test]

@@ -27,6 +27,13 @@ fn daemon_poke_preserves_explicit_local_overnight_campaign() {
         app.queued_messages.clear();
 
         assert!(!app.schedule_auto_poke_followup_if_needed());
+        // A deliberate empty reply (a quiet provider wake) is no campaign turn.
+        app.streaming
+            .response_output
+            .finish(Some(crate::message::NO_REPLY_STOP_REASON));
+        assert!(!app.schedule_turn_end_followups_after_response(false));
+        assert!(app.queued_messages.is_empty());
+        app.streaming.response_output.reset();
         assert!(app.schedule_turn_end_followups_after_response(true));
         assert_eq!(app.queued_messages.len(), 1);
         assert!(app.queued_messages[0].starts_with("Overnight auto-poke for run `"));

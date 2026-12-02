@@ -215,6 +215,9 @@ pub struct Agent {
     /// Before/after token counts from the last context-limit auto-recovery,
     /// consumed when the turn loop announces the compaction to clients.
     last_recovery_compaction: Option<(u64, u64, usize)>,
+    /// The last streamed turn ended with `NO_REPLY_STOP_REASON`: it did no
+    /// work, so turn-end follow-ups such as auto-poke must not count it.
+    last_turn_no_reply: bool,
     /// Whether `locked_tools` was built for provider-native deferred MCP
     /// loading. A mid-session model/provider switch can change that
     /// capability; the snapshot must then be rebuilt, or the new provider
@@ -405,6 +408,7 @@ impl Agent {
             locked_tools: None,
             mcp_late_register_resolved: false,
             last_recovery_compaction: None,
+            last_turn_no_reply: false,
             locked_tools_native_deferred: false,
             announced_mcp_tools: HashSet::new(),
             announced_mcp_scan_index: 0,
@@ -1089,6 +1093,11 @@ impl Agent {
         self.tool_call_ids.clear();
         self.tool_result_ids.clear();
         self.tool_output_scan_index = 0;
+    }
+
+    /// The last streamed turn was a deliberate empty reply (`no_reply`).
+    pub fn last_turn_no_reply(&self) -> bool {
+        self.last_turn_no_reply
     }
 
     pub fn session_id(&self) -> &str {
