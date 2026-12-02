@@ -1100,6 +1100,11 @@ impl Agent {
         self.last_turn_no_reply
     }
 
+    /// A turn dropped before it ran (a stale provider wake) did no work.
+    pub fn end_turn_without_reply(&mut self) {
+        self.last_turn_no_reply = true;
+    }
+
     pub fn session_id(&self) -> &str {
         &self.session.id
     }

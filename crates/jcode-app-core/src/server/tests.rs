@@ -584,58 +584,6 @@ async fn background_task_wake_runs_live_session_immediately_when_idle() {
     }));
 }
 
-/// A turn parked for a usage-limit reset keeps its retry: an external wake
-/// would come back as a user message that cancels it, so the wake waits in
-/// that turn's queue instead.
-#[tokio::test]
-async fn external_wake_waits_for_a_parked_usage_limit_turn() {
-    let _env_lock = crate::storage::lock_test_env();
-    let _wake_mode = ScopedEnvVar::set("JCODE_WAKE_MODE", "external");
-    let agent = test_agent(Arc::new(StreamingMockProvider::default())).await;
-    let session_id = agent.lock().await.session_id().to_string();
-    let parked = agent.lock().await.claim_server_turn().unwrap();
-    let ticket = super::usage_limit_resume::register_pending_resume(&session_id);
-    let queue = agent.lock().await.soft_interrupt_queue();
-    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
-        HashMap::from([(session_id.clone(), agent.clone())]),
-    ));
-    let queues: SessionInterruptQueues = Arc::new(RwLock::new(HashMap::from([(
-        session_id.clone(),
-        queue.clone(),
-    )])));
-    let (member_event_tx, mut member_event_rx) = mpsc::unbounded_channel();
-    let swarm_members = Arc::new(RwLock::new(HashMap::from([(
-        session_id.clone(),
-        attached_swarm_member(&session_id, member_event_tx),
-    )])));
-    let (swarms_by_id, event_history, event_counter, swarm_event_tx) = empty_swarm_status_state();
-    super::background_tasks::dispatch_peer_message(
-        &crate::bus::PeerMessageReceived {
-            session_id: session_id.clone(),
-            notification: "ping".into(),
-        },
-        &sessions,
-        &queues,
-        super::live_turn::LiveTurnSwarmContext::new(
-            &swarm_members,
-            &swarms_by_id,
-            &event_history,
-            &event_counter,
-            &swarm_event_tx,
-        ),
-    )
-    .await;
-    let forwarded = member_event_rx.try_recv();
-    let queued = queue.lock().unwrap().len();
-    super::usage_limit_resume::cancel_pending_resume(&session_id);
-    drop((ticket, parked));
-    assert!(
-        !matches!(forwarded, Ok(ServerEvent::WakeRequested { .. })),
-        "{forwarded:?}"
-    );
-    assert_eq!(queued, 1);
-}
-
 #[tokio::test]
 async fn external_background_task_wake_emits_request_without_starting_turn() {
     let _env_lock = crate::storage::lock_test_env();

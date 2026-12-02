@@ -484,11 +484,7 @@ async fn deliver_wake_message(
     swarm: LiveTurnSwarmContext,
     accepts: impl Fn(&crate::agent::Agent) -> bool,
 ) {
-    // A turn parked for a usage-limit reset keeps its retry: a forwarded wake
-    // returns as a user message, which cancels it. Queue it for that turn.
-    if !super::usage_limit_resume::has_pending_resume(session_id)
-        && emit_external_wake(session_id, reason, &message, &swarm.members).await
-    {
+    if emit_external_wake(session_id, reason, &message, &swarm.members).await {
         return;
     }
     if run_live_turn_if_idle_and(session_id, &message, sessions, swarm.clone(), accepts).await

@@ -192,6 +192,7 @@ pub(super) async fn process_reserved_message_with_server_failover(
     let mut guard = agent.lock().await;
     // The claim-time check released the lock; the provider may have changed.
     if images.is_empty() && guard.provider_handle().is_stale_wake(content) {
+        guard.end_turn_without_reply();
         return Ok(());
     }
     if display_role.is_none()
@@ -599,12 +600,17 @@ mod tests {
                 .await;
                 let calls = provider.calls.lock().unwrap().len();
                 let messages = agent.lock().await.messages().len();
+                let no_reply = agent.lock().await.last_turn_no_reply();
                 match prev_home {
                     Some(value) => crate::env::set_var("JCODE_HOME", value),
                     None => crate::env::remove_var("JCODE_HOME"),
                 }
                 assert!(result.is_ok(), "{result:?}");
-                assert_eq!((calls, messages), (0, before), "no model call, no wake row");
+                assert_eq!(
+                    (calls, messages, no_reply),
+                    (0, before, true),
+                    "no model call, no wake row"
+                );
             });
     }
 

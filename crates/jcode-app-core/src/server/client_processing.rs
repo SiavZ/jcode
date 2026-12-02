@@ -436,10 +436,7 @@ pub(super) async fn start_processing_message(
             let agent = report_agent.lock().await;
             // A deliberate empty reply, or a wake dropped before it ran, did
             // no work: settle without a report, as daemon-owned turns do.
-            let quiet = result.is_ok()
-                && (agent.last_turn_no_reply()
-                    || jcode_message_types::is_provider_wake(&content)
-                        && agent.message_count() == start_message_index);
+            let quiet = result.is_ok() && agent.last_turn_no_reply();
             (
                 agent.recent_assistant_output_tail_after(start_message_index),
                 agent
@@ -462,6 +459,7 @@ pub(super) async fn start_processing_message(
         // swarm worker sessions (their coordinator reports instead).
         if !owned_worker && !crate::mobile_push::take_cancelled(&push_session_id) {
             match &result {
+                Ok(()) if quiet => {}
                 Ok(())
                     if crate::mobile_push::should_push_turn_done(
                         &push_session_id,

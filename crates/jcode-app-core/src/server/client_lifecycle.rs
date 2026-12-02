@@ -1309,7 +1309,10 @@ server_resumes: false,
                 // or `start_processing_message` races the stale lease and
                 // rejects the user's message with "Already processing a
                 // message". Bounded, so an unrelated held turn cannot hang us.
-                if super::usage_limit_resume::cancel_pending_resume(&client_session_id) {
+                // A wake is Claude Code's own follow-up; it never supersedes.
+                if !jcode_message_types::is_provider_wake(&content)
+                    && super::usage_limit_resume::cancel_pending_resume(&client_session_id)
+                {
                     let release = agent.lock().await.turn_release_signal();
                     if tokio::time::timeout(std::time::Duration::from_secs(5), release.wait())
                         .await
