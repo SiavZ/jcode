@@ -435,6 +435,19 @@ pub(super) async fn dispatch_provider_turn_started(
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
 ) {
+    // The session may have switched away from Claude Code since; another
+    // provider would take the wake as a prompt. Its output stays held for
+    // the next Claude Code turn. shortcut: a busy session is not checked,
+    // as its agent is locked; check there too if switching mid-turn matters.
+    if let Some(agent) = sessions.read().await.get(&event.session_id).cloned()
+        && let Ok(agent) = agent.try_lock()
+        && !matches!(
+            agent.provider_handle().name(),
+            "Claude Code" | "claude-code"
+        )
+    {
+        return;
+    }
     deliver_wake_message(
         &event.session_id,
         event.message.clone(),

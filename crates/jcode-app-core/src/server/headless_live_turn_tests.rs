@@ -318,6 +318,39 @@ async fn peer_message_queued_as_a_turn_ends_resumes_with_reply_routing() {
     }
 }
 
+/// A Claude Code wake for a session now on another provider starts no turn.
+#[tokio::test]
+async fn provider_wake_skips_a_session_on_another_provider() {
+    let (id, sessions, members, mut receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let before = agent.lock().await.messages().len();
+    let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    super::super::background_tasks::dispatch_provider_turn_started(
+        &crate::bus::ProviderTurnStarted {
+            session_id: id.clone(),
+            message: "Claude Code continued on its own.".into(),
+        },
+        &sessions,
+        &queues,
+        swarm,
+    )
+    .await;
+    let receiver = receiver.as_mut().unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_millis(300), receiver.recv()).await;
+    assert!(event.is_err(), "no turn: {event:?}");
+    assert!(queue.lock().unwrap().is_empty());
+    assert_eq!(agent.lock().await.messages().len(), before);
+}
+
 #[tokio::test]
 async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
