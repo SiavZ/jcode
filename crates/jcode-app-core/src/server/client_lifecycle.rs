@@ -614,7 +614,7 @@ pub(super) async fn handle_client(
     // client that cannot render questions answers "no interactive user".
     let supports_ask_user = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Set by SetToolApproval: the session this client approves tool calls for.
-    let tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<bool>>>> =
+    let tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let mut tool_approval_session: Option<String> = None;
 
@@ -2611,9 +2611,9 @@ server_resumes: false,
                 let _ = client_event_tx.send(ServerEvent::ToolApprovalState { id, planning_mode });
             }
 
-            Request::ToolApprovalResponse { id, request_id, allow } => {
+            Request::ToolApprovalResponse { id, request_id, allow, defer } => {
                 if let Some(tx) = tool_approvals.lock().await.remove(&request_id) {
-                    let _ = tx.send(allow);
+                    let _ = tx.send((!defer).then_some(allow));
                 }
                 let _ = client_event_tx.send(ServerEvent::Done { id });
             }

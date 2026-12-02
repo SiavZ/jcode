@@ -1,5 +1,6 @@
 //! Purpose: Ask the ACP client to approve gated tool calls with `session/request_permission`.
 //! Invariants: Every daemon approval request gets one answer; cancellation and unknown outcomes reject.
+//! A turn this client is not driving, or a failed client request, defers to the session's own policy.
 //! Requests go through `client_requests`, which also carries ask_user forms.
 use super::*;
 
@@ -11,6 +12,8 @@ impl AcpRuntime {
     /// Answer the daemon's `tool_approval` by asking the client, unless the
     /// user already allowed this tool for the session. Runs beside the event
     /// reader, so parallel tool calls can wait for answers together.
+    /// Defers when no prompt of ours is running (nobody is there to ask) or
+    /// the client's handler fails, so the session's own policy decides.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -26,33 +29,46 @@ impl AcpRuntime {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(&tool_name);
-            let allow = always || {
+            // `None`: defer to the session's own policy.
+            let allow = if always {
+                Some(true)
+            } else if !session.drives_running_turn() {
+                crate::logging::info(&format!(
+                    "ACP: {tool_name} approval in a turn this client is not driving; deferring"
+                ));
+                None
+            } else {
                 let params =
                     permission_request(&session.session_id, &tool_call_id, &tool_name, &input);
-                let response = runtime
+                match runtime
                     .request_client(&session, "session/request_permission", params)
                     .await
-                    .unwrap_or_else(|error| {
-                        crate::logging::warn(&format!("ACP permission request failed: {error:#}"));
+                {
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "ACP permission request failed, deferring to the session's policy: {error:#}"
+                        ));
                         None
-                    });
-                match response.as_ref().and_then(selected_option) {
-                    Some(ALLOW_ALWAYS) => {
-                        session
-                            .always_allowed
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(tool_name);
-                        true
                     }
-                    Some(ALLOW_ONCE) => true,
-                    _ => false,
+                    Ok(response) => Some(match response.as_ref().and_then(selected_option) {
+                        Some(ALLOW_ALWAYS) => {
+                            session
+                                .always_allowed
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(tool_name);
+                            true
+                        }
+                        Some(ALLOW_ONCE) => true,
+                        _ => false,
+                    }),
                 }
             };
             let answer = Request::ToolApprovalResponse {
                 id: session.next_id(),
                 request_id,
-                allow,
+                allow: allow == Some(true),
+                defer: allow.is_none(),
             };
             runtime.answer_daemon(&session, answer).await;
         });

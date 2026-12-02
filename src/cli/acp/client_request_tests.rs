@@ -25,6 +25,29 @@ fn ask_user() -> ServerEvent {
     }
 }
 
+/// Marks `session` as running prompt turn `id`, whose approvals it answers.
+fn drive_turn(session: &DaemonSession, id: u64) {
+    session.prompt_running.store(true, Ordering::SeqCst);
+    session.begin_own_turn(id);
+}
+
+/// The approval the prompt loop would forward for daemon request `r{n}`.
+fn approve_in_turn(runtime: &AcpRuntime, session: &Arc<DaemonSession>, n: u32) {
+    runtime.answer_tool_approval(
+        Arc::clone(session),
+        format!("r{n}"),
+        format!("toolu_{n}"),
+        "write".into(),
+        json!({"file_path": "/work/notes.md", "content": "x"}),
+    );
+}
+
+/// Back between turns, where the idle reader runs.
+fn end_turn(session: &DaemonSession) {
+    session.end_own_turn();
+    session.prompt_running.store(false, Ordering::SeqCst);
+}
+
 /// Starts an idle-read session that asks one question and one permission, and
 /// returns the two client requests (elicitation first).
 async fn open_two_requests() -> (
@@ -45,8 +68,11 @@ async fn open_two_requests() -> (
     let (read, mut write) = daemon.into_split();
     emit(&mut write, ask_user()).await;
     let elicitation = next_json(&mut output).await;
-    emit(&mut write, approval(1)).await;
+    // Only a turn this client drives asks it to approve.
+    drive_turn(&session, 1);
+    approve_in_turn(&runtime, &session, 1);
     let permission = next_json(&mut output).await;
+    end_turn(&session);
     (
         runtime,
         session,
@@ -134,13 +160,13 @@ async fn disconnect_dismisses_and_rejects_open_and_later_requests() {
         open_two_requests().await;
     runtime.client.disconnect();
     assert_eq!(two_answers(&mut read).await, (None, false));
-    // A request after the disconnect is rejected without asking anyone.
+    // A request after the disconnect is answered without asking anyone.
     emit(&mut write, approval(2)).await;
     let Request::ToolApprovalResponse {
         request_id, allow, ..
     } = next_request(&mut read).await
     else {
-        panic!("expected a rejection");
+        panic!("expected an answer");
     };
     assert_eq!((request_id.as_str(), allow), ("r2", false));
     let nothing = tokio::time::timeout(Duration::from_millis(200), next_json(&mut output)).await;
@@ -180,4 +206,60 @@ async fn fork_gets_the_split_reply_while_the_source_idle_reader_runs() {
     )
     .await;
     assert_eq!(split.await.unwrap().unwrap(), "session_child");
+}
+
+/// The daemon's answer to approval `r{n}`: (allow, defer).
+async fn approval_answer(read: &mut BufReader<ReadHalf>, n: u32) -> (bool, bool) {
+    let Request::ToolApprovalResponse {
+        request_id,
+        allow,
+        defer,
+        ..
+    } = next_request(read).await
+    else {
+        panic!("expected an approval answer");
+    };
+    assert_eq!(request_id, format!("r{n}"));
+    (allow, defer)
+}
+
+#[tokio::test]
+async fn approvals_of_turns_this_client_is_not_driving_defer_without_asking() {
+    let (runtime, session, daemon, mut output) = fixture();
+    attach(&runtime, &session).await;
+    runtime.spawn_idle_events(Arc::clone(&session));
+    let (read, mut write) = daemon.into_split();
+    let mut read = BufReader::new(read);
+    // Between our prompts: a peer wake, a schedule or another client's turn.
+    emit(&mut write, approval(1)).await;
+    assert_eq!(approval_answer(&mut read, 1).await, (false, true));
+    // Our prompt waits behind another turn, whose approvals are not ours.
+    drive_turn(&session, 7);
+    session.prompt_queued.store(true, Ordering::SeqCst);
+    approve_in_turn(&runtime, &session, 2);
+    assert_eq!(approval_answer(&mut read, 2).await, (false, true));
+    let nothing = tokio::time::timeout(Duration::from_millis(200), next_json(&mut output)).await;
+    assert!(nothing.is_err(), "the client is never asked");
+}
+
+#[tokio::test]
+async fn a_failed_permission_handler_defers_instead_of_rejecting() {
+    let (runtime, session, daemon, mut output) = fixture();
+    attach(&runtime, &session).await;
+    drive_turn(&session, 1);
+    let mut read = BufReader::new(daemon.into_split().0);
+    approve_in_turn(&runtime, &session, 1);
+    let request = next_json(&mut output).await;
+    assert_eq!(request["method"], "session/request_permission");
+    let failed = json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32603,
+        "message":"ACP request handler failed for method 'session/request_permission'"}});
+    assert!(runtime.route_client_response(&failed.to_string()));
+    assert_eq!(approval_answer(&mut read, 1).await, (false, true));
+    // A real rejection is still a rejection.
+    approve_in_turn(&runtime, &session, 2);
+    let request = next_json(&mut output).await;
+    let reject = json!({"jsonrpc":"2.0","id":request["id"],
+        "result":{"outcome":{"outcome":"selected","optionId":"reject_once"}}});
+    assert!(runtime.route_client_response(&reject.to_string()));
+    assert_eq!(approval_answer(&mut read, 2).await, (false, false));
 }

@@ -59,7 +59,7 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
         assert_eq!(request.tool_name, "bash");
         assert_eq!(request.tool_call_id, "call-1");
         assert_eq!(request.input["command"], "touch x");
-        request.response_tx.send(allow).unwrap();
+        request.response_tx.send(Some(allow)).unwrap();
         let result = gate.await.unwrap();
         assert_eq!(result.is_ok(), allow, "{result:?}");
     }
@@ -75,10 +75,18 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
     unroute(session, &newer);
     assert!(approver(session).is_none());
 
-    // A routed client that is gone rejects.
-    route(session, client);
+    // A client that cannot answer leaves the call to the session's own
+    // policy, which for an unrouted session is to run it.
+    route(session, client.clone());
+    let gate = tokio::spawn(call(ctx.clone()));
+    let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
+        panic!("expected a tool approval request");
+    };
+    request.response_tx.send(None).unwrap();
+    gate.await.unwrap().unwrap();
+    // So does a routed client that is gone.
     drop(requests);
-    assert!(call(ctx).await.is_err());
+    call(ctx).await.unwrap();
     ROUTES.write().unwrap().remove(session);
 }
 
@@ -95,9 +103,12 @@ async fn provider_approver_exists_only_while_routed() {
         };
         assert_eq!(request.tool_name, "Bash");
         assert_eq!(request.tool_call_id, "toolu_1");
-        request.response_tx.send(false).unwrap();
+        request.response_tx.send(Some(false)).unwrap();
     });
-    assert!(!approve("toolu_1".into(), "Bash".into(), json!({"command": "rm x"})).await);
+    assert_eq!(
+        approve("toolu_1".into(), "Bash".into(), json!({"command": "rm x"})).await,
+        Some(false)
+    );
     answer.await.unwrap();
     unroute(session, &client);
 }
