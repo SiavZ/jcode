@@ -17,6 +17,7 @@
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
 //! ├── crates/jcode-app-core/src/server/client_processing.rs
@@ -4026,3 +4027,7 @@ mod target_attach_tests;
 #[cfg(test)]
 #[path = "session_accounts_tests.rs"]
 mod session_accounts_tests;
+
+#[cfg(test)]
+#[path = "client_lifecycle_request_line_tests.rs"]
+mod request_line_tests;
