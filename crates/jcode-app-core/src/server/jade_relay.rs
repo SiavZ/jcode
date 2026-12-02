@@ -1252,13 +1252,17 @@ async fn run_relay_turn(
     let start_message_index = agent.message_count();
     let (fallback, _) = tokio::sync::mpsc::unbounded_channel();
     let events = TurnEventChannel::new(session_id.into(), swarm_members, fallback, &lease);
-    let result = process_reserved_message_streaming_mpsc(
-        &mut agent,
-        &lease,
-        text,
-        Vec::new(),
-        None,
-        events.sender(),
+    // A phone message is no client request, so run it as the session's lane.
+    let result = crate::session_env::with_session_client_terminal_env(
+        session_id,
+        process_reserved_message_streaming_mpsc(
+            &mut agent,
+            &lease,
+            text,
+            Vec::new(),
+            None,
+            events.sender(),
+        ),
     )
     .await;
     let reply = agent.latest_assistant_text_after(start_message_index);

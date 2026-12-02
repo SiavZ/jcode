@@ -18,6 +18,46 @@ type SessionMcpServers = BTreeMap<String, crate::mcp::McpServerConfig>;
 static SESSION_MCP: LazyLock<RwLock<HashMap<String, SessionMcpServers>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+/// Terminal and lane identity (`AM_ME`, `YARAN_*`) of the client that last
+/// drove each session. Kept after that client leaves, so a turn the server
+/// starts by itself (a peer message, a wake) still runs as the session's lane.
+type ClientTerminalEnv = Vec<(String, String)>;
+static SESSION_CLIENT_TERMINAL_ENV: LazyLock<RwLock<HashMap<String, ClientTerminalEnv>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// Record the env of the client now driving `session_id`. An empty snapshot
+/// keeps the previous one: a client that names no terminal is not a new lane.
+pub fn set_session_client_terminal_env(session_id: &str, env: Vec<(String, String)>) {
+    if !env.is_empty() {
+        SESSION_CLIENT_TERMINAL_ENV
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(session_id.to_owned(), env);
+    }
+}
+
+/// Run `future` as the client that last drove `session_id`, for turns no
+/// client request started. Without a recorded client it runs unscoped.
+pub fn with_session_client_terminal_env<F: std::future::Future>(
+    session_id: &str,
+    future: F,
+) -> impl std::future::Future<Output = F::Output> + use<F> {
+    let env = SESSION_CLIENT_TERMINAL_ENV
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(session_id)
+        .cloned();
+    // Boxed: a turn future is large, and moving it into the scope copies it
+    // onto the stack, which overflows a debug build's test thread.
+    let future = Box::pin(future);
+    async move {
+        match env {
+            Some(env) => crate::hooks::with_client_terminal_env(env, future).await,
+            None => future.await,
+        }
+    }
+}
+
 /// Replace a session's client-supplied MCP servers (Subscribe `mcp_servers`,
 /// Claude Code `mcpServers` entries). Entries that do not describe a runnable
 /// stdio or HTTP server are skipped with a warning naming only the server.
@@ -149,6 +189,10 @@ pub fn inherit_session_env(parent: &str, child: &str) {
 /// Forget a destroyed session. Already-launched jobs retain their snapshots.
 pub fn remove_session_env(session_id: &str) {
     SESSION_MCP
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(session_id);
+    SESSION_CLIENT_TERMINAL_ENV
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .remove(session_id);
