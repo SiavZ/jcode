@@ -16,6 +16,8 @@ first word of each user prompt:
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
   selfdone    -> end the turn, then a self-started turn with no tool request
+  acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
+  preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
@@ -426,6 +428,8 @@ def turn(msg):
         lifecycle("queued")
         send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
               "rateLimitType": "five_hour"}})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
+              "message": {"id": "msg_fauth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
         lifecycle("started")
         assistant_text("answer")
@@ -438,6 +442,18 @@ def turn(msg):
                                                 "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
         assistant_text("ended")
         result(user_uuid)
+    elif cmd in ("acked", "preack"):
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        if cmd == "preack":
+            send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
+            send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+                  "rateLimitType": "five_hour"}})
+            result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
+        lifecycle("started")
+        assistant_text("answer")
+        result(user_uuid)
+        lifecycle("completed")
     elif cmd == "selfdone":
         assistant_text("started")
         result(user_uuid)

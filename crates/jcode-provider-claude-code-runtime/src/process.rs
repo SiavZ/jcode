@@ -136,6 +136,8 @@ pub struct ChildHandle {
     wake_tokens: StdMutex<Vec<String>>,
     /// The CLI names the prompt on its results, so one naming none is its own.
     labels_results: std::sync::atomic::AtomicBool,
+    /// The CLI reports `command_lifecycle` for prompts.
+    acknowledges_prompts: std::sync::atomic::AtomicBool,
 }
 
 impl ChildHandle {
@@ -273,6 +275,16 @@ impl ChildHandle {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    pub(crate) fn acknowledges_prompts(&self) -> bool {
+        self.acknowledges_prompts
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_prompt_acknowledged(&self) {
+        self.acknowledges_prompts
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub(crate) fn note_labelled_result(&self) {
         self.labels_results
             .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -284,6 +296,9 @@ impl ChildHandle {
         let mut self_turns = lock(&self.self_turns);
         let turn = lock(&self.turn_tx);
         if let Some(tx) = turn.as_ref() {
+            if self_turns.drops(&value) {
+                return (None, None);
+            }
             let event = if self_turns.deliver_attached(&value) {
                 ChildEvent::SelfStarted(value)
             } else {
@@ -430,6 +445,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         self_turns: StdMutex::new(SelfTurns::default()),
         wake_tokens: StdMutex::new(Vec::new()),
         labels_results: std::sync::atomic::AtomicBool::new(false),
+        acknowledges_prompts: std::sync::atomic::AtomicBool::new(false),
         launch,
         init: StdMutex::new(InitInfo::default()),
         exited: exited.clone(),

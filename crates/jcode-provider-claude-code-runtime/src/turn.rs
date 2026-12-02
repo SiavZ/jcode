@@ -89,8 +89,18 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     while results.try_recv().is_ok() {}
 
     // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
-    let mut translator = Translator::new(login_hint, (!adopt_only).then(|| turn_uuid.clone()));
+    let mut translator =
+        Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()));
+    // Shows Claude Code's own turns while we prompt; its error state (auth,
+    // limits) must not leak into our turn's.
+    let mut foreign_translator = Translator::new(login_hint, None);
+    // Text of such a turn was shown last, so ours starts a new paragraph.
+    let mut after_foreign_text = false;
     let mut queued = false;
+    // Claude Code acknowledges each prompt (`command_lifecycle`) before its
+    // output; once it has shown it does, lines before ours is acknowledged
+    // belong to a turn it started on its own.
+    let mut acknowledged = adopt_only || !child.acknowledges_prompts();
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
     let mut native_history = NativeHistory::default();
@@ -162,13 +172,15 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
+                    child.note_prompt_acknowledged();
+                    acknowledged = true;
                     queued = line["state"] == "queued";
                     continue;
                 }
                 // That turn's work is shown and its tool requests answered,
                 // but its end is not ours unless this turn only adopts it. A
                 // result that names our prompt is ours whatever its tag.
-                let foreign = (queued || (self_started_line && !adopt_only))
+                let foreign = (queued || !acknowledged || (self_started_line && !adopt_only))
                     && !names_turn(&line, &turn_uuid);
                 if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
@@ -181,7 +193,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     }
                     continue;
                 }
-                let outcome = translator.handle(&line);
+                let outcome = if foreign {
+                    foreign_translator.handle(&line)
+                } else {
+                    translator.handle(&line)
+                };
                 if let Some(limits) = outcome.rate_limits {
                     on_rate_limits(limits);
                 }
@@ -199,6 +215,13 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if foreign {
                     events.retain(|event| !matches!(event, StreamEvent::Error { .. }));
                 }
+                let has_text = events.iter().any(|e| matches!(e, StreamEvent::TextDelta(_)));
+                if has_text && !foreign && after_foreign_text {
+                    events.insert(0, StreamEvent::TextDelta("\n\n".into()));
+                }
+                if has_text {
+                    after_foreign_text = foreign;
+                }
                 if !emit_all(out, events, &mut native_history).await {
                     break TurnEnd::Cancelled;
                 }
@@ -207,7 +230,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if outcome.rate_limit_rejected && !foreign {
                     break TurnEnd::RateLimited;
                 }
-                if outcome.turn_finished {
+                if outcome.turn_finished && !foreign {
                     break TurnEnd::Finished;
                 }
             }
@@ -517,6 +540,9 @@ async fn await_result(
     let deadline = tokio::time::Instant::now() + grace;
     loop {
         match tokio::time::timeout_at(deadline, line_rx.recv()).await {
+            // A held self-started turn's result is not a prompt's.
+            Ok(Some(ChildEvent::SelfStarted(line)))
+                if owner.is_some() && line["type"] == "result" => {}
             Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
                     Some("result") if result_is_ours(child, &line, owner) => return Some(true),
@@ -524,10 +550,7 @@ async fn await_result(
                     // be dropped with no result of its own.
                     Some("command_lifecycle")
                         if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
-                            && matches!(
-                                line["state"].as_str(),
-                                Some("cancelled" | "completed")
-                            ) =>
+                            && line["state"] == "cancelled" =>
                     {
                         return Some(true);
                     }

@@ -504,6 +504,25 @@ async fn rejected_follow_up_does_not_end_the_queued_prompt() {
     provider.shutdown().await;
 }
 
+/// Claude Code acknowledges each prompt before its output. Once it has, a
+/// limit rejection that lands before ours is acknowledged is its own turn's.
+#[tokio::test]
+async fn rejection_before_the_prompt_is_acknowledged_is_not_ours() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("acked")], None).await;
+    let messages = [
+        Message::user("acked"),
+        Message::assistant_text("answer"),
+        Message::user("preack"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "answer", "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
 /// A subagent's jcode tool call still open at the turn's end gets an answer,
 /// or Claude Code would wait on it forever.
 #[tokio::test]

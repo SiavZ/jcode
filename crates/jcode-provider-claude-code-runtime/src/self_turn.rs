@@ -25,6 +25,10 @@ pub struct SelfTurns {
     wake_pending: bool,
     /// Nobody adopted the turn in time; its tool requests are refused.
     abandoned: bool,
+    /// The turn was abandoned with token deltas dropped, so until its
+    /// `result` none are passed on: a message cut mid-stream would show its
+    /// tail and then its full `assistant` line again.
+    partials_off: bool,
     generation: u64,
 }
 
@@ -70,15 +74,14 @@ impl SelfTurns {
         }
         if is(&line, "result") {
             self.active = false;
+            self.partials_off = false;
         }
         if self.abandoned && is(&line, "control_request") {
             return (Some(line), armed);
         }
         // Unadopted, token deltas are not kept: the `assistant` lines carry
-        // the text. shortcut: a message streaming across the abandonment
-        // shows only its tail if adopted later; keep per-message state if
-        // late adoption becomes common.
-        if !(self.abandoned && is(&line, "stream_event")) {
+        // the text.
+        if !(self.partials_off && is(&line, "stream_event")) {
             self.lines.push(line);
         }
         (None, armed)
@@ -90,8 +93,15 @@ impl SelfTurns {
         let own = self.active;
         if own && is(line, "result") {
             self.active = false;
+            self.partials_off = false;
         }
         own
+    }
+
+    /// Whether an attached line is a token delta of an abandoned turn, to be
+    /// dropped (see `partials_off`).
+    pub fn drops(&self, line: &Value) -> bool {
+        self.partials_off && self.active && is(line, "stream_event")
     }
 
     /// A jcode turn attaches: hand it the held lines. The bool says whether a
@@ -129,6 +139,7 @@ impl SelfTurns {
             return Vec::new();
         }
         self.abandoned = true;
+        self.partials_off = true;
         let (refused, kept): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.lines)
             .into_iter()
             .filter(|line| !is(line, "stream_event"))
@@ -149,15 +160,16 @@ pub fn wake_message(token: &str) -> String {
 /// tokens are taken out of `issued` and returned.
 pub fn take_wake(texts: &[String], issued: &mut Vec<String>) -> Option<Vec<String>> {
     let mut matched = Vec::new();
-    // Queued wakes of one source arrive joined by blank lines.
-    for part in texts.iter().flat_map(|text| text.split("\n\n")) {
+    // Queued wakes of one source arrive joined by blank lines. A reminder
+    // block may span paragraphs, so it is skipped whole.
+    let notices = texts
+        .iter()
+        .filter(|text| !text.trim_start().starts_with("<system-reminder>"));
+    for part in notices.flat_map(|text| text.split("\n\n")) {
         if part.trim().is_empty() || part.trim_start().starts_with("<system-reminder>") {
             continue;
         }
-        match issued.iter().position(|token| is_wake_text(part, token)) {
-            Some(index) => matched.push(index),
-            None => return None,
-        }
+        matched.push(issued.iter().position(|token| is_wake_text(part, token))?);
     }
     if matched.is_empty() {
         return None;
@@ -238,8 +250,11 @@ mod tests {
         turns.route_detached(delta.clone(), || true);
         assert!(turns.abandon(0).is_empty(), "stale timer");
         assert_eq!(turns.abandon(1), vec![ask.clone()]);
-        // Unadopted, token deltas are no longer kept.
-        turns.route_detached(delta, || true);
+        // Unadopted, token deltas are no longer kept, nor passed on once
+        // adopted, until the turn's result.
+        turns.route_detached(delta.clone(), || true);
+        assert!(!turns.drops(&json!({"type": "assistant"})));
+        assert!(turns.drops(&delta));
         // Later requests of the same turn are refused at once.
         assert_eq!(turns.route_detached(ask.clone(), || true).0, Some(ask));
         // The rest is still shown by the next turn.
@@ -284,13 +299,8 @@ mod tests {
         assert_eq!(tokens, vec!["t2"], "a used wake is spent");
         assert!(take_wake(std::slice::from_ref(&wake), &mut tokens).is_none());
         let mut tokens = issued();
-        assert!(
-            take_wake(
-                &[wake.clone(), "<system-reminder>x</system-reminder>".into()],
-                &mut tokens
-            )
-            .is_some()
-        );
+        let reminder = "<system-reminder>\nfirst\n\nsecond\n</system-reminder>";
+        assert!(take_wake(&[wake.clone(), reminder.into()], &mut tokens).is_some());
         let joined = format!("{}\n\n{}", wake_message("t1"), wake_message("t2"));
         let mut tokens = issued();
         assert!(take_wake(&[joined], &mut tokens).is_some() && tokens.is_empty());
