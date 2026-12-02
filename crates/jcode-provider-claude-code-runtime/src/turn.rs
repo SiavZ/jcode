@@ -29,7 +29,7 @@ pub enum TurnEnd {
     /// Cancelled before the prompt was sent: nothing reached the child, so the
     /// caller must not advance the seen-history checkpoint.
     CancelledBeforeSend,
-    /// A rejected rate limit parked the turn; it was interrupted.
+    /// Claude Code rejected the turn for a usage limit.
     RateLimited,
     /// The child exited before the turn finished. Carries recent stderr.
     Exited(String),
@@ -212,7 +212,16 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     };
 
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
-    if matches!(end, TurnEnd::Cancelled | TurnEnd::RateLimited) {
+    if end == TurnEnd::RateLimited {
+        // Claude Code ends a rejected turn itself. An interrupt would put a
+        // false "[Request interrupted by user]" in its transcript, which the
+        // model reads on the next turn (e.g. a reload's continuation).
+        child_usable =
+            match await_result(child, &mut line_rx, permission_mode, INTERRUPT_GRACE).await {
+                Some(usable) => usable,
+                None => interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await,
+            };
+    } else if end == TurnEnd::Cancelled {
         child_usable = interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await;
     }
     process::detach_turn(child, &mut line_rx).await;
@@ -393,12 +402,33 @@ async fn interrupt(
         child.shutdown().await;
         return false;
     }
-    let deadline = tokio::time::Instant::now() + INTERRUPT_GRACE;
+    match await_result(child, line_rx, permission_mode, INTERRUPT_GRACE).await {
+        Some(usable) => usable,
+        None => {
+            jcode_base::logging::warn(
+                "Claude Code: turn did not stop after interrupt; restarting the CLI",
+            );
+            child.shutdown().await;
+            false
+        }
+    }
+}
+
+/// Wait up to `grace` for the running turn's `result`, refusing new requests
+/// meanwhile. `Some(usable)` when the turn ended or the child exited, `None`
+/// on timeout.
+async fn await_result(
+    child: &Arc<ChildHandle>,
+    line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
+    permission_mode: &str,
+    grace: Duration,
+) -> Option<bool> {
+    let deadline = tokio::time::Instant::now() + grace;
     loop {
         match tokio::time::timeout_at(deadline, line_rx.recv()).await {
             Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
-                    Some("result") => return true,
+                    Some("result") => return Some(true),
                     Some("control_request") => {
                         // Deny anything new while the turn winds down.
                         let mut ignored = HashMap::new();
@@ -427,14 +457,8 @@ async fn interrupt(
                     _ => {}
                 }
             }
-            Ok(Some(ChildEvent::Exited(_))) | Ok(None) => return false,
-            Err(_) => {
-                jcode_base::logging::warn(
-                    "Claude Code: turn did not stop after interrupt; restarting the CLI",
-                );
-                child.shutdown().await;
-                return false;
-            }
+            Ok(Some(ChildEvent::Exited(_))) | Ok(None) => return Some(false),
+            Err(_) => return None,
         }
     }
 }

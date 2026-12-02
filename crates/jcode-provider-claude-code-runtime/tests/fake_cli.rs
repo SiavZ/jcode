@@ -886,6 +886,35 @@ async fn rejected_rate_limit_stops_the_turn_with_retry_after() {
     provider.shutdown().await;
 }
 
+/// A resumed reload continuation hit the weekly limit, and jcode's interrupt
+/// left "[Request interrupted by user]" in Claude Code's transcript. The CLI
+/// ends a rejected turn itself, so jcode must not interrupt it.
+#[tokio::test]
+async fn usage_limit_turn_ends_without_an_interrupt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("limit")], None).await;
+    let errs = errors(&events);
+    assert_eq!(errs.len(), 1, "{events:?}");
+    assert!(errs[0].0.contains("5-hour limit"), "{errs:?}");
+    let events = run_turn(
+        &provider,
+        &[Message::user("limit"), Message::user("text")],
+        None,
+    )
+    .await;
+    assert_eq!(text(&events), "Hello from fake claude");
+    assert_eq!(fake.launches().len(), 1, "the child stays usable");
+    // Counted after the next turn, so the fake has read anything sent before it.
+    let interrupts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["request"]["subtype"] == "interrupt")
+        .count();
+    assert_eq!(interrupts, 0, "{:?}", fake.inputs());
+    provider.shutdown().await;
+}
+
 #[tokio::test]
 async fn auth_failure_points_at_the_instance_login() {
     let fake = Fake::new();

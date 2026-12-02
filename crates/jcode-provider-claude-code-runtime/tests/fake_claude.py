@@ -10,6 +10,7 @@ first word of each user prompt:
   perm        -> ask can_use_tool for Write, report the decision as text
   mcp         -> call the jcode SDK MCP tool `echo` and report its result
   ratelimit   -> rejected rate_limit_event, then park until interrupted
+  limit       -> rejected rate_limit_event, then end the turn itself (the real CLI)
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
@@ -312,6 +313,17 @@ def turn(msg):
         send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
               "rateLimitType": "five_hour", "utilization": 1.0}})
         park_until_interrupt(user_uuid)
+    elif cmd == "limit":
+        # Shapes recorded from the real CLI at a usage limit (2026-12-02).
+        info = {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour",
+                "overageStatus": "rejected", "isUsingOverage": False}
+        send({"type": "rate_limit_event", "rate_limit_info": info})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "error": "rate_limit", "api_error_status": 429,
+              "message": {"id": "msg_limit", "role": "assistant", "model": "<synthetic>",
+                          "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
+        result(user_uuid, is_error=True, extra={"api_error_status": 429, "terminal_reason": "api_error",
+                                                "result": "You've hit your 5-hour limit"})
     elif cmd == "authfail":
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
               "message": {"id": "msg_auth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
