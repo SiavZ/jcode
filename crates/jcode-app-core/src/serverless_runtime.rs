@@ -448,36 +448,6 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
-    /// Agent sessions persist under JCODE_HOME, which other tests repoint and delete.
-    struct IsolatedHome {
-        prev: Option<std::ffi::OsString>,
-        _dir: tempfile::TempDir,
-        _lock: std::sync::MutexGuard<'static, ()>,
-    }
-
-    impl IsolatedHome {
-        fn new() -> Self {
-            let lock = crate::storage::lock_test_env();
-            let dir = tempfile::tempdir().unwrap();
-            let prev = std::env::var_os("JCODE_HOME");
-            crate::env::set_var("JCODE_HOME", dir.path());
-            Self {
-                prev,
-                _dir: dir,
-                _lock: lock,
-            }
-        }
-    }
-
-    impl Drop for IsolatedHome {
-        fn drop(&mut self) {
-            match &self.prev {
-                Some(prev) => crate::env::set_var("JCODE_HOME", prev),
-                None => crate::env::remove_var("JCODE_HOME"),
-            }
-        }
-    }
-
     /// Mock provider that on turn 1 invokes `write` to create `marker.txt`,
     /// and on turn 2 echoes the tool result back as the assistant's reply.
     struct WriteToolProvider {
@@ -537,7 +507,8 @@ mod tests {
 
     #[tokio::test]
     async fn gateway_turn_routes_agent_tools_over_reverse_connected_worker() {
-        let _home = IsolatedHome::new();
+        // Agent sessions persist under JCODE_HOME, which other tests repoint and delete.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let storage_dir = tempfile::tempdir().unwrap();
         let local_workspace = tempfile::tempdir().unwrap();
         let signer = TenantGrantSigner::new(SecretString::new("reverse-worker-e2e-key"));
@@ -620,7 +591,8 @@ mod tests {
 
     #[tokio::test]
     async fn multi_tenant_concurrent_reverse_workers_and_turns_are_strictly_isolated() {
-        let _home = IsolatedHome::new();
+        // Agent sessions persist under JCODE_HOME, which other tests repoint and delete.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let storage_dir = tempfile::tempdir().unwrap();
         let ws_a = tempfile::tempdir().unwrap();
         let ws_b = tempfile::tempdir().unwrap();
