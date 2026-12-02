@@ -26,10 +26,3 @@
 # memory-safe on a ~15 GiB machine while staying parallel. The adaptive
 # dev_cargo.sh path uses more cores when memory allows.
 jobs = 4
-
-[env]
-# Unoptimized clap derive gives every builder temporary its own stack slot, so
-# building the root `Args` command needs ~2.1 MiB (Args, Command, CloudCommand
-# and CloudSessionsCommand frames) and overflows the default 2 MiB test thread.
-# Same size as the per-test threads in src/cli. Callers can still override it.
-RUST_MIN_STACK = "16777216"
