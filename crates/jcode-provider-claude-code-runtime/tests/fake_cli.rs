@@ -690,6 +690,28 @@ async fn wake_from_an_exited_child(forget_session: bool) {
     provider.shutdown().await;
 }
 
+/// A usage limit Claude Code hits in its own follow-up reaches the adopting
+/// turn with its reset time.
+#[tokio::test]
+async fn adopted_follow_up_keeps_its_usage_limit() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-selflimit", "selflimit").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let messages = [
+        Message::user("selflimit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let errors = errors(&events);
+    assert!(
+        errors.iter().any(|(_, retry)| retry.is_some()),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
 /// A wake after turns the child never saw (another provider ran them) does
 /// not adopt: that would skip them. The next prompt carries them.
 #[tokio::test]
@@ -728,15 +750,26 @@ async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
 }
 
 /// The CLI's own follow-up was shown before the child died, so the prompt is
-/// not retried: the retry's checkpoint would lack that output.
+/// not retried: the retry's checkpoint would lack that output. The prompt,
+/// still queued, never started, so the next request carries it.
 #[tokio::test]
 async fn exit_after_shown_follow_up_is_not_retried() {
     let fake = Fake::new();
     let provider = fake.provider();
-    let events = run_turn(&provider, &[Message::user("queuedexit")], None).await;
+    run_turn(&provider, &[Message::user("text")], None).await;
+    let mut messages = vec![
+        Message::user("text"),
+        Message::assistant_text("Hello from fake claude"),
+        Message::user("queuedexit"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
     assert!(text(&events).contains("follow-up"), "{events:?}");
     assert!(!errors(&events).is_empty(), "{events:?}");
     assert_eq!(fake.launches().len(), 1, "no retry");
+    messages.push(Message::assistant_text("follow-up"));
+    messages.push(Message::user("echo-prompt"));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("queuedexit"), "{events:?}");
     provider.shutdown().await;
 }
 

@@ -33,6 +33,9 @@ pub struct SelfTurns {
     /// `result` none are passed on: a message cut mid-stream would show its
     /// tail and then its full `assistant` line again.
     partials_off: bool,
+    /// A `rate_limit_event` just before a self-started turn's first line. The
+    /// CLI reports a rejection that way, so the turn begins with it.
+    limit_event: Option<Value>,
     generation: u64,
 }
 
@@ -68,11 +71,14 @@ impl SelfTurns {
         let mut armed = None;
         if !self.active {
             if !starts_turn(&line) {
+                // Only an event right before the turn belongs to it.
+                self.limit_event = is(&line, "rate_limit_event").then(|| line.clone());
                 return (Some(line), None);
             }
             // Turns joining a wake already on its way keep its deadline.
             if !self.wake_pending {
                 if !wake() {
+                    self.limit_event = None;
                     return (Some(line), None);
                 }
                 self.wake_pending = true;
@@ -81,6 +87,7 @@ impl SelfTurns {
                 armed = Some(self.generation);
             }
             self.active = true;
+            self.lines.extend(self.limit_event.take());
         }
         if is(&line, "result") {
             self.active = false;
@@ -121,6 +128,7 @@ impl SelfTurns {
     /// self-started turn is held or still running.
     pub fn take_for_attach(&mut self) -> (Vec<Value>, bool) {
         let present = self.active || !self.lines.is_empty();
+        self.limit_event = None;
         self.wake_pending = false;
         self.abandoned = false;
         (std::mem::take(&mut self.lines), present)
@@ -300,6 +308,24 @@ mod tests {
             true
         });
         assert_eq!((wakes, armed), (1, Some(2)));
+    }
+
+    #[test]
+    fn limit_event_right_before_a_self_started_turn_is_part_of_it() {
+        let mut turns = SelfTurns::default();
+        let limit = json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}});
+        assert!(turns.route_detached(limit.clone(), || panic!()).0.is_some());
+        turns.route_detached(json!({"type": "assistant"}), || true);
+        assert_eq!(turns.take_for_attach().0[0], limit);
+        // One followed by anything else is not.
+        let mut turns = SelfTurns::default();
+        turns.route_detached(limit, || panic!());
+        turns.route_detached(json!({"type": "system"}), || panic!());
+        turns.route_detached(json!({"type": "assistant"}), || true);
+        assert_eq!(
+            turns.take_for_attach().0,
+            vec![json!({"type": "assistant"})]
+        );
     }
 
     #[test]

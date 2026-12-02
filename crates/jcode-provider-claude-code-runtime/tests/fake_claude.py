@@ -476,6 +476,18 @@ def turn(msg):
         assistant_text("follow-up")
         time.sleep(0.2)
         os._exit(3)
+    elif cmd == "selflimit":
+        # The CLI's own follow-up hits the usage limit, in the real CLI's order.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+              "rateLimitType": "five_hour"}})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "error": "rate_limit", "api_error_status": 429,
+              "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
+                          "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
+        result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
     elif cmd == "selfexit":
         # The CLI starts its own turn, which wakes the session, then dies.
         assistant_text("started")

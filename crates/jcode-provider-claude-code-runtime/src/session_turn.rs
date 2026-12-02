@@ -159,8 +159,12 @@ impl ClaudeCodeProvider {
                 return;
             }
 
-            state.seeded = true;
-            state.history = Some(SeenHistory::new(&messages, outcome.native_history));
+            // A prompt still queued when the child died never reached its
+            // transcript; the next request carries it again.
+            if !(outcome.prompt_unseen && matches!(outcome.end, TurnEnd::Exited(_))) {
+                state.seeded = true;
+                state.history = Some(SeenHistory::new(&messages, outcome.native_history));
+            }
             if let Some(session_id) = outcome.session_id {
                 state.resume_id = Some(session_id);
             }

@@ -42,6 +42,9 @@ pub struct TurnOutcome {
     pub produced_output: bool,
     /// Whether the child is still usable for the next turn.
     pub child_usable: bool,
+    /// The prompt never started: unsent, or still queued or unacknowledged
+    /// when the turn ended.
+    pub prompt_unseen: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
@@ -119,6 +122,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         return TurnOutcome {
             end: TurnEnd::Finished,
             produced_output: false,
+            prompt_unseen: false,
             child_usable: true,
             session_id: None,
             native_history,
@@ -129,6 +133,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         return TurnOutcome {
             end: TurnEnd::CancelledBeforeSend,
             produced_output: false,
+            prompt_unseen: false,
             child_usable: true,
             session_id: None,
             native_history,
@@ -147,6 +152,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 tail
             }),
             produced_output: false,
+            prompt_unseen: true,
             child_usable: false,
             session_id: None,
             native_history,
@@ -311,6 +317,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         // Shown output of Claude Code's own turn counts: a retry would store
         // a checkpoint without it.
         produced_output: translator.produced_output() || foreign_translator.produced_output(),
+        prompt_unseen: waiting,
         child_usable,
         session_id: reported_session,
         native_history,
