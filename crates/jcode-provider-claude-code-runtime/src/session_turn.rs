@@ -188,9 +188,10 @@ impl ClaudeCodeProvider {
                 | TurnEnd::Cancelled
                 | TurnEnd::CancelledBeforeSend
                 | TurnEnd::RateLimited => return,
-                TurnEnd::Exited(_) if adopt => {
+                TurnEnd::Exited(_) if adopt && !outcome.produced_output => {
                     // The turn to adopt died with the child; a retry would send
-                    // the wake to a new one as a prompt.
+                    // the wake to a new one as a prompt. Once adopted output
+                    // was shown, the exit below reports the failure instead.
                     let _ = out
                         .send(Ok(StreamEvent::MessageEnd {
                             stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),

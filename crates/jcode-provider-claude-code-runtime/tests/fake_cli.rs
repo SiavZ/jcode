@@ -698,6 +698,30 @@ async fn wake_from_an_exited_child(forget_session: bool) {
     provider.shutdown().await;
 }
 
+/// A child that dies after the adopted follow-up was shown reports a failure,
+/// not a quiet end: the partial reply is no finished turn.
+#[tokio::test]
+async fn exit_after_adopted_output_is_an_error() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-adoptexit", "selfexit").await;
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("continued"), "{events:?}");
+    assert!(!errors(&events).is_empty(), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent as a prompt");
+    provider.shutdown().await;
+}
+
 /// A usage limit Claude Code hits in its own follow-up reaches the adopting
 /// turn with its reset time.
 #[tokio::test]

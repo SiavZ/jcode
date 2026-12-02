@@ -179,6 +179,8 @@ struct RecordingProvider {
     progress_session: Arc<std::sync::Mutex<Option<String>>>,
     progress_turns: usize,
     no_reply_turns: usize,
+    /// End each real reply with a quiet wake drained after it.
+    trailing_no_reply: bool,
 }
 
 #[async_trait::async_trait]
@@ -206,14 +208,20 @@ impl Provider for RecordingProvider {
                 todo::save_todos(session_id, &snapshot.todos)?;
             }
         }
-        Ok(Box::pin(futures::stream::iter([
+        let mut events = vec![
             Ok(StreamEvent::TextDelta(
                 "A real remote model turn completed.".into(),
             )),
             Ok(StreamEvent::MessageEnd {
                 stop_reason: Some("end_turn".into()),
             }),
-        ])))
+        ];
+        if self.trailing_no_reply {
+            events.push(Ok(StreamEvent::MessageEnd {
+                stop_reason: Some(crate::message::NO_REPLY_STOP_REASON.into()),
+            }));
+        }
+        Ok(Box::pin(futures::stream::iter(events)))
     }
     fn name(&self) -> &str {
         "remote-loop-test"
@@ -254,7 +262,7 @@ async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progre
             calls: Arc::clone(&calls),
             progress_session: Arc::clone(&progress_session),
             progress_turns: 40,
-            no_reply_turns: 0,
+            ..Default::default()
         }),
         crate::tool::Registry::empty(),
         home.path().to_str(),
@@ -497,6 +505,44 @@ async fn deliberate_empty_reply_starts_no_daemon_continuation() {
             assert_ne!(from_name.as_deref(), Some("daemon continuation"));
         }
     }
+}
+
+#[tokio::test]
+async fn quiet_wake_after_real_reply_keeps_daemon_continuation() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::config::Config::invalidate_cache();
+    let provider = RecordingProvider {
+        trailing_no_reply: true,
+        ..Default::default()
+    };
+    let mut agent = Agent::new_with_initial_working_dir(
+        Arc::new(provider.clone()),
+        crate::tool::Registry::empty(),
+        home.path().to_str(),
+    );
+    let session_id = agent.session_id().to_string();
+    todo::save_todos(&session_id, &open_snapshot().todos).unwrap();
+    control(&session_id, "poke", &["on".into()])
+        .unwrap()
+        .unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    super::super::turn_failover::process_locked_message_with_server_failover(
+        &mut agent,
+        "user prompt",
+        Vec::new(),
+        None,
+        tx,
+    )
+    .await
+    .unwrap();
+    assert!(!agent.last_turn_no_reply());
+    assert!(
+        provider.calls.load(Ordering::SeqCst) > 1,
+        "the real reply is poked"
+    );
 }
 
 #[tokio::test]

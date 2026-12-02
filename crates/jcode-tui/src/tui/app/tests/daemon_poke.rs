@@ -34,6 +34,14 @@ fn daemon_poke_preserves_explicit_local_overnight_campaign() {
         assert!(!app.schedule_turn_end_followups_after_response(false));
         assert!(app.queued_messages.is_empty());
         app.streaming.response_output.reset();
+        // A quiet wake drained after a real reply does not hide that reply.
+        app.streaming.response_output.text("done");
+        app.streaming.response_output.finish(Some("end_turn"));
+        app.streaming
+            .response_output
+            .finish(Some(crate::message::NO_REPLY_STOP_REASON));
+        assert!(!app.streaming.response_output.no_reply());
+        assert!(app.streaming.response_output.has_final_response());
         assert!(app.schedule_turn_end_followups_after_response(true));
         assert_eq!(app.queued_messages.len(), 1);
         assert!(app.queued_messages[0].starts_with("Overnight auto-poke for run `"));

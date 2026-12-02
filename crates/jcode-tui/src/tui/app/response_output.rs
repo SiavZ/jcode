@@ -6,6 +6,7 @@ pub(super) struct ResponseOutput {
     has_tools: bool,
     ended_normally: bool,
     no_reply: bool,
+    finished: bool,
 }
 
 impl ResponseOutput {
@@ -26,7 +27,13 @@ impl ResponseOutput {
     }
 
     pub(super) fn finish(&mut self, stop_reason: Option<&str>) {
-        self.no_reply = stop_reason == Some(crate::message::NO_REPLY_STOP_REASON);
+        let no_reply = stop_reason == Some(crate::message::NO_REPLY_STOP_REASON);
+        // A quiet wake drained after a real reply keeps that reply's ending.
+        if no_reply && self.finished && !self.no_reply {
+            return;
+        }
+        self.finished = true;
+        self.no_reply = no_reply;
         // Unknown, truncated, tool-use, and guardrail endings are not evidence
         // that a final answer was delivered. None is normal for some providers.
         self.ended_normally = matches!(
