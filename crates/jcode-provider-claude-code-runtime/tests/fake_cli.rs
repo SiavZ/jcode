@@ -708,6 +708,30 @@ async fn wake_from_an_exited_child(forget_session: bool) {
     provider.shutdown().await;
 }
 
+/// A lost wake beside a real prompt does not stop the prompt, but says so.
+#[tokio::test]
+async fn lost_wake_beside_a_prompt_is_reported() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-exit-mixed", "selfexit").await;
+    // Let the child exit before the wake is handled.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(
+        events.iter().any(|event| matches!(event,
+            StreamEvent::StatusDetail { detail } if detail.contains("restarted"))),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
 /// A child stopped with its follow-up still held loses that follow-up; the
 /// next child must not take the wake as its own.
 #[tokio::test]

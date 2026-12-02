@@ -190,6 +190,10 @@ pub(super) async fn process_reserved_message_with_server_failover(
 ) -> anyhow::Result<()> {
     let reminder = system_reminder.clone();
     let mut guard = agent.lock().await;
+    // The claim-time check released the lock; the provider may have changed.
+    if images.is_empty() && guard.provider_handle().is_stale_wake(content) {
+        return Ok(());
+    }
     if display_role.is_none()
         && !crate::todo::is_auto_poke_message(content)
         // A forwarded wake is Claude Code's own follow-up, not a user turn.
@@ -558,6 +562,49 @@ mod tests {
                     event,
                     ServerEvent::ConnectionPhase { phase } if phase.starts_with("retrying on")
                 )));
+            });
+    }
+
+    /// The provider can change after a forwarded wake's turn was claimed;
+    /// the check under the lock that runs the turn still ends it.
+    #[test]
+    fn stale_wake_ends_at_turn_execution() {
+        let _guard = crate::storage::lock_test_env();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+            .block_on(async {
+                let home = tempfile::tempdir().unwrap();
+                let prev_home = std::env::var_os("JCODE_HOME");
+                crate::env::set_var("JCODE_HOME", home.path());
+                let provider = TwoAccountProvider {
+                    on_openai: Arc::new(StdMutex::new(true)),
+                    calls: Arc::new(StdMutex::new(Vec::new())),
+                };
+                let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
+                let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
+                let agent = Arc::new(Mutex::new(Agent::new(provider_dyn, registry)));
+                let before = agent.lock().await.messages().len();
+                let (tx, _rx) = mpsc::unbounded_channel();
+                let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+                let result = process_message_with_server_failover(
+                    Arc::clone(&agent),
+                    &wake,
+                    Vec::new(),
+                    None,
+                    tx,
+                    false,
+                )
+                .await;
+                let calls = provider.calls.lock().unwrap().len();
+                let messages = agent.lock().await.messages().len();
+                match prev_home {
+                    Some(value) => crate::env::set_var("JCODE_HOME", value),
+                    None => crate::env::remove_var("JCODE_HOME"),
+                }
+                assert!(result.is_ok(), "{result:?}");
+                assert_eq!((calls, messages), (0, before), "no model call, no wake row");
             });
     }
 

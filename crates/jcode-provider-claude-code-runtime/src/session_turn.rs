@@ -11,6 +11,8 @@ use crate::history::SeenHistory;
 use crate::prompt;
 use crate::turn::{self, TurnEnd, TurnRequest};
 
+const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
+
 impl ClaudeCodeProvider {
     pub(super) async fn run_turn(
         &self,
@@ -116,13 +118,21 @@ impl ClaudeCodeProvider {
             // Beside a real prompt, the prompt's turn shows the held output.
             let wakes = child.split_wakes(&mut input.texts);
             let adopt = wakes.only && input.images.is_empty();
+            if !adopt && !wakes.lost.is_empty() {
+                // The prompt still runs; the resumed session has the follow-up.
+                let _ = out
+                    .send(Ok(StreamEvent::StatusDetail {
+                        detail: LOST_FOLLOW_UP.into(),
+                    }))
+                    .await;
+            }
             if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
                 // The child holding the follow-up was replaced before it was
                 // shown. Its session transcript keeps it; say so rather than
                 // end as if there was nothing.
                 let _ = out
                     .send(Ok(StreamEvent::Error {
-                        message: "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.".into(),
+                        message: LOST_FOLLOW_UP.into(),
                         retry_after_secs: None,
                     }))
                     .await;
