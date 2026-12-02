@@ -631,6 +631,54 @@ async fn message_queued_behind_a_settings_lock_is_delivered() {
     .expect("the queued message must be delivered");
 }
 
+/// A runner that finds a finishing turn still holding its lease keeps the
+/// message and looks again once the lease is released.
+#[tokio::test]
+async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    // The finishing turn: past its final drain, still holding its lease.
+    let lease = agent.lock().await.claim_server_turn().unwrap();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-4".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        queue.lock().unwrap().len(),
+        1,
+        "kept while the lease is held"
+    );
+    drop(lease);
+    tokio::time::timeout(std::time::Duration::from_secs(5), runner)
+        .await
+        .expect("the runner retries after the release")
+        .unwrap();
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "the message started a turn"
+    );
+}
+
 /// A completion retried while a client turn released the agent mutex but
 /// still owns its turn lease must neither run nor supersede that turn: the
 /// turn keeps its terminal publication and its own drain delivers the

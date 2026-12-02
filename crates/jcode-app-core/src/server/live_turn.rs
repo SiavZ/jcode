@@ -465,6 +465,7 @@ async fn spawn_reserved_live_turn(
     true
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn complete_live_turn(
     session_id: &str,
@@ -673,11 +674,12 @@ pub(super) fn run_stranded_background_completions(
     })
 }
 
+/// Returns true when a queued message could not start a turn and was kept.
 fn run_stranded_locked(
     session_id: String,
     agent: tokio::sync::OwnedMutexGuard<Agent>,
     swarm: LiveTurnSwarmContext,
-) -> futures::future::BoxFuture<'static, ()> {
+) -> futures::future::BoxFuture<'static, bool> {
     use jcode_agent_runtime::SoftInterruptSource;
     Box::pin(async move {
         // A session refusing automatic turns (e.g. a pending usage-limit
@@ -691,12 +693,12 @@ fn run_stranded_locked(
                 .get(&session_id)
                 .is_some_and(member_accepts_automatic_turn)
         {
-            return;
+            return false;
         }
         let queue = agent.soft_interrupt_queue();
         let stranded = {
             let Ok(mut pending) = queue.lock() else {
-                return;
+                return false;
             };
             // A wake whose output a turn already showed has nothing to run.
             pending.retain(|message| {
@@ -709,7 +711,7 @@ fn run_stranded_locked(
                     SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
                 )
             }) else {
-                return;
+                return false;
             };
             // The new turn drains the rest at its next safe point, keeping
             // each peer's envelope and display entry separate.
@@ -734,6 +736,7 @@ fn run_stranded_locked(
             // Not runnable now: keep them queued, ahead of anything newer.
             pending.insert(0, stranded);
         }
+        !started
     })
 }
 
@@ -750,10 +753,19 @@ pub(super) fn spawn_stranded_background_completions_after_release(
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         released.await;
-        // Waits for the mutex: its holder may be no turn at all (a client
-        // queuing a wake), so nothing else would drain what it queued.
-        let agent = agent.lock_owned().await;
-        run_stranded_locked(session_id, agent, swarm).await;
+        loop {
+            // Waits for the mutex: its holder may be no turn at all (a client
+            // queuing a wake), so nothing else would drain what it queued.
+            let guard = Arc::clone(&agent).lock_owned().await;
+            let leased = guard.server_turn_observer().snapshot().1.is_some();
+            let release = guard.turn_release_signal();
+            if !(run_stranded_locked(session_id.clone(), guard, swarm.clone()).await && leased) {
+                return;
+            }
+            // A finishing turn still holds its lease and may have run its
+            // final drain already; look again once it lets go.
+            release.wait().await;
+        }
     })
 }
 

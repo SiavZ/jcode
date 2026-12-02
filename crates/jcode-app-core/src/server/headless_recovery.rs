@@ -336,6 +336,7 @@ async fn spawn_wait_restore(
         &turn_lease,
     );
     let event_tx = events.sender();
+    let drain_agent = Arc::clone(&agent);
     crate::runtime_activity::spawn_session(&session_id.clone(), async move {
         let assignment = swarm.recovered_assignment.clone();
         let on_wait = move |plan: &usage_limit_resume::UsageLimitResumePlan| -> futures::future::BoxFuture<'static, ()> {
@@ -385,7 +386,13 @@ async fn spawn_wait_restore(
         .await;
         drop(reservation);
         events.finish().await;
+        // Messages queued during the wait (automatic turns were refused) need
+        // a turn, all the more when the resume dropped its wake.
+        let released = turn_lease.released();
         drop(turn_lease);
+        super::live_turn::spawn_stranded_background_completions_after_release(
+            released, session_id, drain_agent, swarm,
+        );
     })
     .is_some()
 }

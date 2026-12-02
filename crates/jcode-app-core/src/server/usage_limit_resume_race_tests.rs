@@ -261,3 +261,27 @@ async fn earlier_dropped_wake_does_not_cancel_a_later_resume() {
     assert_eq!(provider.calls(), 2, "the task resumed");
     assert!(!guard.last_turn_no_reply());
 }
+
+/// A wake that arrived beside a real prompt does not make the turn a wake
+/// turn: the prompt still resumes after a provider switch.
+#[tokio::test(start_paused = true)]
+async fn wake_beside_a_prompt_keeps_its_resume() {
+    let provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(2)));
+    let fx = Fixture::new(&provider).await;
+    fx.agent
+        .lock()
+        .await
+        .append_user_context_message("a peer asks for the build log", Vec::new())
+        .unwrap();
+    let wake = concat!(
+        "Claude Code continued on its own after a background task event.",
+        " (wake t2)"
+    );
+    let ResumeOutcome::Completed { guard, .. } =
+        finish(spawn_resume_of(&fx, wake, None).await).await
+    else {
+        panic!("the prompt resumes and completes");
+    };
+    assert_eq!(provider.calls(), 2, "the prompt resumed");
+    assert!(!guard.last_turn_no_reply());
+}

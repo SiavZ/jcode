@@ -80,17 +80,17 @@ impl Agent {
         self.session.messages.last().map(|m| m.role.clone())
     }
 
-    /// Whether the pending turn's prompt, the last input after the last
-    /// assistant message other than reminders, is a provider wake. An older
-    /// wake dropped before that prompt does not count.
+    /// Whether the input after the last assistant message, reminders aside,
+    /// is only provider wakes, so the pending turn has no prompt of its own.
     pub fn pending_input_has_wake(&self) -> bool {
-        self.session
+        let mut texts = self
+            .session
             .messages
             .iter()
             .rev()
             .take_while(|message| message.role == Role::User)
-            .flat_map(|message| message.content.iter().rev())
-            .find_map(|block| match block {
+            .flat_map(|message| &message.content)
+            .filter_map(|block| match block {
                 ContentBlock::Text { text, .. }
                     if !text.trim_start().starts_with("<system-reminder>") =>
                 {
@@ -98,7 +98,8 @@ impl Agent {
                 }
                 _ => None,
             })
-            .is_some_and(|text| jcode_message_types::is_provider_wake(text))
+            .peekable();
+        texts.peek().is_some() && texts.all(|text| jcode_message_types::is_provider_wake(text))
     }
 
     /// Get the text content of the last message (first Text block)
