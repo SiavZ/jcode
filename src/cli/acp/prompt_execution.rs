@@ -220,7 +220,7 @@ impl AcpRuntime {
                         outcome = TurnOutcome::default();
                         usage.begin_call();
                         plan.clear();
-                        session
+                        let sent = session
                             .send_turn(&Request::Message {
                                 id: next,
                                 jarvis_voice: false,
@@ -230,7 +230,14 @@ impl AcpRuntime {
                                 active_skill: active_skill.clone(),
                                 no_reply: false,
                             })
-                            .await?;
+                            .await;
+                        match sent {
+                            // That daemon went away too: reattach to the next one.
+                            Err(error) if daemon_events::daemon_connection_lost(&error) => {
+                                lost = Some(error);
+                            }
+                            sent => sent?,
+                        }
                     } else if !held.is_empty() {
                         // Nothing was interrupted: the turn had finished.
                         session.begin_own_turn(prompt_id);
