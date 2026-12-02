@@ -910,6 +910,79 @@ async fn notify_session_runs_scheduled_task_immediately_for_idle_live_session() 
     }));
 }
 
+/// A session loaded here with no client attached (a detached TUI kept alive on
+/// disconnect) has nothing that drains its queue, so the scheduled turn must run.
+#[tokio::test]
+async fn notify_session_runs_scheduled_task_for_loaded_session_without_client() {
+    let provider = Arc::new(StreamingMockProvider::default());
+    provider.queue_response(vec![
+        StreamEvent::TextDelta("Detached scheduled reply.".to_string()),
+        StreamEvent::MessageEnd { stop_reason: None },
+    ]);
+    let provider_dyn: Arc<dyn Provider> = provider.clone();
+    let registry = Registry::new(provider_dyn.clone()).await;
+    let agent = Arc::new(Mutex::new(Agent::new(provider_dyn, registry)));
+    let session_id = agent.lock().await.session_id().to_string();
+    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
+        HashMap::<String, Arc<Mutex<Agent>>>::from([(session_id.clone(), agent.clone())]),
+    ));
+    let soft_interrupt_queues = Arc::new(RwLock::new(HashMap::new()));
+    let client_connections = Arc::new(RwLock::new(HashMap::new()));
+    let (mut member, _attach_rx) = live_member(&session_id);
+    member.event_txs.clear();
+    let swarm_members = Arc::new(RwLock::new(HashMap::from([(session_id.clone(), member)])));
+    let (client_event_tx, mut client_event_rx) = mpsc::unbounded_channel();
+
+    let (swarms_by_id, event_history, event_counter, swarm_event_tx) = empty_swarm_status_state();
+    handle_notify_session(
+        78,
+        session_id.clone(),
+        "[Scheduled task]\nTask: Detached follow up".to_string(),
+        NotifySessionContext {
+            sessions: &sessions,
+            soft_interrupt_queues: &soft_interrupt_queues,
+            client_connections: &client_connections,
+            swarm_members: &swarm_members,
+            swarms_by_id: &swarms_by_id,
+            event_history: &event_history,
+            event_counter: &event_counter,
+            swarm_event_tx: &swarm_event_tx,
+            client_event_tx: &client_event_tx,
+        },
+    )
+    .await;
+
+    assert!(
+        std::iter::from_fn(|| client_event_rx.try_recv().ok())
+            .map(unwrap_test_turn_event)
+            .any(|event| matches!(event, ServerEvent::Done { id } if id == 78))
+    );
+    timeout(Duration::from_secs(2), async {
+        loop {
+            if agent.lock().await.messages().iter().any(|message| {
+                message.role == Role::Assistant
+                    && message
+                        .content_preview()
+                        .contains("Detached scheduled reply.")
+            }) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("scheduled turn should run in the detached session");
+    assert!(
+        agent
+            .lock()
+            .await
+            .soft_interrupt_queue()
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn notify_session_queues_soft_interrupt_when_live_session_is_busy() {
     let provider: Arc<dyn Provider> = Arc::new(MockProvider);

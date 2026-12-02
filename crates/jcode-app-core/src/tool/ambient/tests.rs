@@ -514,3 +514,53 @@ async fn test_schedule_tool_requires_time() {
         .expect_err("should require wake_in_minutes or wake_at");
     assert!(err.to_string().contains("wake_in_minutes"));
 }
+
+#[tokio::test]
+#[expect(
+    clippy::await_holding_lock,
+    reason = "test intentionally serializes process-wide JCODE_HOME/env state across async tool execution"
+)]
+async fn test_schedule_tool_refuses_create_in_t3_code_sessions() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let prev_home = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", temp.path());
+    let session = "t3_schedule_session";
+    crate::session_env::set_session_mcp_servers(
+        session,
+        std::collections::BTreeMap::from([(
+            "t3-code".to_string(),
+            json!({"type": "stdio", "command": "node", "args": ["bridge.js"]}),
+        )]),
+    );
+    let ctx = || ToolContext {
+        session_id: session.to_string(),
+        message_id: "msg_1".to_string(),
+        tool_call_id: "call_1".to_string(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: None,
+        execution_mode: crate::tool::ToolExecutionMode::Direct,
+    };
+    let tool = ScheduleTool::new();
+
+    let err = tool
+        .execute(json!({"task": "Check back", "wake_in_minutes": 5}), ctx())
+        .await
+        .expect_err("T3 sessions must not queue in jcode");
+    assert!(err.to_string().contains("schedule_task"));
+    assert!(err.to_string().contains("bindToCurrentThread: true"));
+    assert!(AmbientManager::new().unwrap().queue().items().is_empty());
+    let listed = tool
+        .execute(json!({"action": "list"}), ctx())
+        .await
+        .expect("list keeps working");
+    assert_eq!(listed.output, "No scheduled tasks.");
+
+    crate::session_env::remove_session_env(session);
+    if let Some(prev) = prev_home {
+        crate::env::set_var("JCODE_HOME", prev);
+    } else {
+        crate::env::remove_var("JCODE_HOME");
+    }
+}

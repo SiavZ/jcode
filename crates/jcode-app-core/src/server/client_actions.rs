@@ -65,23 +65,52 @@ pub(super) async fn handle_notify_session(
             .any(|connection| connection.session_id == session_id)
     };
 
-    let ran_immediately = if target_has_client {
-        super::live_turn::run_live_system_turn_if_idle(
-            &session_id,
-            &message,
-            ctx.sessions,
-            super::live_turn::LiveTurnSwarmContext::new(
-                ctx.swarm_members,
-                ctx.swarms_by_id,
-                ctx.event_history,
-                ctx.event_counter,
-                ctx.swarm_event_tx,
-            ),
+    // Nothing in this daemon owns a session that is neither attached, loaded
+    // nor a revivable headless worker. Queuing would only park the task on disk
+    // until someone reopens the session, so report it not live and let the
+    // scheduler run it headless.
+    if !target_has_client
+        && !ctx.sessions.read().await.contains_key(&session_id)
+        && !ctx
+            .swarm_members
+            .read()
+            .await
+            .get(&session_id)
+            .is_some_and(|member| member.is_headless)
+    {
+        let _ = ctx.client_event_tx.send(ServerEvent::Error {
+            id,
+            message: format!("Session '{}' is not currently live", session_id),
+            retry_after_secs: None,
+            server_resumes: false,
+        });
+        return;
+    }
+
+    let swarm = || {
+        super::live_turn::LiveTurnSwarmContext::new(
+            ctx.swarm_members,
+            ctx.swarms_by_id,
+            ctx.event_history,
+            ctx.event_counter,
+            ctx.swarm_event_tx,
         )
-        .await
-    } else {
-        false
     };
+    let ran_immediately = super::live_turn::run_live_system_turn_if_idle(
+        &session_id,
+        &message,
+        ctx.sessions,
+        swarm(),
+    )
+    .await
+        || (!target_has_client
+            && super::live_turn::run_detached_system_turn_if_idle(
+                &session_id,
+                &message,
+                ctx.sessions,
+                swarm(),
+            )
+            .await);
 
     let notified = if ran_immediately {
         false

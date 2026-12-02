@@ -51,6 +51,9 @@ pub(super) struct LiveTurnSwarmContext {
     pub recovered_assignment: Option<super::recovered_assignment::RecoveredAssignment>,
     pub recovery_reload_id: Option<String>,
     pub recovery_swarm: Option<super::SwarmState>,
+    /// The turn names this session explicitly (a scheduled task), so it runs
+    /// with no client attached. See [`member_accepts_explicit_turn`].
+    pub explicit_target: bool,
 }
 
 impl LiveTurnSwarmContext {
@@ -70,6 +73,7 @@ impl LiveTurnSwarmContext {
             recovered_assignment: None,
             recovery_reload_id: None,
             recovery_swarm: None,
+            explicit_target: false,
         }
     }
 
@@ -92,13 +96,19 @@ impl LiveTurnSwarmContext {
 /// detached TUI is not. Terminal or deliberately suspended workers must not
 /// restart merely because a notification or resume-all sweep reaches them.
 pub(super) fn member_accepts_automatic_turn(member: &SwarmMember) -> bool {
+    member_accepts_explicit_turn(member)
+        && (member.is_headless
+            || !member.event_tx.is_closed()
+            || member.event_txs.values().any(|tx| !tx.is_closed()))
+}
+
+/// A turn aimed at this session by name runs in a detached session too:
+/// nothing else drains an idle agent's queue, so queuing it would strand it.
+fn member_accepts_explicit_turn(member: &SwarmMember) -> bool {
     !matches!(
         member.status.as_str(),
         "stopped" | "completed" | "done" | "suspended" | "paused"
-    ) && (member.is_headless
-        || !member.event_tx.is_closed()
-        || member.event_txs.values().any(|tx| !tx.is_closed()))
-        && !super::usage_limit_resume::has_pending_resume(&member.session_id)
+    ) && !super::usage_limit_resume::has_pending_resume(&member.session_id)
 }
 
 /// An explicit resume sweep continues unanswered work, never an empty or
@@ -285,6 +295,7 @@ async fn spawn_reserved_live_turn(
                 .get(session_id)
                 .is_some_and(|member| {
                     member_accepts_automatic_turn(member)
+                        || (swarm.explicit_target && member_accepts_explicit_turn(member))
                         || swarm.recovery_reload_id.is_some()
                             && super::reload_recovery::has_pending_for_session(session_id)
                 })
@@ -659,6 +670,37 @@ pub(super) async fn run_live_system_turn_if_idle(
     let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
         return false;
     };
+    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
+    spawn_tracked_live_turn(
+        session_id,
+        agent,
+        message.to_string(),
+        None,
+        Some(crate::session::StoredDisplayRole::System),
+        detail,
+        swarm,
+    )
+    .await
+}
+
+/// [`run_live_system_turn_if_idle`] for a session loaded here with no client
+/// attached, such as a detached SSH TUI that asked to continue on disconnect.
+pub(super) async fn run_detached_system_turn_if_idle(
+    session_id: &str,
+    message: &str,
+    sessions: &SessionAgents,
+    mut swarm: LiveTurnSwarmContext,
+) -> bool {
+    let Some(agent) = sessions.read().await.get(session_id).cloned() else {
+        return false;
+    };
+    let Ok(agent) = agent.try_lock_owned() else {
+        return false;
+    };
+    if agent.session_lease_blocked() {
+        return false;
+    }
+    swarm.explicit_target = true;
     let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
     spawn_tracked_live_turn(
         session_id,
