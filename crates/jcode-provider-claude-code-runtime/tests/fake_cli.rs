@@ -535,6 +535,32 @@ async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
 }
 
 #[tokio::test]
+async fn idle_jcode_tool_call_says_the_turn_ended() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("idlemcp")], None).await;
+    assert_eq!(text(&events), "ended");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        let reply = fake
+            .inputs()
+            .into_iter()
+            .find(|row| row["message"]["response"]["response"]["mcp_response"]["id"] == 9);
+        if let Some(reply) = reply {
+            break reply;
+        }
+        assert!(std::time::Instant::now() < deadline, "idle call answered");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let result = &reply["message"]["response"]["response"]["mcp_response"]["result"];
+    assert_eq!(
+        result["content"][0]["text"],
+        "The jcode turn that requested this tool has ended."
+    );
+    provider.shutdown().await;
+}
+
+#[tokio::test]
 async fn child_gets_the_requesting_clients_lane_env() {
     let fake = Fake::new();
     let provider = fake.provider();

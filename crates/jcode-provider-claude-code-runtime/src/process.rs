@@ -643,7 +643,12 @@ pub(crate) async fn answer_idle(handle: &Arc<ChildHandle>, value: &Value) {
         ),
         "mcp_message" => {
             let message = request.get("message").cloned().unwrap_or(Value::Null);
-            match control::handle_mcp_message(&message, &[]) {
+            // With the real tool list a known tool reads "turn ended", not "unknown tool".
+            match control::handle_mcp_message_with_file_tools(
+                &message,
+                &handle.tools(),
+                &handle.launch.spec.host_file_tools,
+            ) {
                 control::McpAction::Reply(reply) => {
                     control::control_success(request_id, control::mcp_response_body(reply))
                 }

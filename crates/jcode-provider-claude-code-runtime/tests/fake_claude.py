@@ -371,6 +371,14 @@ def turn(msg):
                                                   "input": {"command": "true"}, "tool_use_id": "toolu_s1"}))
         assistant_text(" tool " + decision["response"]["behavior"])
         result("notify-1")
+    elif cmd == "idlemcp":
+        # A jcode tool call arrives after the turn ended (e.g. a background subagent).
+        assistant_text("ended")
+        result(user_uuid)
+        time.sleep(0.2)
+        wait_response(control_request({"subtype": "mcp_message", "server_name": "jcode",
+                                       "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 9,
+                                                   "params": {"name": "echo", "arguments": {"text": "x"}}}}))
     elif cmd == "session":
         assistant_text("session:" + ("resume" if resume else "new") + ":" + session_id)
         result(user_uuid)
