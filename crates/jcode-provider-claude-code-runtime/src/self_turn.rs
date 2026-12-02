@@ -67,14 +67,20 @@ impl SelfTurns {
     ) -> (Option<Value>, Option<u64>) {
         let mut armed = None;
         if !self.active {
-            if !starts_turn(&line) || !(self.wake_pending || wake()) {
+            if !starts_turn(&line) {
                 return (Some(line), None);
             }
-            self.wake_pending = true;
+            // Turns joining a wake already on its way keep its deadline.
+            if !self.wake_pending {
+                if !wake() {
+                    return (Some(line), None);
+                }
+                self.wake_pending = true;
+                self.abandoned = false;
+                self.generation += 1;
+                armed = Some(self.generation);
+            }
             self.active = true;
-            self.abandoned = false;
-            self.generation += 1;
-            armed = Some(self.generation);
         }
         if is(&line, "result") {
             self.active = false;
@@ -87,6 +93,9 @@ impl SelfTurns {
         // the text.
         if !(self.partials_off && is(&line, "stream_event")) {
             self.lines.push(line);
+        }
+        if self.abandoned && self.lines.len() > ABANDONED_KEEP {
+            self.lines.remove(0);
         }
         (None, armed)
     }
@@ -272,12 +281,18 @@ mod tests {
     fn abandoned_turns_wake_again_and_keep_bounded_output() {
         let mut turns = SelfTurns::default();
         turns.route_detached(started(), || true);
+        turns.route_detached(json!({"type": "result"}), || true);
+        // A later turn joins the wake on its way and keeps its deadline.
+        let (_, armed) = turns.route_detached(started(), || panic!("no second wake"));
+        assert_eq!(armed, None);
         for _ in 0..ABANDONED_KEEP + 50 {
             turns.route_detached(json!({"type": "assistant"}), || true);
         }
-        turns.route_detached(json!({"type": "result"}), || true);
         turns.abandon(1);
         assert_eq!(turns.lines.len(), ABANDONED_KEEP);
+        turns.route_detached(json!({"type": "assistant"}), || panic!("no wake"));
+        assert_eq!(turns.lines.len(), ABANDONED_KEEP, "trimmed as it arrives");
+        turns.route_detached(json!({"type": "result"}), || true);
         // The next self-started turn asks for a new wake.
         let mut wakes = 0;
         let (_, armed) = turns.route_detached(started(), || {

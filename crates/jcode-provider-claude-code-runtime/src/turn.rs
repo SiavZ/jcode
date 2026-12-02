@@ -571,9 +571,10 @@ async fn await_result(
                     }
                     Some("command_lifecycle")
                         if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
-                            && line["state"] == "started" =>
+                            && (line["state"] == "started" || line["state"] == "queued") =>
                     {
-                        waiting = false;
+                        child.note_prompt_acknowledged();
+                        waiting = line["state"] == "queued";
                     }
                     // A prompt still queued behind Claude Code's own turn may
                     // be dropped with no result of its own.

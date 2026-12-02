@@ -629,30 +629,50 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
     provider.shutdown().await;
 }
 
-/// A wake from a child that died is still known to its replacement, which
-/// ends the turn instead of sending the wake as a prompt.
-#[tokio::test]
-async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
+/// Run `prompt` on a provider bound to `session` and return the wake its
+/// self-started turn publishes.
+async fn wake_after(provider: &ClaudeCodeProvider, session: &str, prompt: &str) -> String {
     use jcode_base::bus::{Bus, BusEvent};
-    let fake = Fake::new();
-    let provider = fake.provider();
-    provider.bind_session("session-fake-exit");
+    provider.bind_session(session);
     let mut bus = Bus::global().subscribe();
-    run_turn(&provider, &[Message::user("selfexit")], None).await;
+    run_turn(provider, &[Message::user(prompt)], None).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    let wake = loop {
+    loop {
         let event = tokio::time::timeout_at(deadline, bus.recv())
             .await
             .expect("self-started turn wakes the session")
             .unwrap();
         if let BusEvent::ProviderTurnStarted(event) = event
-            && event.session_id == "session-fake-exit"
+            && event.session_id == session
         {
-            break event.message;
+            return event.message;
         }
-    };
+    }
+}
+
+/// A wake from a child that died is still known to its replacement, which
+/// ends the turn instead of sending the wake as a prompt.
+#[tokio::test]
+async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
+    wake_from_an_exited_child(false).await;
+}
+
+/// Likewise when the session cannot be resumed and the replacement is new.
+#[tokio::test]
+async fn wake_from_an_exited_child_is_not_sent_to_a_new_session() {
+    wake_from_an_exited_child(true).await;
+}
+
+async fn wake_from_an_exited_child(forget_session: bool) {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = format!("session-fake-exit-{forget_session}");
+    let wake = wake_after(&provider, &session, "selfexit").await;
     // Let the child exit before the wake is handled.
     tokio::time::sleep(Duration::from_millis(800)).await;
+    if forget_session {
+        std::fs::remove_file(fake.root.join("sessions.json")).unwrap();
+    }
     let messages = [
         Message::user("selfexit"),
         Message::assistant_text("started"),
@@ -667,6 +687,40 @@ async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
         .filter(|row| row["message"]["type"] == "user")
         .count();
     assert_eq!(prompts, 1, "the wake is not sent to the new child");
+    provider.shutdown().await;
+}
+
+/// A wake after turns the child never saw (another provider ran them) does
+/// not adopt: that would skip them. The next prompt carries them.
+#[tokio::test]
+async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-unseen", "selfdone").await;
+    let mut messages = vec![
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("asked elsewhere"),
+        Message::assistant_text("answered elsewhere"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    assert!(text(&events).is_empty(), "{events:?}");
+    messages.push(Message::user("text"));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(
+        text(&events).contains("continued"),
+        "held output is shown: {events:?}"
+    );
+    let prompts: Vec<String> = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"].to_string())
+        .collect();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(prompts[1].contains("answered elsewhere"), "{prompts:?}");
     provider.shutdown().await;
 }
 

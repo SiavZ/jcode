@@ -113,10 +113,24 @@ impl ClaudeCodeProvider {
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
             // Claude Code already has the background event in its transcript.
-            let spent_wakes = (state.seeded && input.images.is_empty())
+            let spent_wakes = input
+                .images
+                .is_empty()
                 .then(|| child.take_wake(&input.texts))
                 .flatten();
             let adopt = spent_wakes.is_some();
+            if adopt && (!state.seeded || transcript.is_some()) {
+                // The child lacks part of the conversation (a fresh session,
+                // or turns another provider ran). Adopting would move the
+                // checkpoint past it, so end quietly: the next prompt carries
+                // that history and shows anything still held.
+                let _ = out
+                    .send(Ok(StreamEvent::MessageEnd {
+                        stop_reason: Some("end_turn".into()),
+                    }))
+                    .await;
+                return;
+            }
             let user_line =
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
