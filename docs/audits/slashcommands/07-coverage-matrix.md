@@ -1,6 +1,6 @@
 # Coverage matrix and evidence limits
 
-The captured public reference has 127 rows and 126 distinct leading names. This includes alias rows and entries explicitly marked removed, including /vim, /pr-comments and /ultraplan. Jcode has 141 registered spellings at source commit `005fcbb160098c6c929e553810ba73f4b38e1b34`. Aliases count as spellings. Neither count is a live account-specific command count.
+The captured public reference has 127 rows and 126 distinct leading names. This includes alias rows and entries explicitly marked removed, including /vim, /pr-comments and /ultraplan. Jcode has 142 registered spellings at source commit `005fcbb160098c6c929e553810ba73f4b38e1b34`. Aliases count as spellings. Neither count is a live account-specific command count.
 
 There are 33 exact shared spellings between these two inventories. An identical name does not establish matching behavior. The table links each documented Claude name to its individual comparison and records only whether the Jcode completion registry contains that spelling. Unregistered callable Jcode aliases, dynamic skills, cloud gates and host-owned ACP commands require the inventories and reports.
 

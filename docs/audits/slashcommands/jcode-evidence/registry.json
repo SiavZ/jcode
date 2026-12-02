@@ -1,11 +1,11 @@
 {
   "commit": "005fcbb160098c6c929e553810ba73f4b38e1b34",
   "counts": {
-    "public": 119,
+    "public": 120,
     "hidden": 17,
     "remote": 5
   },
-  "total": 141,
+  "total": 142,
   "commands": [
     {
       "name": "/side",
@@ -1158,6 +1158,18 @@
         [
           "crates/jcode-tui/src/tui/app/remote/key_handling.rs",
           510
+        ]
+      ]
+    },
+    {
+      "name": "/id",
+      "registration": "public",
+      "behavior": "Show and copy server, client, and session ID",
+      "registry_line": null,
+      "source_hits": [
+        [
+          "crates/jcode-tui/src/tui/app/state_ui.rs",
+          1662
         ]
       ]
     },

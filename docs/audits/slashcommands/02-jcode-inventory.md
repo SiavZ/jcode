@@ -4,7 +4,7 @@ Audited source is `005fcbb160098c6c929e553810ba73f4b38e1b34` on master. The inst
 
 ## Count and scope
 
-Mechanical extraction finds **141 unique registered spellings**, comprising 119 `public`, 5 `remote`, and 17 `hidden` registrations. There are 124 non-hidden entries before dynamic skills are added. Aliases count as spellings, not independent capabilities. Dynamic skill/plugin names make the full session count installation-dependent. Additional callable unregistered spellings and rejection-only names are documented below, so 141 is not a claim that every executable spelling is registered.
+Mechanical extraction finds **142 unique registered spellings**, comprising 120 `public`, 5 `remote`, and 17 `hidden` registrations. There are 125 non-hidden entries before dynamic skills are added. Aliases count as spellings, not independent capabilities. Dynamic skill/plugin names make the full session count installation-dependent. Additional callable unregistered spellings and rejection-only names are documented below, so 142 is not a claim that every executable spelling is registered. `/id` was registered after the audited commit and is included in these counts.
 
 The [read-only extractor](/Users/siavash/Projects/jcode/docs/audits/slashcommands/jcode-evidence/inventory.py) produces [the JSON inventory](/Users/siavash/Projects/jcode/docs/audits/slashcommands/jcode-evidence/registry.json). Run `python3 docs/audits/slashcommands/jcode-evidence/inventory.py --json` from this checkout. The extractor reads registration calls across multiple lines, including the effort-help constant. Handler hits in its table are navigation evidence, not proof of reachability. The route matrix and reconciliation establish reachability.
 
@@ -46,7 +46,7 @@ The [boundary parser:13](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/
 | `/plugin` | Plugin discovery/install/marketplace/error UI, parsed management forms. This is not direct execution of a plugin command. | L/C client UI, blocked local fallback in SSH |
 | `/mcp` | Local bare form reports connected servers. Connected TUI opens MCP dialog and accepts management forms. Structured runtime accepts MCP status/tool/reconnect/enable/disable management with validation. | L report, C UI, R management |
 | `/tasks` | Open background shell/agent task manager. Cancellation is scoped to session ownership on daemon. | L/C dialog, R background_cancel supplemental action |
-| `/version`, `/changelog` | Build identity and recent bundled changes. | L/C, SSH presentation |
+| `/id`, `/version`, `/changelog` | Session/server identity, build identity and recent bundled changes. | L/C, SSH presentation |
 | `/usage`, `/reset`, `/accounts`, unregistered `/account`, `/auth`, `/login`, `/logout` | Usage/limit UI, review-confirmed reset, account management, auth status/login/logout. SSH has daemon account routes and local-side-effect guards. Authentication needs external providers. | L/C, R auth/logout and supplemental account routes |
 | `/subscription`, `/subscribe`, unregistered `/hosted` | Subscription status or subscription pitch. `/hosted status` selects status. | L/C, R subscription, SSH presentation pitch |
 | `/productivity`, `/wrapped`, unregistered `/stats` | Generate usage report/dashboard image. | L/C/R productivity |
@@ -74,7 +74,7 @@ The [help overlay:510](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/ui
 
 The help description of `/rebuild` says full update with git pull/build/tests, while the registry says background rebuild and auto reload. Lifecycle implementation is the authority, rather than either one-line description. Release/commit commands dispatch generated instructions to an agent, so menu acceptance is not evidence that a commit or release occurred. See [local prompt workflow handlers:2144](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:2144) and [connected equivalent:1498](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:1498).
 
-| Outside the 141-entry registry | Evidence and actual interpretation |
+| Outside the 142-entry registry | Evidence and actual interpretation |
 | --- | --- |
 | `/stop` | Callable alias of cancel, [commands.rs:740](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:740). Not offered as registered completion. |
 | `/stats` | Callable productivity alias, [productivity.rs:14](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/productivity.rs:14). |
@@ -85,7 +85,7 @@ The help description of `/rebuild` says full update with git pull/build/tests, w
 | `/permissions`, `/permission`, `/theme`, `/new-terminal`, `/debug-fixture` | Names in SSH rejection policy, not working commands established by that policy. Do not inflate command count with denylist strings. |
 | `/exit` and plain `cancel` | Auth-dialog cancellation context accepts these strings. This does not establish general top-level aliases. |
 
-These are nine extra callable/rejection-handler spellings beyond registration: stop, stats, account, hosted, mission, goal, open, file and self-dev. Thus this audit establishes a **150-spelling static lower bound** across registration and these explicitly traced handlers, including two disabled spellings. It does not claim 150 working capabilities or a closed count of every contextual input string.
+These are nine extra callable/rejection-handler spellings beyond registration: stop, stats, account, hosted, mission, goal, open, file and self-dev. Thus this audit establishes a **151-spelling static lower bound** across registration and these explicitly traced handlers, including two disabled spellings. It does not claim 151 working capabilities or a closed count of every contextual input string.
 
 The [boundary tests:1](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs:1) assert local dispatch, multi-command order, embedded-command handling, cursor-based completion, quoted/code preservation and prefix non-matches. [Issue 496 tests:1](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/tests/issue_496_input_routing.rs:1) cover cancel/stop before skill parsing. These tests were inspected, not executed during this documentation audit.
 
@@ -206,6 +206,7 @@ The behavior text here is registration text. Consult the matrix and reconciliati
 | `/plugin` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:174) | Manage plugins: discover, installed, marketplaces, errors | [key_handling.rs:505](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:505) |
 | `/tasks` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:178) | List, inspect and stop background shells and spawned agents | [state_ui.rs:1726](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui.rs:1726), [key_handling.rs:500](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:500) |
 | `/mcp` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:182) | Manage MCP servers: status, tools, reconnect, enable/disable | [state_ui_info_helpers.rs:14](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_info_helpers.rs:14), [key_handling.rs:510](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:510) |
+| `/id` | [public](/Users/siavash/Projects/jcode/crates/jcode-protocol/src/command/native/entries.rs:158) | Show and copy server, client, and session ID | [state_ui.rs:1662](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui.rs:1662) |
 | `/version` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:186) | Show current version | [state_ui.rs:1735](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui.rs:1735) |
 | `/changelog` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:187) | Show recent changes in this build | [state_ui.rs:1780](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui.rs:1780) |
 | `/info` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:188) | Show session info and tokens | [state_ui.rs:1828](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui.rs:1828) |
