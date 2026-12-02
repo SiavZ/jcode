@@ -156,7 +156,7 @@ All 149 individual audit reports have exactly one primary delivery owner. Policy
 
 ## Existing Jcode registrations to preserve
 
-All 141 captured Jcode registrations have one owner for existing behavior. This table retains audited visibility and names. Registry descriptions can be stale, as the child source traces demonstrate for /btw. The owner must trace actual effects and retain richer behavior, or provide an explicit reversible compatibility disposition. Imported and native meanings can have different domain owners, but they share one reviewed descriptor family and one owner for each effect.
+All 142 captured Jcode registrations have one owner for existing behavior. This table retains audited visibility and names. Registry descriptions can be stale, as the child source traces demonstrate for /btw. The owner must trace actual effects and retain richer behavior, or provide an explicit reversible compatibility disposition. Imported and native meanings can have different domain owners, but they share one reviewed descriptor family and one owner for each effect.
 
 | Existing Jcode spelling | Audited registration | Native preservation phase |
 | --- | --- | --- |
@@ -209,6 +209,7 @@ All 141 captured Jcode registrations have one owner for existing behavior. This 
 | `/goals` | public | [05-durable-agents-scheduling-and-pr-workflows](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/05-durable-agents-scheduling-and-pr-workflows.md) |
 | `/help` | public | [01-command-kernel-and-contracts](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/01-command-kernel-and-contracts.md) |
 | `/hotkeys` | public | [08-client-experience-and-provider-controls](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/08-client-experience-and-provider-controls.md) |
+| `/id` | public | [08-client-experience-and-provider-controls](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/08-client-experience-and-provider-controls.md) |
 | `/improve` | public | [05-durable-agents-scheduling-and-pr-workflows](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/05-durable-agents-scheduling-and-pr-workflows.md) |
 | `/info` | public | [08-client-experience-and-provider-controls](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/08-client-experience-and-provider-controls.md) |
 | `/initiatives` | public | [05-durable-agents-scheduling-and-pr-workflows](/Users/siavash/Projects/jcode/docs/audits/slashcommands/harmonizationplan/05-durable-agents-scheduling-and-pr-workflows.md) |

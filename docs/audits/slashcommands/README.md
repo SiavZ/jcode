@@ -12,7 +12,7 @@ The audit contains 149 individual comparison files under [commands](/Users/siava
 | Claude installed built-in table | Static union across variants and feature-group branches | 140 member rows, 112 canonical names, 142 spellings including aliases |
 | Claude embedded object scan | Named command-typed AST candidates, including factories and rejected membership candidates | 151 candidate objects |
 | Claude bundled factory scan | Separately collected registration calls | 32 candidates, 27 literal or resolved names |
-| Jcode TUI registry | Registered spellings, including aliases | 141 entries, 124 non-hidden |
+| Jcode TUI registry | Registered spellings, including aliases | 142 entries, 125 non-hidden |
 | Exact shared spelling | Public Claude leading names intersecting Jcode registered spellings | 33 |
 
 These counts measure different things. They are not feature counts or the live command menu for an account. The validator confirms that the individual files cover every public leading name, all 142 spellings in the extracted installed built-in union, and all 27 literal or resolved bundled-factory names. Remaining symbolic factories, reserved-name tables and account-specific enablement are documented unknowns.

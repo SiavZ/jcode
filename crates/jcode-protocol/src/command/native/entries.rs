@@ -1,5 +1,5 @@
 //! Purpose: preserve the ordered native command spellings, help and route metadata.
-//! Invariants: All 141 descriptors preserve their reviewed order, help, visibility and route class.
+//! Invariants: All 142 descriptors preserve their reviewed order, help, visibility and route class.
 //! Outbound module/file tree:
 //! crates/jcode-protocol/src/command/native/entries.rs
 //! └── crates/jcode-protocol/src/command/native.rs
@@ -155,6 +155,7 @@ pub const NATIVE_COMMANDS: &[D] = &[
         "/mcp",
         "Manage MCP servers: status, tools, reconnect, enable/disable",
     ),
+    D::public("/id", "Show and copy server, client, and session ID"),
     D::public("/version", "Show current version"),
     D::public("/changelog", "Show recent changes in this build"),
     D::public("/info", "Show session info and tokens"),

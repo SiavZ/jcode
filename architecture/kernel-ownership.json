@@ -51,7 +51,7 @@
     },
     "crates/jcode-protocol/src/command/native/entries.rs": {
       "owner": "phase01-command-kernel", "kind": "first-party", "role": "ordered native compatibility descriptors", "build_identity": "jcode-protocol", "reusable": true,
-      "purpose": "preserve the ordered native command spellings, help and route metadata.", "invariants": "All 141 descriptors preserve their reviewed order, help, visibility and route class.",
+      "purpose": "preserve the ordered native command spellings, help and route metadata.", "invariants": "All 142 descriptors preserve their reviewed order, help, visibility and route class.",
       "public_api": ["NATIVE_COMMANDS"], "tests": ["crates/jcode-protocol/src/command/native/tests.rs"], "registrations": [],
       "outbound": [{"target": "crates/jcode-protocol/src/command/native.rs", "kind": "static", "usage": "runtime", "evidence": "NativeCommandDescriptor constructors and platform effort help"}]
     },
