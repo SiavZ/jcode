@@ -2671,6 +2671,14 @@ fn guardrail_notice_absent_for_normal_turns() {
     // Normal turn with visible text: no notice.
     assert!(Agent::provider_guardrail_notice(Some("end_turn"), false, false).is_none());
     assert!(Agent::provider_guardrail_notice(None, false, true).is_none());
+    assert!(
+        Agent::provider_guardrail_notice(
+            Some(jcode_message_types::NO_REPLY_STOP_REASON),
+            true,
+            false
+        )
+        .is_none()
+    );
 }
 
 #[test]
