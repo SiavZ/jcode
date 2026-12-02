@@ -801,6 +801,23 @@ impl AcpRuntime {
         state.turns.push(new);
     }
 
+    /// The prompt moved to a reattached session: its turns go along. Undelivered
+    /// steers are reported cancelled, since the old daemon took them down with it.
+    pub(super) async fn move_steering(
+        &self,
+        old: &DaemonSession,
+        new: &DaemonSession,
+    ) -> Result<()> {
+        self.close_steering(old).await?;
+        let turns = std::mem::take(&mut old.ext.steer.lock().await.turns);
+        *new.ext.steer.lock().await = SteerState {
+            open: true,
+            turns,
+            ..SteerState::default()
+        };
+        Ok(())
+    }
+
     /// Whether `id` is a daemon turn this prompt owns: its own or a steer's follow-up.
     pub(super) async fn owns_turn(&self, session: &DaemonSession, id: u64) -> bool {
         session.ext.steer.lock().await.turns.contains(&id)
