@@ -454,6 +454,30 @@ def turn(msg):
         assistant_text("answer")
         result(user_uuid)
         lifecycle("completed")
+    elif cmd == "queuedcancel":
+        # Our prompt is cancelled while queued behind the CLI's own turn: that
+        # turn's unnamed result comes first, our cancellation after it.
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        lifecycle("queued")
+        assistant_text("follow-up")
+        while not interrupted[0]:
+            msg = read_line()
+            if msg.get("type") == "control_request":
+                handle_host_control(msg)
+        interrupted[0] = False
+        result(None, subtype="error_during_execution", is_error=True)
+        time.sleep(0.3)
+        assistant_text("stale")
+        lifecycle("cancelled")
+    elif cmd == "selfexit":
+        # The CLI starts its own turn, which wakes the session, then dies.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        assistant_text("continued")
+        time.sleep(0.3)
+        os._exit(0)
     elif cmd == "selfdone":
         assistant_text("started")
         result(user_uuid)

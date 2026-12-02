@@ -99,6 +99,9 @@ pub struct LaunchConfig {
     pub append_system_prompt: String,
     /// jcode session served, shared with the provider.
     pub jcode_session: crate::background::SessionSlot,
+    /// Tokens of wakes sent and not yet adopted, shared with the provider
+    /// so a replacement child still knows a wake its predecessor sent.
+    pub wake_tokens: Arc<StdMutex<Vec<String>>>,
 }
 
 /// A line routed to the active turn.
@@ -132,8 +135,6 @@ pub struct ChildHandle {
     /// Lines of turns Claude Code started while no turn was attached.
     /// Lock order: this, then `turn_tx`.
     self_turns: StdMutex<SelfTurns>,
-    /// Tokens of wakes sent and not yet adopted.
-    wake_tokens: StdMutex<Vec<String>>,
     /// The CLI names the prompt on its results, so one naming none is its own.
     labels_results: std::sync::atomic::AtomicBool,
     /// The CLI reports `command_lifecycle` for prompts.
@@ -243,7 +244,7 @@ impl ChildHandle {
         };
         let token = uuid::Uuid::new_v4().simple().to_string();
         {
-            let mut tokens = lock(&self.wake_tokens);
+            let mut tokens = lock(&self.launch.wake_tokens);
             // Wakes nobody delivers (e.g. external wake mode) must not pile up.
             if tokens.len() >= 16 {
                 tokens.remove(0);
@@ -262,12 +263,12 @@ impl ChildHandle {
     /// The tokens, now spent, when a turn's new input is only wakes this
     /// child sent.
     pub fn take_wake(&self, texts: &[String]) -> Option<Vec<String>> {
-        crate::self_turn::take_wake(texts, &mut lock(&self.wake_tokens))
+        crate::self_turn::take_wake(texts, &mut lock(&self.launch.wake_tokens))
     }
 
     /// Give back wakes whose turn never reached the child; it is retried.
     pub fn restore_wakes(&self, tokens: Vec<String>) {
-        lock(&self.wake_tokens).extend(tokens);
+        lock(&self.launch.wake_tokens).extend(tokens);
     }
 
     pub(crate) fn labels_results(&self) -> bool {
@@ -443,7 +444,6 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         stderr_tail: stderr_tail.clone(),
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
         self_turns: StdMutex::new(SelfTurns::default()),
-        wake_tokens: StdMutex::new(Vec::new()),
         labels_results: std::sync::atomic::AtomicBool::new(false),
         acknowledges_prompts: std::sync::atomic::AtomicBool::new(false),
         launch,

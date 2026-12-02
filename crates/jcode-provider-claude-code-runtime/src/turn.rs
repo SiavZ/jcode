@@ -252,6 +252,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     };
 
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
+    // A prompt still waiting behind Claude Code's own turn owns only a result
+    // that names it; the unnamed one belongs to that turn.
+    let waiting = owner.is_some() && (queued || !acknowledged);
     if end == TurnEnd::RateLimited {
         // Claude Code ends a rejected turn itself. An interrupt would put a
         // false "[Request interrupted by user]" in its transcript, which the
@@ -261,6 +264,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             &mut line_rx,
             permission_mode,
             owner,
+            waiting,
             LIMIT_RESULT_WAIT,
         )
         .await
@@ -273,6 +277,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     &mut pending_tools,
                     permission_mode,
                     owner,
+                    waiting,
                 )
                 .await
             }
@@ -284,6 +289,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             &mut pending_tools,
             permission_mode,
             owner,
+            waiting,
         )
         .await;
     }
@@ -500,6 +506,7 @@ async fn interrupt(
     pending_tools: &mut PendingTools,
     permission_mode: &str,
     owner: Option<&str>,
+    waiting: bool,
 ) -> bool {
     // Unblock tool calls jcode will no longer answer.
     refuse_pending_tools(child, pending_tools, "Cancelled by the user.").await;
@@ -515,7 +522,16 @@ async fn interrupt(
         child.shutdown().await;
         return false;
     }
-    match await_result(child, line_rx, permission_mode, owner, INTERRUPT_GRACE).await {
+    match await_result(
+        child,
+        line_rx,
+        permission_mode,
+        owner,
+        waiting,
+        INTERRUPT_GRACE,
+    )
+    .await
+    {
         Some(usable) => usable,
         None => {
             jcode_base::logging::warn(
@@ -528,13 +544,15 @@ async fn interrupt(
 }
 
 /// Wait up to `grace` for the `result` of `owner`'s turn (any turn's when
-/// `None`), refusing new requests meanwhile. `Some(usable)` when the turn ended
-/// or the child exited, `None` on timeout.
+/// `None`), refusing new requests meanwhile. While `waiting` (the prompt is
+/// queued or unacknowledged), only a result naming it counts. `Some(usable)`
+/// when the turn ended or the child exited, `None` on timeout.
 async fn await_result(
     child: &Arc<ChildHandle>,
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
     permission_mode: &str,
     owner: Option<&str>,
+    mut waiting: bool,
     grace: Duration,
 ) -> Option<bool> {
     let deadline = tokio::time::Instant::now() + grace;
@@ -545,7 +563,18 @@ async fn await_result(
                 if owner.is_some() && line["type"] == "result" => {}
             Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
-                    Some("result") if result_is_ours(child, &line, owner) => return Some(true),
+                    Some("result")
+                        if result_is_ours(child, &line, owner)
+                            && (!waiting || owner.is_some_and(|uuid| names_turn(&line, uuid))) =>
+                    {
+                        return Some(true);
+                    }
+                    Some("command_lifecycle")
+                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
+                            && line["state"] == "started" =>
+                    {
+                        waiting = false;
+                    }
                     // A prompt still queued behind Claude Code's own turn may
                     // be dropped with no result of its own.
                     Some("command_lifecycle")

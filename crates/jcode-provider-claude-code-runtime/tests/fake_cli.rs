@@ -523,6 +523,38 @@ async fn rejection_before_the_prompt_is_acknowledged_is_not_ours() {
     provider.shutdown().await;
 }
 
+/// A prompt cancelled while queued waits for its own cancellation, not the
+/// unnamed result of the CLI's turn ahead of it, so nothing leaks onward.
+#[tokio::test]
+async fn cancelling_a_queued_prompt_waits_for_its_own_end() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut stream = provider
+        .complete(&[Message::user("queuedcancel")], &tools(), SYSTEM, None)
+        .await
+        .unwrap();
+    // Cancel once the CLI's own turn is showing, like Esc does.
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = stream.next().await {
+            if matches!(event, Ok(StreamEvent::TextDelta(ref t)) if t.contains("follow-up")) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    drop(stream);
+    let messages = [
+        Message::user("queuedcancel"),
+        Message::assistant_text("follow-up"),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "Hello from fake claude", "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "the child is kept");
+    provider.shutdown().await;
+}
+
 /// A subagent's jcode tool call still open at the turn's end gets an answer,
 /// or Claude Code would wait on it forever.
 #[tokio::test]
@@ -594,6 +626,47 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
         .filter(|row| row["message"]["type"] == "user")
         .count();
     assert_eq!(prompts, 2, "the stale wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
+/// A wake from a child that died is still known to its replacement, which
+/// ends the turn instead of sending the wake as a prompt.
+#[tokio::test]
+async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-exit");
+    let mut bus = Bus::global().subscribe();
+    run_turn(&provider, &[Message::user("selfexit")], None).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-exit"
+        {
+            break event.message;
+        }
+    };
+    // Let the child exit before the wake is handled.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to the new child");
     provider.shutdown().await;
 }
 

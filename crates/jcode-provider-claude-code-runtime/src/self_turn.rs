@@ -16,6 +16,10 @@ pub const WAKE_MESSAGE: &str = "Claude Code continued on its own after a backgro
 /// How long held tool requests wait for an adopting turn before they are refused.
 pub const ADOPT_WAIT: Duration = Duration::from_secs(45);
 
+/// Lines an abandoned turn keeps for the next jcode turn to show; older ones
+/// are dropped, so turns nobody adopts cannot grow the buffer without bound.
+const ABANDONED_KEEP: usize = 200;
+
 #[derive(Default)]
 pub struct SelfTurns {
     lines: Vec<Value>,
@@ -140,10 +144,13 @@ impl SelfTurns {
         }
         self.abandoned = true;
         self.partials_off = true;
-        let (refused, kept): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.lines)
+        // The wake went unanswered; the next self-started turn sends a new one.
+        self.wake_pending = false;
+        let (refused, mut kept): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.lines)
             .into_iter()
             .filter(|line| !is(line, "stream_event"))
             .partition(|line| is(line, "control_request"));
+        kept.drain(..kept.len().saturating_sub(ABANDONED_KEEP));
         self.lines = kept;
         refused
     }
@@ -259,6 +266,25 @@ mod tests {
         assert_eq!(turns.route_detached(ask.clone(), || true).0, Some(ask));
         // The rest is still shown by the next turn.
         assert_eq!(turns.take_for_attach().0, vec![started()]);
+    }
+
+    #[test]
+    fn abandoned_turns_wake_again_and_keep_bounded_output() {
+        let mut turns = SelfTurns::default();
+        turns.route_detached(started(), || true);
+        for _ in 0..ABANDONED_KEEP + 50 {
+            turns.route_detached(json!({"type": "assistant"}), || true);
+        }
+        turns.route_detached(json!({"type": "result"}), || true);
+        turns.abandon(1);
+        assert_eq!(turns.lines.len(), ABANDONED_KEEP);
+        // The next self-started turn asks for a new wake.
+        let mut wakes = 0;
+        let (_, armed) = turns.route_detached(started(), || {
+            wakes += 1;
+            true
+        });
+        assert_eq!((wakes, armed), (1, Some(2)));
     }
 
     #[test]

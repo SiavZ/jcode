@@ -227,6 +227,8 @@ pub struct ClaudeCodeProvider {
     probe_lock: Arc<Mutex<()>>,
     /// jcode session served, for background-task rows between turns.
     jcode_session: background::SessionSlot,
+    /// Wakes sent and not yet adopted; they outlive the child that sent them.
+    wake_tokens: Arc<StdMutex<Vec<String>>>,
     host_tool_executor: Arc<AtomicBool>,
     /// Client MCP servers and tool env of the jcode session served.
     session_context: Arc<StdMutex<jcode_provider_core::SessionLaunchContext>>,
@@ -302,6 +304,7 @@ impl ClaudeCodeProvider {
             probe_cache: Arc::new(StdMutex::new(Vec::new())),
             probe_lock: Arc::new(Mutex::new(())),
             jcode_session: Default::default(),
+            wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
@@ -571,6 +574,7 @@ impl ClaudeCodeProvider {
             cwd: cwd.clone(),
             append_system_prompt: append_system_prompt.to_string(),
             jcode_session: self.jcode_session.clone(),
+            wake_tokens: self.wake_tokens.clone(),
         };
 
         let child = match resume {
@@ -629,6 +633,7 @@ impl ClaudeCodeProvider {
             probe_cache: self.probe_cache.clone(),
             probe_lock: self.probe_lock.clone(),
             jcode_session: Default::default(),
+            wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
@@ -981,6 +986,7 @@ impl ClaudeCodeProvider {
             probe_cache: self.probe_cache.clone(),
             probe_lock: self.probe_lock.clone(),
             jcode_session: self.jcode_session.clone(),
+            wake_tokens: self.wake_tokens.clone(),
             host_tool_executor: self.host_tool_executor.clone(),
             session_context: self.session_context.clone(),
             tool_approval: self.tool_approval.clone(),
