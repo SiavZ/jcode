@@ -58,34 +58,24 @@ pub(super) async fn handle_notify_session(
     message: String,
     ctx: NotifySessionContext<'_>,
 ) {
+    notify_session(id, session_id, message, ctx, false).await;
+}
+
+/// `park_when_unowned` queues the message for the session's next resume when
+/// no turn can start (applet actions); the scheduler instead hears not-live.
+async fn notify_session(
+    id: u64,
+    session_id: String,
+    message: String,
+    ctx: NotifySessionContext<'_>,
+    park_when_unowned: bool,
+) {
     let target_has_client = {
         let connections = ctx.client_connections.read().await;
         connections
             .values()
             .any(|connection| connection.session_id == session_id)
     };
-
-    // Nothing in this daemon owns a session that is neither attached, loaded
-    // nor a revivable headless worker. Queuing would only park the task on disk
-    // until someone reopens the session, so report it not live and let the
-    // scheduler run it headless.
-    if !target_has_client
-        && !ctx.sessions.read().await.contains_key(&session_id)
-        && !ctx
-            .swarm_members
-            .read()
-            .await
-            .get(&session_id)
-            .is_some_and(|member| member.is_headless)
-    {
-        let _ = ctx.client_event_tx.send(ServerEvent::Error {
-            id,
-            message: format!("Session '{}' is not currently live", session_id),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-        return;
-    }
 
     let swarm = || {
         super::live_turn::LiveTurnSwarmContext::new(
@@ -111,6 +101,27 @@ pub(super) async fn handle_notify_session(
                 swarm(),
             )
             .await);
+
+    // With no client and no headless worker, nothing here drains a queued
+    // message. Report not-live so the scheduler runs it on the server's agent.
+    if !ran_immediately
+        && !park_when_unowned
+        && !target_has_client
+        && !ctx
+            .swarm_members
+            .read()
+            .await
+            .get(&session_id)
+            .is_some_and(|member| member.is_headless)
+    {
+        let _ = ctx.client_event_tx.send(ServerEvent::Error {
+            id,
+            message: format!("Session '{}' is not currently live", session_id),
+            retry_after_secs: None,
+            server_resumes: false,
+        });
+        return;
+    }
 
     let notified = if ran_immediately {
         false
@@ -201,7 +212,7 @@ pub(super) async fn handle_applet_action(
         let _ = ctx.client_event_tx.send(ServerEvent::Done { id });
         return;
     }
-    handle_notify_session(id, session_id, message, ctx).await;
+    notify_session(id, session_id, message, ctx, true).await;
 }
 
 /// The user closed an agent applet. No agent wake.

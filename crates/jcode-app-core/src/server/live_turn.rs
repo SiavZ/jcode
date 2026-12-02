@@ -691,6 +691,16 @@ pub(super) async fn run_detached_system_turn_if_idle(
     sessions: &SessionAgents,
     mut swarm: LiveTurnSwarmContext,
 ) -> bool {
+    // Check before the spawn helper, which cancels a pending usage-limit resume.
+    if !swarm
+        .members
+        .read()
+        .await
+        .get(session_id)
+        .is_some_and(member_accepts_explicit_turn)
+    {
+        return false;
+    }
     let Some(agent) = sessions.read().await.get(session_id).cloned() else {
         return false;
     };

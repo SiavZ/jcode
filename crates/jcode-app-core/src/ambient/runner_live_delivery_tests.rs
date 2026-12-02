@@ -162,6 +162,10 @@ fn scheduled_delivery_to_unloaded_session_runs_headless_turn() {
                 StreamEvent::TextDelta("Scheduled headless output.".to_string()),
                 StreamEvent::MessageEnd { stop_reason: None },
             ]);
+            streaming.queue_response(vec![
+                StreamEvent::TextDelta("Second scheduled output.".to_string()),
+                StreamEvent::MessageEnd { stop_reason: None },
+            ]);
             let provider: Arc<dyn Provider> = Arc::new(streaming);
             let server = Server::new_with_paths(
                 provider.clone(),
@@ -179,30 +183,35 @@ fn scheduled_delivery_to_unloaded_session_runs_headless_turn() {
             let mut session = Session::create(None, Some("idle schedule regression".to_string()));
             session.save().expect("save target session");
             let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
-            let mut manager = crate::ambient::AmbientManager::new().unwrap();
-            manager
-                .queue_mut()
-                .try_push(ScheduledItem {
-                    id: "scheduled-idle-regression".to_string(),
-                    scheduled_for: chrono::Utc::now(),
-                    context: "Report scheduled idle output".to_string(),
-                    priority: Priority::Normal,
-                    target: ScheduleTarget::Session {
-                        session_id: session.id.clone(),
-                    },
-                    created_by_session: session.id.clone(),
-                    created_at: chrono::Utc::now(),
-                    working_dir: Some(temp.path().display().to_string()),
-                    task_description: None,
-                    relevant_files: vec![],
-                    git_branch: None,
-                    additional_context: None,
-                })
-                .unwrap();
-            runner
-                .deliver_ready_direct_items(&provider)
-                .await
-                .expect("deliver scheduled task");
+            let item = |id: &str| ScheduledItem {
+                id: id.to_string(),
+                scheduled_for: chrono::Utc::now(),
+                context: "Report scheduled idle output".to_string(),
+                priority: Priority::Normal,
+                target: ScheduleTarget::Session {
+                    session_id: session.id.clone(),
+                },
+                created_by_session: session.id.clone(),
+                created_at: chrono::Utc::now(),
+                working_dir: Some(temp.path().display().to_string()),
+                task_description: None,
+                relevant_files: vec![],
+                git_branch: None,
+                additional_context: None,
+            };
+            // The second task finds the session loaded by the first, with no
+            // client or swarm member, and must still run.
+            for id in ["scheduled-idle-regression", "scheduled-idle-second"] {
+                crate::ambient::AmbientManager::new()
+                    .unwrap()
+                    .queue_mut()
+                    .try_push(item(id))
+                    .unwrap();
+                runner
+                    .deliver_ready_direct_items(&provider)
+                    .await
+                    .expect("deliver scheduled task");
+            }
 
             assert!(
                 crate::soft_interrupt_store::load(&session.id)
@@ -211,15 +220,15 @@ fn scheduled_delivery_to_unloaded_session_runs_headless_turn() {
                 "the task must run, not park in the pending soft-interrupt store"
             );
             let saved = Session::load(&session.id).expect("reload target session");
-            assert!(
-                saved.messages.iter().any(|message| {
-                    message.role == Role::Assistant
-                        && message
-                            .content_preview()
-                            .contains("Scheduled headless output.")
-                }),
-                "the scheduled turn must be persisted to the session"
-            );
+            for output in ["Scheduled headless output.", "Second scheduled output."] {
+                assert!(
+                    saved.messages.iter().any(|message| {
+                        message.role == Role::Assistant
+                            && message.content_preview().contains(output)
+                    }),
+                    "scheduled turn {output:?} must be persisted to the session"
+                );
+            }
             server_task.abort();
             let _ = server_task.await;
         })
