@@ -146,8 +146,8 @@ pub fn wake_message(token: &str) -> String {
 
 /// Whether a jcode turn's new input is only wakes from `issued` (plus
 /// reminders jcode adds), so it must adopt instead of prompting. The matched
-/// tokens are used up.
-pub fn take_wake(texts: &[String], issued: &mut Vec<String>) -> bool {
+/// tokens are taken out of `issued` and returned.
+pub fn take_wake(texts: &[String], issued: &mut Vec<String>) -> Option<Vec<String>> {
     let mut matched = Vec::new();
     // Queued wakes of one source arrive joined by blank lines.
     for part in texts.iter().flat_map(|text| text.split("\n\n")) {
@@ -156,18 +156,21 @@ pub fn take_wake(texts: &[String], issued: &mut Vec<String>) -> bool {
         }
         match issued.iter().position(|token| is_wake_text(part, token)) {
             Some(index) => matched.push(index),
-            None => return false,
+            None => return None,
         }
     }
     if matched.is_empty() {
-        return false;
+        return None;
     }
     matched.sort_unstable();
     matched.dedup();
-    for index in matched.into_iter().rev() {
-        issued.remove(index);
-    }
-    true
+    Some(
+        matched
+            .into_iter()
+            .rev()
+            .map(|index| issued.remove(index))
+            .collect(),
+    )
 }
 
 /// The wake alone, or behind one `[...]` tag such as a client's timestamp.
@@ -274,17 +277,23 @@ mod tests {
         let issued = || vec!["t1".to_string(), "t2".to_string()];
         let wake = format!("[2026-12-02T07:08:46Z] {}", wake_message("t1"));
         let mut tokens = issued();
-        assert!(take_wake(std::slice::from_ref(&wake), &mut tokens));
+        assert_eq!(
+            take_wake(std::slice::from_ref(&wake), &mut tokens),
+            Some(vec!["t1".to_string()])
+        );
         assert_eq!(tokens, vec!["t2"], "a used wake is spent");
-        assert!(!take_wake(std::slice::from_ref(&wake), &mut tokens));
+        assert!(take_wake(std::slice::from_ref(&wake), &mut tokens).is_none());
         let mut tokens = issued();
-        assert!(take_wake(
-            &[wake.clone(), "<system-reminder>x</system-reminder>".into()],
-            &mut tokens
-        ));
+        assert!(
+            take_wake(
+                &[wake.clone(), "<system-reminder>x</system-reminder>".into()],
+                &mut tokens
+            )
+            .is_some()
+        );
         let joined = format!("{}\n\n{}", wake_message("t1"), wake_message("t2"));
         let mut tokens = issued();
-        assert!(take_wake(&[joined], &mut tokens) && tokens.is_empty());
+        assert!(take_wake(&[joined], &mut tokens).is_some() && tokens.is_empty());
         for text in [
             format!("{wake}\n\nplease also fix the test"),
             "hello".to_string(),
@@ -296,7 +305,7 @@ mod tests {
         ] {
             let mut tokens = issued();
             assert!(
-                !take_wake(std::slice::from_ref(&text), &mut tokens),
+                take_wake(std::slice::from_ref(&text), &mut tokens).is_none(),
                 "{text}"
             );
             assert_eq!(tokens, issued(), "nothing spent: {text}");

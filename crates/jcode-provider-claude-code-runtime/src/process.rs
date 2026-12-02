@@ -257,10 +257,15 @@ impl ChildHandle {
         true
     }
 
-    /// Whether a turn's new input is only wakes this child sent, which it
-    /// then counts as used.
-    pub fn take_wake(&self, texts: &[String]) -> bool {
+    /// The tokens, now spent, when a turn's new input is only wakes this
+    /// child sent.
+    pub fn take_wake(&self, texts: &[String]) -> Option<Vec<String>> {
         crate::self_turn::take_wake(texts, &mut lock(&self.wake_tokens))
+    }
+
+    /// Give back wakes whose turn never reached the child; it is retried.
+    pub fn restore_wakes(&self, tokens: Vec<String>) {
+        lock(&self.wake_tokens).extend(tokens);
     }
 
     pub(crate) fn labels_results(&self) -> bool {

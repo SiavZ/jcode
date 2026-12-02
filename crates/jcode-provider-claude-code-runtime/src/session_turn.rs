@@ -113,7 +113,10 @@ impl ClaudeCodeProvider {
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
             // Claude Code already has the background event in its transcript.
-            let adopt = state.seeded && input.images.is_empty() && child.take_wake(&input.texts);
+            let spent_wakes = (state.seeded && input.images.is_empty())
+                .then(|| child.take_wake(&input.texts))
+                .flatten();
+            let adopt = spent_wakes.is_some();
             let user_line =
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
@@ -134,6 +137,9 @@ impl ClaudeCodeProvider {
             // Nothing reached the child, so the seen-history checkpoint must
             // stay put: the next request resends the full history.
             if outcome.end == TurnEnd::CancelledBeforeSend {
+                if let Some(tokens) = spent_wakes {
+                    child.restore_wakes(tokens);
+                }
                 return;
             }
 

@@ -238,7 +238,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             &mut line_rx,
             permission_mode,
             owner,
-            INTERRUPT_GRACE,
+            LIMIT_RESULT_WAIT,
         )
         .await
         {
@@ -430,6 +430,10 @@ fn names_turn(line: &Value, turn_uuid: &str) -> bool {
         .as_array()
         .is_some_and(|uuids| uuids.iter().any(|u| u.as_str() == Some(turn_uuid)))
 }
+
+/// How long a usage-limited turn waits for the CLI to end it itself (the real
+/// CLI does within milliseconds) before jcode interrupts it.
+const LIMIT_RESULT_WAIT: Duration = Duration::from_secs(1);
 
 /// Whether a `result` line ends the turn of prompt `owner` (`None`: any turn).
 /// Once the CLI has named a prompt on a result, one naming none is the CLI's
