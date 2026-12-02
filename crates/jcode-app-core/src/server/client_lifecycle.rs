@@ -706,6 +706,7 @@ pub(super) async fn handle_client(
     let mut last_pushed_todos: Option<(String, String)> = None;
     let mut provisional_session = true;
     let mut pending_request = Some(initial_request);
+    let mut frame = Vec::new();
 
     let connection_result: Result<()> = async {
     loop {
@@ -717,17 +718,15 @@ pub(super) async fn handle_client(
             biased;
             // Prioritize direct client I/O so subscribe/ping/message requests do not get
             // starved behind noisy background bus traffic.
-            n = reader.read_line(&mut line) => {
-                let n = match n {
-                    Ok(n) => n,
+            read = read_request_line(&mut reader, &mut frame) => {
+                line = match read {
+                    Ok(Some(read)) => read,
+                    Ok(None) => break, // Client disconnected
                     Err(e) => {
                         crate::logging::error(&format!("Client read error: {}", e));
                         break;
                     }
                 };
-                if n == 0 {
-                    break; // Client disconnected
-                }
                 let mut connections = client_connections.write().await;
                 if let Some(info) = connections.get_mut(&client_connection_id) {
                     info.last_seen = Instant::now();
@@ -3873,6 +3872,20 @@ server_resumes: false,
     )
     .await?;
     connection_result
+}
+
+/// One request line. Unlike `read_line`, this survives losing a `select!`:
+/// the bytes of a long line read so far stay in `frame` for the next call.
+async fn read_request_line(
+    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    frame: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    if reader.read_until(b'\n', frame).await? == 0 {
+        return Ok(None);
+    }
+    String::from_utf8(std::mem::take(frame))
+        .map(Some)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
 }
 
 #[path = "model_catalog_retry.rs"]
