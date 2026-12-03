@@ -113,7 +113,10 @@ impl Agent {
         had_reasoning: bool,
     ) -> Option<String> {
         let guardrail = Self::is_guardrail_stop_reason(stop_reason);
-        if !guardrail && !visible_text_empty {
+        // A provider's deliberate empty reply is no failure to report.
+        if (!guardrail && !visible_text_empty)
+            || stop_reason == Some(jcode_message_types::NO_REPLY_STOP_REASON)
+        {
             return None;
         }
         let reason_label = stop_reason
@@ -195,7 +198,10 @@ impl Agent {
         stop_reason: Option<&str>,
         attempts: &mut u32,
     ) -> Result<bool> {
-        if !visible_text_empty || !prompt_has_recent_tool_result {
+        if !visible_text_empty
+            || !prompt_has_recent_tool_result
+            || stop_reason == Some(jcode_message_types::NO_REPLY_STOP_REASON)
+        {
             return Ok(false);
         }
         // A model-side refusal is deliberate; retrying it just burns tokens.

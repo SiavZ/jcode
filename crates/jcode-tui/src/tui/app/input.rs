@@ -1363,6 +1363,10 @@ impl App {
         if self.is_replay {
             return false;
         }
+        // A deliberate empty reply did no work, so it is no campaign turn.
+        if self.streaming.response_output.no_reply() {
+            return false;
+        }
         // SSH campaign state and todo reads belong to the remote daemon.
         // A local daemon still uses the explicit TUI overnight campaign below,
         // separately from daemon-owned ordinary todo continuation.

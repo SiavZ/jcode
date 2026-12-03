@@ -18,6 +18,7 @@ mod file_tool_routing;
 mod history;
 pub mod process;
 pub mod prompt;
+mod self_turn;
 mod session_turn;
 pub mod settings;
 pub mod translate;
@@ -226,6 +227,8 @@ pub struct ClaudeCodeProvider {
     probe_lock: Arc<Mutex<()>>,
     /// jcode session served, for background-task rows between turns.
     jcode_session: background::SessionSlot,
+    /// Wakes sent and not yet adopted; they outlive the child that sent them.
+    wake_tokens: Arc<StdMutex<self_turn::WakeTokens>>,
     host_tool_executor: Arc<AtomicBool>,
     /// Client MCP servers and tool env of the jcode session served.
     session_context: Arc<StdMutex<jcode_provider_core::SessionLaunchContext>>,
@@ -301,6 +304,7 @@ impl ClaudeCodeProvider {
             probe_cache: Arc::new(StdMutex::new(Vec::new())),
             probe_lock: Arc::new(Mutex::new(())),
             jcode_session: Default::default(),
+            wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
@@ -430,7 +434,7 @@ impl ClaudeCodeProvider {
     pub async fn shutdown(&self) {
         let child = self.state.lock().await.child.take();
         if let Some(child) = child {
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
     }
 
@@ -465,6 +469,15 @@ impl ClaudeCodeProvider {
         cache.retain(|(key, _, _)| key != instance);
         cache.push((instance.clone(), Instant::now(), identity.clone()));
         Ok(identity)
+    }
+
+    /// Shut down a child being replaced. Output it held for a wake, or emits
+    /// while shutting down, goes with it, so that wake's turn reports the loss
+    /// instead of ending quietly. Forks share the child, so every live wake
+    /// is this child's.
+    async fn retire_child(&self, child: &ChildHandle) {
+        child.retire_wakes();
+        child.shutdown().await;
     }
 
     /// The live child for this session, spawning (or respawning with
@@ -539,7 +552,7 @@ impl ClaudeCodeProvider {
                 state.resume_id = None;
                 state.seeded = false;
             }
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
 
         let hint = if state.hint_spent {
@@ -570,6 +583,7 @@ impl ClaudeCodeProvider {
             cwd: cwd.clone(),
             append_system_prompt: append_system_prompt.to_string(),
             jcode_session: self.jcode_session.clone(),
+            wake_tokens: self.wake_tokens.clone(),
         };
 
         let child = match resume {
@@ -628,6 +642,7 @@ impl ClaudeCodeProvider {
             probe_cache: self.probe_cache.clone(),
             probe_lock: self.probe_lock.clone(),
             jcode_session: Default::default(),
+            wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
@@ -651,7 +666,7 @@ impl Provider for ClaudeCodeProvider {
         // never resurrect the discarded branch, even after this child exits.
         state.hint_spent = true;
         if let Some(child) = child {
-            child.shutdown().await;
+            self.retire_child(&child).await;
         }
         let mut results = self.result_rx.lock().await;
         while results.try_recv().is_ok() {}
@@ -859,6 +874,13 @@ impl Provider for ClaudeCodeProvider {
         control::is_exposed_tool("todo")
     }
 
+    fn is_stale_wake(&self, text: &str) -> bool {
+        self.wake_tokens
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_stale(text)
+    }
+
     async fn complete_simple(&self, prompt_text: &str, system: &str) -> Result<String> {
         self.complete_simple_with_usage(prompt_text, system)
             .await
@@ -980,6 +1002,7 @@ impl ClaudeCodeProvider {
             probe_cache: self.probe_cache.clone(),
             probe_lock: self.probe_lock.clone(),
             jcode_session: self.jcode_session.clone(),
+            wake_tokens: self.wake_tokens.clone(),
             host_tool_executor: self.host_tool_executor.clone(),
             session_context: self.session_context.clone(),
             tool_approval: self.tool_approval.clone(),

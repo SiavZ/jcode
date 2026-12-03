@@ -3068,6 +3068,15 @@ impl Provider for MultiProvider {
                 .is_none_or(|p| p.offers_todo_tool())
     }
 
+    fn is_stale_wake(&self, text: &str) -> bool {
+        match self.claude_code_provider() {
+            Some(provider) if self.active_provider() == ActiveProvider::ClaudeCode => {
+                provider.is_stale_wake(text)
+            }
+            _ => jcode_message_types::is_provider_wake(text),
+        }
+    }
+
     async fn reset_conversation_state(&self) -> Result<()> {
         self.reset_existing_conversation_state().await
     }

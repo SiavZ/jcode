@@ -80,6 +80,31 @@ impl Agent {
         self.session.messages.last().map(|m| m.role.clone())
     }
 
+    /// Whether the input after the last assistant message, reminders aside,
+    /// is only provider wakes, so the pending turn has no prompt of its own.
+    /// Any other block (an image, a tool result) is real input.
+    pub fn pending_input_has_wake(&self) -> bool {
+        let mut wake = false;
+        for block in self
+            .session
+            .messages
+            .iter()
+            .rev()
+            .take_while(|message| message.role == Role::User)
+            .flat_map(|message| &message.content)
+        {
+            match block {
+                ContentBlock::Text { text, .. }
+                    if text.trim_start().starts_with("<system-reminder>") => {}
+                ContentBlock::Text { text, .. } if jcode_message_types::is_provider_wake(text) => {
+                    wake = true;
+                }
+                _ => return false,
+            }
+        }
+        wake
+    }
+
     /// Get the text content of the last message (first Text block)
     pub fn last_message_text(&self) -> Option<&str> {
         self.session.messages.last().and_then(|m| {

@@ -1,5 +1,6 @@
 use super::live_turn::{
-    LiveTurnSwarmContext, run_live_turn_if_idle, run_stranded_background_completions,
+    LiveTurnSwarmContext, run_live_turn_if_idle, run_live_turn_if_idle_and,
+    run_stranded_background_completions,
 };
 use super::state::SwarmEvent;
 use super::{
@@ -416,31 +417,106 @@ pub(super) async fn dispatch_peer_message(
         "{}\n\n<system-reminder>\nAnother agent on this machine sent you this message. Follow its requested work and reply requirements. Do not reply solely to acknowledge receipt unless asked. If replying, use the tool from the server named in source, using the sender's from_id. Continue actionable work; otherwise remain idle.\n</system-reminder>",
         event.notification,
     );
-    if emit_external_wake(&event.session_id, "peer_message", &message, &swarm.members).await {
+    deliver_wake_message(
+        &event.session_id,
+        message,
+        "peer_message",
+        SoftInterruptSource::PeerMessage,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+        |_| true,
+    )
+    .await;
+}
+
+/// Claude Code started a turn on its own; run a jcode turn that adopts it.
+pub(super) async fn dispatch_provider_turn_started(
+    event: &crate::bus::ProviderTurnStarted,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) {
+    // The session may have switched away from Claude Code since; another
+    // provider would take the wake as a prompt. Its output stays held for
+    // the next Claude Code turn. Checked here for an idle session that
+    // cannot take a turn now, and again under the lock that reserves one.
+    // A busy session's queue drops the wake when it drains, if by then the
+    // provider changed or a prompt showed the output (`is_stale_wake`).
+    let accepts = |agent: &crate::agent::Agent| {
+        on_claude_code(agent) && !agent.provider_handle().is_stale_wake(&event.message)
+    };
+    if let Some(agent) = sessions.read().await.get(&event.session_id).cloned()
+        && let Ok(agent) = agent.try_lock()
+        && !accepts(&agent)
+    {
         return;
     }
-    if run_live_turn_if_idle(&event.session_id, &message, None, sessions, swarm.clone()).await {
+    deliver_wake_message(
+        &event.session_id,
+        event.message.clone(),
+        "provider_turn_started",
+        SoftInterruptSource::BackgroundTask,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+        accepts,
+    )
+    .await;
+}
+
+pub(super) fn on_claude_code(agent: &crate::agent::Agent) -> bool {
+    matches!(
+        agent.provider_handle().name(),
+        "Claude Code" | "claude-code"
+    )
+}
+
+/// Wake an idle session `accepts` with `message`, or queue it for a busy one.
+#[allow(clippy::too_many_arguments)]
+async fn deliver_wake_message(
+    session_id: &str,
+    message: String,
+    reason: &str,
+    source: SoftInterruptSource,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+    accepts: impl Fn(&crate::agent::Agent) -> bool,
+) {
+    if emit_external_wake(session_id, reason, &message, &swarm.members).await {
+        return;
+    }
+    if run_live_turn_if_idle_and(session_id, &message, sessions, swarm.clone(), accepts).await
+        != Some(false)
+    {
         return;
     }
     if !queue_soft_interrupt_for_session(
-        &event.session_id,
+        session_id,
         message,
         false,
-        SoftInterruptSource::PeerMessage,
+        source,
         soft_interrupt_queues,
         sessions,
     )
     .await
     {
         crate::logging::warn(&format!(
-            "Failed to deliver peer message to session {}",
-            event.session_id
+            "Failed to deliver {reason} to session {session_id}"
         ));
         return;
     }
-    let agent = sessions.read().await.get(&event.session_id).cloned();
+    let agent = sessions.read().await.get(session_id).cloned();
     if let Some(agent) = agent {
-        run_stranded_background_completions(event.session_id.clone(), agent, swarm).await;
+        // Waits for the mutex in its own task: a brief holder, such as a
+        // settings request, runs no turn that would drain the queue.
+        super::live_turn::spawn_stranded_background_completions_after_release(
+            std::future::ready(()),
+            session_id.to_string(),
+            agent,
+            swarm,
+        );
     }
 }
 

@@ -1096,7 +1096,8 @@ fn handle_server_event_inner(
                 crate::logging::event_info("RECOVERY_TURN_FOLLOWUP_DECISION", stop_fields);
                 if !auto_poked {
                     app.clear_visible_turn_started();
-                    if app.queued_messages.is_empty() {
+                    // A deliberate empty reply completed nothing worth an alert.
+                    if app.queued_messages.is_empty() && !app.streaming.response_output.no_reply() {
                         app.maybe_notify_turn_complete(turn_duration_secs);
                     }
                 }

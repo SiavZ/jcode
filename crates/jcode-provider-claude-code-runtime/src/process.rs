@@ -21,6 +21,7 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::control;
+use crate::self_turn::{SelfTurns, WakeTokens, Wakes};
 use crate::settings::{self, ClaudeCodeInstance, SpawnSpec};
 
 /// How long the `initialize` control round trip may take.
@@ -98,12 +99,17 @@ pub struct LaunchConfig {
     pub append_system_prompt: String,
     /// jcode session served, shared with the provider.
     pub jcode_session: crate::background::SessionSlot,
+    /// Tokens of wakes sent and not yet adopted, shared with the provider
+    /// so a replacement child still knows a wake its predecessor sent.
+    pub wake_tokens: Arc<StdMutex<WakeTokens>>,
 }
 
 /// A line routed to the active turn.
 #[derive(Debug)]
 pub enum ChildEvent {
     Line(Value),
+    /// A line of a turn Claude Code started on its own (see `self_turn`).
+    SelfStarted(Value),
     /// stdout closed (the child exited). Carries recent stderr.
     Exited(String),
 }
@@ -126,6 +132,16 @@ pub struct ChildHandle {
     model: StdMutex<String>,
     /// Claude Code background tasks mirrored into jcode's task rows.
     background: crate::background::BackgroundTasks,
+    /// Lines of turns Claude Code started while no turn was attached.
+    /// Lock order: this, then `turn_tx`.
+    self_turns: StdMutex<SelfTurns>,
+    /// The CLI names the prompt on its results, so one naming none is its own.
+    labels_results: std::sync::atomic::AtomicBool,
+    /// The CLI reports `command_lifecycle` for prompts.
+    acknowledges_prompts: std::sync::atomic::AtomicBool,
+    /// Being replaced: wakes it sends from now on cannot be shown. Set and
+    /// read under the `wake_tokens` lock.
+    retired: std::sync::atomic::AtomicBool,
 }
 
 impl ChildHandle {
@@ -206,13 +222,111 @@ impl ChildHandle {
         }
     }
 
-    /// Route stdout lines to `tx` until it is replaced or cleared.
-    pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) {
-        *self.turn_tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
+    /// Route stdout lines to `tx` until the turn detaches. Lines of turns
+    /// Claude Code started on its own are replayed first; returns whether there
+    /// was such a turn to adopt.
+    pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) -> bool {
+        let mut self_turns = lock(&self.self_turns);
+        let (held, present) = self_turns.take_for_attach();
+        // This turn shows the held output, so wakes sent for it are stale.
+        lock(&self.launch.wake_tokens).spend_all();
+        for line in held {
+            let _ = tx.send(ChildEvent::SelfStarted(line));
+        }
+        *lock(&self.turn_tx) = Some(tx.clone());
+        // The stdout reader sets `exited` before it looks for a turn to tell,
+        // so a child that died just before this attach is caught here.
+        if self.exited.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = tx.send(ChildEvent::Exited(self.stderr_tail()));
+        }
+        present
     }
 
-    pub fn detach_turn(&self) {
-        *self.turn_tx.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    /// Ask the jcode session for a turn that adopts a self-started one.
+    fn wake_session(&self) -> bool {
+        let Some(session_id) = lock(&self.launch.jcode_session).clone() else {
+            return false;
+        };
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        {
+            let mut tokens = lock(&self.launch.wake_tokens);
+            let retired = self.retired.load(std::sync::atomic::Ordering::Relaxed);
+            tokens.issue(token.clone(), retired);
+        }
+        jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
+            jcode_base::bus::ProviderTurnStarted {
+                session_id,
+                message: crate::self_turn::wake_message(&token),
+            },
+        ));
+        true
+    }
+
+    /// Take the wakes out of a turn's new input (see `self_turn::split_wakes`).
+    pub fn split_wakes(&self, texts: &mut Vec<String>) -> Wakes {
+        crate::self_turn::split_wakes(texts, &mut lock(&self.launch.wake_tokens))
+    }
+
+    /// Give back wakes whose turn never reached the child; it is retried.
+    pub fn restore_wakes(&self, wakes: Wakes) {
+        lock(&self.launch.wake_tokens).restore(wakes);
+    }
+
+    /// This child is being replaced. Output it holds, or still sends, for a
+    /// wake goes with it, so those wakes report the loss instead of being
+    /// spent by the replacement as if a turn had shown them.
+    pub fn retire_wakes(&self) {
+        let mut tokens = lock(&self.launch.wake_tokens);
+        self.retired
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        tokens.lose_all();
+    }
+
+    pub(crate) fn labels_results(&self) -> bool {
+        self.labels_results
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn acknowledges_prompts(&self) -> bool {
+        self.acknowledges_prompts
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_prompt_acknowledged(&self) {
+        self.acknowledges_prompts
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn note_labelled_result(&self) {
+        self.labels_results
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Send a line to the attached turn, else hold or return it for an idle
+    /// answer. Also returns a self-started turn's generation to time out.
+    fn route(&self, value: Value) -> (Option<Value>, Option<u64>) {
+        let mut self_turns = lock(&self.self_turns);
+        let turn = lock(&self.turn_tx);
+        if let Some(tx) = turn.as_ref() {
+            if self_turns.drops(&value) {
+                return (None, None);
+            }
+            let event = if self_turns.deliver_attached(&value) {
+                ChildEvent::SelfStarted(value)
+            } else {
+                ChildEvent::Line(value)
+            };
+            match tx.send(event) {
+                Ok(()) => return (None, None),
+                Err(mpsc::error::SendError(ChildEvent::Line(value)))
+                | Err(mpsc::error::SendError(ChildEvent::SelfStarted(value))) => {
+                    return self_turns.route_detached(value, || self.wake_session());
+                }
+                Err(_) => return (None, None),
+            }
+        }
+        drop(turn);
+        self_turns.route_detached(value, || self.wake_session())
     }
 
     pub fn stderr_tail(&self) -> String {
@@ -340,6 +454,10 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         pending: StdMutex::new(HashMap::new()),
         stderr_tail: stderr_tail.clone(),
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
+        self_turns: StdMutex::new(SelfTurns::default()),
+        labels_results: std::sync::atomic::AtomicBool::new(false),
+        acknowledges_prompts: std::sync::atomic::AtomicBool::new(false),
+        retired: std::sync::atomic::AtomicBool::new(false),
         launch,
         init: StdMutex::new(InitInfo::default()),
         exited: exited.clone(),
@@ -506,23 +624,73 @@ async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
             if kind == "system" {
                 handle.background.observe(&value);
             }
-            let tx = handle
-                .turn_tx
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone();
-            match tx {
-                Some(tx) => {
-                    if let Err(mpsc::error::SendError(ChildEvent::Line(value))) =
-                        tx.send(ChildEvent::Line(value))
-                    {
-                        answer_idle(handle, &value).await;
-                    }
-                }
-                None => answer_idle(handle, &value).await,
+            let (idle, armed) = handle.route(value);
+            if let Some(generation) = armed {
+                spawn_adopt_timeout(handle, generation);
+            }
+            if let Some(value) = idle {
+                answer_idle(handle, &value).await;
             }
         }
     }
+}
+
+fn lock<T>(mutex: &StdMutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Stop routing to the turn that owns `rx`. Lines it left unread go back
+/// through idle routing in order, so a self-started turn behind it is held
+/// and woken rather than dropped.
+pub(crate) async fn detach_turn(
+    handle: &Arc<ChildHandle>,
+    rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
+) {
+    let mut idle = Vec::new();
+    let mut armed = Vec::new();
+    {
+        let mut self_turns = lock(&handle.self_turns);
+        *lock(&handle.turn_tx) = None;
+        while let Ok(event) = rx.try_recv() {
+            let (ChildEvent::Line(value) | ChildEvent::SelfStarted(value)) = event else {
+                continue;
+            };
+            let (answer, generation) = self_turns.route_detached(value, || handle.wake_session());
+            idle.extend(answer);
+            armed.extend(generation);
+        }
+        match self_turns.after_detach(|| handle.wake_session()) {
+            Ok(generation) => armed.extend(generation),
+            Err(refused) => idle.extend(refused),
+        }
+    }
+    for generation in armed {
+        spawn_adopt_timeout(handle, generation);
+    }
+    for value in idle {
+        answer_idle(handle, &value).await;
+    }
+}
+
+/// Refuse a self-started turn's tool requests if no jcode turn adopts it in
+/// time, so the child does not wait forever.
+fn spawn_adopt_timeout(handle: &Arc<ChildHandle>, generation: u64) {
+    let handle = Arc::downgrade(handle);
+    tokio::spawn(async move {
+        tokio::time::sleep(crate::self_turn::ADOPT_WAIT).await;
+        let Some(handle) = handle.upgrade() else {
+            return;
+        };
+        let refused = lock(&handle.self_turns).abandon(generation);
+        if !refused.is_empty() {
+            jcode_base::logging::warn(
+                "Claude Code: no jcode turn adopted its self-started turn; refusing its tool requests",
+            );
+        }
+        for value in refused {
+            answer_idle(&handle, &value).await;
+        }
+    });
 }
 
 /// Answer control requests that arrive while no turn is listening, so the
@@ -544,7 +712,12 @@ pub(crate) async fn answer_idle(handle: &Arc<ChildHandle>, value: &Value) {
         ),
         "mcp_message" => {
             let message = request.get("message").cloned().unwrap_or(Value::Null);
-            match control::handle_mcp_message(&message, &[]) {
+            // With the real tool list a known tool reads "turn ended", not "unknown tool".
+            match control::handle_mcp_message_with_file_tools(
+                &message,
+                &handle.tools(),
+                &handle.launch.spec.host_file_tools,
+            ) {
                 control::McpAction::Reply(reply) => {
                     control::control_success(request_id, control::mcp_response_body(reply))
                 }

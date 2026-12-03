@@ -1,6 +1,6 @@
 //! Reconstruct headless runtimes, then hand their unfinished turns to the same
 //! publication, retry, and completion machinery used by ordinary server wakes.
-use super::live_turn::{LiveTurnSwarmContext, complete_live_turn};
+use super::live_turn::{LiveTurnSwarmContext, finish_live_turn};
 use super::usage_limit_resume::{ResumeOutcome, ResumeState};
 use super::*;
 
@@ -336,6 +336,7 @@ async fn spawn_wait_restore(
         &turn_lease,
     );
     let event_tx = events.sender();
+    let drain_agent = Arc::clone(&agent);
     crate::runtime_activity::spawn_session(&session_id.clone(), async move {
         let assignment = swarm.recovered_assignment.clone();
         let on_wait = move |plan: &usage_limit_resume::UsageLimitResumePlan| -> futures::future::BoxFuture<'static, ()> {
@@ -367,11 +368,17 @@ async fn spawn_wait_restore(
             ResumeOutcome::NotUsageLimit { error, guard } => (Err((error, None)), None, guard),
             ResumeOutcome::Superseded => return,
         };
-        complete_live_turn(
+        // A restored wake the resume dropped did no work (see live_turn).
+        let quiet = result.is_ok()
+            && reservation
+                .as_ref()
+                .is_some_and(|agent| agent.last_turn_no_reply());
+        finish_live_turn(
             &session_id,
             &publication,
             result,
             report,
+            quiet,
             crate::protocol::TurnStopReason::Failure,
             &event_tx,
             &swarm,
@@ -379,7 +386,13 @@ async fn spawn_wait_restore(
         .await;
         drop(reservation);
         events.finish().await;
+        // Messages queued during the wait (automatic turns were refused) need
+        // a turn, all the more when the resume dropped its wake.
+        let released = turn_lease.released();
         drop(turn_lease);
+        super::live_turn::spawn_stranded_background_completions_after_release(
+            released, session_id, drain_agent, swarm,
+        );
     })
     .is_some()
 }

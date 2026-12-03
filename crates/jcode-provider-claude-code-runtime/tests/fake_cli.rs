@@ -366,6 +366,12 @@ fn text(events: &[StreamEvent]) -> String {
         .collect()
 }
 
+fn ended(events: &[StreamEvent]) -> bool {
+    events
+        .iter()
+        .any(|e| matches!(e, StreamEvent::MessageEnd { .. }))
+}
+
 fn errors(events: &[StreamEvent]) -> Vec<(String, Option<u64>)> {
     events
         .iter()
@@ -472,14 +478,577 @@ async fn background_task_rows_follow_claude_code_between_turns() {
 }
 
 #[tokio::test]
-async fn queued_turn_skips_claude_codes_own_follow_up_turn() {
+async fn queued_turn_shows_claude_codes_own_follow_up_turn() {
     let fake = Fake::new();
     let provider = fake.provider();
     let events = run_turn(&provider, &[Message::user("queued")], None).await;
-    // Not "follow-up": that turn belongs to Claude Code, and its result must
-    // not end ours. Its tool request was still answered, or this would hang.
-    assert_eq!(text(&events), "answer");
+    // The follow-up turn ahead of ours is shown and its tool request served,
+    // but its result does not end ours.
+    assert_eq!(text(&events), "follow-up\n\nfollow-up tool allow\n\nanswer");
     assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// A limit rejection of Claude Code's own turn, queued ahead of ours, does
+/// not end ours.
+#[tokio::test]
+async fn rejected_follow_up_does_not_end_the_queued_prompt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("queuedlimit")], None).await;
+    assert!(text(&events).ends_with("answer"), "{events:?}");
+    // The server ends a request at any error.
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// Claude Code acknowledges each prompt before its output. Once it has, a
+/// limit rejection that lands before ours is acknowledged is its own turn's.
+#[tokio::test]
+async fn rejection_before_the_prompt_is_acknowledged_is_not_ours() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("acked")], None).await;
+    let messages = [
+        Message::user("acked"),
+        Message::assistant_text("answer"),
+        Message::user("preack"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "answer", "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(ended(&events), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// A prompt cancelled while queued waits for its own cancellation, not the
+/// unnamed result of the CLI's turn ahead of it, so nothing leaks onward.
+#[tokio::test]
+async fn cancelling_a_queued_prompt_waits_for_its_own_end() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut stream = provider
+        .complete(&[Message::user("queuedcancel")], &tools(), SYSTEM, None)
+        .await
+        .unwrap();
+    // Cancel once the CLI's own turn is showing, like Esc does.
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = stream.next().await {
+            if matches!(event, Ok(StreamEvent::TextDelta(ref t)) if t.contains("follow-up")) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    drop(stream);
+    let messages = [
+        Message::user("queuedcancel"),
+        Message::assistant_text("follow-up"),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "Hello from fake claude", "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "the child is kept");
+    provider.shutdown().await;
+}
+
+/// A subagent's jcode tool call still open at the turn's end gets an answer,
+/// or Claude Code would wait on it forever.
+#[tokio::test]
+async fn open_jcode_tool_call_is_answered_when_the_turn_ends() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("lateresult")], None).await;
+    assert_eq!(text(&events), "ended");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        let reply = fake
+            .inputs()
+            .into_iter()
+            .find(|row| row["message"]["response"]["response"]["mcp_response"]["id"] == 7);
+        if let Some(reply) = reply {
+            break reply;
+        }
+        assert!(std::time::Instant::now() < deadline, "open call answered");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let result = &reply["message"]["response"]["response"]["mcp_response"]["result"];
+    assert_eq!(result["isError"], true, "{result}");
+    provider.shutdown().await;
+}
+
+/// A wake whose turn a prompt already showed ends cleanly and sends nothing.
+#[tokio::test]
+async fn stale_wake_ends_with_message_end_and_sends_nothing() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-stale");
+    let mut bus = Bus::global().subscribe();
+    run_turn(&provider, &[Message::user("selfdone")], None).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-stale"
+        {
+            break event.message;
+        }
+    };
+    assert!(!provider.is_stale_wake(&wake), "its output is still held");
+    // A prompt runs first and shows the held turn.
+    let history = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &history, None).await;
+    let shown = text(&events);
+    assert!(shown.contains("continued"), "{events:?}");
+    // jcode drops it now instead of running a turn for it.
+    assert!(provider.is_stale_wake(&wake));
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("text"),
+        Message::assistant_text(&shown),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    assert!(text(&events).is_empty(), "{events:?}");
+    // Final as it is: jcode must not retry it as a failed empty response.
+    assert!(
+        events.iter().any(
+            |e| matches!(e, StreamEvent::MessageEnd { stop_reason: Some(r) }
+            if r == jcode_message_types::NO_REPLY_STOP_REASON)
+        ),
+        "{events:?}"
+    );
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 2, "the stale wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
+/// Run `prompt` on a provider bound to `session` and return the wake its
+/// self-started turn publishes.
+async fn wake_after(provider: &ClaudeCodeProvider, session: &str, prompt: &str) -> String {
+    use jcode_base::bus::{Bus, BusEvent};
+    provider.bind_session(session);
+    let mut bus = Bus::global().subscribe();
+    run_turn(provider, &[Message::user(prompt)], None).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == session
+        {
+            return event.message;
+        }
+    }
+}
+
+/// A wake from a child that died with its follow-up unshown is still known to
+/// the replacement, which reports the loss instead of sending the wake as a
+/// prompt or ending as if there was nothing.
+#[tokio::test]
+async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
+    wake_from_an_exited_child(false).await;
+}
+
+/// Likewise when the session cannot be resumed and the replacement is new.
+#[tokio::test]
+async fn wake_from_an_exited_child_is_not_sent_to_a_new_session() {
+    wake_from_an_exited_child(true).await;
+}
+
+async fn wake_from_an_exited_child(forget_session: bool) {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = format!("session-fake-exit-{forget_session}");
+    let wake = wake_after(&provider, &session, "selfexit").await;
+    // Let the child exit before the wake is handled.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    if forget_session {
+        std::fs::remove_file(fake.root.join("sessions.json")).unwrap();
+    }
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    assert!(!provider.is_stale_wake(&wake), "the loss is still reported");
+    let events = run_turn(&provider, &messages, None).await;
+    let errors = errors(&events);
+    assert!(
+        errors
+            .iter()
+            .any(|(message, _)| message.contains("restarted")),
+        "{events:?}"
+    );
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to the new child");
+    provider.shutdown().await;
+}
+
+/// A lost wake beside a real prompt does not stop the prompt, but says so.
+#[tokio::test]
+async fn lost_wake_beside_a_prompt_is_reported() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-exit-mixed", "selfexit").await;
+    // Let the child exit before the wake is handled.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(
+        events.iter().any(|event| matches!(event,
+            StreamEvent::StatusDetail { detail } if detail.contains("restarted"))),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
+/// A child stopped with its follow-up still held loses that follow-up; the
+/// next child must not take the wake as its own.
+#[tokio::test]
+async fn wake_from_a_stopped_child_reports_the_loss() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-stopped", "selfdone").await;
+    provider.shutdown().await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(
+        errors(&events)
+            .iter()
+            .any(|(message, _)| message.contains("restarted")),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
+/// A wake drained beside a real follow-up is stripped from the prompt; the
+/// prompt's turn shows the held output.
+#[tokio::test]
+async fn wake_beside_a_prompt_is_not_sent() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-mixed", "selfdone").await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("continued"), "{events:?}");
+    let prompts: Vec<String> = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"].to_string())
+        .collect();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(
+        prompts[1].contains("text") && !prompts[1].contains("(wake "),
+        "{prompts:?}"
+    );
+    assert!(provider.is_stale_wake(&wake));
+    provider.shutdown().await;
+}
+
+/// A child that dies after the adopted follow-up was shown reports a failure,
+/// not a quiet end: the partial reply is no finished turn.
+#[tokio::test]
+async fn exit_after_adopted_output_is_an_error() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-adoptexit", "selfexit").await;
+    let messages = [
+        Message::user("selfexit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("continued"), "{events:?}");
+    assert!(!errors(&events).is_empty(), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent as a prompt");
+    provider.shutdown().await;
+}
+
+/// A usage limit Claude Code hits in its own follow-up reaches the adopting
+/// turn with its reset time.
+#[tokio::test]
+async fn adopted_follow_up_keeps_its_usage_limit() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-selflimit", "selflimit").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let messages = [
+        Message::user("selflimit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let errors = errors(&events);
+    assert!(
+        errors.iter().any(|(_, retry)| retry.is_some()),
+        "{events:?}"
+    );
+    provider.shutdown().await;
+}
+
+/// A wake after turns the child never saw (another provider ran them) does
+/// not adopt: that would skip them. The next prompt carries them.
+#[tokio::test]
+async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-unseen", "selfdone").await;
+    let mut messages = vec![
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("asked elsewhere"),
+        Message::assistant_text("answered elsewhere"),
+        Message::user(&wake),
+    ];
+    // Twice: the wake stays unseen, so it is still recognized.
+    for _ in 0..2 {
+        let events = run_turn(&provider, &messages, None).await;
+        assert!(ended(&events), "{events:?}");
+        assert!(text(&events).is_empty(), "{events:?}");
+    }
+    messages.push(Message::user("text"));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(
+        text(&events).contains("continued"),
+        "held output is shown: {events:?}"
+    );
+    let prompts: Vec<String> = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"].to_string())
+        .collect();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(prompts[1].contains("answered elsewhere"), "{prompts:?}");
+    provider.shutdown().await;
+}
+
+/// The CLI's own follow-up was shown before the child died, so the prompt is
+/// not retried: the retry's checkpoint would lack that output. The prompt,
+/// still queued, never started, so the next request carries it.
+#[tokio::test]
+async fn exit_after_shown_follow_up_is_not_retried() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("text")], None).await;
+    let mut messages = vec![
+        Message::user("text"),
+        Message::assistant_text("Hello from fake claude"),
+        Message::user("queuedexit"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("follow-up"), "{events:?}");
+    assert!(!errors(&events).is_empty(), "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "no retry");
+    messages.push(Message::assistant_text("follow-up"));
+    messages.push(Message::user("echo-prompt"));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("queuedexit"), "{events:?}");
+    provider.shutdown().await;
+}
+
+/// An unseen exchange with no text (an image, a tool result) also keeps a
+/// wake from adopting past it.
+#[tokio::test]
+async fn wake_after_an_unseen_textless_exchange_does_not_adopt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-textless", "selfdone").await;
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user_with_images("", vec![("image/png".into(), "aGk=".into())]),
+        Message::tool_result("toolu_x", "", false),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(ended(&events), "{events:?}");
+    assert!(text(&events).is_empty(), "not adopted: {events:?}");
+    provider.shutdown().await;
+}
+
+/// The real CLI names the prompt on its results and not on its own turns'.
+/// Once it has, a result naming nothing does not end a prompt's turn, even
+/// when that turn's start was not seen while detached.
+#[tokio::test]
+async fn unnamed_result_does_not_end_a_prompt_once_the_cli_names_prompts() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    run_turn(&provider, &[Message::user("text")], None).await;
+    let messages = [
+        Message::user("text"),
+        Message::assistant_text("Hello from fake claude"),
+        Message::user("racefollow"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).ends_with("answer"), "{events:?}");
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-self");
+    let mut bus = Bus::global().subscribe();
+
+    let events = run_turn(&provider, &[Message::user("selfturn")], None).await;
+    assert_eq!(text(&events), "started");
+
+    // Claude Code starts its own turn after ours ended; jcode is asked to wake.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("self-started turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-self"
+        {
+            break event.message;
+        }
+    };
+
+    // The woken turn shows that turn and answers its held tool request,
+    // without sending the wake to Claude Code as a prompt.
+    let messages = [
+        Message::user("selfturn"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let shown = text(&events);
+    assert!(shown.starts_with("continued"), "{shown}");
+    assert!(
+        shown.ends_with("tool allow"),
+        "held tool request served: {shown}"
+    );
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
+/// The live shape of a background subagent (probe, 2026-12-02): after our
+/// turn ends, the subagent calls a jcode tool over SDK MCP, then Claude Code
+/// runs a follow-up turn of its own with no command_lifecycle. The subagent's
+/// work alone must not wake jcode: that would hold the session busy for as
+/// long as it runs. Its idle call is refused; the follow-up is adopted.
+#[tokio::test]
+async fn background_subagent_follow_up_is_adopted_and_its_idle_call_refused() {
+    use jcode_base::bus::{Bus, BusEvent};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_session("session-fake-bgagent");
+    let mut bus = Bus::global().subscribe();
+
+    let events = run_turn(&provider, &[Message::user("bgagent")], None).await;
+    assert_eq!(text(&events), "launched");
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let wake = loop {
+        let event = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("the follow-up turn wakes the session")
+            .unwrap();
+        if let BusEvent::ProviderTurnStarted(event) = event
+            && event.session_id == "session-fake-bgagent"
+        {
+            break event.message;
+        }
+    };
+
+    let messages = [
+        Message::user("bgagent"),
+        Message::assistant_text("launched"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert_eq!(text(&events), " subagent said denied");
+    assert!(ended(&events), "{events:?}");
+    let prompts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .count();
+    assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn idle_jcode_tool_call_says_the_turn_ended() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("idlemcp")], None).await;
+    assert_eq!(text(&events), "ended");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        let reply = fake
+            .inputs()
+            .into_iter()
+            .find(|row| row["message"]["response"]["response"]["mcp_response"]["id"] == 9);
+        if let Some(reply) = reply {
+            break reply;
+        }
+        assert!(std::time::Instant::now() < deadline, "idle call answered");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let result = &reply["message"]["response"]["response"]["mcp_response"]["result"];
+    assert_eq!(
+        result["content"][0]["text"],
+        "The jcode turn that requested this tool has ended."
+    );
     provider.shutdown().await;
 }
 
@@ -824,6 +1393,35 @@ async fn rejected_rate_limit_stops_the_turn_with_retry_after() {
     .await;
     assert_eq!(text(&events), "Hello from fake claude");
     assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
+/// A resumed reload continuation hit the weekly limit, and jcode's interrupt
+/// left "[Request interrupted by user]" in Claude Code's transcript. The CLI
+/// ends a rejected turn itself, so jcode must not interrupt it.
+#[tokio::test]
+async fn usage_limit_turn_ends_without_an_interrupt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let events = run_turn(&provider, &[Message::user("limit")], None).await;
+    let errs = errors(&events);
+    assert_eq!(errs.len(), 1, "{events:?}");
+    assert!(errs[0].0.contains("5-hour limit"), "{errs:?}");
+    let events = run_turn(
+        &provider,
+        &[Message::user("limit"), Message::user("text")],
+        None,
+    )
+    .await;
+    assert_eq!(text(&events), "Hello from fake claude");
+    assert_eq!(fake.launches().len(), 1, "the child stays usable");
+    // Counted after the next turn, so the fake has read anything sent before it.
+    let interrupts = fake
+        .inputs()
+        .iter()
+        .filter(|row| row["message"]["request"]["subtype"] == "interrupt")
+        .count();
+    assert_eq!(interrupts, 0, "{:?}", fake.inputs());
     provider.shutdown().await;
 }
 

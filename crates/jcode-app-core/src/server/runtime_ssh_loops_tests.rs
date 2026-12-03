@@ -178,6 +178,9 @@ struct RecordingProvider {
     calls: Arc<AtomicUsize>,
     progress_session: Arc<std::sync::Mutex<Option<String>>>,
     progress_turns: usize,
+    no_reply_turns: usize,
+    /// End each real reply with a quiet wake drained after it.
+    trailing_no_reply: bool,
 }
 
 #[async_trait::async_trait]
@@ -190,6 +193,13 @@ impl Provider for RecordingProvider {
         _: Option<&str>,
     ) -> Result<EventStream> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+        if call <= self.no_reply_turns {
+            return Ok(Box::pin(futures::stream::iter([Ok(
+                StreamEvent::MessageEnd {
+                    stop_reason: Some(crate::message::NO_REPLY_STOP_REASON.into()),
+                },
+            )])));
+        }
         if call <= self.progress_turns {
             if let Some(session_id) = self.progress_session.lock().unwrap().as_ref() {
                 let mut snapshot = open_snapshot();
@@ -198,14 +208,20 @@ impl Provider for RecordingProvider {
                 todo::save_todos(session_id, &snapshot.todos)?;
             }
         }
-        Ok(Box::pin(futures::stream::iter([
+        let mut events = vec![
             Ok(StreamEvent::TextDelta(
                 "A real remote model turn completed.".into(),
             )),
             Ok(StreamEvent::MessageEnd {
                 stop_reason: Some("end_turn".into()),
             }),
-        ])))
+        ];
+        if self.trailing_no_reply {
+            events.push(Ok(StreamEvent::MessageEnd {
+                stop_reason: Some(crate::message::NO_REPLY_STOP_REASON.into()),
+            }));
+        }
+        Ok(Box::pin(futures::stream::iter(events)))
     }
     fn name(&self) -> &str {
         "remote-loop-test"
@@ -246,6 +262,7 @@ async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progre
             calls: Arc::clone(&calls),
             progress_session: Arc::clone(&progress_session),
             progress_turns: 40,
+            ..Default::default()
         }),
         crate::tool::Registry::empty(),
         home.path().to_str(),
@@ -449,6 +466,83 @@ async fn ordinary_session_respects_host_default_off_and_explicit_on() {
         }
     }
     assert_eq!(notices, 3, "observers see every daemon-owned continuation");
+}
+
+#[tokio::test]
+async fn deliberate_empty_reply_starts_no_daemon_continuation() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::config::Config::invalidate_cache();
+    let provider = RecordingProvider {
+        no_reply_turns: 1,
+        ..Default::default()
+    };
+    let mut agent = Agent::new_with_initial_working_dir(
+        Arc::new(provider.clone()),
+        crate::tool::Registry::empty(),
+        home.path().to_str(),
+    );
+    let session_id = agent.session_id().to_string();
+    todo::save_todos(&session_id, &open_snapshot().todos).unwrap();
+    control(&session_id, "poke", &["on".into()])
+        .unwrap()
+        .unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    super::super::turn_failover::process_locked_message_with_server_failover(
+        &mut agent,
+        "provider wake",
+        Vec::new(),
+        None,
+        tx,
+    )
+    .await
+    .unwrap();
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1, "no poke request");
+    while let Ok(event) = rx.try_recv() {
+        if let ServerEvent::Notification { from_name, .. } = event {
+            assert_ne!(from_name.as_deref(), Some("daemon continuation"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn quiet_wake_after_real_reply_keeps_daemon_continuation() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::config::Config::invalidate_cache();
+    let provider = RecordingProvider {
+        trailing_no_reply: true,
+        ..Default::default()
+    };
+    let mut agent = Agent::new_with_initial_working_dir(
+        Arc::new(provider.clone()),
+        crate::tool::Registry::empty(),
+        home.path().to_str(),
+    );
+    let session_id = agent.session_id().to_string();
+    todo::save_todos(&session_id, &open_snapshot().todos).unwrap();
+    control(&session_id, "poke", &["on".into()])
+        .unwrap()
+        .unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    super::super::turn_failover::process_locked_message_with_server_failover(
+        &mut agent,
+        "user prompt",
+        Vec::new(),
+        None,
+        tx,
+    )
+    .await
+    .unwrap();
+    assert!(!agent.last_turn_no_reply());
+    assert!(
+        provider.calls.load(Ordering::SeqCst) > 1,
+        "the real reply is poked"
+    );
 }
 
 #[tokio::test]
@@ -905,4 +999,65 @@ fn poke_pause_rearms_on_next_user_turn_while_explicit_off_stays_off() {
         Some("todos_updated_after_interrupt")
     );
     assert!(state.poke_enabled);
+}
+
+/// A deliberate empty reply fires no `turn_end` hook; a real turn does.
+#[cfg(unix)]
+#[tokio::test]
+async fn deliberate_empty_reply_fires_no_turn_end_hook() {
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let previous_hook = std::env::var_os("JCODE_HOOK_TURN_END");
+    crate::env::set_var("JCODE_HOME", home.path());
+    let record = home.path().join("turn_end.log");
+    let script = home.path().join("turn_end.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho \"$JCODE_HOOK_SESSION_ID\" >> '{}'\n",
+            record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::env::set_var("JCODE_HOOK_TURN_END", &script);
+    crate::config::Config::invalidate_cache();
+    let provider = RecordingProvider {
+        no_reply_turns: 1,
+        ..Default::default()
+    };
+    let mut agent = Agent::new_with_initial_working_dir(
+        Arc::new(provider),
+        crate::tool::Registry::empty(),
+        home.path().to_str(),
+    );
+    for prompt in ["provider wake", "user prompt"] {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        agent
+            .run_once_streaming_mpsc(prompt, vec![], None, tx)
+            .await
+            .unwrap();
+    }
+    // The hook env var is process-wide, so count only this agent's turns.
+    let session_id = agent.session_id().to_string();
+    let count = || {
+        std::fs::read_to_string(&record)
+            .map(|data| data.lines().filter(|line| *line == session_id).count())
+            .unwrap_or(0)
+    };
+    for _ in 0..100 {
+        if count() > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let lines = count();
+    match previous_hook {
+        Some(value) => crate::env::set_var("JCODE_HOOK_TURN_END", value),
+        None => crate::env::remove_var("JCODE_HOOK_TURN_END"),
+    }
+    assert_eq!(lines, 1, "only the real turn fires turn_end");
 }

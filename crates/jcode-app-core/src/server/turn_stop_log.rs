@@ -12,7 +12,11 @@ impl StopLog {
     fn provider_reason(reason: &str) -> &'static str {
         // Never copy arbitrary provider strings into logs.
         match reason.trim().to_ascii_lowercase().as_str() {
-            "end_turn" | "stop" | "completed" | "stop_sequence" => "normal",
+            "end_turn"
+            | "stop"
+            | "completed"
+            | "stop_sequence"
+            | jcode_message_types::NO_REPLY_STOP_REASON => "normal",
             "max_tokens" | "length" | "max_output_tokens" | "model_context_window_exceeded" => {
                 "limit"
             }
@@ -48,7 +52,12 @@ impl StopLog {
             }
             ServerEvent::Interrupted => self.reason = Some("interrupted"),
             ServerEvent::MessageEnd { stop_reason } => {
-                self.provider = stop_reason.as_deref().map(Self::provider_reason);
+                // A deliberate empty reply adds nothing; it keeps a real ending.
+                let no_reply =
+                    stop_reason.as_deref() == Some(jcode_message_types::NO_REPLY_STOP_REASON);
+                if !no_reply || self.provider.is_none() {
+                    self.provider = stop_reason.as_deref().map(Self::provider_reason);
+                }
             }
             ServerEvent::RetryRollback { .. } => {
                 self.provider = None;

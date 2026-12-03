@@ -140,6 +140,53 @@ impl Provider for UsageLimitedProvider {
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(self.clone())
     }
+
+    // Runs wakes like a Claude Code session, though not named one: as if the
+    // session switched provider while its wake turn waited.
+    fn is_stale_wake(&self, _text: &str) -> bool {
+        false
+    }
+}
+
+/// A parked wake the resume drops did no work, so the worker keeps the report
+/// of its last real turn.
+#[tokio::test(start_paused = true)]
+async fn dropped_parked_wake_keeps_the_last_report() {
+    let provider = UsageLimitedProvider::new(1, Some(Duration::from_secs(2)));
+    let mut fx = Fixture::new(&provider).await;
+    let earlier = Some("earlier report".to_string());
+    fx.members
+        .write()
+        .await
+        .get_mut(&fx.session_id)
+        .unwrap()
+        .latest_completion_report = earlier.clone();
+    let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+    assert!(
+        super::live_turn::run_live_turn_if_idle(
+            &fx.session_id,
+            &wake,
+            None,
+            &fx.sessions,
+            fx.ctx()
+        )
+        .await
+    );
+    assert!(matches!(
+        fx.next_terminal().await,
+        ServerEvent::Error {
+            server_resumes: true,
+            ..
+        }
+    ));
+    let event = fx.next_terminal().await;
+    assert!(matches!(event, ServerEvent::Done { .. }), "{event:?}");
+    fx.wait_status("ready").await;
+    assert_eq!(provider.calls(), 1, "the wake never resumed");
+    let report = fx.members.read().await[&fx.session_id]
+        .latest_completion_report
+        .clone();
+    assert_eq!(report, earlier);
 }
 
 #[tokio::test]

@@ -10,6 +10,15 @@ first word of each user prompt:
   perm        -> ask can_use_tool for Write, report the decision as text
   mcp         -> call the jcode SDK MCP tool `echo` and report its result
   ratelimit   -> rejected rate_limit_event, then park until interrupted
+  limit       -> rejected rate_limit_event, then end the turn itself (the real CLI)
+  bgagent     -> end the turn, then a background subagent calls the jcode MCP
+                 tool, then a follow-up turn of the CLI's own (the real CLI)
+  queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
+  lateresult  -> a subagent's jcode MCP call is still open when the turn ends
+  selfdone    -> end the turn, then a self-started turn with no tool request
+  acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
+  preack      -> a self-started turn's limit rejection lands before ours is acknowledged
+  racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
   authfail    -> authentication_failed assistant error + 401 result
   crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
   slow        -> park until interrupted
@@ -24,6 +33,7 @@ import json
 import os
 import sys
 import threading
+import time
 import uuid
 
 argv = sys.argv[1:]
@@ -311,6 +321,17 @@ def turn(msg):
         send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
               "rateLimitType": "five_hour", "utilization": 1.0}})
         park_until_interrupt(user_uuid)
+    elif cmd == "limit":
+        # Shapes recorded from the real CLI at a usage limit (2026-12-02).
+        info = {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour",
+                "overageStatus": "rejected", "isUsingOverage": False}
+        send({"type": "rate_limit_event", "rate_limit_info": info})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "error": "rate_limit", "api_error_status": 429,
+              "message": {"id": "msg_limit", "role": "assistant", "model": "<synthetic>",
+                          "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
+        result(user_uuid, is_error=True, extra={"api_error_status": 429, "terminal_reason": "api_error",
+                                                "result": "You've hit your 5-hour limit"})
     elif cmd == "authfail":
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
               "message": {"id": "msg_auth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
@@ -358,6 +379,142 @@ def turn(msg):
         assistant_text("answer")
         result(user_uuid)
         lifecycle("completed")
+    elif cmd == "selfturn":
+        # Like the real CLI when a background task finishes after the turn:
+        # it runs a follow-up turn of its own while no host turn listens.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        send({"type": "command_lifecycle", "command_uuid": "notify-1", "state": "started"})
+        assistant_text("continued")
+        decision = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "Bash",
+                                                  "input": {"command": "true"}, "tool_use_id": "toolu_s1"}))
+        assistant_text(" tool " + decision["response"]["behavior"])
+        result("notify-1")
+    elif cmd == "bgagent":
+        # Line order recorded from the real CLI (2026-12-02): the subagent works
+        # after our result, then the CLI runs its own turn with no
+        # command_lifecycle and no user_message_uuids.
+        agent = "toolu_agent1"
+        def sub(content, kind="assistant"):
+            send({"type": kind, "parent_tool_use_id": agent, "session_id": session_id,
+                  "message": {"id": f"msg_{uuid.uuid4().hex[:12]}", "role": kind, "content": content}})
+        assistant_text("launched")
+        result(user_uuid)
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "completed"})
+        time.sleep(0.3)
+        send({"type": "system", "subtype": "task_progress", "task_id": "agent1", "tool_use_id": agent})
+        sub([{"type": "tool_use", "id": "toolu_sub1", "name": "mcp__jcode__echo", "input": {"text": "from-subagent"}}])
+        perm = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "mcp__jcode__echo",
+                                              "input": {"text": "from-subagent"}, "tool_use_id": "toolu_sub1"}))
+        out = "denied"
+        if perm["response"]["behavior"] == "allow":
+            resp = wait_response(control_request({"subtype": "mcp_message", "server_name": "jcode",
+                "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 2,
+                            "params": {"name": "echo", "arguments": {"text": "from-subagent"},
+                                       "_meta": {"claudecode/toolUseId": "toolu_sub1"}}}}))
+            out = resp["response"]["mcp_response"]["result"]["content"][0]["text"]
+        sub([{"tool_use_id": "toolu_sub1", "type": "tool_result", "content": [{"type": "text", "text": out}]}], "user")
+        sub([{"type": "text", "text": "finished"}])
+        send({"type": "system", "subtype": "task_notification", "task_id": "agent1", "tool_use_id": agent,
+              "status": "completed", "summary": "Agent completed"})
+        send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
+        send({"type": "system", "subtype": "status", "status": "requesting", "session_id": session_id})
+        assistant_text(" subagent said " + out)
+        result(None)
+    elif cmd == "queuedlimit":
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        lifecycle("queued")
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+              "rateLimitType": "five_hour"}})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
+              "message": {"id": "msg_fauth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
+        result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
+        lifecycle("started")
+        assistant_text("answer")
+        result(user_uuid)
+        lifecycle("completed")
+    elif cmd == "lateresult":
+        control_request({"subtype": "mcp_message", "server_name": "jcode",
+                         "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 7,
+                                     "params": {"name": "echo", "arguments": {"text": "late"},
+                                                "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
+        assistant_text("ended")
+        result(user_uuid)
+    elif cmd in ("acked", "preack"):
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        if cmd == "preack":
+            send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
+            send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+                  "rateLimitType": "five_hour"}})
+            result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
+        lifecycle("started")
+        assistant_text("answer")
+        result(user_uuid)
+        lifecycle("completed")
+    elif cmd == "queuedcancel":
+        # Our prompt is cancelled while queued behind the CLI's own turn: that
+        # turn's unnamed result comes first, our cancellation after it.
+        def lifecycle(state):
+            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+        lifecycle("queued")
+        assistant_text("follow-up")
+        while not interrupted[0]:
+            msg = read_line()
+            if msg.get("type") == "control_request":
+                handle_host_control(msg)
+        interrupted[0] = False
+        result(None, subtype="error_during_execution", is_error=True)
+        time.sleep(0.3)
+        assistant_text("stale")
+        lifecycle("cancelled")
+    elif cmd == "queuedexit":
+        # The CLI shows its own follow-up while ours is queued, then dies.
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "queued"})
+        assistant_text("follow-up")
+        time.sleep(0.2)
+        os._exit(3)
+    elif cmd == "selflimit":
+        # The CLI's own follow-up hits the usage limit, in the real CLI's order.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+              "rateLimitType": "five_hour"}})
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "error": "rate_limit", "api_error_status": 429,
+              "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
+                          "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
+        result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
+    elif cmd == "selfexit":
+        # The CLI starts its own turn, which wakes the session, then dies.
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        assistant_text("continued")
+        time.sleep(0.3)
+        os._exit(0)
+    elif cmd == "selfdone":
+        assistant_text("started")
+        result(user_uuid)
+        time.sleep(0.3)
+        assistant_text("continued")
+        result(None)
+    elif cmd == "racefollow":
+        assistant_text("follow")
+        result(None)
+        assistant_text("answer")
+        result(user_uuid)
+    elif cmd == "idlemcp":
+        # A jcode tool call arrives after the turn ended (e.g. a background subagent).
+        assistant_text("ended")
+        result(user_uuid)
+        time.sleep(0.2)
+        wait_response(control_request({"subtype": "mcp_message", "server_name": "jcode",
+                                       "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 9,
+                                                   "params": {"name": "echo", "arguments": {"text": "x"}}}}))
     elif cmd == "session":
         assistant_text("session:" + ("resume" if resume else "new") + ":" + session_id)
         result(user_uuid)

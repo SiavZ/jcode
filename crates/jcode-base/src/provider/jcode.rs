@@ -311,6 +311,10 @@ impl Provider for JcodeProvider {
         self.inner.offers_todo_tool()
     }
 
+    fn is_stale_wake(&self, text: &str) -> bool {
+        self.inner.is_stale_wake(text)
+    }
+
     fn drain_startup_notices(&self) -> Vec<String> {
         self.inner.drain_startup_notices()
     }

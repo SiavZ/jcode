@@ -656,6 +656,33 @@ fn tool_output_to_content_blocks_preserves_labeled_images() {
     }
 }
 
+/// A queued wake this provider cannot adopt (here: not Claude Code) is
+/// dropped at drain, never read as a prompt; other notices stay.
+#[tokio::test]
+async fn queued_stale_wake_is_dropped_at_drain() {
+    let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let _guard = crate::storage::lock_test_env();
+    let mut agent = Agent::new(provider, registry);
+    let wake = format!(
+        "{} (wake abc123)",
+        jcode_message_types::PROVIDER_WAKE_MESSAGE
+    );
+    for (text, source) in [
+        (wake.as_str(), SoftInterruptSource::BackgroundTask),
+        ("task finished", SoftInterruptSource::BackgroundTask),
+        (wake.as_str(), SoftInterruptSource::User),
+    ] {
+        agent.queue_soft_interrupt(text.to_string(), Vec::new(), false, source);
+    }
+    let injected: Vec<String> = agent
+        .inject_soft_interrupts()
+        .into_iter()
+        .map(|injected| injected.content)
+        .collect();
+    assert_eq!(injected, vec!["task finished".to_string(), wake]);
+}
+
 #[tokio::test]
 async fn queued_soft_interrupt_images_are_injected_as_image_blocks() {
     let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
@@ -2671,6 +2698,14 @@ fn guardrail_notice_absent_for_normal_turns() {
     // Normal turn with visible text: no notice.
     assert!(Agent::provider_guardrail_notice(Some("end_turn"), false, false).is_none());
     assert!(Agent::provider_guardrail_notice(None, false, true).is_none());
+    assert!(
+        Agent::provider_guardrail_notice(
+            Some(jcode_message_types::NO_REPLY_STOP_REASON),
+            true,
+            false
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -2764,6 +2799,17 @@ async fn empty_post_tool_response_is_retried_in_shared_helper() {
     let retried = agent
         .maybe_continue_empty_post_tool_response(true, true, Some("refusal"), &mut attempts)
         .expect("helper must not error");
+    assert!(!retried);
+
+    // A provider's deliberate empty reply is final.
+    let retried = agent
+        .maybe_continue_empty_post_tool_response(
+            true,
+            true,
+            Some(jcode_message_types::NO_REPLY_STOP_REASON),
+            &mut attempts,
+        )
+        .unwrap();
     assert!(!retried);
 
     // Visible output or no recent tool result: no retry.

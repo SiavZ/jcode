@@ -82,6 +82,12 @@ runtime guarantee.
 
 Fires when an agent turn completes (streaming turn path, which covers TUI,
 desktop, swarm workers, and headless sessions, plus one-shot `jcode run`).
+It does not fire for a turn that did no work: one that ended only with a
+deliberate empty reply (stop reason `no_reply`), such as a Claude Code wake
+that cannot show its follow-up yet because Claude Code lacks part of the
+conversation. That turn's `turn_start` has fired, so it has no matching
+`turn_end`. A wake whose follow-up an earlier turn already showed starts no
+turn and fires neither hook.
 
 Extra fields: `JCODE_HOOK_STATUS` (`ok`/`error`), `JCODE_HOOK_DURATION_MS`,
 `JCODE_HOOK_MODEL`, `JCODE_HOOK_LAST_ASSISTANT_TEXT` (first 4000 chars),

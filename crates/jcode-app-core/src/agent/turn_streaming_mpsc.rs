@@ -48,6 +48,8 @@ impl Agent {
             &self.session.id,
             self.graceful_shutdown.clone(),
         );
+        self.last_turn_no_reply = false;
+        let mut message_ended = false;
         let trace = trace_enabled();
         let mut context_limit_retries = 0u32;
         let mut incomplete_continuations = 0u32;
@@ -1064,6 +1066,13 @@ impl Agent {
                         if reason.is_some() {
                             stop_reason = reason;
                         }
+                        // Only a turn whose every response was a deliberate
+                        // empty reply did no work; a quiet wake drained after
+                        // a real reply must not hide that reply.
+                        self.last_turn_no_reply = stop_reason.as_deref()
+                            == Some(jcode_message_types::NO_REPLY_STOP_REASON)
+                            && (!message_ended || self.last_turn_no_reply);
+                        message_ended = true;
                         let _ = event_tx.send(ServerEvent::MessageEnd {
                             stop_reason: stop_reason.clone(),
                         });

@@ -352,6 +352,60 @@ async fn peer_message_queued_as_a_turn_ends_resumes_with_reply_routing() {
     }
 }
 
+/// A Claude Code wake for a session now on another provider starts no turn.
+#[tokio::test]
+async fn provider_wake_skips_a_session_on_another_provider() {
+    let (id, sessions, members, mut receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let before = agent.lock().await.messages().len();
+    let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    super::super::background_tasks::dispatch_provider_turn_started(
+        &crate::bus::ProviderTurnStarted {
+            session_id: id.clone(),
+            message: "Claude Code continued on its own.".into(),
+        },
+        &sessions,
+        &queues,
+        swarm,
+    )
+    .await;
+    let receiver = receiver.as_mut().unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_millis(300), receiver.recv()).await;
+    assert!(event.is_err(), "no turn: {event:?}");
+    assert!(queue.lock().unwrap().is_empty());
+    assert_eq!(agent.lock().await.messages().len(), before);
+}
+
+/// The provider is checked again under the lock that reserves the turn, so a
+/// switch between the first check and the reservation still starts no turn.
+#[tokio::test]
+async fn refused_agent_under_the_reserving_lock_starts_no_turn() {
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let started = run_live_turn_if_idle_and(&id, "wake", &sessions, swarm, |_| false).await;
+    assert_eq!(started, None);
+    assert!(
+        idle_live_agent(&id, &sessions, &members).await.is_some(),
+        "not reserved"
+    );
+}
+
 #[tokio::test]
 async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
@@ -404,6 +458,43 @@ async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     })
     .await
     .expect("the stranded completion must start a follow-up turn");
+}
+
+/// A queued wake with nothing to show (this provider cannot adopt it) is
+/// dropped, not run as a turn.
+#[tokio::test]
+async fn stranded_stale_wake_starts_no_turn() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let before = agent.lock().await.messages().len();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: format!(
+            "{} (wake abc123)",
+            jcode_message_types::PROVIDER_WAKE_MESSAGE
+        ),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm).await;
+    assert!(queue.lock().unwrap().is_empty());
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(agent.lock().await.messages().len(), before, "no turn");
+    assert!(
+        idle_live_agent(&id, &sessions, &members).await.is_some(),
+        "not reserved"
+    );
 }
 
 #[tokio::test]
@@ -460,6 +551,257 @@ async fn stranded_completion_starts_after_the_client_releases_the_finished_turn(
     })
     .await
     .expect("the stranded completion must start a follow-up turn");
+}
+
+/// A client queuing a wake holds the agent mutex, but runs no turn that
+/// would drain it; the runner waits for the mutex instead of giving up.
+#[tokio::test]
+async fn stranded_wake_starts_after_a_client_queued_it_under_the_mutex() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let released = {
+        let lease = agent.lock().await.claim_server_turn().unwrap();
+        lease.released()
+    };
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let forwarding_client = agent.lock().await;
+    let follow_up = spawn_stranded_background_completions_after_release(
+        released,
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-3".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    drop(forwarding_client);
+    follow_up.await.unwrap();
+    assert!(queue.lock().unwrap().is_empty(), "the runner took the wake");
+}
+
+/// A message queued while a request that runs no turn (e.g. saving a
+/// setting) holds the agent mutex is delivered once that request ends.
+#[tokio::test]
+async fn message_queued_behind_a_settings_lock_is_delivered() {
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let settings_request = agent.lock().await;
+    super::super::background_tasks::dispatch_peer_message(
+        &crate::bus::PeerMessageReceived {
+            session_id: id.clone(),
+            notification: "<channel source=\"claude-peers\" from_id=\"p\">hi</channel>".into(),
+        },
+        &sessions,
+        &queues,
+        swarm,
+    )
+    .await;
+    assert_eq!(queue.lock().unwrap().len(), 1);
+    drop(settings_request);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the queued message must be delivered");
+}
+
+/// A runner that finds a finishing turn still holding its lease keeps the
+/// message and looks again once the lease is released.
+#[tokio::test]
+async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    // The finishing turn: past its final drain, still holding its lease.
+    let lease = agent.lock().await.claim_server_turn().unwrap();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-4".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        queue.lock().unwrap().len(),
+        1,
+        "kept while the lease is held"
+    );
+    drop(lease);
+    tokio::time::timeout(std::time::Duration::from_secs(5), runner)
+        .await
+        .expect("the runner retries after the release")
+        .unwrap();
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "the message started a turn"
+    );
+}
+
+/// A runner waiting for a finishing turn never takes the turn gate, so a
+/// client that waited first claims the agent once the turn ends.
+#[tokio::test]
+async fn waiting_runner_does_not_take_the_gate_from_a_client() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let lease = agent.lock().await.claim_server_turn().unwrap();
+    let signal = agent.lock().await.turn_release_signal();
+    let client_agent = Arc::clone(&agent);
+    let client = tokio::spawn(async move {
+        signal.wait().await;
+        client_agent.lock().await.claim_server_turn().is_ok()
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-5".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let _runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    drop(lease);
+    assert!(
+        client.await.unwrap(),
+        "the client claims the ended turn's agent"
+    );
+}
+
+/// A message queued while a runtime mutation (e.g. `/clear` in another
+/// window) holds the agent is delivered once the mutation ends.
+#[tokio::test]
+async fn message_queued_during_a_mutation_is_delivered_after_it() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let mutation = agent.lock().await.claim_runtime_mutation().unwrap();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-6".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let runner = spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        id.clone(),
+        Arc::clone(&agent),
+        swarm,
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(queue.lock().unwrap().len(), 1, "kept during the mutation");
+    drop(mutation);
+    tokio::time::timeout(std::time::Duration::from_secs(5), runner)
+        .await
+        .expect("the runner retries after the mutation")
+        .unwrap();
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "the message started a turn"
+    );
+}
+
+/// While a user message replaces a cancelled usage-limit retry, automatic
+/// turns stay refused, so a queued message cannot take the agent first.
+#[tokio::test]
+async fn queued_message_waits_while_a_prompt_replaces_a_retry() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let ticket = super::super::usage_limit_resume::register_pending_resume(&id);
+    let replacement = super::super::usage_limit_resume::cancel_pending_resume_for_replacement(&id)
+        .expect("the parked retry is cancelled");
+    drop(ticket);
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-7".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm.clone()).await;
+    assert_eq!(queue.lock().unwrap().len(), 1, "refused while replacing");
+    drop(replacement);
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm).await;
+    assert!(
+        queue.lock().unwrap().is_empty(),
+        "admitted once the prompt claimed"
+    );
 }
 
 /// A completion retried while a client turn released the agent mutex but

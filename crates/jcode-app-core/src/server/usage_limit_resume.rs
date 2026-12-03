@@ -359,6 +359,47 @@ pub(super) fn resume_after_account_change(
     }
 }
 
+/// Sessions whose cancelled retry a user message is replacing, counted per
+/// guard so one message's guard cannot end another's reservation.
+static REPLACING: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Default::default);
+
+/// Held from cancelling a parked retry for a user message until that message
+/// has claimed its turn. Automatic turns stay refused meanwhile, as during
+/// the wait, so none takes the agent first.
+pub(super) struct Replacement(String);
+
+impl Drop for Replacement {
+    fn drop(&mut self) {
+        let mut replacing = REPLACING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(count) = replacing.get_mut(&self.0) {
+            *count -= 1;
+            if *count == 0 {
+                replacing.remove(&self.0);
+            }
+        }
+    }
+}
+
+/// [`cancel_pending_resume`] for a user message that takes the turn over.
+pub(super) fn cancel_pending_resume_for_replacement(session_id: &str) -> Option<Replacement> {
+    *REPLACING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .entry(session_id.to_string())
+        .or_default() += 1;
+    let replacement = Replacement(session_id.to_string());
+    cancel_pending_resume(session_id).then_some(replacement)
+}
+
+pub(super) fn replacement_pending(session_id: &str) -> bool {
+    REPLACING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .contains_key(session_id)
+}
+
 pub(super) fn has_pending_resume(session_id: &str) -> bool {
     PENDING
         .lock()
@@ -877,6 +918,19 @@ async fn resume_turn_after_usage_limit_inner(
             _ = ticket.token.cancelled() => return ResumeOutcome::Superseded,
             guard = Arc::clone(&agent).lock_owned() => guard,
         };
+        // A wake turn adopts output only Claude Code holds. After a provider
+        // switch during the wait, resuming would send the wake to the new
+        // model as a prompt, so the turn ends having done nothing.
+        if guard.pending_input_has_wake() && !super::background_tasks::on_claude_code(&guard) {
+            if let Err(error) = clear_current_wait(session_id, &generation) {
+                crate::logging::warn(&format!("Could not clear a dropped wake's wait: {error:#}"));
+            }
+            guard.end_turn_without_reply();
+            return ResumeOutcome::Completed {
+                guard,
+                completion_report: None,
+            };
+        }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,
             ResumeKind::ProviderOverload => overload_used += 1,

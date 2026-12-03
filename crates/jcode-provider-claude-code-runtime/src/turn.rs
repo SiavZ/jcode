@@ -29,7 +29,7 @@ pub enum TurnEnd {
     /// Cancelled before the prompt was sent: nothing reached the child, so the
     /// caller must not advance the seen-history checkpoint.
     CancelledBeforeSend,
-    /// A rejected rate limit parked the turn; it was interrupted.
+    /// Claude Code rejected the turn for a usage limit.
     RateLimited,
     /// The child exited before the turn finished. Carries recent stderr.
     Exited(String),
@@ -42,6 +42,9 @@ pub struct TurnOutcome {
     pub produced_output: bool,
     /// Whether the child is still usable for the next turn.
     pub child_usable: bool,
+    /// The prompt never started: unsent, or still queued or unacknowledged
+    /// when the turn ended.
+    pub prompt_unseen: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
@@ -50,7 +53,8 @@ pub struct TurnOutcome {
 /// Inputs of one turn.
 pub struct TurnRequest<'a> {
     pub child: &'a Arc<ChildHandle>,
-    pub user_line: Value,
+    /// `None` adopts a turn Claude Code started on its own instead of prompting.
+    pub user_line: Option<Value>,
     pub turn_uuid: String,
     pub tools: &'a [ToolDefinition],
     pub permission_mode: &'a str,
@@ -82,32 +86,67 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     } = req;
 
     let (line_tx, mut line_rx) = mpsc::unbounded_channel();
-    child.attach_turn(line_tx);
     child.set_tools(tools);
+    let self_started = child.attach_turn(line_tx);
+    let adopt_only = user_line.is_none();
+    // The prompt whose result ends this turn; an adopting turn takes any.
+    let owner = (!adopt_only).then_some(turn_uuid.as_str());
     // Drop results left over from an earlier, cancelled turn.
     while results.try_recv().is_ok() {}
 
-    let mut translator = Translator::new(login_hint, Some(turn_uuid.clone()));
+    // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
+    let mut translator =
+        Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()));
+    // Shows Claude Code's own turns while we prompt; its error state (auth,
+    // limits) must not leak into our turn's.
+    let mut foreign_translator = Translator::new(login_hint, None);
+    // Text of such a turn was shown last, so ours starts a new paragraph.
+    let mut after_foreign_text = false;
     let mut queued = false;
+    // Claude Code acknowledges each prompt (`command_lifecycle`) before its
+    // output; once it has shown it does, lines before ours is acknowledged
+    // belong to a turn it started on its own.
+    let mut acknowledged = adopt_only || !child.acknowledges_prompts();
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
     let mut native_history = NativeHistory::default();
 
     // The consumer may have cancelled while we waited for the turn lock or for
     // the CLI to start. Never send a cancelled prompt into the native session.
+    // Nothing left to adopt (a prompt already showed it): end quietly, so the
+    // wake counts as seen and is never sent to Claude Code.
+    if adopt_only && !self_started {
+        let _ = out
+            .send(Ok(StreamEvent::MessageEnd {
+                stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
+            }))
+            .await;
+        process::detach_turn(child, &mut line_rx).await;
+        return TurnOutcome {
+            end: TurnEnd::Finished,
+            produced_output: false,
+            prompt_unseen: false,
+            child_usable: true,
+            session_id: None,
+            native_history,
+        };
+    }
     if out.is_closed() {
-        child.detach_turn();
+        process::detach_turn(child, &mut line_rx).await;
         return TurnOutcome {
             end: TurnEnd::CancelledBeforeSend,
             produced_output: false,
+            prompt_unseen: false,
             child_usable: true,
             session_id: None,
             native_history,
         };
     }
 
-    if let Err(err) = child.send(&user_line).await {
-        child.detach_turn();
+    if let Some(user_line) = &user_line
+        && let Err(err) = child.send(user_line).await
+    {
+        process::detach_turn(child, &mut line_rx).await;
         let tail = child.stderr_tail();
         return TurnOutcome {
             end: TurnEnd::Exited(if tail.is_empty() {
@@ -116,6 +155,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 tail
             }),
             produced_output: false,
+            prompt_unseen: true,
             child_usable: false,
             session_id: None,
             native_history,
@@ -131,8 +171,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             biased;
             _ = out.closed() => break TurnEnd::Cancelled,
             event = line_rx.recv() => {
-                let line = match event {
-                    Some(ChildEvent::Line(line)) => line,
+                let (line, self_started_line) = match event {
+                    Some(ChildEvent::Line(line)) => (line, false),
+                    Some(ChildEvent::SelfStarted(line)) => (line, true),
                     Some(ChildEvent::Exited(tail)) => break TurnEnd::Exited(tail),
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
@@ -140,11 +181,17 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
+                    child.note_prompt_acknowledged();
+                    acknowledged = true;
                     queued = line["state"] == "queued";
                     continue;
                 }
-                if queued {
-                    process::answer_idle(child, &line).await;
+                // That turn's work is shown and its tool requests answered,
+                // but its end is not ours unless this turn only adopts it. A
+                // result that names our prompt is ours whatever its tag.
+                let foreign = (queued || !acknowledged || (self_started_line && !adopt_only))
+                    && !names_turn(&line, &turn_uuid);
+                if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
@@ -157,7 +204,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     }
                     continue;
                 }
-                let outcome = translator.handle(&line);
+                let outcome = if foreign {
+                    foreign_translator.handle(&line)
+                } else {
+                    translator.handle(&line)
+                };
                 if let Some(limits) = outcome.rate_limits {
                     on_rate_limits(limits);
                 }
@@ -170,13 +221,27 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     events.push(StreamEvent::SessionId(session_id));
                 }
                 events.extend(outcome.events);
+                // The server ends a request at an error, so one from Claude
+                // Code's own turn must not reach ours.
+                if foreign {
+                    events.retain(|event| !matches!(event, StreamEvent::Error { .. }));
+                }
+                let has_text = events.iter().any(|e| matches!(e, StreamEvent::TextDelta(_)));
+                if has_text && !foreign && after_foreign_text {
+                    events.insert(0, StreamEvent::TextDelta("\n\n".into()));
+                }
+                if has_text {
+                    after_foreign_text = foreign;
+                }
                 if !emit_all(out, events, &mut native_history).await {
                     break TurnEnd::Cancelled;
                 }
-                if outcome.rate_limit_rejected {
+                // A rejection of Claude Code's own turn; ours, still queued,
+                // gets its own.
+                if outcome.rate_limit_rejected && !foreign {
                     break TurnEnd::RateLimited;
                 }
-                if outcome.turn_finished {
+                if outcome.turn_finished && !foreign {
                     break TurnEnd::Finished;
                 }
             }
@@ -198,13 +263,66 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     };
 
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
-    if matches!(end, TurnEnd::Cancelled | TurnEnd::RateLimited) {
-        child_usable = interrupt(child, &mut line_rx, &mut pending_tools, permission_mode).await;
+    // A prompt still waiting behind Claude Code's own turn owns only a result
+    // that names it; the unnamed one belongs to that turn.
+    let waiting = owner.is_some() && (queued || !acknowledged);
+    if end == TurnEnd::RateLimited {
+        // Claude Code ends a rejected turn itself. An interrupt would put a
+        // false "[Request interrupted by user]" in its transcript, which the
+        // model reads on the next turn (e.g. a reload's continuation).
+        child_usable = match await_result(
+            child,
+            &mut line_rx,
+            permission_mode,
+            owner,
+            waiting,
+            LIMIT_RESULT_WAIT,
+        )
+        .await
+        {
+            Some(usable) => usable,
+            None => {
+                interrupt(
+                    child,
+                    &mut line_rx,
+                    &mut pending_tools,
+                    permission_mode,
+                    owner,
+                    waiting,
+                )
+                .await
+            }
+        };
+    } else if end == TurnEnd::Cancelled {
+        child_usable = interrupt(
+            child,
+            &mut line_rx,
+            &mut pending_tools,
+            permission_mode,
+            owner,
+            waiting,
+        )
+        .await;
     }
-    child.detach_turn();
+    // A background subagent's jcode tool call can still be open when the
+    // turn ends. Late results are dropped by the next turn, so answer every
+    // call now or Claude Code waits on it forever.
+    while let Ok(result) = results.try_recv() {
+        answer_tool_call(child, &mut pending_tools, result).await;
+    }
+    refuse_pending_tools(
+        child,
+        &mut pending_tools,
+        "The jcode turn that requested this tool has ended.",
+    )
+    .await;
+    process::detach_turn(child, &mut line_rx).await;
     TurnOutcome {
         end,
-        produced_output: translator.produced_output(),
+        // Shown output of Claude Code's own turn counts: a retry would store
+        // a checkpoint without it.
+        produced_output: translator.produced_output() || foreign_translator.produced_output(),
+        prompt_unseen: waiting,
         child_usable,
         session_id: reported_session,
         native_history,
@@ -359,24 +477,63 @@ async fn answer_tool_call(
     }
 }
 
+/// Whether a `result` line ends the prompt `turn_uuid`.
+fn names_turn(line: &Value, turn_uuid: &str) -> bool {
+    line["user_message_uuids"]
+        .as_array()
+        .is_some_and(|uuids| uuids.iter().any(|u| u.as_str() == Some(turn_uuid)))
+}
+
+/// How long a usage-limited turn waits for the CLI to end it itself (the real
+/// CLI does within milliseconds) before jcode interrupts it.
+const LIMIT_RESULT_WAIT: Duration = Duration::from_secs(1);
+
+/// Whether a `result` line ends the turn of prompt `owner` (`None`: any turn).
+/// Once the CLI has named a prompt on a result, one naming none is the CLI's
+/// own follow-up turn, never a prompt's.
+fn result_is_ours(child: &ChildHandle, line: &Value, owner: Option<&str>) -> bool {
+    let uuids = line["user_message_uuids"]
+        .as_array()
+        .filter(|uuids| !uuids.is_empty());
+    if uuids.is_some() {
+        child.note_labelled_result();
+    }
+    match (owner, uuids) {
+        (None, _) => true,
+        (Some(owner), Some(uuids)) => uuids.iter().any(|u| u.as_str() == Some(owner)),
+        (Some(_), None) => !child.labels_results(),
+    }
+}
+
+/// Answer every bridged jcode tool call still open with an error.
+async fn refuse_pending_tools(
+    child: &Arc<ChildHandle>,
+    pending_tools: &mut PendingTools,
+    reason: &str,
+) {
+    for (call_id, (control_id, jsonrpc_id)) in pending_tools.drain() {
+        let reply = control::control_success(
+            &control_id,
+            control::mcp_response_body(control::mcp_tool_result(
+                &jsonrpc_id,
+                &NativeToolResult::error(call_id, reason.into()),
+            )),
+        );
+        let _ = child.send(&reply).await;
+    }
+}
+
 /// Stop the running turn. Returns whether the child can be reused.
 async fn interrupt(
     child: &Arc<ChildHandle>,
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
     pending_tools: &mut PendingTools,
     permission_mode: &str,
+    owner: Option<&str>,
+    waiting: bool,
 ) -> bool {
     // Unblock tool calls jcode will no longer answer.
-    for (call_id, (control_id, jsonrpc_id)) in pending_tools.drain() {
-        let reply = control::control_success(
-            &control_id,
-            control::mcp_response_body(control::mcp_tool_result(
-                &jsonrpc_id,
-                &NativeToolResult::error(call_id, "Cancelled by the user.".into()),
-            )),
-        );
-        let _ = child.send(&reply).await;
-    }
+    refuse_pending_tools(child, pending_tools, "Cancelled by the user.").await;
     let request_id = format!("jcode-interrupt-{}", uuid::Uuid::new_v4());
     if child
         .send(&control::control_request(
@@ -389,12 +546,68 @@ async fn interrupt(
         child.shutdown().await;
         return false;
     }
-    let deadline = tokio::time::Instant::now() + INTERRUPT_GRACE;
+    match await_result(
+        child,
+        line_rx,
+        permission_mode,
+        owner,
+        waiting,
+        INTERRUPT_GRACE,
+    )
+    .await
+    {
+        Some(usable) => usable,
+        None => {
+            jcode_base::logging::warn(
+                "Claude Code: turn did not stop after interrupt; restarting the CLI",
+            );
+            child.shutdown().await;
+            false
+        }
+    }
+}
+
+/// Wait up to `grace` for the `result` of `owner`'s turn (any turn's when
+/// `None`), refusing new requests meanwhile. While `waiting` (the prompt is
+/// queued or unacknowledged), only a result naming it counts. `Some(usable)`
+/// when the turn ended or the child exited, `None` on timeout.
+async fn await_result(
+    child: &Arc<ChildHandle>,
+    line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
+    permission_mode: &str,
+    owner: Option<&str>,
+    mut waiting: bool,
+    grace: Duration,
+) -> Option<bool> {
+    let deadline = tokio::time::Instant::now() + grace;
     loop {
         match tokio::time::timeout_at(deadline, line_rx.recv()).await {
-            Ok(Some(ChildEvent::Line(line))) => {
+            // A held self-started turn's result is not a prompt's.
+            Ok(Some(ChildEvent::SelfStarted(line)))
+                if owner.is_some() && line["type"] == "result" => {}
+            Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
                 match line.get("type").and_then(Value::as_str) {
-                    Some("result") => return true,
+                    Some("result")
+                        if result_is_ours(child, &line, owner)
+                            && (!waiting || owner.is_some_and(|uuid| names_turn(&line, uuid))) =>
+                    {
+                        return Some(true);
+                    }
+                    Some("command_lifecycle")
+                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
+                            && (line["state"] == "started" || line["state"] == "queued") =>
+                    {
+                        child.note_prompt_acknowledged();
+                        waiting = line["state"] == "queued";
+                    }
+                    // A prompt still queued behind Claude Code's own turn may
+                    // be dropped with no result of its own.
+                    Some("command_lifecycle")
+                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
+                            && line["state"] == "cancelled" =>
+                    {
+                        return Some(true);
+                    }
                     Some("control_request") => {
                         // Deny anything new while the turn winds down.
                         let mut ignored = HashMap::new();
@@ -423,14 +636,8 @@ async fn interrupt(
                     _ => {}
                 }
             }
-            Ok(Some(ChildEvent::Exited(_))) | Ok(None) => return false,
-            Err(_) => {
-                jcode_base::logging::warn(
-                    "Claude Code: turn did not stop after interrupt; restarting the CLI",
-                );
-                child.shutdown().await;
-                return false;
-            }
+            Ok(Some(ChildEvent::Exited(_))) | Ok(None) => return Some(false),
+            Err(_) => return None,
         }
     }
 }

@@ -200,6 +200,89 @@ pub(super) async fn start_processing_message(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
 ) {
+    start_processing_turn(
+        message,
+        client_session_id,
+        state,
+        agent,
+        client_event_tx,
+        processing_done_tx,
+        client_terminal_env,
+        swarm,
+        None,
+    )
+    .await;
+}
+
+/// Start a runner that delivers the session's queued messages once it can.
+pub(super) fn spawn_queue_drain(
+    session_id: &str,
+    agent: &Arc<Mutex<Agent>>,
+    swarm: &SwarmStatusRefs<'_>,
+) {
+    crate::server::live_turn::spawn_stranded_background_completions_after_release(
+        std::future::ready(()),
+        session_id.to_string(),
+        Arc::clone(agent),
+        crate::server::live_turn::LiveTurnSwarmContext::new(
+            swarm.members,
+            swarm.swarms_by_id,
+            swarm.event_history,
+            swarm.event_counter,
+            swarm.event_tx,
+        ),
+    );
+}
+
+/// `claimed`: a turn lease the caller took over from a cancelled retry;
+/// `replacement`: the guard from cancelling it, held until the claim.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn start_processing_message_with_lease(
+    message: ProcessingMessage,
+    client_session_id: &str,
+    state: &mut ProcessingState<'_>,
+    agent: &Arc<Mutex<Agent>>,
+    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    processing_done_tx: &mpsc::UnboundedSender<ProcessingCompletion>,
+    client_terminal_env: Vec<(String, String)>,
+    swarm: &SwarmStatusRefs<'_>,
+    claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<super::super::usage_limit_resume::Replacement>,
+) {
+    start_processing_turn(
+        message,
+        client_session_id,
+        state,
+        agent,
+        client_event_tx,
+        processing_done_tx,
+        client_terminal_env,
+        swarm,
+        claimed,
+    )
+    .await;
+    let replaced = replacement.is_some();
+    // Before any drain: a drain refuses to run while a replacement is pending.
+    drop(replacement);
+    // Rejected (e.g. an unknown skill): the cancelled retry ran no final
+    // drain, so what it queued, such as a wake, still needs one.
+    if replaced && !*state.client_is_processing {
+        spawn_queue_drain(client_session_id, agent, swarm);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn start_processing_turn(
+    message: ProcessingMessage,
+    client_session_id: &str,
+    state: &mut ProcessingState<'_>,
+    agent: &Arc<Mutex<Agent>>,
+    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    processing_done_tx: &mpsc::UnboundedSender<ProcessingCompletion>,
+    client_terminal_env: Vec<(String, String)>,
+    swarm: &SwarmStatusRefs<'_>,
+    claimed: Option<crate::agent::TurnLease>,
+) {
     let ProcessingMessage {
         jarvis_voice,
         id,
@@ -231,9 +314,17 @@ pub(super) async fn start_processing_message(
     // Serialize recovery acceptance with the agent lock across connections.
     // A stale History frame may submit the same reminder after its first turn.
     let mut agent_guard = agent.lock().await;
-    let turn_lease = match agent_guard.claim_server_turn() {
-        Ok(lease) => lease,
-        Err(error) => {
+    let wake = images.is_empty() && jcode_message_types::is_provider_wake(&content);
+    let turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
+        // Checked after the claim: a prompt replacing a cancelled retry may
+        // have just freed the gate for itself and not yet taken it.
+        Ok(lease)
+            if !(wake
+                && super::super::usage_limit_resume::replacement_pending(client_session_id)) =>
+        {
+            lease
+        }
+        Err(error) if !wake => {
             let _ = client_event_tx.send(ServerEvent::Error {
                 server_resumes: false,
                 id,
@@ -242,7 +333,29 @@ pub(super) async fn start_processing_message(
             });
             return;
         }
+        // A wake forwarded as another turn ends, or while a prompt replaces a
+        // retry, joins the queue; the runner started at release delivers it.
+        claim => {
+            drop(claim);
+            agent_guard.queue_soft_interrupt(
+                content,
+                Vec::new(),
+                false,
+                SoftInterruptSource::BackgroundTask,
+            );
+            // The holder may be no turn (a mutation such as `/clear`) that
+            // would drain it at release.
+            spawn_queue_drain(client_session_id, agent, swarm);
+            let _ = client_event_tx.send(ServerEvent::Done { id });
+            return;
+        }
     };
+    // The dispatcher's check ran unlocked; a provider switch since then must
+    // not turn a forwarded wake into a prompt for another model.
+    if wake && agent_guard.provider_handle().is_stale_wake(&content) {
+        let _ = client_event_tx.send(ServerEvent::Done { id });
+        return;
+    }
     let reminder_already_delivered = match system_reminder.as_deref() {
         Some(reminder) => {
             match super::super::reload_recovery::is_delivered_continuation(
@@ -426,8 +539,11 @@ pub(super) async fn start_processing_message(
                 id, error
             )),
         }
-        let (completion_report, push_body, push_title, push_dir) = {
+        let (completion_report, push_body, push_title, push_dir, quiet) = {
             let agent = report_agent.lock().await;
+            // A deliberate empty reply, or a wake dropped before it ran, did
+            // no work: settle without a report, as daemon-owned turns do.
+            let quiet = result.is_ok() && agent.last_turn_no_reply();
             (
                 agent.recent_assistant_output_tail_after(start_message_index),
                 agent
@@ -435,6 +551,7 @@ pub(super) async fn start_processing_message(
                     .unwrap_or_default(),
                 agent.session_display_title_or_name(),
                 agent.working_dir().map(str::to_string),
+                quiet,
             )
         };
         crate::agents_status::turn_finished(
@@ -449,6 +566,7 @@ pub(super) async fn start_processing_message(
         // swarm worker sessions (their coordinator reports instead).
         if !owned_worker && !crate::mobile_push::take_cancelled(&push_session_id) {
             match &result {
+                Ok(()) if quiet => {}
                 Ok(())
                     if crate::mobile_push::should_push_turn_done(
                         &push_session_id,
@@ -494,6 +612,7 @@ pub(super) async fn start_processing_message(
             &result,
             completion_report.clone(),
             stop_reason,
+            quiet,
             &tx,
             &completion_swarm,
         )
@@ -526,6 +645,7 @@ pub(in crate::server) async fn complete_client_turn(
     result: &Result<()>,
     completion_report: Option<String>,
     stop_reason: crate::protocol::TurnStopReason,
+    quiet: bool,
     tx: &mpsc::UnboundedSender<ServerEvent>,
     swarm: &crate::server::live_turn::LiveTurnSwarmContext,
 ) {
@@ -554,19 +674,31 @@ pub(in crate::server) async fn complete_client_turn(
                     server_resumes: false,
                 },
             };
-            record_processing_completion(
-                Some(session_id),
-                result,
-                completion_report,
-                &SwarmStatusRefs {
-                    members: &swarm.members,
-                    swarms_by_id: &swarm.swarms_by_id,
-                    event_history: &swarm.event_history,
-                    event_counter: &swarm.event_counter,
-                    event_tx: &swarm.event_tx,
-                },
-            )
-            .await;
+            if quiet {
+                crate::server::swarm::settle_quiet_member_turn(
+                    session_id,
+                    &swarm.members,
+                    &swarm.swarms_by_id,
+                    Some(&swarm.event_history),
+                    Some(&swarm.event_counter),
+                    Some(&swarm.event_tx),
+                )
+                .await;
+            } else {
+                record_processing_completion(
+                    Some(session_id),
+                    result,
+                    completion_report,
+                    &SwarmStatusRefs {
+                        members: &swarm.members,
+                        swarms_by_id: &swarm.swarms_by_id,
+                        event_history: &swarm.event_history,
+                        event_counter: &swarm.event_counter,
+                        event_tx: &swarm.event_tx,
+                    },
+                )
+                .await;
+            }
             let _ = tx.send(terminal_event);
         })
         .await;
@@ -857,6 +989,21 @@ pub(super) fn send_pending_account_notices(
             let _ = client_event_tx.send(notice);
         }
     }
+}
+
+/// A Claude Code wake forwarded while a turn waits for a usage-limit reset,
+/// or while a user message replaces that retry, joins the queue: as a prompt
+/// it would cancel the retry or take the turn from that message.
+pub(super) fn queue_wake_for_parked_turn(control: &SessionControlHandle, content: &str) -> bool {
+    jcode_message_types::is_provider_wake(content)
+        && (super::super::usage_limit_resume::has_pending_resume(&control.session_id)
+            || super::super::usage_limit_resume::replacement_pending(&control.session_id))
+        && control.queue_soft_interrupt(
+            content.to_string(),
+            Vec::new(),
+            false,
+            SoftInterruptSource::BackgroundTask,
+        )
 }
 
 #[allow(clippy::too_many_arguments)]

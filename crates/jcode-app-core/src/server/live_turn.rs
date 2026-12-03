@@ -109,6 +109,7 @@ fn member_accepts_explicit_turn(member: &SwarmMember) -> bool {
         member.status.as_str(),
         "stopped" | "completed" | "done" | "suspended" | "paused"
     ) && !super::usage_limit_resume::has_pending_resume(&member.session_id)
+        && !super::usage_limit_resume::replacement_pending(&member.session_id)
 }
 
 /// An explicit resume sweep continues unanswered work, never an empty or
@@ -411,6 +412,12 @@ async fn spawn_reserved_live_turn(
             }
             Ok(()) => (Ok(()), completion_report, Some(agent)),
         };
+        // A deliberate empty reply (a stale provider wake, also one dropped
+        // at a usage-limit resume) did no work.
+        let quiet = result.is_ok()
+            && reservation
+                .as_ref()
+                .is_some_and(|agent| agent.last_turn_no_reply());
         // Keep the reservation until after the terminal status is published.
         // Releasing it earlier lets a follow-up wake reserve the agent and
         // publish `running`, which this turn's later `ready`/`failed` would
@@ -432,11 +439,12 @@ async fn spawn_reserved_live_turn(
                 })
                 .await;
         }
-        complete_live_turn(
+        finish_live_turn(
             &session_id,
             &publication,
             result,
             completion_report,
+            quiet,
             stop_reason,
             &event_tx,
             &swarm,
@@ -458,12 +466,39 @@ async fn spawn_reserved_live_turn(
     true
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn complete_live_turn(
     session_id: &str,
     publication: &super::swarm::TurnPublication,
     result: Result<(), (anyhow::Error, Option<u64>)>,
     completion_report: Option<String>,
+    stop_reason: crate::protocol::TurnStopReason,
+    event_tx: &tokio::sync::mpsc::UnboundedSender<ServerEvent>,
+    swarm: &LiveTurnSwarmContext,
+) {
+    finish_live_turn(
+        session_id,
+        publication,
+        result,
+        completion_report,
+        false,
+        stop_reason,
+        event_tx,
+        swarm,
+    )
+    .await;
+}
+
+/// `quiet`: the turn was a deliberate empty reply, so the member returns to
+/// `ready` keeping its last report, and no owner is notified.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn finish_live_turn(
+    session_id: &str,
+    publication: &super::swarm::TurnPublication,
+    result: Result<(), (anyhow::Error, Option<u64>)>,
+    completion_report: Option<String>,
+    quiet: bool,
     stop_reason: crate::protocol::TurnStopReason,
     event_tx: &tokio::sync::mpsc::UnboundedSender<ServerEvent>,
     swarm: &LiveTurnSwarmContext,
@@ -491,6 +526,18 @@ pub(super) async fn complete_live_turn(
                 assignment.complete(result.is_ok(), error.as_deref()).await;
             }
             match result {
+                Ok(()) if quiet => {
+                    super::swarm::settle_quiet_member_turn(
+                        session_id,
+                        &swarm.members,
+                        &swarm.swarms_by_id,
+                        Some(&swarm.event_history),
+                        Some(&swarm.event_counter),
+                        Some(&swarm.event_tx),
+                    )
+                    .await;
+                    let _ = event_tx.send(ServerEvent::Done { id: 0 });
+                }
                 Ok(()) => {
                     update_member_status_with_report(
                         session_id,
@@ -578,6 +625,36 @@ pub(super) async fn run_live_turn_if_idle(
     .await
 }
 
+/// Like [`run_live_turn_if_idle`], for an agent `accepts` approves, checked
+/// under the lock that reserves the turn. `None` when it refused the agent.
+pub(super) async fn run_live_turn_if_idle_and(
+    session_id: &str,
+    message: &str,
+    sessions: &SessionAgents,
+    swarm: LiveTurnSwarmContext,
+    accepts: impl Fn(&Agent) -> bool,
+) -> Option<bool> {
+    let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
+        return Some(false);
+    };
+    if !accepts(&agent) {
+        return None;
+    }
+    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
+    Some(
+        spawn_tracked_live_turn(
+            session_id,
+            agent,
+            message.to_string(),
+            None,
+            None,
+            detail,
+            swarm,
+        )
+        .await,
+    )
+}
+
 /// A background completion or peer message arriving after the last interrupt
 /// drain, while the turn still holds the agent, is queued, and nothing drains
 /// it until the user prompts. Once the turn has released the agent, start the
@@ -590,11 +667,22 @@ pub(super) fn run_stranded_background_completions(
     agent: Arc<tokio::sync::Mutex<Agent>>,
     swarm: LiveTurnSwarmContext,
 ) -> futures::future::BoxFuture<'static, ()> {
-    use jcode_agent_runtime::SoftInterruptSource;
     Box::pin(async move {
         let Ok(agent) = agent.try_lock_owned() else {
             return; // Its holder's turn drains the queue.
         };
+        run_stranded_locked(session_id, agent, swarm).await;
+    })
+}
+
+/// Returns true when a queued message could not start a turn and was kept.
+fn run_stranded_locked(
+    session_id: String,
+    agent: tokio::sync::OwnedMutexGuard<Agent>,
+    swarm: LiveTurnSwarmContext,
+) -> futures::future::BoxFuture<'static, bool> {
+    use jcode_agent_runtime::SoftInterruptSource;
+    Box::pin(async move {
         // A session refusing automatic turns (e.g. a pending usage-limit
         // resume), or one that moved elsewhere or is a stale copy, keeps them
         // queued for whichever copy can run them.
@@ -606,20 +694,25 @@ pub(super) fn run_stranded_background_completions(
                 .get(&session_id)
                 .is_some_and(member_accepts_automatic_turn)
         {
-            return;
+            return false;
         }
         let queue = agent.soft_interrupt_queue();
         let stranded = {
             let Ok(mut pending) = queue.lock() else {
-                return;
+                return false;
             };
+            // A wake whose output a turn already showed has nothing to run.
+            pending.retain(|message| {
+                !(matches!(message.source, SoftInterruptSource::BackgroundTask)
+                    && agent.provider_handle().is_stale_wake(&message.content))
+            });
             let Some(index) = pending.iter().position(|message| {
                 matches!(
                     message.source,
                     SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
                 )
             }) else {
-                return;
+                return false;
             };
             // The new turn drains the rest at its next safe point, keeping
             // each peer's envelope and display entry separate.
@@ -644,6 +737,7 @@ pub(super) fn run_stranded_background_completions(
             // Not runnable now: keep them queued, ahead of anything newer.
             pending.insert(0, stranded);
         }
+        !started
     })
 }
 
@@ -660,7 +754,21 @@ pub(super) fn spawn_stranded_background_completions_after_release(
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         released.await;
-        run_stranded_background_completions(session_id, agent, swarm).await;
+        loop {
+            // Waits for the mutex: its holder may be no turn at all (a client
+            // queuing a wake), so nothing else would drain what it queued.
+            let guard = Arc::clone(&agent).lock_owned().await;
+            let release = guard.server_turn_observer().active_released();
+            if !run_stranded_locked(session_id.clone(), guard, swarm.clone()).await {
+                return;
+            }
+            // A finishing turn still holds its lease and may have run its
+            // final drain already; look again once it lets go.
+            let Some(release) = release else {
+                return;
+            };
+            release.await;
+        }
     })
 }
 

@@ -7,6 +7,8 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 struct TurnState {
     latest: u64,
     active: Option<TurnIdentity>,
+    /// Resolves once the gate's holder (a turn or a mutation) releases it.
+    active_released: Option<tokio::sync::watch::Receiver<()>>,
 }
 
 /// Read-only runtime identity snapshot, available while the Agent is locked.
@@ -19,6 +21,24 @@ pub(crate) struct TurnObserver {
 impl TurnObserver {
     pub(crate) fn runtime_generation(&self) -> &str {
         &self.generation
+    }
+
+    /// Resolves once the gate's holder now (a turn or a runtime mutation), if
+    /// any, releases it. Unlike [`TurnReleaseSignal`], it never takes the
+    /// gate, so it cannot hand the gate to this waiter ahead of a claimant.
+    pub(crate) fn active_released(
+        &self,
+    ) -> Option<impl std::future::Future<Output = ()> + Send + 'static> {
+        let mut released = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active_released
+            .clone()?;
+        Some(async move {
+            // Errs once the sender is dropped with the reservation.
+            let _ = released.changed().await;
+        })
     }
 
     pub(crate) fn snapshot(&self) -> (u64, Option<TurnIdentity>) {
@@ -81,6 +101,7 @@ impl Drop for Reservation {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.active.as_ref() == Some(&self.identity) {
             state.active = None;
+            state.active_released = None;
         }
     }
 }
@@ -88,6 +109,20 @@ impl Drop for Reservation {
 /// Exclusive bookkeeping capability, deliberately not an execution capability.
 pub(crate) struct RuntimeMutationLease {
     _guard: OwnedMutexGuard<()>,
+    observer: TurnObserver,
+    /// Dropped after the gate guard; its receivers resolve on release.
+    _released: tokio::sync::watch::Sender<()>,
+}
+
+impl Drop for RuntimeMutationLease {
+    fn drop(&mut self) {
+        // Nothing else holds the gate while this lease does.
+        self.observer
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active_released = None;
+    }
 }
 
 /// Non-cloneable execution capability for exactly one runtime and turn.
@@ -105,13 +140,22 @@ pub(crate) struct TurnPublicationPin {
 /// must await this before claiming or it races the stale lease and is rejected.
 pub(crate) struct TurnReleaseSignal {
     gate: Arc<Mutex<()>>,
+    observer: TurnObserver,
 }
 
 impl TurnReleaseSignal {
     /// Acquiring and immediately releasing the gate proves the prior lease was
     /// dropped. Wrap in a timeout: another legitimate turn may hold it.
+    #[cfg(test)]
     pub(crate) async fn wait(self) {
         drop(Arc::clone(&self.gate).lock_owned().await);
+    }
+
+    /// Claim the next turn as the prior lease drops, keeping the gate from
+    /// that moment on so no other claimant takes it first. Wrap in a timeout.
+    pub(crate) async fn claim(self) -> anyhow::Result<TurnLease> {
+        let guard = Arc::clone(&self.gate).lock_owned().await;
+        new_lease(guard, &self.observer)
     }
 }
 
@@ -151,16 +195,26 @@ impl TurnOwnership {
     }
 
     pub(super) fn claim_mutation(&self) -> anyhow::Result<RuntimeMutationLease> {
+        let guard = Arc::clone(&self.gate)
+            .try_lock_owned()
+            .map_err(|_| anyhow::anyhow!("Already processing a message"))?;
+        let released = tokio::sync::watch::Sender::new(());
+        self.observer
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active_released = Some(released.subscribe());
         Ok(RuntimeMutationLease {
-            _guard: Arc::clone(&self.gate)
-                .try_lock_owned()
-                .map_err(|_| anyhow::anyhow!("Already processing a message"))?,
+            _guard: guard,
+            observer: self.observer.clone(),
+            _released: released,
         })
     }
 
     pub(super) fn release_signal(&self) -> TurnReleaseSignal {
         TurnReleaseSignal {
             gate: Arc::clone(&self.gate),
+            observer: self.observer.clone(),
         }
     }
 
@@ -168,28 +222,7 @@ impl TurnOwnership {
         let guard = Arc::clone(&self.gate)
             .try_lock_owned()
             .map_err(|_| anyhow::anyhow!("Already processing a message"))?;
-        let mut state = self
-            .observer
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        state.latest = state
-            .latest
-            .checked_add(1)
-            .ok_or_else(|| anyhow::anyhow!("Turn identity exhausted"))?;
-        let identity = TurnIdentity {
-            runtime_generation: self.observer.runtime_generation().to_owned(),
-            turn_id: state.latest,
-        };
-        state.active = Some(identity.clone());
-        Ok(TurnLease {
-            reservation: Arc::new(Reservation {
-                _guard: guard,
-                observer: self.observer.clone(),
-                identity,
-                released: tokio::sync::watch::Sender::new(()),
-            }),
-        })
+        new_lease(guard, &self.observer)
     }
 
     pub(super) fn validate(&self, lease: &TurnLease) -> anyhow::Result<()> {
@@ -202,6 +235,32 @@ impl TurnOwnership {
         );
         Ok(())
     }
+}
+
+fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Result<TurnLease> {
+    let mut state = observer
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.latest = state
+        .latest
+        .checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("Turn identity exhausted"))?;
+    let identity = TurnIdentity {
+        runtime_generation: observer.runtime_generation().to_owned(),
+        turn_id: state.latest,
+    };
+    state.active = Some(identity.clone());
+    let released = tokio::sync::watch::Sender::new(());
+    state.active_released = Some(released.subscribe());
+    Ok(TurnLease {
+        reservation: Arc::new(Reservation {
+            _guard: guard,
+            observer: observer.clone(),
+            identity,
+            released,
+        }),
+    })
 }
 
 #[cfg(test)]
@@ -298,5 +357,33 @@ mod tests {
             .await
             .expect("release signal must resolve after the lease drops");
         assert!(runtime.claim().is_ok(), "claim succeeds after release");
+    }
+
+    #[tokio::test]
+    async fn claim_on_release_keeps_the_gate_from_other_claimants() {
+        let runtime = Arc::new(TurnOwnership::default());
+        let old = runtime.claim().unwrap();
+        // A rival, like the queue runner, tries to claim as the turn ends.
+        let released = runtime.observer().active_released().unwrap();
+        let rival_runtime = Arc::clone(&runtime);
+        let rival = tokio::spawn(async move {
+            released.await;
+            rival_runtime.claim().is_ok()
+        });
+        let claim = tokio::spawn(runtime.release_signal().claim());
+        tokio::task::yield_now().await;
+        drop(old);
+        let lease = claim.await.unwrap().unwrap();
+        assert!(!rival.await.unwrap(), "the rival found the gate taken");
+        drop(lease);
+    }
+
+    #[test]
+    fn mutation_publishes_its_release() {
+        let runtime = TurnOwnership::default();
+        let mutation = runtime.claim_mutation().unwrap();
+        assert!(runtime.observer().active_released().is_some());
+        drop(mutation);
+        assert!(runtime.observer().active_released().is_none());
     }
 }

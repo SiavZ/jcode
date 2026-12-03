@@ -512,6 +512,11 @@ pub(super) async fn run_reserved_followups(
     event_tx: mpsc::UnboundedSender<ServerEvent>,
 ) -> Result<()> {
     agent.validate_server_turn(lease)?;
+    // A deliberate empty reply did no work. Deciding a follow-up after it
+    // would spend a poke on a turn the policy already judged.
+    if agent.last_turn_no_reply() {
+        return Ok(());
+    }
     let session_id = agent.session_id().to_string();
     initialize_remote_session(&session_id, crate::config::config().features.auto_poke)?;
     // Bound retries by unchanged todo state, not total productive turns. A long

@@ -1290,6 +1290,34 @@ server_resumes: false,
                     .await;
                     continue;
                 }
+                // A forwarded wake whose output a turn already showed, or that
+                // reached a provider other than its own, has nothing to adopt.
+                // One for a turn parked on a usage limit waits for that turn.
+                if images.is_empty()
+                    && session_control
+                        .provider_handle()
+                        .is_some_and(|provider| provider.is_stale_wake(&content))
+                {
+                    let _ = client_event_tx.send(ServerEvent::Done { id });
+                    continue;
+                }
+                if images.is_empty() && queue_wake_for_parked_turn(&session_control, &content) {
+                    // The turn may have ended and drained between the check
+                    // and the enqueue; this drain waits for its release.
+                    spawn_queue_drain(
+                        &client_session_id,
+                        &agent,
+                        &SwarmStatusRefs {
+                            members: &swarm_members,
+                            swarms_by_id: &swarms_by_id,
+                            event_history: &event_history,
+                            event_counter: &event_counter,
+                            event_tx: &swarm_event_tx,
+                        },
+                    );
+                    let _ = client_event_tx.send(ServerEvent::Done { id });
+                    continue;
+                }
                 // The user's message supersedes a server-initiated turn that
                 // is waiting for a usage-limit reset. Cancellation only wakes
                 // that turn's task; it still holds the turn lease until it is
@@ -1297,15 +1325,22 @@ server_resumes: false,
                 // or `start_processing_message` races the stale lease and
                 // rejects the user's message with "Already processing a
                 // message". Bounded, so an unrelated held turn cannot hang us.
-                if super::usage_limit_resume::cancel_pending_resume(&client_session_id) {
+                // A wake is Claude Code's own follow-up; it never supersedes.
+                // The turn is claimed as the old one releases, so an automatic
+                // turn cannot take the agent before this message does.
+                let mut claimed = None;
+                let replacement = if jcode_message_types::is_provider_wake(&content) {
+                    None
+                } else {
+                    super::usage_limit_resume::cancel_pending_resume_for_replacement(&client_session_id)
+                };
+                if replacement.is_some() {
                     let release = agent.lock().await.turn_release_signal();
-                    if tokio::time::timeout(std::time::Duration::from_secs(5), release.wait())
-                        .await
-                        .is_err()
-                    {
-                        crate::logging::warn(&format!(
+                    match tokio::time::timeout(std::time::Duration::from_secs(5), release.claim()).await {
+                        Ok(Ok(lease)) => claimed = Some(lease),
+                        _ => crate::logging::warn(&format!(
                             "Timed out waiting for the superseded turn to release before session {client_session_id}'s message; the claim may be rejected"
-                        ));
+                        )),
                     }
                 }
                 if !client_is_processing {
@@ -1322,7 +1357,7 @@ server_resumes: false,
                     }
                 }
                 let peer_content = content.clone();
-                start_processing_message(
+                start_processing_message_with_lease(
                     ProcessingMessage {
                         jarvis_voice,
                         id,
@@ -1350,6 +1385,8 @@ server_resumes: false,
                         event_counter: &event_counter,
                         event_tx: &swarm_event_tx,
                     },
+                    claimed,
+                    replacement,
                 )
                 .await;
                 // Other windows attached to this session only see the turn's
@@ -3904,8 +3941,9 @@ pub(super) use client_processing::complete_client_turn;
 use client_processing::{
     append_context_message, cancel_processing_message, cancel_soft_interrupts_by_id,
     clear_soft_interrupts, move_tool_to_background, queue_soft_interrupt,
-    reconcile_processing_completions, record_processing_completion, send_pending_account_notices,
-    start_processing_message, try_available_models_snapshot,
+    queue_wake_for_parked_turn, reconcile_processing_completions, record_processing_completion,
+    send_pending_account_notices, spawn_queue_drain, start_processing_message,
+    start_processing_message_with_lease, try_available_models_snapshot,
 };
 
 /// Process a message and stream events (mpsc channel - per-client)
