@@ -317,6 +317,7 @@ impl MultiProvider {
             session_id: RwLock::new(None),
             active: RwLock::new(active),
             startup_notices: RwLock::new(Vec::new()),
+            account_failover: RwLock::new(None),
             initial_provider,
             catalog_scope: next_catalog_scope(),
             routes_memo: Mutex::new(None),

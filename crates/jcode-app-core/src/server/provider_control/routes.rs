@@ -92,6 +92,12 @@ fn apply_set_route(
             != crate::config::CrossProviderFailoverMode::Countdown
         {
             Some("countdown auto-switch is disabled")
+        } else if !crate::provider::account_failover::allows_automatic_switch(
+            &agent.provider_name(),
+            &selection.routed_model_spec(),
+            crate::provider::account_failover::session_enabled(agent.session_for_split()),
+        ) {
+            Some("same-provider account failover is disabled for this window")
         } else if !automatic_failover_source_is_pool_member(agent) {
             Some("source account is not in the auto-switch group")
         } else if !crate::provider::MultiProvider::is_failover_route_pool_approved(

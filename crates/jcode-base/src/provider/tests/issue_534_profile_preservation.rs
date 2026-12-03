@@ -58,6 +58,7 @@ input = ["text"]
             session_id: RwLock::new(None),
             active: RwLock::new(ActiveProvider::Claude),
             startup_notices: RwLock::new(Vec::new()),
+            account_failover: RwLock::new(None),
             initial_provider: None,
             catalog_scope: next_catalog_scope(),
             routes_memo: std::sync::Mutex::new(None),

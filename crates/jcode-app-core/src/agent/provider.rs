@@ -1,6 +1,15 @@
 use super::*;
 
 impl Agent {
+    pub(crate) fn set_account_failover(&mut self, enabled: Option<bool>) -> Result<()> {
+        self.ensure_session_lease()?;
+        crate::provider::account_failover::set_window_policy(
+            self.provider.as_ref(),
+            &mut self.session,
+            enabled,
+        )
+    }
+
     pub fn set_premium_mode(&self, mode: crate::provider::copilot::PremiumMode) {
         self.provider.set_premium_mode(mode);
     }

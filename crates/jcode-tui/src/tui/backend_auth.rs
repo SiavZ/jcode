@@ -2,6 +2,15 @@
 use super::*;
 
 impl RemoteConnection {
+    pub async fn set_window_account_failover(&mut self, action: &str) -> Result<u64> {
+        let id = self
+            .runtime_command("ssh_account", vec!["failover".into(), action.into()])
+            .await?;
+        self.pending_runtime_commands
+            .insert(id, RuntimeControlKind::WindowAccounts);
+        Ok(id)
+    }
+
     pub fn request_window_accounts(&mut self) -> u64 {
         let id = self.next_request_id;
         self.next_request_id += 1;

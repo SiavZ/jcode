@@ -5,6 +5,8 @@ pub(in crate::tui::app) struct WindowAccountControls {
     pub(in crate::tui::app) generation: Arc<std::sync::Mutex<u64>>,
     pub(in crate::tui::app) pending_switch: Option<u64>,
     pending_snapshot: Option<(u64, u64, String)>,
+    pending_policy: Option<(u64, String)>,
+    policy: Option<(String, bool)>,
     snapshot: Option<(u64, crate::provider::account_routes::AccountWindowSnapshot)>,
     pending_unpin: Option<(u64, u64, Option<String>, String)>,
 }
@@ -40,12 +42,57 @@ impl App {
         let Some(id) = remote.request_window_accounts() else {
             return;
         };
+        self.expect_window_accounts(id, session_id);
+    }
+
+    pub(in crate::tui::app) fn expect_window_accounts(&mut self, id: u64, session_id: String) {
         let generation = *self
             .account_controls
             .generation
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         self.account_controls.pending_snapshot = Some((id, generation, session_id));
+    }
+
+    pub(in crate::tui::app) fn expect_window_policy(&mut self, id: u64, session_id: String) {
+        self.account_controls.pending_policy = Some((id, session_id));
+    }
+
+    pub(in crate::tui::app) fn apply_window_policy(
+        &mut self,
+        id: u64,
+        data: Option<&serde_json::Value>,
+    ) -> Option<bool> {
+        let (expected, session_id) = self.account_controls.pending_policy.as_ref()?;
+        if *expected != id {
+            return None;
+        }
+        let session_id = session_id.clone();
+        self.account_controls.pending_policy = None;
+        let Some(data) = data else {
+            return Some(false);
+        };
+        let snapshot: crate::provider::account_routes::AccountWindowSnapshot =
+            match serde::Deserialize::deserialize(&data["account_window"]) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    crate::logging::debug(&format!(
+                        "Invalid window policy acknowledgement: {error}"
+                    ));
+                    return Some(false);
+                }
+            };
+        if snapshot.session_id != session_id
+            || self.remote_session_id.as_deref() != Some(session_id.as_str())
+        {
+            return Some(false);
+        }
+        let Some(enabled) = snapshot.account_failover_enabled else {
+            return Some(false);
+        };
+        self.session.account_failover = snapshot.account_failover;
+        self.account_controls.policy = Some((session_id, enabled));
+        Some(true)
     }
 
     pub(in crate::tui::app) fn apply_window_accounts(
@@ -101,6 +148,10 @@ impl App {
         self.remote_provider_oauth_account_label = snapshot.active_label.clone();
         self.session.route_api_method = snapshot.route_api_method.clone();
         self.session.provider_key = snapshot.provider_key.clone();
+        self.session.account_failover = snapshot.account_failover;
+        self.account_controls.policy = snapshot
+            .account_failover_enabled
+            .map(|enabled| (snapshot.session_id.clone(), enabled));
         self.session.model = Some(snapshot.model.clone());
         for kind in jcode_provider_core::AccountProviderKind::ALL {
             if let Some(state) = snapshot.accounts.get(kind.key()) {
@@ -172,6 +223,15 @@ impl App {
             .accounts
             .remove(kind.key());
         }
+        self.current_window_account_snapshot()?
+            .accounts
+            .get(kind.key())
+            .cloned()
+    }
+
+    fn current_window_account_snapshot(
+        &self,
+    ) -> Option<&crate::provider::account_routes::AccountWindowSnapshot> {
         let (generation, snapshot) = self.account_controls.snapshot.as_ref()?;
         let current = *self
             .account_controls
@@ -185,8 +245,29 @@ impl App {
             && self.remote_provider_name.as_deref().is_some_and(|name| {
                 jcode_provider_core::model_route_provider_labels_match(name, &snapshot.provider)
             }))
-        .then(|| snapshot.accounts.get(kind.key()).cloned())
-        .flatten()
+        .then_some(snapshot)
+    }
+
+    pub(in crate::tui::app) fn window_allows_account_failover_to(&self, target: &str) -> bool {
+        let enabled = if self.is_remote {
+            self.account_controls
+                .policy
+                .as_ref()
+                .filter(|(session_id, _)| {
+                    self.remote_session_id.as_deref() == Some(session_id.as_str())
+                })
+                .map(|(_, enabled)| *enabled)
+                .unwrap_or_else(|| {
+                    crate::provider::account_failover::session_enabled(&self.session)
+                })
+        } else {
+            crate::provider::account_failover::session_enabled(&self.session)
+        };
+        crate::provider::account_failover::allows_automatic_switch(
+            &self.current_provider_label_for_fallback(),
+            target,
+            enabled,
+        )
     }
 
     pub(in crate::tui::app) fn finish_account_switch(&mut self, id: u64) -> bool {
@@ -375,6 +456,22 @@ pub(super) fn unpin_account(app: &mut App, provider: &str) {
         }
         Err(error) => app.push_display_message(DisplayMessage::error(format!(
             "Could not unpin account: {error:#}"
+        ))),
+    }
+}
+
+pub(super) fn set_account_failover(app: &mut App, enabled: Option<bool>) {
+    app.cancel_pending_provider_failover("Account failover policy changed");
+    match crate::provider::account_failover::set_window_policy(
+        app.provider.as_ref(),
+        &mut app.session,
+        enabled,
+    ) {
+        Ok(()) => app.push_display_message(DisplayMessage::system(
+            crate::provider::account_failover::policy_status(&app.session),
+        )),
+        Err(error) => app.push_display_message(DisplayMessage::error(format!(
+            "Could not save window account failover policy: {error:#}"
         ))),
     }
 }

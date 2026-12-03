@@ -25,6 +25,8 @@ pub(super) struct SessionStartupStub {
     pub(super) route_api_method: Option<String>,
     #[serde(default)]
     pub(super) account_pins: BTreeMap<String, jcode_provider_core::AccountPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) account_failover: Option<bool>,
     #[serde(default)]
     pub(super) reasoning_effort: Option<String>,
     #[serde(default)]

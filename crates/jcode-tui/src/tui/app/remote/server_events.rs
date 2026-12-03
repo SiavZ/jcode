@@ -180,6 +180,15 @@ fn handle_server_event_inner(
             ServerEvent::RuntimeCommandResult { data, .. } => Some(data),
             _ => None,
         };
+        if let Some(applied) = app.apply_window_policy(id, data) {
+            if applied && let ServerEvent::RuntimeCommandResult { data, message, .. } = &event {
+                if data["policy_changed"] == true {
+                    app.cancel_pending_provider_failover("Window account failover policy updated");
+                }
+                app.push_display_message(DisplayMessage::system(message.clone()));
+            }
+            return applied;
+        }
         return app.apply_window_accounts(id, data);
     }
 

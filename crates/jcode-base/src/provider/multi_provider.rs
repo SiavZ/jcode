@@ -157,7 +157,7 @@ impl MultiProvider {
         };
         if let Some(current) = from_label
             .as_deref()
-            .filter(|_| !context_only && same_provider_account_failover_enabled())
+            .filter(|_| !context_only && account_failover::enabled(self))
         {
             let method = if from == ActiveProvider::OpenAI {
                 "openai-oauth"
@@ -213,9 +213,7 @@ impl MultiProvider {
             {
                 continue;
             }
-            if target_provider == from
-                && (context_only || !same_provider_account_failover_enabled())
-            {
+            if target_provider == from && (context_only || !account_failover::enabled(self)) {
                 continue;
             }
             let label = jcode_provider_core::oauth_account_label(&route.api_method);

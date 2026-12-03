@@ -4,6 +4,7 @@ mod catalog_memo;
 mod saved_account_selection;
 mod session_binding;
 mod startup_pool;
+mod window_failover_tests;
 use crate::provider::models::{ensure_model_allowed_for_subscription, filtered_display_models};
 
 fn with_clean_provider_test_env<T>(f: impl FnOnce() -> T) -> T {
@@ -231,6 +232,7 @@ fn test_multi_provider_with_openai() -> MultiProvider {
         session_id: RwLock::new(None),
         active: RwLock::new(ActiveProvider::OpenAI),
         startup_notices: RwLock::new(Vec::new()),
+        account_failover: RwLock::new(None),
         initial_provider: None,
         catalog_scope: next_catalog_scope(),
         routes_memo: std::sync::Mutex::new(None),
@@ -1023,6 +1025,7 @@ fn test_multi_provider_with_cursor() -> MultiProvider {
         session_id: RwLock::new(None),
         active: RwLock::new(ActiveProvider::Cursor),
         startup_notices: RwLock::new(Vec::new()),
+        account_failover: RwLock::new(None),
         initial_provider: None,
         catalog_scope: next_catalog_scope(),
         routes_memo: std::sync::Mutex::new(None),

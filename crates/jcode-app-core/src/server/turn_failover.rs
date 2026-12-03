@@ -59,6 +59,13 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
     if !super::provider_control::automatic_failover_source_is_pool_member(agent) {
         return None;
     }
+    let allows = |target: &str| {
+        crate::provider::account_failover::allows_automatic_switch(
+            &agent.provider_name(),
+            target,
+            crate::provider::account_failover::session_enabled(agent.session_for_split()),
+        )
+    };
     let routes = agent.model_routes();
     let route_for_spec = |spec: &str| {
         routes
@@ -70,6 +77,7 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
     // The provider router already chose an exact target. Honor it.
     if let Some(prompt) = crate::provider::parse_failover_prompt_message(error)
         && let Some(spec) = prompt.target_route.as_deref()
+        && allows(spec)
         && crate::provider::MultiProvider::is_failover_route_pool_approved(spec)
     {
         let route = route_for_spec(spec);
@@ -101,7 +109,8 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
         .map(|index| &routes[index])
         .find(|route| {
             let spec = RouteSelection::from_model_route(route).routed_model_spec();
-            crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
+            allows(&spec)
+                && crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
                 && jcode_provider_core::route_pool_key(&route.api_method) != source_key
         })
         .map(|route| {
@@ -120,6 +129,14 @@ pub(super) fn apply_failover_target(
     target: &FailoverTarget,
     event_tx: &mpsc::UnboundedSender<ServerEvent>,
 ) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        crate::provider::account_failover::allows_automatic_switch(
+            &agent.provider_name(),
+            &target.spec,
+            crate::provider::account_failover::session_enabled(agent.session_for_split()),
+        ),
+        "Same-provider account failover is disabled for this window"
+    );
     match target.selection.as_ref() {
         Some(selection) => agent.set_route_selection(selection)?,
         None => agent.set_model(&target.spec)?,

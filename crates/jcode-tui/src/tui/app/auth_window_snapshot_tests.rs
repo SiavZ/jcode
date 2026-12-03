@@ -4,8 +4,10 @@ use crate::provider::account_routes::{AccountWindowSnapshot, AccountWindowState}
 use jcode_provider_core::{AccountPin, AccountProviderKind as Kind, ResolvedCredential};
 use tokio::io::AsyncBufReadExt;
 
-fn snapshot() -> AccountWindowSnapshot {
+pub(super) fn snapshot() -> AccountWindowSnapshot {
     AccountWindowSnapshot {
+        account_failover: None,
+        account_failover_enabled: Some(true),
         session_id: "host-window".into(),
         model: "host-model".into(),
         provider: "OpenAI".into(),

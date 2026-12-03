@@ -285,6 +285,8 @@ impl Agent {
     /// session's route metadata is rewritten to match, so swarm workers and
     /// later resumes inherit the route this session actually runs on.
     pub(crate) fn restore_session_model_from_session(&mut self) {
+        self.provider
+            .set_account_failover(self.session.account_failover);
         if let Err(error) =
             crate::provider::account_routes::restore_account_pin_route(&mut self.session)
         {

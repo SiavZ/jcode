@@ -2308,6 +2308,10 @@ pub(super) async fn handle_client(
             }
 
             Request::RuntimeCommand { id, command, args } => {
+                if command == "ssh_account" && args.first().is_some_and(|arg| arg == "failover") {
+                    super::provider_control::handle_window_account_failover(id, &args[1..], &agent, &client_event_tx).await;
+                    continue;
+                }
                 let result: anyhow::Result<(serde_json::Value, String)> = async {
                     // Stop/status must remain available while a loop's model or
                     // tool turn owns the Agent mutex.

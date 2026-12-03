@@ -395,6 +395,8 @@ impl App {
             // Clear the saved provider_session_id since it's no longer valid
             self.session.provider_session_id = None;
             let mut restored_model = false;
+            self.provider
+                .set_account_failover(self.session.account_failover);
             if let Some(model) = self.session.model.clone() {
                 match crate::provider::account_routes::restore_account_pin_route(&mut self.session)
                     .and_then(|_| {

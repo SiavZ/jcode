@@ -211,3 +211,67 @@ pub(super) fn maybe_annotate_limit_summary(provider: ActiveProvider, summary: St
     }
     format!("{}. {}", summary, guidance)
 }
+
+/// Effective same-provider rotation policy for this window.
+pub fn enabled(provider: &dyn super::Provider) -> bool {
+    provider
+        .account_failover()
+        .unwrap_or_else(same_provider_account_failover_enabled)
+}
+
+/// Save the override before enabling it in the live runtime.
+pub fn set_window_policy(
+    provider: &dyn super::Provider,
+    session: &mut crate::session::Session,
+    enabled: Option<bool>,
+) -> anyhow::Result<()> {
+    if let Some(block) = session.migration_lease_block() {
+        anyhow::bail!("Session is not runnable here: {block}");
+    }
+    let previous = session.account_failover;
+    session.account_failover = enabled;
+    if let Err(error) = session.save_prepared() {
+        session.account_failover = previous;
+        return Err(error);
+    }
+    provider.set_account_failover(enabled);
+    Ok(())
+}
+
+/// Other providers retain their independent cross-provider consent policy.
+pub fn allows_automatic_switch(from: &str, target_spec: &str, enabled: bool) -> bool {
+    let method = target_spec
+        .split_once(':')
+        .map_or(target_spec, |(method, _)| method);
+    let method = jcode_provider_core::ModelRouteApiMethod::parse(method);
+    let target = if method.is_anthropic_credential_route() {
+        Some(jcode_provider_core::AccountProviderKind::Claude)
+    } else if method.is_openai_credential_route() {
+        Some(jcode_provider_core::AccountProviderKind::OpenAi)
+    } else {
+        None
+    };
+    !target.is_some_and(|kind| kind.matches_provider(from)) || enabled
+}
+
+pub fn session_enabled(session: &crate::session::Session) -> bool {
+    session
+        .account_failover
+        .unwrap_or_else(same_provider_account_failover_enabled)
+}
+
+pub fn policy_status(session: &crate::session::Session) -> String {
+    let mode = match session.account_failover {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "default",
+    };
+    format!(
+        "Same-provider account failover for this window: {mode} ({}). Cross-provider consent and API billing settings are unchanged.",
+        if session_enabled(session) {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    )
+}

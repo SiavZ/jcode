@@ -29,6 +29,7 @@ fn test_initial_openai_provider_can_switch_to_anthropic_auth_routes() {
             session_id: RwLock::new(None),
             active: RwLock::new(ActiveProvider::OpenAI),
             startup_notices: RwLock::new(Vec::new()),
+            account_failover: RwLock::new(None),
             initial_provider: Some(ActiveProvider::OpenAI),
             catalog_scope: next_catalog_scope(),
             routes_memo: std::sync::Mutex::new(None),

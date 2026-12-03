@@ -162,6 +162,15 @@ fn parse_account_command(trimmed: &str) -> Option<Result<AccountCommand, String>
     let (first, remainder) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     let remainder = remainder.trim();
 
+    if first == "failover" {
+        return Some(match remainder {
+            "on" => Ok(AccountCommand::SetAccountFailover(Some(true))),
+            "off" => Ok(AccountCommand::SetAccountFailover(Some(false))),
+            "default" => Ok(AccountCommand::SetAccountFailover(None)),
+            "" | "status" => Ok(AccountCommand::AccountFailoverStatus),
+            _ => Err("Usage: /account failover on|off|default|status".into()),
+        });
+    }
     match first {
         "doctor" => {
             return Some(Ok(AccountCommand::Doctor { provider_id: None }));
@@ -449,6 +458,12 @@ pub(crate) fn execute_account_command_local(app: &mut App, command: AccountComma
         return;
     }
     match command {
+        AccountCommand::SetAccountFailover(enabled) => {
+            window_controls::set_account_failover(app, enabled)
+        }
+        AccountCommand::AccountFailoverStatus => app.push_display_message(DisplayMessage::system(
+            crate::provider::account_failover::policy_status(&app.session),
+        )),
         AccountCommand::OpenOverlay { provider_filter } => {
             if app.should_open_inline_account_picker(provider_filter.as_deref()) {
                 app.open_account_picker(provider_filter.as_deref())
@@ -548,7 +563,9 @@ pub(crate) async fn execute_account_command_remote(
     if !crate::tui::is_ssh_remote()
         && !matches!(
             &command,
-            AccountCommand::Switch { .. }
+            AccountCommand::SetAccountFailover(_)
+                | AccountCommand::AccountFailoverStatus
+                | AccountCommand::Switch { .. }
                 | AccountCommand::SwitchShorthand { .. }
                 | AccountCommand::Rename { .. }
                 | AccountCommand::SetDefaultAccount { .. }
@@ -579,6 +596,19 @@ pub(crate) async fn execute_account_command_remote(
         return Ok(());
     }
     match command {
+        AccountCommand::SetAccountFailover(_) | AccountCommand::AccountFailoverStatus => {
+            let Some(session_id) = app.remote_session_id.clone() else {
+                anyhow::bail!("Window is not attached to a runtime session");
+            };
+            let Some(args) = ssh_account_runtime_args(&command) else {
+                anyhow::bail!("Missing account failover command");
+            };
+            if matches!(command, AccountCommand::SetAccountFailover(_)) {
+                app.cancel_pending_provider_failover("Account failover policy requested");
+            }
+            let id = remote.set_window_account_failover(&args[1]).await?;
+            app.expect_window_policy(id, session_id);
+        }
         AccountCommand::SetDefaultAccount { provider_id, label } => {
             remote
                 .runtime_command(
@@ -699,6 +729,16 @@ pub(crate) async fn execute_account_command_remote(
 
 fn ssh_account_runtime_args(command: &AccountCommand) -> Option<Vec<String>> {
     let args = match command {
+        AccountCommand::SetAccountFailover(enabled) => vec![
+            "failover".into(),
+            match enabled {
+                Some(true) => "on",
+                Some(false) => "off",
+                None => "default",
+            }
+            .into(),
+        ],
+        AccountCommand::AccountFailoverStatus => vec!["failover".into(), "status".into()],
         AccountCommand::Doctor { provider_id } => std::iter::once("doctor".to_string())
             .chain(provider_id.clone())
             .collect(),

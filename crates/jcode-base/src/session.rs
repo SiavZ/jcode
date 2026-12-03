@@ -112,6 +112,8 @@ pub struct Session {
     pub route_api_method: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub account_pins: BTreeMap<String, jcode_provider_core::AccountPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_failover: Option<bool>,
     /// Provider reasoning/thinking effort for this session (e.g., OpenAI low|medium|high|xhigh).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
@@ -228,6 +230,7 @@ impl Session {
         self.provider_key = parent.provider_key.clone();
         self.route_api_method = parent.route_api_method.clone();
         self.account_pins = parent.account_pins.clone();
+        self.account_failover = parent.account_failover;
     }
 
     fn session_from_startup_stub(stub: SessionStartupStub) -> Self {
@@ -242,6 +245,7 @@ impl Session {
         session.model = stub.model;
         session.route_api_method = stub.route_api_method;
         session.account_pins = stub.account_pins;
+        session.account_failover = stub.account_failover;
         session.reasoning_effort = stub.reasoning_effort;
         session.context_cap = stub.context_cap;
         session.subagent_model = stub.subagent_model;
@@ -284,6 +288,7 @@ impl Session {
         session.model = snapshot.model;
         session.route_api_method = snapshot.route_api_method;
         session.account_pins = snapshot.account_pins;
+        session.account_failover = snapshot.account_failover;
         session.reasoning_effort = snapshot.reasoning_effort;
         session.context_cap = snapshot.context_cap;
         session.subagent_model = snapshot.subagent_model;
@@ -491,6 +496,7 @@ impl Session {
             route_api_method: self.route_api_method.clone(),
             route_api_method_present: true,
             account_pins: Some(self.account_pins.clone()),
+            account_failover: self.account_failover,
             model: self.model.clone(),
             reasoning_effort: self.reasoning_effort.clone(),
             context_cap: self.context_cap,
@@ -696,6 +702,7 @@ impl Session {
         self.provider_session_id = meta.provider_session_id;
         self.model_usage_turn_id = meta.model_usage_turn_id;
         self.provider_key = meta.provider_key;
+        self.account_failover = meta.account_failover;
         if let Some(pins) = meta.account_pins {
             self.account_pins = pins;
         }
@@ -749,6 +756,7 @@ impl Session {
             model: None,
             route_api_method: None,
             account_pins: BTreeMap::new(),
+            account_failover: None,
             reasoning_effort: None,
             context_cap: None,
             subagent_model: None,
@@ -810,6 +818,7 @@ impl Session {
             model: None,
             route_api_method: None,
             account_pins: BTreeMap::new(),
+            account_failover: None,
             reasoning_effort: None,
             context_cap: None,
             subagent_model: None,

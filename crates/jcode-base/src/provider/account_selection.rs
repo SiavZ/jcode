@@ -151,7 +151,7 @@ impl MultiProvider {
                         .filter(|kind| crate::usage::account_known_exhausted(*kind, &label))
                         .map(|_| "OAuth usage exhausted".to_string())
                 }) {
-                    Some(reason) if same_provider_account_failover_enabled() => {
+                    Some(reason) if account_failover::enabled(self) => {
                         match account_failover::same_provider_account_candidates_from(
                             target,
                             Some(&label),

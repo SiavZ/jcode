@@ -7,6 +7,7 @@ struct WindowAccount(
     Arc<std::sync::atomic::AtomicBool>,
     Arc<std::sync::atomic::AtomicUsize>,
     Arc<std::sync::Mutex<Option<jcode_provider_core::AccountPin>>>,
+    Arc<std::sync::Mutex<Option<bool>>>,
 );
 #[async_trait::async_trait]
 impl crate::provider::Provider for WindowAccount {
@@ -18,6 +19,12 @@ impl crate::provider::Provider for WindowAccount {
         _: Option<&str>,
     ) -> anyhow::Result<crate::provider::EventStream> {
         panic!("account selection must not infer")
+    }
+    fn account_failover(&self) -> Option<bool> {
+        *self.4.lock().unwrap()
+    }
+    fn set_account_failover(&self, enabled: Option<bool>) {
+        *self.4.lock().unwrap() = enabled;
     }
     fn on_auth_changed(&self) {
         self.2.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
@@ -384,3 +391,6 @@ mod switch_ids;
 
 #[path = "auth_window_snapshot_tests.rs"]
 mod snapshots;
+
+#[path = "auth_window_failover_tests.rs"]
+mod failover_policy_tests;

@@ -180,6 +180,8 @@ pub(crate) enum PendingAccountInput {
 
 #[derive(Debug, Clone)]
 pub(crate) enum AccountCommand {
+    SetAccountFailover(Option<bool>),
+    AccountFailoverStatus,
     OpenOverlay {
         provider_filter: Option<String>,
     },

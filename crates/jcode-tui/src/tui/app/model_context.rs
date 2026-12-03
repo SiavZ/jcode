@@ -112,6 +112,10 @@ impl App {
             )
         })?;
         anyhow::ensure!(
+            self.window_allows_account_failover_to(route),
+            "Same-provider account failover is disabled for this window."
+        );
+        anyhow::ensure!(
             crate::provider::MultiProvider::is_failover_route_pool_approved(route),
             "Target is no longer in the auto-switch pool. Use /model to switch manually."
         );
@@ -430,6 +434,11 @@ impl App {
             .provider
             .cross_provider_failover
             != crate::config::CrossProviderFailoverMode::Countdown
+            || !pending
+                .prompt
+                .target_route
+                .as_deref()
+                .is_some_and(|route| self.window_allows_account_failover_to(route))
         {
             self.cancel_pending_provider_failover("Auto-switch disabled");
             return true;
@@ -607,7 +616,7 @@ impl App {
         }
     }
 
-    fn current_provider_label_for_fallback(&self) -> String {
+    pub(super) fn current_provider_label_for_fallback(&self) -> String {
         if self.is_remote {
             self.remote_provider_name
                 .clone()

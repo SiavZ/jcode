@@ -106,9 +106,11 @@ impl App {
             // Never let an excluded preferred route hide an approved later one.
             let approved = ranked.iter().map(|index| &routes[*index]).find(|route| {
                 let selection = crate::provider::RouteSelection::from_model_route(route);
-                crate::provider::MultiProvider::is_failover_route_pool_approved(
-                    &selection.routed_model_spec(),
-                ) && Self::fallback_pool_identity(&route.api_method) != source_identity
+                self.window_allows_account_failover_to(&selection.routed_model_spec())
+                    && crate::provider::MultiProvider::is_failover_route_pool_approved(
+                        &selection.routed_model_spec(),
+                    )
+                    && Self::fallback_pool_identity(&route.api_method) != source_identity
             });
             if let Some(route) = approved {
                 let target_route =
@@ -230,10 +232,17 @@ impl App {
                 ));
             }
             crate::config::CrossProviderFailoverMode::Countdown
-                if prompt.target_route.as_deref().is_some_and(|route| {
-                    self.is_remote
-                        || crate::provider::MultiProvider::is_failover_route_pool_approved(route)
-                }) && (!self.is_remote || remote_resend.is_some()) =>
+                if prompt
+                    .target_route
+                    .as_deref()
+                    .is_some_and(|route| self.window_allows_account_failover_to(route))
+                    && prompt.target_route.as_deref().is_some_and(|route| {
+                        self.is_remote
+                            || crate::provider::MultiProvider::is_failover_route_pool_approved(
+                                route,
+                            )
+                    })
+                    && (!self.is_remote || remote_resend.is_some()) =>
             {
                 let Some(target) = prompt.target_route.as_ref() else {
                     return;

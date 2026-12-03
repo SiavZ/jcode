@@ -12,8 +12,10 @@ use std::time::Instant;
 use tokio::sync::{Mutex, mpsc};
 
 use super::SessionAgents;
+mod account_policy;
 pub(super) mod captured_routes;
 mod routes;
+pub(super) use account_policy::handle_window_account_failover;
 #[cfg(test)]
 use routes::handle_set_route;
 pub(super) use routes::handle_set_route_verified;

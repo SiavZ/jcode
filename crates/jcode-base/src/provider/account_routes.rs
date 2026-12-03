@@ -19,6 +19,10 @@ pub struct AccountWindowSnapshot {
     pub route_api_method: Option<String>,
     pub provider_key: Option<String>,
     pub accounts: std::collections::BTreeMap<String, AccountWindowState>,
+    #[serde(default)]
+    pub account_failover: Option<bool>,
+    #[serde(default)]
+    pub account_failover_enabled: Option<bool>,
 }
 
 pub fn account_window_snapshot(
@@ -99,6 +103,8 @@ pub fn account_window_snapshot(
         route_api_method: session.route_api_method.clone(),
         provider_key: session.provider_key.clone(),
         accounts,
+        account_failover: session.account_failover,
+        account_failover_enabled: Some(super::account_failover::session_enabled(session)),
     }
 }
 
@@ -252,6 +258,7 @@ pub fn retain_session_account_pins(
     session: &Session,
     except: Option<jcode_provider_core::AccountProviderKind>,
 ) {
+    provider.set_account_failover(session.account_failover);
     for (family, pin) in &session.account_pins {
         let Some(kind) = jcode_provider_core::AccountProviderKind::from_key(family) else {
             continue;
