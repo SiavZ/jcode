@@ -1294,11 +1294,27 @@ server_resumes: false,
                 // reached a provider other than its own, has nothing to adopt.
                 // One for a turn parked on a usage limit waits for that turn.
                 if images.is_empty()
-                    && (session_control
+                    && session_control
                         .provider_handle()
                         .is_some_and(|provider| provider.is_stale_wake(&content))
-                        || queue_wake_for_parked_turn(&session_control, &content))
                 {
+                    let _ = client_event_tx.send(ServerEvent::Done { id });
+                    continue;
+                }
+                if images.is_empty() && queue_wake_for_parked_turn(&session_control, &content) {
+                    // The turn may have ended and drained between the check
+                    // and the enqueue; this drain waits for its release.
+                    spawn_queue_drain(
+                        &client_session_id,
+                        &agent,
+                        &SwarmStatusRefs {
+                            members: &swarm_members,
+                            swarms_by_id: &swarms_by_id,
+                            event_history: &event_history,
+                            event_counter: &event_counter,
+                            event_tx: &swarm_event_tx,
+                        },
+                    );
                     let _ = client_event_tx.send(ServerEvent::Done { id });
                     continue;
                 }
@@ -1370,9 +1386,9 @@ server_resumes: false,
                         event_tx: &swarm_event_tx,
                     },
                     claimed,
+                    replacement,
                 )
                 .await;
-                drop(replacement);
                 // Other windows attached to this session only see the turn's
                 // stream events, never the message that started it. Tell them
                 // so the prompt (or auto-poke notice) shows up everywhere.
@@ -3926,8 +3942,8 @@ use client_processing::{
     append_context_message, cancel_processing_message, cancel_soft_interrupts_by_id,
     clear_soft_interrupts, move_tool_to_background, queue_soft_interrupt,
     queue_wake_for_parked_turn, reconcile_processing_completions, record_processing_completion,
-    send_pending_account_notices, start_processing_message, start_processing_message_with_lease,
-    try_available_models_snapshot,
+    send_pending_account_notices, spawn_queue_drain, start_processing_message,
+    start_processing_message_with_lease, try_available_models_snapshot,
 };
 
 /// Process a message and stream events (mpsc channel - per-client)

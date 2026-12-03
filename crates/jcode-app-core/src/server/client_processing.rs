@@ -215,7 +215,11 @@ pub(super) async fn start_processing_message(
 }
 
 /// Start a runner that delivers the session's queued messages once it can.
-fn spawn_queue_drain(session_id: &str, agent: &Arc<Mutex<Agent>>, swarm: &SwarmStatusRefs<'_>) {
+pub(super) fn spawn_queue_drain(
+    session_id: &str,
+    agent: &Arc<Mutex<Agent>>,
+    swarm: &SwarmStatusRefs<'_>,
+) {
     crate::server::live_turn::spawn_stranded_background_completions_after_release(
         std::future::ready(()),
         session_id.to_string(),
@@ -230,7 +234,8 @@ fn spawn_queue_drain(session_id: &str, agent: &Arc<Mutex<Agent>>, swarm: &SwarmS
     );
 }
 
-/// `claimed`: a turn lease the caller took over from a cancelled retry.
+/// `claimed`: a turn lease the caller took over from a cancelled retry;
+/// `replacement`: the guard from cancelling it, held until the claim.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn start_processing_message_with_lease(
     message: ProcessingMessage,
@@ -242,8 +247,8 @@ pub(super) async fn start_processing_message_with_lease(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
     claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<super::super::usage_limit_resume::Replacement>,
 ) {
-    let replaced = claimed.is_some();
     start_processing_turn(
         message,
         client_session_id,
@@ -256,6 +261,9 @@ pub(super) async fn start_processing_message_with_lease(
         claimed,
     )
     .await;
+    let replaced = replacement.is_some();
+    // Before any drain: a drain refuses to run while a replacement is pending.
+    drop(replacement);
     // Rejected (e.g. an unknown skill): the cancelled retry ran no final
     // drain, so what it queued, such as a wake, still needs one.
     if replaced && !*state.client_is_processing {
@@ -306,11 +314,29 @@ async fn start_processing_turn(
     // Serialize recovery acceptance with the agent lock across connections.
     // A stale History frame may submit the same reminder after its first turn.
     let mut agent_guard = agent.lock().await;
+    let wake = images.is_empty() && jcode_message_types::is_provider_wake(&content);
     let turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
-        Ok(lease) => lease,
-        // A wake forwarded as another turn ends joins that turn's queue; the
-        // runner started at its release delivers it.
-        Err(_) if images.is_empty() && jcode_message_types::is_provider_wake(&content) => {
+        // Checked after the claim: a prompt replacing a cancelled retry may
+        // have just freed the gate for itself and not yet taken it.
+        Ok(lease)
+            if !(wake
+                && super::super::usage_limit_resume::replacement_pending(client_session_id)) =>
+        {
+            lease
+        }
+        Err(error) if !wake => {
+            let _ = client_event_tx.send(ServerEvent::Error {
+                server_resumes: false,
+                id,
+                message: error.to_string(),
+                retry_after_secs: None,
+            });
+            return;
+        }
+        // A wake forwarded as another turn ends, or while a prompt replaces a
+        // retry, joins the queue; the runner started at release delivers it.
+        claim => {
+            drop(claim);
             agent_guard.queue_soft_interrupt(
                 content,
                 Vec::new(),
@@ -323,19 +349,10 @@ async fn start_processing_turn(
             let _ = client_event_tx.send(ServerEvent::Done { id });
             return;
         }
-        Err(error) => {
-            let _ = client_event_tx.send(ServerEvent::Error {
-                server_resumes: false,
-                id,
-                message: error.to_string(),
-                retry_after_secs: None,
-            });
-            return;
-        }
     };
     // The dispatcher's check ran unlocked; a provider switch since then must
     // not turn a forwarded wake into a prompt for another model.
-    if images.is_empty() && agent_guard.provider_handle().is_stale_wake(&content) {
+    if wake && agent_guard.provider_handle().is_stale_wake(&content) {
         let _ = client_event_tx.send(ServerEvent::Done { id });
         return;
     }

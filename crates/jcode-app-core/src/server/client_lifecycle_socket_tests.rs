@@ -974,6 +974,37 @@ async fn wake_for_a_busy_session_joins_its_queue() {
     drop(lease);
 }
 
+/// A wake that claims the turn while a prompt replacing a cancelled retry has
+/// not yet taken it gives the turn back and joins the queue.
+#[tokio::test]
+async fn wake_yields_the_turn_to_a_replacing_prompt() {
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let agent = wake_test_agent("session_wake_replacing").await;
+    let ticket =
+        crate::server::usage_limit_resume::register_pending_resume("session_wake_replacing");
+    let replacement = crate::server::usage_limit_resume::cancel_pending_resume_for_replacement(
+        "session_wake_replacing",
+    );
+    drop(ticket);
+    let (event, started) = start_wake(&agent, 96, "live").await;
+    let lease = agent.lock().await.claim_server_turn();
+    drop(replacement);
+    assert!(matches!(event, ServerEvent::Done { id: 96 }), "{event:?}");
+    assert!(!started, "no turn was started");
+    assert!(lease.is_ok(), "the replacing prompt can claim the turn");
+    assert_eq!(
+        agent
+            .lock()
+            .await
+            .soft_interrupt_queue()
+            .lock()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 /// A wake forwarded while a mutation such as `/clear` holds the session is
 /// drained by a runner of its own: no finishing turn would drain it.
 #[tokio::test]
@@ -1028,7 +1059,7 @@ async fn start_wake_as(
         "{} (wake {token})",
         jcode_message_types::PROVIDER_WAKE_MESSAGE
     );
-    start_message_as(agent, id, wake, None, member, None).await
+    start_message_as(agent, id, wake, None, member, None, None).await
 }
 
 /// Send `content` as a client message, optionally on a lease the caller took
@@ -1040,6 +1071,7 @@ async fn start_message_as(
     active_skill: Option<String>,
     member: bool,
     claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<crate::server::usage_limit_resume::Replacement>,
 ) -> (ServerEvent, bool) {
     let session_id = agent.lock().await.session_id().to_string();
     let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
@@ -1107,6 +1139,7 @@ async fn start_message_as(
             event_tx: &swarm_event_tx,
         },
         claimed,
+        replacement,
     )
     .await;
     let event = tokio::time::timeout(Duration::from_secs(5), client_rx.recv())
@@ -1117,7 +1150,7 @@ async fn start_message_as(
 }
 
 /// A replacement prompt the daemon rejects (an unknown skill) still drains
-/// what the cancelled retry left queued.
+/// what the cancelled retry left queued, after letting go of its guard.
 #[tokio::test]
 async fn rejected_replacement_drains_the_queue() {
     use jcode_agent_runtime::SoftInterruptSource;
@@ -1128,6 +1161,13 @@ async fn rejected_replacement_drains_the_queue() {
         "{} (wake queued)",
         jcode_message_types::PROVIDER_WAKE_MESSAGE
     );
+    let ticket =
+        crate::server::usage_limit_resume::register_pending_resume("session_rejected_replacement");
+    let replacement = crate::server::usage_limit_resume::cancel_pending_resume_for_replacement(
+        "session_rejected_replacement",
+    );
+    drop(ticket);
+    assert!(replacement.is_some(), "the retry is cancelled");
     let lease = {
         let guard = agent.lock().await;
         guard.queue_soft_interrupt(wake, Vec::new(), false, SoftInterruptSource::BackgroundTask);
@@ -1140,6 +1180,7 @@ async fn rejected_replacement_drains_the_queue() {
         Some("no-such-skill".into()),
         true,
         Some(lease),
+        replacement,
     )
     .await;
     assert!(matches!(event, ServerEvent::Error { .. }), "{event:?}");
