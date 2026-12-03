@@ -241,6 +241,22 @@ async fn concurrent_cold_resumes_share_one_restored_runtime() -> Result<()> {
     assert!(!Arc::ptr_eq(&first_result, &first));
     assert!(!Arc::ptr_eq(&first_result, &second));
     assert!(first_result.lock().await.has_concurrency_tracking());
+    let restored = first_result.lock().await;
+    let control = crate::server::SessionControlHandle::cancel_only(
+        &target_id,
+        restored.soft_interrupt_queue(),
+        restored.graceful_shutdown_signal(),
+    );
+    assert!(
+        Arc::ptr_eq(
+            &control
+                .provider_handle()
+                .expect("restored provider control"),
+            &restored.provider_handle(),
+        ),
+        "a busy restored session must configure its own provider"
+    );
+    drop(restored);
     let first = first.lock().await;
     let second = second.lock().await;
     assert_eq!(first.session_id(), first_id);

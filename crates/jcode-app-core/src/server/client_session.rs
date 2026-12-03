@@ -1910,7 +1910,14 @@ pub(super) async fn handle_resume_session(
                     owner.soft_interrupt_queue(),
                 )
                 .await;
-                register_background_tool_signal(&session_id, owner.background_tool_signal());
+                // Recovery may lock the agent before the connection refreshes its controls.
+                super::SessionControlHandle::new(
+                    &session_id,
+                    owner.soft_interrupt_queue(),
+                    owner.background_tool_signal(),
+                    owner.graceful_shutdown_signal(),
+                )
+                .with_provider(owner.provider_handle());
             }
 
             register_session_event_sender(
