@@ -43,13 +43,19 @@ pub(in crate::server) async fn refresh_session(
     let session_id = session_id.to_owned();
     tokio::spawn(async move {
         loop {
-            // Wait without holding the connection registry, then retry in the
-            // registry -> Agent order used by attachment cleanup. Never hold
-            // the Agent while waiting for the registry's write-side cleanup.
-            drop(agent.lock().await);
-            if try_apply(&agent, &connections, &session_id).await {
+            // Wait for the Agent without holding the connection registry, then
+            // take the registry only if it is free: attachment cleanup locks
+            // registry -> Agent, so never wait for the registry while holding
+            // the Agent. Apply under this guard: releasing it first hands the
+            // fair mutex to the next queued retry, and two retries for one
+            // session would then pass it back and forth forever.
+            let mut guard = agent.lock().await;
+            if let Ok(connections) = connections.try_read() {
+                apply(&mut guard, &connections, &session_id).await;
                 break;
             }
+            drop(guard);
+            drop(connections.read().await);
         }
     });
 }
@@ -59,6 +65,15 @@ async fn try_apply(agent: &Arc<Mutex<Agent>>, connections: &Connections, session
     let Ok(mut agent) = agent.try_lock() else {
         return false;
     };
+    apply(&mut agent, &connections, session_id).await;
+    true
+}
+
+async fn apply(
+    agent: &mut Agent,
+    connections: &HashMap<String, ClientConnectionInfo>,
+    session_id: &str,
+) {
     let attached = || {
         connections
             .values()
@@ -68,7 +83,6 @@ async fn try_apply(agent: &Arc<Mutex<Agent>>, connections: &Connections, session
     agent.set_desktop_response_capability(enabled).await;
     let ask_user = attached().any(|info| info.ask_user_tx.is_some());
     agent.set_ask_user_enabled(ask_user).await;
-    true
 }
 
 /// EOF means this transport cannot answer, even while its session is retained

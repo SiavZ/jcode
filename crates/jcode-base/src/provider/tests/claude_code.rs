@@ -78,7 +78,8 @@ impl Provider for ClaudeCodeStubRuntime {
 
 fn multi_provider_with_claude_code(tx: NativeToolResultSender) -> MultiProvider {
     MultiProvider {
-        session_id: RwLock::new(None),        anthropic: RwLock::new(Some(test_anthropic_runtime() as Arc<dyn Provider>)),
+        session_id: RwLock::new(None),
+        anthropic: RwLock::new(Some(test_anthropic_runtime() as Arc<dyn Provider>)),
         openai: RwLock::new(None),
         copilot_api: RwLock::new(None),
         antigravity: RwLock::new(None),
@@ -324,6 +325,7 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         crate::auth::claude_code::TEST_CLI_DEFAULT.store(true, std::sync::atomic::Ordering::SeqCst);
         for label in ["claude-otter", "claude-fox"] {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.into(),
                 access: format!("access-{label}"),
                 refresh: format!("refresh-{label}"),
@@ -341,7 +343,8 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         let (tx, _rx) = tokio::sync::mpsc::channel(1);
         let provider = multi_provider_with_claude_code(tx);
         let pinned = |p: &MultiProvider| {
-            p.account_pin(AccountProviderKind::ClaudeCode).map(|pin| pin.label)
+            p.account_pin(AccountProviderKind::ClaudeCode)
+                .map(|pin| pin.label)
         };
 
         // An explicit saved-account route for a CLI account runs the CLI.
@@ -372,7 +375,11 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         let routes = super::catalog_routes::claude_code_routes_for(&settings, |_| {
             vec!["claude-sonnet-4-6".to_string()]
         });
-        assert!(!routes.iter().any(|r| r.api_method == "claude-code:claude-fox"));
+        assert!(
+            !routes
+                .iter()
+                .any(|r| r.api_method == "claude-code:claude-fox")
+        );
         // Each CLI account is listed by name with its full Claude catalog,
         // not only the few aliases the CLI itself reports.
         let otter: Vec<_> = routes
@@ -380,8 +387,12 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
             .filter(|r| r.api_method == "claude-code:claude-otter")
             .collect();
         assert!(otter.len() > 1, "{otter:?}");
-        assert!(otter.iter().all(|r| r.provider == "Claude Code (claude-otter)"
-            && r.detail.contains("claude-otter@example.com")));
+        assert!(
+            otter
+                .iter()
+                .all(|r| r.provider == "Claude Code (claude-otter)"
+                    && r.detail.contains("claude-otter@example.com"))
+        );
         assert!(otter.iter().any(|r| r.model == "claude-sonnet-4-6"));
     });
 }

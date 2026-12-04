@@ -8,10 +8,15 @@
 
 use jcode_provider_core::{AccountPin, AccountProviderKind};
 
-fn serve_openai_usage(rt: &tokio::runtime::Runtime, body: &'static str,
-    hits: Arc<std::sync::atomic::AtomicUsize>) -> String {
+fn serve_openai_usage(
+    rt: &tokio::runtime::Runtime,
+    body: &'static str,
+    hits: Arc<std::sync::atomic::AtomicUsize>,
+) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
     let url = format!("http://{}/wham/usage", listener.local_addr().unwrap());
     rt.spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
@@ -34,19 +39,35 @@ fn openai_rotation_rechecks_a_marked_alternative_live() {
         let a = account_session(&world, "A", ActiveProvider::OpenAI, false);
         let rt = enter_test_runtime();
         let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let _endpoint = crate::usage::override_openai_usage_url_for_tests(serve_openai_usage(&rt,
-            OPENAI_USAGE_OPEN_BODY, Arc::clone(&hits)));
+        let _endpoint = crate::usage::override_openai_usage_url_for_tests(serve_openai_usage(
+            &rt,
+            OPENAI_USAGE_OPEN_BODY,
+            Arc::clone(&hits),
+        ));
         let far = chrono::Utc::now().timestamp() + 5 * 3600;
         for label in ["openai-otter", "openai-fox"] {
-            crate::provider::account_failover::record_account_exhausted(AccountProviderKind::OpenAi, label, Some(far));
+            crate::provider::account_failover::record_account_exhausted(
+                AccountProviderKind::OpenAi,
+                label,
+                Some(far),
+            );
         }
         crate::usage::mark_openai_exhaustion_revalidated_for_tests("openai-otter");
         let text = complete_text(&rt, &a);
         crate::usage::forget_openai_usage_for_label_for_tests("openai-fox");
-        assert_eq!(text.expect("the reset alternative takes the request"), "hi from openai-fox");
+        assert_eq!(
+            text.expect("the reset alternative takes the request"),
+            "hi from openai-fox"
+        );
         assert_eq!(world.labels_for("A"), ["openai-fox"]);
-        assert!(hits.load(std::sync::atomic::Ordering::SeqCst) >= 1, "live usage fetch must occur");
-        assert_eq!(a.account_pin(AccountProviderKind::OpenAi).unwrap().label, "openai-fox");
+        assert!(
+            hits.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "live usage fetch must occur"
+        );
+        assert_eq!(
+            a.account_pin(AccountProviderKind::OpenAi).unwrap().label,
+            "openai-fox"
+        );
     });
 }
 
@@ -63,18 +84,31 @@ fn openai_marked_account_is_rechecked_live_and_the_resume_is_sent() {
         let a = account_session(&world, "A", ActiveProvider::OpenAI, false);
         let rt = enter_test_runtime();
         let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let _endpoint = crate::usage::override_openai_usage_url_for_tests(serve_openai_usage(&rt,
-            OPENAI_USAGE_OPEN_BODY, Arc::clone(&hits)));
+        let _endpoint = crate::usage::override_openai_usage_url_for_tests(serve_openai_usage(
+            &rt,
+            OPENAI_USAGE_OPEN_BODY,
+            Arc::clone(&hits),
+        ));
         let far = chrono::Utc::now().timestamp() + 5 * 3600;
-        crate::provider::account_failover::record_account_exhausted(AccountProviderKind::OpenAi, "openai-otter", Some(far));
-        record_provider_unavailable_for_account_label("openai", Some("openai-otter"), "openai-otter is out of usage");
+        crate::provider::account_failover::record_account_exhausted(
+            AccountProviderKind::OpenAi,
+            "openai-otter",
+            Some(far),
+        );
+        record_provider_unavailable_for_account_label(
+            "openai",
+            Some("openai-otter"),
+            "openai-otter is out of usage",
+        );
         let text = complete_text(&rt, &a);
         crate::usage::forget_openai_usage_for_label_for_tests("openai-otter");
         assert_eq!(text.expect("resume is sent"), "hi from openai-otter");
-        assert!(hits.load(std::sync::atomic::Ordering::SeqCst) >= 1, "usage was fetched live");
+        assert!(
+            hits.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "usage was fetched live"
+        );
     });
 }
-
 
 #[derive(Clone, Debug)]
 enum FakeAccountBehavior {
@@ -254,10 +288,19 @@ impl Provider for FakeAccountRuntime {
         fork
     }
 
-    fn credential_mode(&self) -> CredentialMode { CredentialMode::OAuth }
-    fn oauth_account_label(&self) -> Option<String> { Some(self.current_label()) }
+    fn credential_mode(&self) -> CredentialMode {
+        CredentialMode::OAuth
+    }
+    fn oauth_account_label(&self) -> Option<String> {
+        Some(self.current_label())
+    }
     fn set_oauth_account(&self, label: Option<&str>) -> anyhow::Result<()> {
-        self.set_account_pin(self.kind, label.map(|label| account_failover::pin_for_label(self.kind, label)))
+        self.set_account_pin(
+            self.kind,
+            label
+                .map(|label| account_failover::pin_for_label(self.kind, label))
+                .transpose()?,
+        )
     }
 
     fn account_pin(&self, kind: AccountProviderKind) -> Option<AccountPin> {
@@ -297,7 +340,8 @@ fn account_session(
             as Arc<dyn Provider>
     });
     MultiProvider {
-        session_id: RwLock::new(None),        anthropic: RwLock::new(Some(anthropic as Arc<dyn Provider>)),
+        session_id: RwLock::new(None),
+        anthropic: RwLock::new(Some(anthropic as Arc<dyn Provider>)),
         openai: RwLock::new(openai),
         copilot_api: RwLock::new(None),
         antigravity: RwLock::new(None),
@@ -324,6 +368,7 @@ fn store_claude_accounts(count: usize) -> Vec<String> {
     (0..count)
         .map(|index| {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: format!("seed-{index}"),
                 access: format!("sk-ant-oat01-ACCT-{index}"),
                 refresh: format!("refresh-{index}"),
@@ -342,6 +387,7 @@ fn store_openai_accounts(count: usize) -> Vec<String> {
     (0..count)
         .map(|index| {
             crate::auth::codex::upsert_account(crate::auth::codex::OpenAiAccount {
+                record_id: None,
                 label: format!("seed-{index}"),
                 access_token: format!("acc-{index}"),
                 refresh_token: format!("ref-{index}"),
@@ -392,9 +438,15 @@ fn complete_text(rt: &tokio::runtime::Runtime, provider: &MultiProvider) -> anyh
             match provider.complete(&messages, &[], "", None).await {
                 Ok(stream) => return drain_text(stream).await,
                 Err(error) => {
-                    let Some(prompt) = parse_failover_prompt_message(&error.to_string()) else { return Err(error) };
-                    if prompt.from_provider != prompt.to_provider { return Err(error); }
-                    let Some(route) = prompt.target_route else { return Err(error) };
+                    let Some(prompt) = parse_failover_prompt_message(&error.to_string()) else {
+                        return Err(error);
+                    };
+                    if prompt.from_provider != prompt.to_provider {
+                        return Err(error);
+                    }
+                    let Some(route) = prompt.target_route else {
+                        return Err(error);
+                    };
                     provider.set_model(&route)?;
                 }
             }
@@ -620,12 +672,14 @@ fn all_exhausted_error_names_earliest_reset_without_unapproved_cross_provider_sw
             "each account is tried once, nothing is sent to OpenAI"
         );
         assert_eq!(
-            a.account_pin(AccountProviderKind::Claude).map(|pin| pin.label),
+            a.account_pin(AccountProviderKind::Claude)
+                .map(|pin| pin.label),
             Some("claude-panda".to_string()),
             "the last explicitly approved account stays selected"
         );
         assert_eq!(
-            a.account_failover_home(AccountProviderKind::Claude).map(|pin| pin.label),
+            a.account_failover_home(AccountProviderKind::Claude)
+                .map(|pin| pin.label),
             Some("claude-otter".to_string())
         );
     });
@@ -789,7 +843,10 @@ fn short_429_offers_failover_without_moving_account() {
             ),
         );
         let b = account_session(&world, "B", ActiveProvider::Claude, false);
-        assert!(rt.block_on(b.complete(&billing_test_messages(), &[], "", None)).is_err());
+        assert!(
+            rt.block_on(b.complete(&billing_test_messages(), &[], "", None))
+                .is_err()
+        );
         assert_eq!(world.labels_for("B"), ["claude-otter"]);
         assert_eq!(b.account_pin(AccountProviderKind::Claude), None);
         assert_eq!(crate::auth::claude::get_active_account_override(), None);
@@ -830,8 +887,14 @@ fn unavailability_is_per_label() {
         // Otter itself stays marked: A's next turn sends nothing to it.
         let _ = complete_text(&rt, &a).expect_err("otter is still marked");
         assert_eq!(world.labels_for("A"), ["claude-otter"]);
-        assert!(provider_unavailability_detail_for_account_label("claude", Some("claude-otter")).is_some());
-        assert!(provider_unavailability_detail_for_account_label("claude", Some("claude-fox")).is_none());
+        assert!(
+            provider_unavailability_detail_for_account_label("claude", Some("claude-otter"))
+                .is_some()
+        );
+        assert!(
+            provider_unavailability_detail_for_account_label("claude", Some("claude-fox"))
+                .is_none()
+        );
     });
 }
 
@@ -1099,142 +1162,20 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
     });
 }
 
-/// Reported bug: with the OpenAI account at its weekly limit, the ChatGPT web
-/// model failed with "openai-otter is out of usage". That route runs in the
-/// browser session and never spends the stored account's usage.
-#[test]
-fn chatgpt_web_model_is_not_gated_by_openai_account_usage() {
-    with_account_failover_env(|| {
-        crate::usage::reset_openai_exhaustion_revalidation_for_tests();
-        assert_eq!(store_openai_accounts(1), ["openai-otter"]);
-        let world = Arc::new(FakeAccountWorld::default());
-        let a = account_session(&world, "A", ActiveProvider::OpenAI, false);
-        let rt = enter_test_runtime();
+// Reported bug: with the OpenAI account at its weekly limit, the ChatGPT web
+// model failed with "openai-otter is out of usage". That route runs in the
+// browser session and never spends the stored account's usage.
 
-        crate::provider::account_failover::record_account_exhausted(
-            AccountProviderKind::OpenAi,
-            "openai-otter",
-            Some(chrono::Utc::now().timestamp() + 5 * 3600),
-        );
-        record_provider_unavailable_for_account_label("openai", Some("openai-otter"),
-            "openai-otter is out of usage",
-        );
-        crate::usage::store_openai_usage_for_label_for_tests(
-            "openai-otter",
-            crate::usage::OpenAIUsageData {
-                hard_limit_reached: true,
-                fetched_at: Some(std::time::Instant::now()),
-                ..Default::default()
-            },
-        );
-        assert!(
-            complete_text(&rt, &a).is_err(),
-            "an account-backed model is still skipped"
-        );
-
-        a.openai_provider()
-            .expect("openai runtime")
-            .set_model(CHATGPT_WEB_MODEL)
-            .expect("select web model");
-        complete_text(&rt, &a).expect("the web model is sent despite the account limit");
-        assert_eq!(world.labels_for("A").len(), 1);
-        crate::usage::forget_openai_usage_for_label_for_tests("openai-otter");
-    });
-}
-
-/// Reported bug: an OpenAI account hit its limit, the usage reset early (a
-/// banked reset, or the window rolled over), and `/usage` showed it open
-/// again, yet every resume kept being skipped with "out of usage (resets
-/// 02:10)". The mark held the reported reset time and nothing re-read usage.
-/// A fresh snapshot confirming the account is open must clear the mark and
-/// the provider cooldown so the resume is actually sent.
-#[test]
-fn openai_early_reset_clears_usage_limit_mark_and_resume_is_sent() {
-    with_account_failover_env(|| {
-        crate::usage::reset_openai_exhaustion_revalidation_for_tests();
-        let labels = store_openai_accounts(1);
-        assert_eq!(labels, ["openai-otter"]);
-        let world = Arc::new(FakeAccountWorld::default());
-        let a = account_session(&world, "A", ActiveProvider::OpenAI, false);
-        let rt = enter_test_runtime();
-
-        // The limit was hit with a reset hours away, exactly as in the logs.
-        let far_reset = chrono::Utc::now().timestamp() + 5 * 3600;
-        crate::provider::account_failover::record_account_exhausted(
-            AccountProviderKind::OpenAi,
-            "openai-otter",
-            Some(far_reset),
-        );
-        record_provider_unavailable_for_account_label("openai", Some("openai-otter"),
-            "openai-otter is out of usage",
-        );
-        crate::usage::store_openai_usage_for_label_for_tests(
-            "openai-otter",
-            crate::usage::OpenAIUsageData {
-                hard_limit_reached: true,
-                fetched_at: Some(std::time::Instant::now()),
-                ..Default::default()
-            },
-        );
-        assert!(
-            complete_text(&rt, &a).is_err(),
-            "while really exhausted the request is still skipped"
-        );
-        assert!(world.labels_for("A").is_empty());
-
-        // A partial or failed snapshot must not be read as "open again".
-        crate::usage::store_openai_usage_for_label_for_tests(
-            "openai-otter",
-            crate::usage::OpenAIUsageData {
-                fetched_at: Some(std::time::Instant::now()),
-                last_error: Some("API error (500)".to_string()),
-                ..Default::default()
-            },
-        );
-        assert!(
-            crate::provider::account_failover::account_exhausted(
-                AccountProviderKind::OpenAi,
-                "openai-otter"
-            )
-            .is_some(),
-            "an error snapshot proves nothing"
-        );
-
-        // Fresh usage after the early reset: weekly 0%, ordinary use allowed.
-        crate::usage::store_openai_usage_for_label_for_tests(
-            "openai-otter",
-            crate::usage::OpenAIUsageData {
-                seven_day: Some(crate::usage::OpenAIUsageWindow {
-                    name: "7-day window".to_string(),
-                    usage_ratio: 0.0,
-                    resets_at: None,
-                }),
-                fetched_at: Some(std::time::Instant::now()),
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            crate::provider::account_failover::account_exhausted(
-                AccountProviderKind::OpenAi,
-                "openai-otter"
-            ),
-            None,
-            "fresh usage that confirms the reset must clear the mark"
-        );
-        assert_eq!(
-            provider_unavailability_detail_for_account_label("openai", Some("openai-otter")),
-            None,
-            "and the provider cooldown"
-        );
-        assert_eq!(
-            complete_text(&rt, &a).expect("the resume must be sent after the reset"),
-            "hi from openai-otter"
-        );
-        assert_eq!(world.labels_for("A"), ["openai-otter"]);
-        crate::usage::forget_openai_usage_for_label_for_tests("openai-otter");
-    });
-}
+// Reported bug: an OpenAI account hit its limit, the usage reset early (a
+// banked reset, or the window rolled over), and `/usage` showed it open
+// again, yet every resume kept being skipped with "out of usage (resets
+// 02:10)". The mark held the reported reset time and nothing re-read usage.
+// A fresh snapshot confirming the account is open must clear the mark and
+// the provider cooldown so the resume is actually sent.
 
 include!("account_failover_api_pin.rs");
 #[path = "quota_snapshot.rs"]
 mod quota_snapshot;
+
+#[path = "failover_cases_1_tests.rs"]
+mod failover_cases_1;

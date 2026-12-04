@@ -128,7 +128,15 @@ impl Candidate {
             let located = (|| {
                 let file = skill.path.file_name()?.to_str()?;
                 let dir = skill.path.parent()?;
-                let root = dir.parent()?.canonicalize().ok()?;
+                let root = match dir.parent()?.canonicalize() {
+                    Ok(root) => root,
+                    Err(error) => {
+                        crate::logging::debug(&format!(
+                            "Skill root could not be resolved: {error}"
+                        ));
+                        return None;
+                    }
+                };
                 Some((root, format!("{}/{file}", dir.file_name()?.to_str()?)))
             })();
             let Some((root, path)) = located else {
@@ -155,15 +163,20 @@ impl Candidate {
                 },
                 None => None,
             };
-            let encoded = serde_json::to_vec(&(
+            let encoded = match serde_json::to_vec(&(
                 "jcode.native-skill.v1",
                 &skill.name,
                 &skill.description,
                 &skill.content,
                 &skill.allowed_tools,
                 skill.disable_model_invocation,
-            ))
-            .unwrap_or_default();
+            )) {
+                Ok(encoded) => encoded,
+                Err(error) => {
+                    self.block("serialization", &path, None, error.to_string());
+                    continue;
+                }
+            };
             let ceiling = ToolCeiling::new(allowed, BTreeSet::new());
             let descriptor = ContributionDescriptor {
                 identity: ContributionIdentity {
@@ -322,7 +335,8 @@ impl Candidate {
                 | (ContributionKind::Agent, "color") => {}
                 _ => {
                     // Unknown fields may affect execution, so they block rather than vanish.
-                    let mut raw = serde_yaml::to_string(value).unwrap_or_default();
+                    let mut raw = serde_yaml::to_string(value)
+                        .unwrap_or_else(|error| format!("<unserializable: {error}>"));
                     raw.truncate(raw.floor_char_boundary(200));
                     let message =
                         format!("unsupported or unknown field; raw value: {}", raw.trim());

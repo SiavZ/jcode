@@ -57,3 +57,37 @@ pub(super) fn subscribe_working_dir_replacement(
     }
     Some(reported_trimmed.to_string())
 }
+
+/// Live attachments retain the session's MCP manager and user disconnect state,
+/// unless this attachment binds the session to a different project directory.
+pub(super) async fn rebind_mcp_dir(
+    registry: &crate::tool::Registry,
+    reported: Option<&str>,
+    event_tx: &tokio::sync::mpsc::UnboundedSender<crate::protocol::ServerEvent>,
+    pool: &std::sync::Arc<crate::mcp::SharedMcpPool>,
+    session_id: &str,
+) {
+    let Some(reported) = reported else {
+        return;
+    };
+    let current = registry.mcp_project_dir().await;
+    let current = current.as_deref().and_then(Path::to_str);
+    let dir = effective_subscribe_working_dir(current, reported, dirs::home_dir().as_deref());
+    if current != Some(dir.as_str()) {
+        registry
+            .register_mcp_tools_for_dir(
+                Some(event_tx.clone()),
+                Some(std::sync::Arc::clone(pool)),
+                Some(session_id.to_owned()),
+                Some(dir.into()),
+            )
+            .await;
+    }
+}
+
+pub(super) fn log_ignored_subscribe_working_dir(session_id: &str, current: &str, reported: &str) {
+    crate::logging::warn(&format!(
+        "Ignoring subscribe working_dir {} for session {}: it is the home directory while the session is already bound to {} (issue #481)",
+        reported, session_id, current
+    ));
+}

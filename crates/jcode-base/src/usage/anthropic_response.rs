@@ -58,14 +58,20 @@ pub(super) fn credential_error(error: anyhow::Error) -> anyhow::Error {
 /// A newly saved credential can repair authentication immediately, but must
 /// never bypass a usage lookup's 429/Retry-After deadline.
 pub(crate) fn invalidate_auth_failure(label: &str) {
-    let key = format!("label:{label}");
-    let prefix = format!("{key}:");
-    disk_cache::clear_auth_failure(&key);
-    if let Ok(mut cache) = cache::anthropic_usage_cache().lock() {
-        cache.retain(|name, data| {
-            !(name == &key || name.starts_with(&prefix))
-                || !data.last_error.as_deref().is_some_and(is_auth_failure)
-        });
+    let Some(key) = super::credential_keys::current_key_for_label(label) else {
+        return;
+    };
+    invalidate_auth_failure_for_key(&key);
+}
+
+pub(super) fn invalidate_auth_failure_for_key(key: &str) {
+    disk_cache::clear_auth_failure(key);
+    if let Ok(mut cache) = cache::anthropic_usage_cache().lock()
+        && cache
+            .get(key)
+            .is_some_and(|data| data.last_error.as_deref().is_some_and(is_auth_failure))
+    {
+        cache.remove(key);
     }
 }
 

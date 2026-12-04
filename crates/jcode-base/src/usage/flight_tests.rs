@@ -54,23 +54,24 @@ fn reset_offers_reuse_the_single_coordinated_usage_response() {
                     stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
                 });
                 let label = format!("combined-reset-{index}");
-                let key = super::super::anthropic_usage_cache_key("fixture-only", Some(&label));
+                let access = format!("fixture-only-{index}");
+                let key = super::super::anthropic_usage_cache_key(&access, Some(&label));
                 let results = futures::future::join_all((0..8).map(|_| {
-                    fetch(key.clone(), || super::super::fetch_anthropic_usage_data_uncached("fixture-only".into(), key.clone(), &url))
+                    fetch(key.clone(), || super::super::fetch_anthropic_usage_data_uncached(access.clone(), key.clone(), &url))
                 })).await;
                 assert!(results.iter().all(|result| result.as_ref().unwrap().last_error.is_none()));
                 server.await.unwrap();
                 // The server is gone. Repeated offer reads must use persisted
                 // metadata, not make another request or invent availability.
                 for _ in 0..8 {
-                    let (offer, ineligible) = super::super::anthropic_reset::cached_limit_reset_offer("fixture-only", Some(&label));
+                    let (offer, ineligible) = super::super::anthropic_reset::cached_limit_reset_offer(&access, Some(&label));
                     assert_eq!(offer.is_some(), index == 0);
                     assert_eq!(ineligible, index == 1);
                 }
                 assert!(disk_cache::reset_status(&key).is_some());
                 disk_cache::store_error_with_hint(&key, "Usage API error (429)", Some("3600"));
                 assert!(disk_cache::reset_status(&key).is_none());
-                let (offer, ineligible) = super::super::anthropic_reset::cached_limit_reset_offer("fixture-only", Some(&label));
+                let (offer, ineligible) = super::super::anthropic_reset::cached_limit_reset_offer(&access, Some(&label));
                 assert!(offer.is_none());
                 assert!(!ineligible);
                 fetch(key.clone(), || async { panic!("reset reads must not bypass the usage endpoint's shared 429 backoff") }).await.unwrap();
@@ -289,6 +290,7 @@ fn successful_fingerprinted_probe_clears_only_its_current_accounts_quota() {
         for replaced in [false, true] {
             let token = format!("fixture-quota-token-{replaced}");
             let label = claude::upsert_account(claude::AnthropicAccount {
+                record_id: None,
                 label: format!("quota-probe-{replaced}"), access: token.clone(),
                 refresh: format!("fixture-refresh-{replaced}"),
                 expires: chrono::Utc::now().timestamp_millis() + 3_600_000,

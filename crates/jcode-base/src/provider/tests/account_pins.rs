@@ -99,7 +99,8 @@ impl Provider for PinAwareStubRuntime {
 
 fn multi_provider_with_pin_aware_runtimes() -> MultiProvider {
     MultiProvider {
-        session_id: RwLock::new(None),        anthropic: RwLock::new(Some(
+        session_id: RwLock::new(None),
+        anthropic: RwLock::new(Some(
             Arc::new(PinAwareStubRuntime::anthropic()) as Arc<dyn Provider>
         )),
         openai: RwLock::new(Some(
@@ -196,6 +197,7 @@ fn running_instances_follow_account_rename_and_reject_reused_labels() {
                 AccountProviderKind::Claude => {
                     let actual = crate::auth::claude::upsert_account(
                         crate::auth::claude::AnthropicAccount {
+                            record_id: None,
                             label: label.into(),
                             access: "synthetic-access".into(),
                             refresh: "synthetic-refresh".into(),

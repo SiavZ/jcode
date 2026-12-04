@@ -83,3 +83,78 @@ fn sibling_executable_fallback_uses_platform_suffix() {
         assert_eq!(sibling_exe_next_to(Some(&current), name), expected);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn relative_global_home_uses_launcher_working_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    const ROOT: &str = "JCODE_SDK_RELATIVE_HOME_TEST_ROOT";
+    if let Some(root) = std::env::var_os(ROOT) {
+        let root = fs::canonicalize(root).unwrap();
+        let binary = root.join("capture-home");
+        let captured = root.join("captured-home");
+        fs::create_dir(root.join("parent")).unwrap();
+        fs::write(root.join("parent/config.toml"), "private settings").unwrap();
+        fs::create_dir(root.join("state")).unwrap();
+        fs::create_dir(root.join("elsewhere")).unwrap();
+        fs::write(root.join("state/config.toml"), "shared settings").unwrap();
+        fs::write(
+            &binary,
+            "#!/bin/sh\nprintf '%s\\n' \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\ncat \"$JCODE_GLOBAL_HOME/config.toml\" >> \"$CAPTURE_PATH\"\nexit 1\n",
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut options = LaunchOptions {
+            jcode_home: Some(root.join("instance")),
+            working_dir: Some(root.join("elsewhere")),
+            inherit_logins: true,
+            binary: Some(binary),
+            startup_timeout: Duration::from_secs(2),
+            ..LaunchOptions::default()
+        };
+        options.env.insert(
+            OsString::from("CAPTURE_PATH"),
+            captured.as_os_str().to_owned(),
+        );
+        assert!(launch_instance(&options).is_err());
+        assert_eq!(
+            fs::read_to_string(root.join("instance/config.toml")).unwrap(),
+            if std::env::var_os("JCODE_GLOBAL_HOME").is_some() {
+                "private settings"
+            } else {
+                "shared settings"
+            }
+        );
+        assert_eq!(
+            fs::read_to_string(captured).unwrap(),
+            format!("{}\nshared settings", root.join("state").display())
+        );
+        return;
+    }
+    for nested in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "launch::executable_tests::relative_global_home_uses_launcher_working_directory",
+                "--nocapture",
+            ])
+            .current_dir(root.path())
+            .env(ROOT, root.path())
+            .env("HOME", root.path())
+            .env("JCODE_HOME", if nested { "./parent" } else { "./state" })
+            .env_remove("JCODE_GLOBAL_HOME");
+        if nested {
+            command.env("JCODE_GLOBAL_HOME", "./state");
+        }
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "nested={nested}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(root.path().join("captured-home").is_file());
+    }
+}

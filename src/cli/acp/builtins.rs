@@ -19,7 +19,7 @@ pub(super) enum AcpSlashCommand {
 pub(super) fn parse_acp_slash_command(text: &str) -> Option<Result<AcpSlashCommand>> {
     let body = text.trim_end().strip_prefix('/')?;
     let mut parts = body.splitn(2, char::is_whitespace);
-    let name = parts.next().unwrap_or_default();
+    let name = parts.next().unwrap_or("");
     let arg = parts
         .next()
         .map(str::trim)
@@ -178,8 +178,7 @@ impl AcpRuntime {
             .lock()
             .await
             .get(id)
-            .map(|s| s.skills())
-            .unwrap_or_default();
+            .map_or_else(crate::skill::SkillRegistry::default, |s| s.skills());
         let mut commands = acp_available_commands();
         commands.push(json!({"name":"compact","description":"Summarize older context to free up the context window","input":{"hint":"what the summary should keep (optional)"}}));
         commands.extend(acp_skill_commands(&skills));

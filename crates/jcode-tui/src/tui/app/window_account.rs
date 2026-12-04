@@ -64,16 +64,6 @@ pub(crate) fn stored_default_label(family: &str) -> Option<String> {
 /// Identity captured at pin time, in the exact form credential loading
 /// compares (`auth::*::account_identity`), so a pin survives positional
 /// relabeling and is never mistaken for another login.
-fn pin_identity(family: &str, label: &str) -> Option<String> {
-    match family {
-        "claude" => crate::auth::claude::pin_for_label(label).ok()?.identity,
-        "openai" => crate::auth::codex::pin_for_label(label).ok()?.identity,
-        _ => None,
-    }
-}
-
-/// Current label of the account a pin names, by identity (see
-/// `auth::*::resolve_pin`).
 fn resolve_local_pin(kind: AccountProviderKind, pin: &AccountPin) -> Option<String> {
     match kind {
         AccountProviderKind::Claude => crate::auth::claude::resolve_pin(pin),
@@ -467,8 +457,12 @@ impl App {
     }
 
     fn apply_local_pin(&mut self, family: &str, label: Option<&str>) -> Result<(), String> {
+        self.claude_cli_controls.revision = self.claude_cli_controls.revision.wrapping_add(1);
         let kind = AccountProviderKind::from_key(family).ok_or("unknown provider")?;
-        let pin = label.map(|label| AccountPin::new(label, pin_identity(family, label)));
+        let pin = label
+            .map(|label| crate::session_accounts::pin_for_label(kind, label))
+            .transpose()
+            .map_err(|error| error.to_string())?;
         // A manual choice replaces any automatic "return home" target, on the
         // provider as well as the session (same helper as the server agent).
         crate::session_accounts::apply_manual_pin(
@@ -512,7 +506,8 @@ impl App {
             match self.session.account_pins.get(key).cloned() {
                 Some(pin) => match resolve_local_pin(kind, &pin) {
                     Some(label) => {
-                        let pin = AccountPin::new(label, pin.identity.clone());
+                        let mut pin = pin;
+                        pin.label = label;
                         if self
                             .provider
                             .set_account_pin(kind, Some(pin.clone()))
@@ -520,6 +515,17 @@ impl App {
                         {
                             self.session.account_pins.insert(key.to_string(), pin);
                         }
+                    }
+                    None if pin.record_id.is_some() => {
+                        if let Err(error) = self.provider.set_account_pin(kind, Some(pin.clone())) {
+                            crate::logging::warn(&format!(
+                                "Cannot restore {key} saved record: {error}"
+                            ));
+                        }
+                        self.push_display_message(DisplayMessage::error(format!(
+                            "Saved account '{}' was removed or replaced; select an account again",
+                            pin.label
+                        )));
                     }
                     None => {
                         let _ = self.provider.set_account_pin(kind, None);

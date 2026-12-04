@@ -159,6 +159,7 @@ fn http_retry_decision_with_policy(
     } {
         let stored_label =
             jcode_base::auth::claude::upsert_account(jcode_base::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.into(),
                 access: format!("access-{label}"),
                 refresh: format!("refresh-{label}"),

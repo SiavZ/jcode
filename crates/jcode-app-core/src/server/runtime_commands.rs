@@ -32,22 +32,7 @@ pub(super) async fn background_cancel(
         bail!("Usage: background_cancel <task_id>");
     };
     let manager = crate::background::global();
-    let plain_id = std::path::Path::new(task_id)
-        .file_name()
-        .and_then(|name| name.to_str())
-        == Some(task_id.as_str());
-    // Read the status file raw: status() can settle a finished detached task
-    // and publish its completion, which must not happen for another session.
-    let owner = if plain_id {
-        tokio::fs::read(manager.status_path_for(task_id)).await.ok()
-    } else {
-        None
-    }
-    .and_then(|bytes| serde_json::from_slice::<crate::background::TaskStatusFile>(&bytes).ok());
-    if owner.is_none_or(|status| status.session_id != session_id) {
-        bail!("No background task {task_id} in this session");
-    }
-    let cancelled = manager.cancel(task_id).await?;
+    let cancelled = manager.cancel_for_session(task_id, session_id).await?;
     let message = if cancelled {
         format!("Stopped background task {task_id}")
     } else {

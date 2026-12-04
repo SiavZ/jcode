@@ -381,6 +381,7 @@ async fn sdk_custom_collision_alias_cannot_bypass_legacy_deny() {
         .unwrap();
     assert!(output.output.contains("disabled"));
     assert!(rx.try_recv().is_err());
+    sdk::remove_session(agent.session_id());
 }
 
 /// A server reconnecting with the same catalog that was advertised from cache

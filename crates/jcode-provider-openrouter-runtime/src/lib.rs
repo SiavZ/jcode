@@ -212,39 +212,8 @@ fn load_named_profile_api_key(
         .filter(|key| !key.is_empty())
 }
 
-fn parse_env_bool(value: &str) -> Option<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" | "on" => Some(true),
-        "0" | "false" | "no" | "off" => Some(false),
-        _ => None,
-    }
-}
-
-fn provider_features_enabled(api_base: &str) -> bool {
-    if let Ok(raw) = std::env::var("JCODE_OPENROUTER_PROVIDER_FEATURES") {
-        if let Some(value) = parse_env_bool(&raw) {
-            return value;
-        }
-        jcode_base::logging::warn(&format!(
-            "Ignoring invalid JCODE_OPENROUTER_PROVIDER_FEATURES '{}'; expected true/false",
-            raw
-        ));
-    }
-    api_base.contains("openrouter.ai")
-}
-
-fn model_catalog_enabled() -> bool {
-    if let Ok(raw) = std::env::var("JCODE_OPENROUTER_MODEL_CATALOG") {
-        if let Some(value) = parse_env_bool(&raw) {
-            return value;
-        }
-        jcode_base::logging::warn(&format!(
-            "Ignoring invalid JCODE_OPENROUTER_MODEL_CATALOG '{}'; expected true/false",
-            raw
-        ));
-    }
-    true
-}
+mod runtime_flags;
+use runtime_flags::{model_catalog_enabled, parse_env_bool, provider_features_enabled};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AuthHeaderMode {
@@ -1005,9 +974,13 @@ impl OpenRouterProvider {
     }
 
     fn model_config(&self, model: &str) -> Option<&jcode_base::config::NamedProviderModelConfig> {
-        self.profile_id.as_ref()?;
-        self.static_model_config
-            .get(&model.trim().to_ascii_lowercase())
+        let profile = self.profile_id.as_deref()?;
+        let model = model.trim();
+        let model = model
+            .split_once(':')
+            .filter(|(prefix, _)| prefix.eq_ignore_ascii_case(profile))
+            .map_or(model, |(_, model)| model);
+        self.static_model_config.get(&model.to_ascii_lowercase())
     }
 
     fn model_supports_chat(&self, model: &str) -> bool {
@@ -2988,3 +2961,8 @@ mod muse_native_tests;
 #[cfg(test)]
 #[path = "placeholder_default_tests.rs"]
 mod placeholder_default_tests;
+
+#[cfg(test)]
+mod named_chat_tests;
+
+mod azure_responses;

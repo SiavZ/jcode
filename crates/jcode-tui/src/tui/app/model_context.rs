@@ -35,18 +35,11 @@ impl App {
         crate::util::truncate_str(compact.as_deref().unwrap_or(&reason), 240).to_string()
     }
 
-    /// Shared post-switch bookkeeping for every local model/provider switch
-    /// path (/model, model cycling, failover, post-login activation).
-    ///
-    /// Centralized so all paths agree on what a switch means: reset provider
-    /// session ids, drop upstream/status details, invalidate the model picker
-    /// cache, update the context limit, recompute the session provider key,
-    /// and persist the session. Returns the active model after the switch.
-    ///
-    /// `model_request` is the original request string (it may carry an
-    /// explicit provider prefix like `openrouter:`); for provider-level
-    /// switches without a model request, pass the active model name.
+    /// Reset route/session state and persist a successful local switch.
+    /// `model_request` preserves an explicit provider prefix; for provider-only
+    /// switches, pass the active model name. Returns the active model.
     pub(super) fn finalize_model_switch(&mut self, model_request: &str) -> String {
+        self.claude_cli_controls.revision = self.claude_cli_controls.revision.wrapping_add(1);
         self.usage_reset.openai_quota_rejected = false;
         self.provider_session_id = None;
         self.session.provider_session_id = None;

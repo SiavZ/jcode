@@ -252,7 +252,7 @@ pub(crate) fn arguments_digest(arguments: &Value) -> String {
             other => other.clone(),
         }
     }
-    let bytes = serde_json::to_vec(&canonical(arguments)).unwrap_or_default();
+    let bytes = canonical(arguments).to_string().into_bytes();
     format!("{:x}", Sha256::digest(bytes))
 }
 

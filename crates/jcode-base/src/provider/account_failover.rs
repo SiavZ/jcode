@@ -194,12 +194,12 @@ pub(super) fn stored_accounts(kind: AccountProviderKind) -> Vec<(String, Option<
 }
 
 /// Pin for a stored label (with its identity when known).
-pub(super) fn pin_for_label(kind: AccountProviderKind, label: &str) -> AccountPin {
-    let identity = stored_accounts(kind)
-        .into_iter()
-        .find(|(stored, _)| stored == label)
-        .and_then(|(_, identity)| identity);
-    AccountPin::new(label, identity)
+pub(super) fn pin_for_label(kind: AccountProviderKind, label: &str) -> anyhow::Result<AccountPin> {
+    match kind {
+        AccountProviderKind::Claude => crate::auth::claude::pin_for_label(label),
+        AccountProviderKind::OpenAi => crate::auth::codex::pin_for_label(label),
+        AccountProviderKind::ClaudeCode => crate::auth::claude_code::pin_for_label(label),
+    }
 }
 
 /// The stored default account label (what an unpinned session uses).
@@ -296,6 +296,9 @@ pub(crate) fn record_account_exhausted(
     resets_at: Option<i64>,
 ) {
     let fingerprint = account_fingerprint(kind, label);
+    if kind == AccountProviderKind::ClaudeCode {
+        crate::usage::record_usage_denial(&format!("claude-code::{label}"));
+    }
     let now = now_unix();
     // A reset time that already passed (the account is limited again after
     // its reset, clock skew, a stale header) says nothing about when it

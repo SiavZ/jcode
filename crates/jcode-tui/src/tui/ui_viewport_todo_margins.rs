@@ -333,4 +333,29 @@ mod pinned_todo_projection_tests {
             }
         }
     }
+    #[test]
+    fn retained_short_todo_band_keeps_content_and_ellipsizes_controls() {
+        if run_isolated(
+            "retained_short_todo_band_keeps_content_and_ellipsizes_controls",
+            true,
+        ) {
+            return;
+        }
+        let payload = serde_json::json!({"todos": (0..20).map(|i| serde_json::json!({"id": i.to_string(), "content": format!("Task {i}"), "status": "pending", "priority": "high"})).collect::<Vec<_>>()}).to_string();
+        for width in [16, 20, 40] {
+            for expanded in [false, true] {
+                let (tiny, _) = pinned_todo_band_lines_for_payload(
+                    Some(&payload),
+                    expanded,
+                    crate::config::DiffDisplayMode::default(),
+                    width,
+                    3,
+                );
+                assert!(!tiny.is_empty());
+                assert!(tiny.iter().any(|line| line.to_string().contains("Task")));
+                assert!(tiny.len() <= 3);
+                assert!(tiny.iter().all(|line| line.width() <= usize::from(width)));
+            }
+        }
+    }
 }

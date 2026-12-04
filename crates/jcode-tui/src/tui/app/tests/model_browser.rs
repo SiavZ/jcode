@@ -31,7 +31,13 @@ fn backspace_clearing_model_search_preserves_selected_identity() {
     assert_eq!(selected_row_name(&app), "deepseek-v4");
     press(&mut app, KeyCode::Backspace);
     assert_eq!(selected_row_name(&app), "deepseek-v4");
-    assert!(app.inline_interactive_state.as_ref().unwrap().filter.is_empty());
+    assert!(
+        app.inline_interactive_state
+            .as_ref()
+            .unwrap()
+            .filter
+            .is_empty()
+    );
 }
 
 #[test]
@@ -84,13 +90,22 @@ fn empty_model_search_preview_enter_preserves_query() {
         configure_available_model_browser_routes(&mut app);
         let input = "/model zzz-not-found";
         type_into(&mut app, input);
-        assert!(app.inline_interactive_state.as_ref().unwrap().filtered.is_empty());
+        assert!(
+            app.inline_interactive_state
+                .as_ref()
+                .unwrap()
+                .filtered
+                .is_empty()
+        );
         if direct_activation {
             assert!(app.activate_picker_from_preview());
         } else {
             press(&mut app, KeyCode::Enter);
         }
-        let picker = app.inline_interactive_state.as_ref().expect("empty model preview stays open");
+        let picker = app
+            .inline_interactive_state
+            .as_ref()
+            .expect("empty model preview stays open");
         assert!(picker.preview);
         assert!(picker.filtered.is_empty());
         assert_eq!(picker.filter, "zzz-not-found");
@@ -186,16 +201,20 @@ fn initial_model_selection_prefers_current_then_available_default_then_available
 fn configure_available_model_browser_routes(app: &mut App) {
     configure_test_remote_models(app);
     app.remote_provider_name = Some("OpenAI".to_string());
-    app.remote_model_options = app.remote_available_entries.iter().map(|model| crate::provider::ModelRoute {
-        catalog_metadata: None,
-        model: model.clone(),
-        provider: "OpenAI".to_string(),
-        api_method: "openai-oauth".to_string(),
-        available: true,
-        detail: String::new(),
-        usage: None,
-        cheapness: None,
-    }).collect();
+    app.remote_model_options = app
+        .remote_available_entries
+        .iter()
+        .map(|model| crate::provider::ModelRoute {
+            catalog_metadata: None,
+            model: model.clone(),
+            provider: "OpenAI".to_string(),
+            api_method: "openai-oauth".to_string(),
+            available: true,
+            detail: String::new(),
+            usage: None,
+            cheapness: None,
+        })
+        .collect();
 }
 
 fn model_browser_entry(name: &str, routes: &[(&str, &str)]) -> crate::tui::PickerEntry {
@@ -306,7 +325,10 @@ fn focused_browser_typing_searches_and_enter_selects() {
     );
 
     enter_and_confirm_level(&mut app);
-    assert!(app.pending_route_selection.is_some(), "Enter stages an available route");
+    assert!(
+        app.pending_route_selection.is_some(),
+        "Enter stages an available route"
+    );
     assert!(
         app.inline_interactive_state.is_none(),
         "Enter on a searched row selects it and closes the browser"
@@ -321,7 +343,10 @@ fn model_with_name_still_previews_and_enter_selects() {
     type_into(&mut app, "/model g52c");
     enter_and_confirm_level(&mut app);
 
-    assert!(app.pending_route_selection.is_some(), "Enter stages an available route");
+    assert!(
+        app.pending_route_selection.is_some(),
+        "Enter stages an available route"
+    );
     assert!(app.inline_interactive_state.is_none());
     assert!(app.input().is_empty());
 }
@@ -332,10 +357,14 @@ fn preview_enter_after_arrow_navigation_selects_that_row() {
     configure_available_model_browser_routes(&mut app);
 
     type_into(&mut app, "/model");
-    app.handle_key(KeyCode::Down, KeyModifiers::empty()).unwrap();
+    app.handle_key(KeyCode::Down, KeyModifiers::empty())
+        .unwrap();
     enter_and_confirm_level(&mut app);
 
-    assert!(app.pending_route_selection.is_some(), "Enter stages an available route");
+    assert!(
+        app.pending_route_selection.is_some(),
+        "Enter stages an available route"
+    );
     assert!(
         app.inline_interactive_state.is_none(),
         "an explicit row choice is still selected by Enter"
@@ -428,7 +457,13 @@ fn clearing_a_provider_scope_restores_the_previous_route() {
     assert_eq!(claude(&app), "openrouter", "scope selects its route");
 
     app.handle_key(KeyCode::Esc, KeyModifiers::empty()).unwrap();
-    assert!(app.inline_interactive_state.as_ref().unwrap().filter.is_empty());
+    assert!(
+        app.inline_interactive_state
+            .as_ref()
+            .unwrap()
+            .filter
+            .is_empty()
+    );
     assert_eq!(claude(&app), "claude-oauth", "Esc restores the route");
 
     // Backspacing the scope away restores it too.
@@ -448,7 +483,11 @@ fn clearing_a_provider_scope_restores_the_previous_route() {
         model_picker_active_provider(app.inline_interactive_state.as_ref().unwrap()),
         None
     );
-    assert_eq!(claude(&app), "claude-oauth", "Ctrl+P to all restores the route");
+    assert_eq!(
+        claude(&app),
+        "claude-oauth",
+        "Ctrl+P to all restores the route"
+    );
 }
 
 /// Review #1567: under `@openrouter` the Claude row has only one route in
@@ -510,7 +549,8 @@ fn route_column_stays_inside_the_provider_scope() {
         entry.active_option().unwrap().api_method.clone()
     };
     assert_eq!(route(&app), "claude-oauth");
-    app.handle_key(KeyCode::Down, KeyModifiers::empty()).unwrap();
+    app.handle_key(KeyCode::Down, KeyModifiers::empty())
+        .unwrap();
     assert_eq!(route(&app), "claude-oauth", "Down cannot leave @anthropic");
     app.handle_key(KeyCode::Up, KeyModifiers::empty()).unwrap();
     assert_eq!(route(&app), "claude-oauth");
@@ -525,8 +565,13 @@ fn route_column_stays_inside_the_provider_scope() {
         .position(|&i| picker.entries[i].name == "claude-opus-4-8")
         .unwrap();
     picker.column = 1;
-    app.handle_key(KeyCode::Down, KeyModifiers::empty()).unwrap();
-    assert_eq!(route(&app), "openrouter", "unscoped Down reaches OpenRouter");
+    app.handle_key(KeyCode::Down, KeyModifiers::empty())
+        .unwrap();
+    assert_eq!(
+        route(&app),
+        "openrouter",
+        "unscoped Down reaches OpenRouter"
+    );
 }
 
 #[test]
@@ -574,7 +619,10 @@ fn ctrl_p_from_preview_focuses_browser_with_provider_scope() {
 
     let picker = app.inline_interactive_state.as_ref().unwrap();
     assert!(!picker.preview, "Ctrl+P moves into the focused browser");
-    assert_eq!(model_picker_active_provider(picker).as_deref(), Some("OpenAI"));
+    assert_eq!(
+        model_picker_active_provider(picker).as_deref(),
+        Some("OpenAI")
+    );
     assert_eq!(app.input(), "");
 }
 
@@ -609,9 +657,87 @@ fn focused_browser_page_keys_scroll() {
 
     app.handle_key(KeyCode::End, KeyModifiers::empty()).unwrap();
     assert_eq!(app.inline_interactive_state.as_ref().unwrap().selected, 3);
-    app.handle_key(KeyCode::Home, KeyModifiers::empty()).unwrap();
+    app.handle_key(KeyCode::Home, KeyModifiers::empty())
+        .unwrap();
     assert_eq!(app.inline_interactive_state.as_ref().unwrap().selected, 0);
     app.handle_key(KeyCode::PageDown, KeyModifiers::empty())
         .unwrap();
     assert_eq!(app.inline_interactive_state.as_ref().unwrap().selected, 3);
+}
+
+fn review_provider_scope_picker() -> crate::tui::InlineInteractiveState {
+    let mut picker = model_browser_state(false);
+    picker.entries = vec![
+        model_browser_entry("native-openai", &[("OpenAI", "openai-oauth")]),
+        model_browser_entry(
+            "direct-fireworks",
+            &[("Fireworks", "openai-compatible:my-fireworks")],
+        ),
+        model_browser_entry("native-azure", &[("Azure OpenAI", "openrouter")]),
+        model_browser_entry("routed-fireworks", &[("Fireworks", "openrouter")]),
+        model_browser_entry("routed-azure", &[("Azure", "openrouter")]),
+    ];
+    picker.filtered = (0..picker.entries.len()).collect();
+    picker
+}
+
+#[test]
+fn review_provider_scope_openai_excludes_compatible_profiles_and_azure() {
+    let mut picker = review_provider_scope_picker();
+    for (scope, name) in [
+        ("@openai", "native-openai"),
+        ("@my-fireworks", "direct-fireworks"),
+        ("@fireworks", "direct-fireworks"),
+    ] {
+        picker.filter = scope.into();
+        App::apply_inline_interactive_filter(&mut picker);
+        let names: Vec<_> = picker
+            .filtered
+            .iter()
+            .map(|&i| picker.entries[i].name.as_str())
+            .collect();
+        assert_eq!(names, vec![name], "{scope}");
+        assert_eq!(
+            model_picker_active_provider(&picker).as_deref(),
+            Some(if scope == "@openai" {
+                "OpenAI"
+            } else {
+                "Fireworks"
+            })
+        );
+    }
+}
+
+#[test]
+fn review_provider_scope_azure_uses_direct_identity_in_filter_and_cycle() {
+    let mut app = create_test_app();
+    app.inline_interactive_state = Some(review_provider_scope_picker());
+    let picker = app.inline_interactive_state.as_mut().unwrap();
+    picker.filter = "@azure".into();
+    App::apply_inline_interactive_filter(picker);
+    assert_eq!(picker.filtered.len(), 1);
+    assert_eq!(picker.selected_entry().unwrap().name, "native-azure");
+    assert_eq!(
+        model_picker_active_provider(picker).as_deref(),
+        Some("Azure OpenAI")
+    );
+    app.handle_key(KeyCode::Char('p'), KeyModifiers::CONTROL)
+        .unwrap();
+    let picker = app.inline_interactive_state.as_ref().unwrap();
+    assert_eq!(
+        model_picker_active_provider(picker).as_deref(),
+        Some("OpenRouter")
+    );
+    assert_eq!(
+        visible_review_provider_scope_names(picker),
+        vec!["routed-fireworks", "routed-azure"]
+    );
+}
+
+fn visible_review_provider_scope_names(picker: &crate::tui::InlineInteractiveState) -> Vec<&str> {
+    picker
+        .filtered
+        .iter()
+        .map(|&i| picker.entries[i].name.as_str())
+        .collect()
 }

@@ -95,7 +95,15 @@ fn load_stub(sessions_dir: &Path, id: &str) -> Option<Session> {
     if pending.exists() {
         return None;
     }
-    Session::load_startup_stub(id).ok()
+    match Session::load_startup_stub(id) {
+        Ok(session) => Some(session),
+        Err(error) => {
+            crate::logging::debug(&format!(
+                "Session lookup skipped unreadable snapshot {id}: {error:#}"
+            ));
+            None
+        }
+    }
 }
 
 /// Searches the active `JCODE_HOME` session store.

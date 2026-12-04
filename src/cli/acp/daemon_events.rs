@@ -61,7 +61,7 @@ impl AcpRuntime {
                 let (provider, limit) = {
                     let state = session.ui_state.lock().await;
                     (
-                        state.provider_name.clone().unwrap_or_default(),
+                        state.provider_name.clone().unwrap_or_else(String::new),
                         state.context_limit(),
                     )
                 };

@@ -52,7 +52,7 @@ pub struct ExportSnapshot {
 pub fn transcript_revision(session: &Session) -> String {
     format!(
         "transcript-v1:{}:{}",
-        session.updated_at.timestamp_nanos_opt().unwrap_or_default(),
+        session.updated_at.timestamp_nanos_opt().unwrap_or(0),
         session.messages.len()
     )
 }

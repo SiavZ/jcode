@@ -80,7 +80,10 @@
         {"target":"external: jcode_harness_api","kind":"static","usage":"runtime","evidence":"legacy runtime command enum"},
         {"target":"external: serde_json","kind":"static","usage":"runtime","evidence":"wire command result values"},
         {"target":"external: std","kind":"static","usage":"runtime","evidence":"shared state, paths and timing"},
-        {"target":"external: tokio","kind":"static","usage":"runtime","evidence":"connection actor, IO, channels, tasks and locks"}
+        {"target":"external: tokio","kind":"static","usage":"runtime","evidence":"connection actor, IO, channels, tasks and locks"},
+        {"target":"crates/jcode-app-core/src/server/client_runtime_types.rs","kind":"declaration","usage":"runtime","evidence":"path client_runtime_types.rs mod runtime_types","relation":"module-declaration"},
+        {"target":"crates/jcode-app-core/src/server/client_turn_execution.rs","kind":"declaration","usage":"runtime","evidence":"path client_turn_execution.rs mod turn_execution","relation":"module-declaration"},
+        {"target":"crates/jcode-app-core/src/server/account_startup.rs","kind":"static","usage":"runtime","evidence":"capture, bind, attachment_request and handle_attached receipt controls"}
       ]
     },
     "crates/jcode-app-core/src/server/client_lifecycle_tests.rs": {
@@ -121,7 +124,12 @@
         {"target":"external: serde_json","kind":"static","usage":"test","evidence":"wire fixtures"},
         {"target":"external: std","kind":"static","usage":"test","evidence":"environment snapshots and atomics"},
         {"target":"external: tempfile","kind":"static","usage":"test","evidence":"isolated storage and runtime roots"},
-        {"target":"external: tokio","kind":"static","usage":"test","evidence":"real socket IO and task lifetimes"}
+        {"target":"external: tokio","kind":"static","usage":"test","evidence":"real socket IO and task lifetimes"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs","kind":"include","usage":"test","evidence":"include!(client_lifecycle_part_01_tests.rs)"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs","kind":"include","usage":"test","evidence":"include!(client_lifecycle_part_02_tests.rs)"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_part_03_tests.rs","kind":"include","usage":"test","evidence":"include!(client_lifecycle_part_03_tests.rs)"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs","kind":"include","usage":"test","evidence":"include!(client_lifecycle_part_04_tests.rs)"},
+        {"target":"crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs","kind":"include","usage":"test","evidence":"include!(client_lifecycle_part_05_tests.rs)"}
       ]
     }
   }

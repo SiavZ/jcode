@@ -41,10 +41,10 @@ pub fn validate_invocation(
     if invocation.caller_identity != context.caller_identity {
         return Err(ErrorCode::Unauthorized);
     }
-    if let Some(expected) = &invocation.expected_revision {
-        if Some(expected.as_str()) != context.current_revision {
-            return Err(ErrorCode::Conflict);
-        }
+    if let Some(expected) = &invocation.expected_revision
+        && Some(expected.as_str()) != context.current_revision
+    {
+        return Err(ErrorCode::Conflict);
     }
     let available = availability(descriptor, context.capabilities, context.allow_internal);
     if !available.callable {

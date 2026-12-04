@@ -16,6 +16,7 @@ fn replacement_login_does_not_inherit_cached_exhaustion() {
     let _home = RestoreHome(std::env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     let account = crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: "claude-otter".into(),
         access: "old-login-token".into(),
         refresh: "old-login-refresh".into(),

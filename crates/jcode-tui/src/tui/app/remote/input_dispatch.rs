@@ -121,6 +121,16 @@ pub(in crate::tui::app) async fn begin_remote_send_with_origin(
         app.cloud_recovery_context = None;
         app.cloud_recovery_auto_pending = false;
     }
+    app.last_submitted_draft = app
+        .last_submitted_draft
+        .take()
+        .filter(|(id, draft)| {
+            *id == app.current_message_id
+                && !is_system
+                && draft.expanded == content
+                && draft.images == images
+        })
+        .map(|(_, draft)| (Some(msg_id), draft));
     app.current_message_id = Some(msg_id);
     app.deferred_stream_done_id = None;
     app.is_processing = true;
@@ -188,19 +198,7 @@ pub(in crate::tui::app) fn restore_undelivered_prepared_input(
     app: &mut App,
     prepared: input::PreparedInput,
 ) {
-    if app.input.is_empty() && app.pending_images.is_empty() {
-        restore_prepared_remote_input(app, prepared);
-        return;
-    }
-    app.restore_failover_payload(super::super::FallbackResendPayload {
-        content: prepared.expanded,
-        images: prepared.images,
-        raw_input: Some(prepared.raw_input),
-        is_system: false,
-        system_reminder: None,
-        auto_retry: false,
-        retry_attempts: 0,
-    });
+    app.restore_complete_prepared_draft(prepared);
 }
 
 pub(in crate::tui::app) fn history_matches_pending_startup_prompt(app: &App) -> bool {
@@ -302,7 +300,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
     // Keyboard dispatch propagates Err to the TUI event loop. A failed write
     // is recoverable: keep the consumed composer (including attachments) and
     // report it here rather than exiting the client or claiming delivery.
-    if let Err(error) = app
+    match app
         .begin_remote_send(
             remote,
             prepared.expanded.clone(),
@@ -311,21 +309,24 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
         )
         .await
     {
-        crate::logging::info(&format!(
-            "RECOVERY_SUBMISSION_RESTORED session_id={:?} request_id={:?} content_bytes={} images={} queued={}",
-            app.remote_session_id,
-            app.current_message_id,
-            prepared.expanded.len(),
-            prepared.images.len(),
-            app.queued_messages.len()
-        ));
-        app.remove_display_message(echo_index);
-        restore_undelivered_prepared_input(app, prepared);
-        app.push_display_message(DisplayMessage::error(format!(
-            "Failed to send message: {error}"
-        )));
-        app.set_status_notice("Message not sent; draft restored");
-        return Ok(());
+        Ok(id) => app.last_submitted_draft = Some((Some(id), prepared)),
+        Err(error) => {
+            crate::logging::info(&format!(
+                "RECOVERY_SUBMISSION_RESTORED session_id={:?} request_id={:?} content_bytes={} images={} queued={}",
+                app.remote_session_id,
+                app.current_message_id,
+                prepared.expanded.len(),
+                prepared.images.len(),
+                app.queued_messages.len()
+            ));
+            app.remove_display_message(echo_index);
+            restore_undelivered_prepared_input(app, prepared);
+            app.push_display_message(DisplayMessage::error(format!(
+                "Failed to send message: {error}"
+            )));
+            app.set_status_notice("Message not sent; draft restored");
+            return Ok(());
+        }
     }
     Ok(())
 }
@@ -343,6 +344,16 @@ pub(in crate::tui::app) async fn submit_remote_slash_input(
 ) -> Result<()> {
     let raw_input = prepared.routing_input().to_string();
 
+    if !prepared.images.is_empty()
+        && matches!(
+            raw_input.split_whitespace().next(),
+            Some("/plugin" | "/tasks" | "/mcp" | "/agents")
+        )
+    {
+        restore_prepared_remote_input(app, prepared);
+        app.set_status_notice("Send or stash attached images before opening this dialog");
+        return Ok(());
+    }
     if raw_input.split_whitespace().next() == Some("/agents") {
         app_mod::commands::handle_agents_command(app, raw_input.trim());
         return Ok(());
@@ -420,11 +431,10 @@ pub(in crate::tui::app) async fn submit_remote_slash_input(
     app.pending_images.clear();
     app.submit_input();
 
-    let expanded_prompt = app
-        .current_skills_snapshot()
-        .resolve_invocation(&prepared.expanded)
-        .and_then(|invocation| invocation.prompt)
-        .map_or_else(String::new, str::to_string);
+    let expanded_prompt = invocation
+        .prompt_from_input(&prepared.expanded)
+        .unwrap_or(trailing_prompt)
+        .to_string();
     submit_prepared_remote_input(
         app,
         remote,

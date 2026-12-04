@@ -13,7 +13,7 @@ pub(super) fn normalize_provider_id(provider: &str) -> String {
     provider.trim().to_ascii_lowercase()
 }
 
-pub(super) fn provider_runtime_scope_key(provider: &str, account_label: Option<&str>) -> String {
+pub(crate) fn provider_runtime_scope_key(provider: &str, account_label: Option<&str>) -> String {
     let normalized = normalize_provider_id(provider);
     match normalized.as_str() {
         "openai" => format!(

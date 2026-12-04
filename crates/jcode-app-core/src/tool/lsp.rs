@@ -20,6 +20,10 @@ use tokio::{
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[cfg(test)]
+#[path = "lsp_special_file_tests.rs"]
+mod special_file_tests;
+
 pub struct LspTool;
 impl LspTool {
     pub fn new() -> Self {
@@ -126,6 +130,30 @@ fn expand_json_with_data(
     Ok(())
 }
 
+fn open_regular_file(path: &Path) -> Result<std::fs::File> {
+    ensure!(
+        std::fs::metadata(path)?.is_file(),
+        "LSP input must be a regular file"
+    );
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A path can become a FIFO after the preflight. Reject it without
+        // leaving an open/read thread blocked after cancellation.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    // Other platforms retain the preflight and descriptor check, without
+    // the Unix guarantee that opening a swapped named pipe cannot block.
+    let file = options.open(path)?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "LSP input must be a regular file"
+    );
+    Ok(file)
+}
+
 fn read_config_file(root: &Path, relative: &str) -> Result<Value> {
     let relative = relative
         .strip_prefix("${CLAUDE_PLUGIN_ROOT}/")
@@ -142,7 +170,7 @@ fn read_config_file(root: &Path, relative: &str) -> Result<Value> {
         path.starts_with(root),
         "Plugin LSP config escapes plugin root"
     );
-    let file = std::fs::File::open(&path)?;
+    let file = open_regular_file(&path)?;
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(
         &mut std::io::Read::take(file, (MAX_MESSAGE + 1) as u64),
@@ -166,10 +194,20 @@ fn matching_plugin_server(
             continue;
         }
         match load_servers_with_plugin(&plugin.root, &namespace, workspace, Some(&plugin)) {
-            Ok(servers) => matches.extend(servers.into_iter().filter(|server| {
-                server.config.extension_to_language.contains_key(extension)
-                    && selected.is_none_or(|name| name == server.name)
-            })),
+            Ok(servers) => {
+                for server in servers {
+                    match server {
+                        Ok(server)
+                            if server.config.extension_to_language.contains_key(extension)
+                                && selected.is_none_or(|name| name == server.name) =>
+                        {
+                            matches.push(server)
+                        }
+                        Ok(_) => {}
+                        Err(error) => errors.push(format!("{error:#}")),
+                    }
+                }
+            }
             Err(error) => errors.push(format!("{namespace}: {error:#}")),
         }
     }
@@ -203,11 +241,21 @@ fn matching_server(
         if selected.is_some_and(|name| !name.starts_with(&format!("{namespace}:"))) {
             continue;
         }
-        match load_servers(&root, &namespace, workspace) {
-            Ok(servers) => matches.extend(servers.into_iter().filter(|server| {
-                server.config.extension_to_language.contains_key(extension)
-                    && selected.is_none_or(|name| name == server.name)
-            })),
+        match load_servers_with_plugin(&root, &namespace, workspace, None) {
+            Ok(servers) => {
+                for server in servers {
+                    match server {
+                        Ok(server)
+                            if server.config.extension_to_language.contains_key(extension)
+                                && selected.is_none_or(|name| name == server.name) =>
+                        {
+                            matches.push(server)
+                        }
+                        Ok(_) => {}
+                        Err(error) => errors.push(format!("{error:#}")),
+                    }
+                }
+            }
             Err(error) => errors.push(format!("{namespace}: {error:#}")),
         }
     }
@@ -230,7 +278,9 @@ fn matching_server(
 
 #[cfg(test)]
 fn load_servers(root: &Path, namespace: &str, workspace: &Path) -> Result<Vec<PluginServer>> {
-    load_servers_with_plugin(root, namespace, workspace, None)
+    load_servers_with_plugin(root, namespace, workspace, None)?
+        .into_iter()
+        .collect()
 }
 
 fn load_servers_with_plugin(
@@ -238,7 +288,7 @@ fn load_servers_with_plugin(
     namespace: &str,
     workspace: &Path,
     plugin: Option<&jcode_base::plugin::PluginRoot>,
-) -> Result<Vec<PluginServer>> {
+) -> Result<Vec<Result<PluginServer>>> {
     let manifest = read_config_file(root, ".claude-plugin/plugin.json")?;
     let mut sources = Vec::new();
     if root.join(".lsp.json").exists() {
@@ -270,54 +320,63 @@ fn load_servers_with_plugin(
             configs.insert(key.clone(), value.clone());
         }
     }
-    configs
+    Ok(configs
         .into_iter()
         .map(|(key, value)| {
-            let data = plugin.map(jcode_base::plugin::data_path).transpose()?;
-            let config: ServerConfig = serde_json::from_value(value)?;
-            let mut config = config;
-            config.command =
-                expand_string_with_data(&config.command, root, workspace, false, data.as_deref())?;
-            for arg in &mut config.args {
-                *arg = expand_string_with_data(arg, root, workspace, false, data.as_deref())?;
-            }
-            for (key, value) in &mut config.env {
-                // The reserved value is host-owned, including when the manifest
-                // tries to supply unresolved environment syntax in its place.
-                if key == "CLAUDE_PLUGIN_DATA" && data.is_some() {
-                    continue;
+            let result = (|| -> Result<PluginServer> {
+                let data = plugin.map(jcode_base::plugin::data_path).transpose()?;
+                let config: ServerConfig = serde_json::from_value(value)?;
+                let mut config = config;
+                config.command = expand_string_with_data(
+                    &config.command,
+                    root,
+                    workspace,
+                    false,
+                    data.as_deref(),
+                )?;
+                for arg in &mut config.args {
+                    *arg = expand_string_with_data(arg, root, workspace, false, data.as_deref())?;
                 }
-                *value = expand_string_with_data(value, root, workspace, false, data.as_deref())?;
-            }
-            if let Some(value) = &mut config.initialization_options {
-                expand_json_with_data(value, root, workspace, data.as_deref())?;
-            }
-            if let Some(value) = &mut config.settings {
-                expand_json_with_data(value, root, workspace, data.as_deref())?;
-            }
-            if let Some(data) = data {
-                config.env.insert(
-                    "CLAUDE_PLUGIN_DATA".into(),
-                    data.to_string_lossy().into_owned(),
+                for (key, value) in &mut config.env {
+                    // The reserved value is host-owned, including when the manifest
+                    // tries to supply unresolved environment syntax in its place.
+                    if key == "CLAUDE_PLUGIN_DATA" && data.is_some() {
+                        continue;
+                    }
+                    *value =
+                        expand_string_with_data(value, root, workspace, false, data.as_deref())?;
+                }
+                if let Some(value) = &mut config.initialization_options {
+                    expand_json_with_data(value, root, workspace, data.as_deref())?;
+                }
+                if let Some(value) = &mut config.settings {
+                    expand_json_with_data(value, root, workspace, data.as_deref())?;
+                }
+                if let Some(data) = data {
+                    config.env.insert(
+                        "CLAUDE_PLUGIN_DATA".into(),
+                        data.to_string_lossy().into_owned(),
+                    );
+                }
+                ensure!(!config.command.trim().is_empty(), "Empty LSP command");
+                ensure!(
+                    config.transport.as_deref().is_none_or(|t| t == "stdio"),
+                    "Only stdio plugin LSP transport is supported"
                 );
-            }
-            ensure!(!config.command.trim().is_empty(), "Empty LSP command");
-            ensure!(
-                config.transport.as_deref().is_none_or(|t| t == "stdio"),
-                "Only stdio plugin LSP transport is supported"
-            );
-            ensure!(
-                !config.extension_to_language.is_empty(),
-                "LSP extensionToLanguage is required"
-            );
-            Ok(PluginServer {
-                name: format!("{namespace}:{key}"),
-                root: root.into(),
-                config,
-                plugin: plugin.cloned(),
-            })
+                ensure!(
+                    !config.extension_to_language.is_empty(),
+                    "LSP extensionToLanguage is required"
+                );
+                Ok(PluginServer {
+                    name: format!("{namespace}:{key}"),
+                    root: root.into(),
+                    config,
+                    plugin: plugin.cloned(),
+                })
+            })();
+            result.with_context(|| format!("Plugin LSP {namespace}:{key}"))
         })
-        .collect()
+        .collect())
 }
 
 struct Client {
@@ -325,6 +384,7 @@ struct Client {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     id: u64,
+    diagnostic_uri: Option<String>,
     diagnostics: BTreeMap<String, Value>,
     settings: Value,
 }
@@ -362,6 +422,7 @@ impl Client {
             input,
             output,
             id: 0,
+            diagnostic_uri: None,
             diagnostics: BTreeMap::new(),
             settings: server.config.settings.clone().unwrap_or(Value::Null),
         })
@@ -381,6 +442,13 @@ impl Client {
         .context("LSP write timed out")?
     }
     async fn notify(&mut self, method: &str, params: Value) -> Result<()> {
+        if method == "textDocument/didOpen" {
+            self.diagnostic_uri = params
+                .pointer("/textDocument/uri")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            self.diagnostics.clear();
+        }
         self.send(json!({"jsonrpc":"2.0", "method":method, "params":params}))
             .await
     }
@@ -411,6 +479,7 @@ impl Client {
     async fn handle(&mut self, message: &Value) -> Result<()> {
         if message.get("method").and_then(Value::as_str) == Some("textDocument/publishDiagnostics")
             && let Some(uri) = message.pointer("/params/uri").and_then(Value::as_str)
+            && self.diagnostic_uri.as_deref() == Some(uri)
         {
             self.diagnostics.insert(
                 uri.into(),
@@ -491,6 +560,12 @@ impl Client {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "lsp_test_fixture.rs"]
+mod test_fixture;
+#[cfg(test)]
+use test_fixture::{Restore, fixture_plugin};
 
 #[cfg(test)]
 mod tests {
@@ -585,17 +660,6 @@ mod tests {
                 "/spoofed-parent-data"
             );
         }
-    }
-
-    fn fixture_plugin(manifest: Value) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join(".claude-plugin")).unwrap();
-        std::fs::write(
-            dir.path().join(".claude-plugin/plugin.json"),
-            manifest.to_string(),
-        )
-        .unwrap();
-        dir
     }
 
     #[test]
@@ -904,6 +968,79 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+
+    #[test]
+    fn invalid_sibling_server_does_not_block_matching_plugin_server() {
+        for broken in [
+            json!({"command":"${JCODE_LSP_TEST_MISSING_SIBLING_994315}","extensionToLanguage":{".py":"python"}}),
+            json!({"command":42,"extensionToLanguage":{".py":"python"}}),
+        ] {
+            let dir = fixture_plugin(json!({"lspServers":{
+                "broken":broken,
+                "rust":{"command":"must-not-start-rust-fixture","extensionToLanguage":{".rs":"rust"}}
+            }}));
+            let root = dir.path().canonicalize().unwrap();
+            let plugin = jcode_base::plugin::PluginRoot {
+                name: "same".into(),
+                marketplace: "market".into(),
+                root: root.clone(),
+                version: None,
+                scope: jcode_base::plugin::PluginScope::User,
+            };
+            for selected in [None, Some("market/same:rust")] {
+                let server =
+                    matching_plugin_server(&root, ".rs", selected, [plugin.clone()]).unwrap();
+                assert_eq!(server.name, "market/same:rust");
+            }
+            assert!(
+                matching_plugin_server(&root, ".py", Some("market/same:broken"), [plugin]).is_err()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn transport_retains_only_opened_document_diagnostics() {
+        let dir = tempfile::tempdir().unwrap();
+        let config: ServerConfig = serde_json::from_value(json!({
+            "command":"python3","args":["-u","-c",include_str!("lsp_fixture.py")],
+            "env":{"FIXTURE_DIAGNOSTIC_FLOOD":"1"},"extensionToLanguage":{".rs":"rust"}
+        }))
+        .unwrap();
+        let server = PluginServer {
+            name: "fixture/diagnostics:server".into(),
+            root: dir.path().into(),
+            config,
+            plugin: None,
+        };
+        let mut client = Client::spawn(&server, dir.path()).unwrap();
+        client.request("initialize", json!({})).await.unwrap();
+        client.notify("initialized", json!({})).await.unwrap();
+        for uri in ["file:///first.rs", "file:///second.rs"] {
+            client
+                .notify("textDocument/didOpen", json!({"textDocument":{"uri":uri}}))
+                .await
+                .unwrap();
+            client
+                .request("textDocument/hover", json!({"textDocument":{"uri":uri}}))
+                .await
+                .unwrap();
+            assert_eq!(
+                client
+                    .diagnostics
+                    .keys()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                vec![uri]
+            );
+            assert_eq!(client.diagnostics[uri][0]["message"], "fixture diagnostic");
+        }
+        client.shutdown().await;
+    }
+}
+
 #[derive(Deserialize)]
 struct Input {
     operation: String,
@@ -974,8 +1111,7 @@ async fn run_server(
     input: &Input,
 ) -> Result<ToolOutput> {
     let mut content = String::new();
-    tokio::fs::File::open(file)
-        .await?
+    tokio::fs::File::from_std(open_regular_file(file)?)
         .take((MAX_MESSAGE / 2 + 1) as u64)
         .read_to_string(&mut content)
         .await?;

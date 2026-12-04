@@ -94,6 +94,7 @@ mod idle_hibernation;
 mod inline_interactive;
 mod rewind;
 mod tasks_dialog;
+mod tasks_dialog_stop;
 pub(crate) use inline_interactive::{model_picker_active_provider, split_model_picker_filter};
 mod input;
 mod input_help;
@@ -113,6 +114,7 @@ mod onboarding_flow_control;
 pub(crate) mod onboarding_graph;
 mod onboarding_repair;
 mod onboarding_sim;
+mod prepared_recovery;
 mod productivity;
 mod prompt_history;
 mod remote;
@@ -121,6 +123,8 @@ mod remote_notifications;
 mod replay;
 mod replay_export;
 mod response_output;
+#[cfg(test)]
+mod retained_contract_tests;
 pub(crate) mod run_shell;
 mod runtime_memory;
 mod shortcut_hints;
@@ -132,6 +136,7 @@ mod state_ui_input_helpers;
 mod update_rehearsal;
 mod update_sim;
 mod usage_limit_notice;
+mod usage_remote_recovery;
 mod usage_reset;
 mod voice_input;
 pub(crate) mod window_account;
@@ -146,6 +151,7 @@ mod state_ui_storage;
 mod subscribe_nudge;
 mod support;
 mod swarm_hint;
+mod swarm_navigation;
 mod terminal_liveness;
 mod terminal_setup_command;
 mod terminal_title;
@@ -1362,16 +1368,14 @@ pub struct App {
     debug_tx: Option<tokio::sync::broadcast::Sender<super::backend::DebugEvent>>,
     // Remote provider info (set when running in remote mode)
     remote_client_instance_id: String,
+    claude_cli_controls: auth::claude_cli::Controls,
+    pending_startup_accounts: Option<Arc<crate::tui::backend::StartupAccounts>>,
     remote_provider_name: Option<String>,
     remote_provider_model: Option<String>,
     remote_model_route: Option<crate::provider::RouteSelection>,
     /// Remote catalog revision used to await the post-login model snapshot.
     remote_model_catalog_generation: u64,
-    /// Server-resolved billing credential reported by a remote server: OAuth
-    /// (subscription) vs API key (cost-based), or `None` when the active
-    /// provider has no OAuth-vs-API-key distinction. Lets the info widget choose
-    /// subscription vs cost-based usage display for remote sessions without
-    /// re-deriving it from the provider name.
+    /// Server-resolved billing identity for subscription and cost displays.
     remote_resolved_credential: Option<jcode_provider_core::ResolvedCredential>,
     remote_provider_oauth_email: Option<crate::protocol::ProviderOAuthEmail>,
     /// Daemon-selected saved account identity, independent of telemetry/email sharing.
@@ -1387,8 +1391,7 @@ pub struct App {
     /// the conversation appears without waiting for the server's History.
     /// Send GetModelCatalog once bootstrap History has arrived.
     model_catalog_after_history: bool,
-    /// CLI-requested `--provider`/`--model` spec to apply once after connecting
-    /// to an already-running shared server.
+    /// Legacy model selection when no startup account transaction was requested.
     pending_initial_model_spec: Option<String>,
     pending_startup_transcript: Option<std::sync::mpsc::Receiver<StartupTranscript>>,
     /// Fingerprint of the locally rendered startup transcript, delivered by
@@ -1407,7 +1410,7 @@ pub struct App {
     )>,
     remote_reasoning_effort: Option<String>,
     // Outer Some means a request is pending. Inner None is a confirmed default.
-    remote_reasoning_effort_before_request: Option<Option<String>>,
+    remote_effort_state: remote::effort::RemoteEffortState,
     remote_service_tier: Option<String>,
     remote_available_service_tiers: Option<Vec<String>>,
     remote_reported_service_tier: Option<(Option<String>, String)>,
@@ -1547,8 +1550,9 @@ pub struct App {
     swarm_panel_full_page: bool,
     // Whether ↓ selected the footer's background tasks pill.
     task_pill_selected: bool,
+    task_stop: tasks_dialog_stop::TaskStopState,
     // Parent session to return to after entering a swarm/background agent.
-    swarm_parent_session_id: Option<String>,
+    swarm_navigation: swarm_navigation::SwarmNavigation,
     // Diff display mode (cycle with /diff)
     diff_mode: crate::config::DiffDisplayMode,
     // Center all content (from config)
@@ -1838,7 +1842,7 @@ pub struct App {
     // list above this survives the ack, so recovery can name them to the server.
     sent_soft_interrupts: Vec<(u64, String)>,
     // In-flight by-id cancel used to recover stranded soft interrupts.
-    soft_interrupt_recovery: Option<(u64, Instant)>,
+    soft_interrupt_recovery: Option<remote::queue_recovery::SoftInterruptRecovery>,
     // Whether the current remote turn should trigger autoreview after completion.
     autoreview_after_current_turn: bool,
     // Whether the current remote turn should trigger autojudge after completion.
@@ -1919,9 +1923,9 @@ pub struct App {
     // input box if the turn fails (e.g. "token refresh needed") so the user does not
     // lose what they typed and can resend after recovering.
     last_submitted_input: Option<String>,
+    last_submitted_draft: Option<(Option<u64>, input::PreparedInput)>,
     // Store reload info to pass to agent after reconnection (remote mode)
     reload_info: Vec<String>,
-    // Debug trace for scripted testing
     debug_trace: DebugTrace,
     // Incremental markdown renderer for streaming text (uses RefCell for interior mutability)
     streaming_md_renderer: RefCell<IncrementalMarkdownRenderer>,
@@ -1950,6 +1954,7 @@ pub struct App {
     mouse_scroll_target: Option<MouseScrollTarget>,
     /// Remaining queued mouse-wheel lines. Positive = down, negative = up.
     mouse_scroll_queue: i16,
+    jump_to_bottom_mouse_down: bool,
     /// Absolute paths edited by the agent's edit-style tool calls, derived
     /// from `display_messages` and cached by `display_messages_version`.
     agent_edited_cache: std::cell::RefCell<

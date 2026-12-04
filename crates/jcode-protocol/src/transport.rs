@@ -215,7 +215,9 @@ pub fn decode_request(line: &str) -> Result<Request, serde_json::Error> {
 
 /// Recognize only the old bare model form and preserve other decode errors.
 fn decode_legacy_set_route_model(line: &str) -> Option<Request> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+        return None; // The caller preserves the original decode error.
+    };
     let obj = value.as_object()?;
     if obj.get("type")?.as_str()? != "set_route" {
         return None;

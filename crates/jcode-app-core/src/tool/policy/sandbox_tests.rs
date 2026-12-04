@@ -59,6 +59,33 @@ fn env_value_selects_mode_and_typos_fail_closed() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn non_unicode_sandbox_setting_fails_closed() {
+    const CHILD: &str = "JCODE_TEST_NON_UNICODE_SANDBOX";
+    if std::env::var_os(CHILD).is_some() {
+        assert!(required("non-unicode-sandbox-setting"));
+        return;
+    }
+    use std::os::unix::ffi::OsStringExt;
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tool::policy::sandbox::tests::non_unicode_sandbox_setting_fails_closed",
+            "--test-threads=1",
+        ])
+        .env(CHILD, "1")
+        .env("JCODE_SANDBOX", std::ffi::OsString::from_vec(vec![0xff]))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
 #[test]
 fn off_builds_plain_bash_and_adds_no_metadata() {
     let cmd = shell_command(None);

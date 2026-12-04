@@ -78,22 +78,28 @@ pub fn session_execution_mode(session: &str) -> ModeRevision {
         .unwrap_or_else(|e| e.into_inner())
         .get(session)
         .copied()
-        .unwrap_or_default()
+        .unwrap_or(ModeRevision {
+            mode: SessionExecutionMode::Normal,
+            revision: 0,
+        })
 }
 
 /// The caller must persist this mode with the session before acknowledging it.
 /// Restoring a session must install its saved mode before accepting work.
-pub fn set_session_execution_mode(session: &str, mode: SessionExecutionMode) -> ModeRevision {
+pub fn set_session_execution_mode(
+    session: &str,
+    mode: SessionExecutionMode,
+) -> Result<ModeRevision> {
     let mut modes = MODES.write().unwrap_or_else(|e| e.into_inner());
     let state = modes.entry(session.into()).or_default();
     if state.mode != mode {
         state.revision = state
             .revision
             .checked_add(1)
-            .expect("policy revision exhausted");
+            .ok_or_else(|| anyhow::anyhow!("policy revision exhausted"))?;
         state.mode = mode;
     }
-    *state
+    Ok(*state)
 }
 
 /// Native providers can perform effects outside Registry. Until a provider has

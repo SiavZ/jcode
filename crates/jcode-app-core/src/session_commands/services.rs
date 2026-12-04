@@ -108,6 +108,7 @@ pub(super) fn error(
 
 /// Shared admission: closed descriptor set, trusted scope/caller, protocol
 /// validation against trusted capabilities and no idempotency promise.
+#[allow(clippy::result_large_err)] // The outcome is the wire reply; boxing only moves it.
 pub(super) fn admit(
     invocation: &CommandInvocation,
     descriptors: Vec<CommandDescriptor>,
@@ -222,10 +223,21 @@ pub fn execute_lookup(
             },
             RetryGuidance::AfterRefresh,
         ),
-        Ok(found) => CommandOutcome::Completed {
-            data: serde_json::to_value(found).expect("lookup outcome serializes"),
-            receipts: vec![],
-            display_key: "command.session.lookup.result".into(),
+        Ok(found) => match serde_json::to_value(found) {
+            Ok(data) => CommandOutcome::Completed {
+                data,
+                receipts: vec![],
+                display_key: "command.session.lookup.result".into(),
+            },
+            Err(_) => CommandOutcome::Failed {
+                error: error(
+                    ErrorCode::Internal,
+                    "command.session.lookup.unavailable",
+                    RetryGuidance::AfterRefresh,
+                    &target,
+                    trusted.request_scope,
+                ),
+            },
         },
     }
 }
@@ -240,6 +252,7 @@ pub struct PreparedExport {
     file_name: Option<String>,
 }
 
+#[allow(clippy::result_large_err)] // The outcome is the wire reply; boxing only moves it.
 pub fn prepare_export(
     session: &Session,
     invocation: &CommandInvocation,

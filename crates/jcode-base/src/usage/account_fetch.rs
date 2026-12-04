@@ -50,8 +50,8 @@ pub async fn fetch_oauth_account_usage(
 ) -> Vec<AccountUsageSnapshot> {
     match provider {
         MultiAccountProviderKind::Anthropic => {
-            let accounts = auth::claude::list_accounts().unwrap_or_default();
-            join_all(accounts.into_iter().map(|account| {
+            let accounts = auth::claude::list_accounts_with_refresh_sources().unwrap_or_default();
+            join_all(accounts.into_iter().map(|(account, source)| {
                 bounded_probe(account.label.clone(), account.email.clone(), async move {
                     let mut cache_key =
                         anthropic_usage_cache_key(&account.access, Some(&account.label));
@@ -61,9 +61,9 @@ pub async fn fetch_oauth_account_usage(
                         let now = chrono::Utc::now().timestamp_millis();
                         let token =
                             if account.expires < now + 300_000 && !account.refresh.is_empty() {
-                                auth::oauth::refresh_claude_tokens_for_account(
+                                auth::oauth::refresh_claude_tokens_from_source(
                                     &account.refresh,
-                                    &account.label,
+                                    &source,
                                 )
                                 .await
                                 .map(|tokens| tokens.access_token)

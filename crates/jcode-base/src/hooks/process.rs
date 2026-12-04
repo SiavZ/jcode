@@ -63,13 +63,16 @@ pub(super) async fn run(
     command.kill_on_drop(true);
     let mut child = command.spawn()?;
     let _group = Group(child.id());
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    let stdout = child.stdout.take().expect("piped stdout");
-    let stderr = child.stderr.take().expect("piped stderr");
+    let missing_pipe = || io::Error::other("hook child pipe unavailable");
+    let mut stdin = child.stdin.take().ok_or_else(missing_pipe)?;
+    let stdout = child.stdout.take().ok_or_else(missing_pipe)?;
+    let stderr = child.stderr.take().ok_or_else(missing_pipe)?;
     let result = tokio::time::timeout_at(deadline, async {
         let write = async {
             // Hooks may intentionally exit without consuming their input.
-            let _ = stdin.write_all(input).await;
+            if let Err(error) = stdin.write_all(input).await {
+                crate::logging::debug(&format!("Hook input was not consumed: {error}"));
+            }
             drop(stdin);
         };
         let ((), stdout, stderr, status) =
@@ -86,7 +89,9 @@ pub(super) async fn run(
         Err(_) => {
             // Kill the group before waiting so inherited pipes cannot hold us.
             drop(_group);
-            let _ = child.kill().await;
+            if let Err(error) = child.kill().await {
+                crate::logging::debug(&format!("Hook child kill after deadline: {error}"));
+            }
             Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "hook interaction deadline exceeded",

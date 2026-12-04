@@ -217,14 +217,14 @@ fn anonymous_firefox_identity_requires_unchanged_native_listener_attestation() {
     let endpoint = firefox_endpoint_fixture();
     let anonymous = serde_json::json!({"pong":true,"time":1});
     let mut info = anonymous.clone();
-    assert!(!accept_attested_legacy_firefox_ping(
+    assert!(!accept_attested_browser_ping(
         &mut info,
         BrowserKind::Firefox,
         None,
         None
     ));
     assert!(!ping_matches(&info, BrowserKind::Firefox));
-    assert!(accept_attested_legacy_firefox_ping(
+    assert!(accept_attested_browser_ping(
         &mut info,
         BrowserKind::Firefox,
         Some(&endpoint),
@@ -236,13 +236,13 @@ fn anonymous_firefox_identity_requires_unchanged_native_listener_attestation() {
     let mut changed = endpoint.clone();
     changed.host_started.0 += 1;
     let mut info = anonymous.clone();
-    assert!(!accept_attested_legacy_firefox_ping(
+    assert!(!accept_attested_browser_ping(
         &mut info,
         BrowserKind::Firefox,
         Some(&endpoint),
         Some(&changed)
     ));
-    assert!(!accept_attested_legacy_firefox_ping(
+    assert!(!accept_attested_browser_ping(
         &mut info,
         BrowserKind::Chrome,
         Some(&endpoint),
@@ -250,7 +250,7 @@ fn anonymous_firefox_identity_requires_unchanged_native_listener_attestation() {
     ));
     for browser in ["chrome", "brave", "opera", "unknown"] {
         let mut info = serde_json::json!({"pong":true,"browser":browser});
-        assert!(!accept_attested_legacy_firefox_ping(
+        assert!(!accept_attested_browser_ping(
             &mut info,
             BrowserKind::Firefox,
             Some(&endpoint),

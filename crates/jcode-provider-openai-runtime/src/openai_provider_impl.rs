@@ -93,14 +93,7 @@ impl Provider for OpenAIProvider {
 
     fn set_oauth_account(&self, label: Option<&str>) -> Result<()> {
         let pin = match label {
-            Some(label) => {
-                jcode_base::auth::codex::load_credentials_for_account(label)?;
-                let identity = jcode_base::auth::codex::list_accounts()?
-                    .iter()
-                    .find(|account| account.label == label)
-                    .and_then(jcode_base::auth::codex::account_identity);
-                Some(AccountPin::new(label, identity))
-            }
+            Some(label) => Some(jcode_base::auth::codex::pin_for_label(label)?),
             None => None,
         };
         let selected = pin.is_some();
@@ -198,29 +191,7 @@ impl Provider for OpenAIProvider {
         // account's bearer must never carry the next request, and the cached
         // credential belongs to the old account.
         self.clear_persistent_ws_try("session account pin changed");
-        let mode = self
-            .credential_mode
-            .try_read()
-            .map(|mode| *mode)
-            .unwrap_or(OpenAICredentialMode::Auto);
-        if !matches!(mode, OpenAICredentialMode::ApiKey)
-            && let Ok(credentials) = super::load_credentials_for_mode(mode, &self.account_pin)
-        {
-            match self.credentials.try_write() {
-                Ok(mut guard) => *guard = credentials,
-                Err(_) => {
-                    // A request holds the lock. `sync_with_stored_credentials`
-                    // re-resolves from the pin before the next request anyway;
-                    // apply eagerly once the lock frees.
-                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                        let slot = Arc::clone(&self.credentials);
-                        handle.spawn(async move {
-                            *slot.write().await = credentials;
-                        });
-                    }
-                }
-            }
-        }
+        self.reload_credentials_now();
         jcode_base::auth::credential_signal::bump();
         Ok(())
     }
@@ -250,13 +221,7 @@ impl Provider for OpenAIProvider {
         system: &str,
         _resume_session_id: Option<&str>,
     ) -> Result<EventStream> {
-        if self.credential_mode_snapshot() == OpenAICredentialMode::OAuth
-            && let Some(pin) = self.account_pin.get()
-        {
-            jcode_base::auth::codex::load_oauth_credentials_scoped(
-                jcode_base::auth::AccountScope::Pinned(&pin),
-            )?;
-        }
+        self.sync_credentials().await?;
         let selected_model = self.model();
         if is_chatgpt_web_model(&selected_model) {
             let effort = self.reasoning_effort();
@@ -280,14 +245,6 @@ impl Provider for OpenAIProvider {
             }
         }
         let input_item_count = input.len();
-        // Pick up an account switch or relogin before anything reads the
-        // cached credential, so a persistent websocket bound to the previous
-        // account is dropped by its identity check instead of reused.
-        super::openai_stream_runtime::sync_with_stored_credentials(
-            &self.credentials,
-            &self.account_pin,
-        )
-        .await;
         let request = self.response_request(input, tools, system).await;
         let input = request["input"]
             .as_array()
@@ -1129,33 +1086,10 @@ impl Provider for OpenAIProvider {
             efforts.push("swarm");
             return efforts;
         }
-        let model = jcode_provider_core::model_id::canonical(&self.model());
-        // Platform-API-only GPT Pro models never appear in the Codex catalog,
-        // so their ladders are pinned from live Responses API behavior:
-        // gpt-5-pro accepts only `high`; newer pro generations accept
-        // medium/high/xhigh.
-        if jcode_provider_core::is_openai_api_only_pro_model(&model) {
-            return if model.starts_with("gpt-5-pro") {
-                vec!["high", "swarm"]
-            } else {
-                vec!["medium", "high", "xhigh", "swarm"]
-            };
-        }
-        let advertised = self
-            .model_reasoning_efforts
-            .read()
-            .map(|efforts| efforts.get(&model).cloned())
-            .unwrap_or_else(|poisoned| poisoned.into_inner().get(&model).cloned());
-        if let Some(advertised) = advertised {
-            let mut efforts: Vec<&'static str> = advertised
-                .iter()
-                .filter_map(|effort| jcode_provider_core::canonical_reasoning_effort(effort))
-                .collect();
-            jcode_provider_core::sort_reasoning_efforts(&mut efforts);
-            efforts.push("swarm");
-            return efforts;
-        }
-        jcode_provider_core::OPENAI_SELECTABLE_EFFORTS.to_vec()
+        super::openai_stream_runtime::native_available_efforts(
+            &self.model(),
+            &self.model_reasoning_efforts,
+        )
     }
 
     fn service_tier(&self) -> Option<String> {
@@ -1305,15 +1239,11 @@ impl Provider for OpenAIProvider {
     }
 
     async fn invalidate_credentials(&self) {
-        let mode = *self.credential_mode.read().await;
-        if let Ok(credentials) = super::load_credentials_for_mode(mode, &self.account_pin) {
-            let mut guard = self.credentials.write().await;
-            *guard = credentials;
-            self.browser_only.store(false, AtomicOrdering::Release);
-            drop(guard);
-            self.reload_cached_reasoning_efforts();
+        if let Err(error) = self.sync_credentials().await {
+            jcode_base::logging::debug(&format!(
+                "Cannot invalidate selected OpenAI login: {error}"
+            ));
         }
-
         self.clear_persistent_ws("credentials invalidated").await;
     }
 }

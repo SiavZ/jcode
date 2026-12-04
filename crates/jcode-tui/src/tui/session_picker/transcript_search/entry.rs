@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct Entry {
     pub(super) id: String,
     pub(super) paths: Vec<PathBuf>,
+    pub(super) opencode_db: Option<(PathBuf, String)>,
     pub(super) search_index: String,
     pub(super) title: String,
     pub(super) short_name: String,
@@ -26,6 +27,7 @@ impl Entry {
         Self {
             id: session.id.clone(),
             paths: transcript_paths(session),
+            opencode_db: opencode::target(session),
             search_index: session.search_index.clone(),
             title: session.title.clone(),
             short_name: session.short_name.clone(),
@@ -58,7 +60,8 @@ impl Entry {
             session.search_index.as_bytes(),
         );
         let probe = INDEX_PROBE_BYTES.min(old.len());
-        self.id == session.id
+        opencode::same_target(&self.opencode_db, session)
+            && self.id == session.id
             && old.len() == new.len()
             && old[..probe] == new[..probe]
             && old[old.len() - probe..] == new[new.len() - probe..]

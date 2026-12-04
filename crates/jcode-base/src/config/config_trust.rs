@@ -69,7 +69,8 @@ impl Config {
         let key: TrustedExternalAuthKey = (
             path,
             Sha256::digest(content.as_bytes()).into(),
-            std::env::var("JCODE_TRUSTED_EXTERNAL_AUTH_SOURCES").ok(),
+            std::env::var_os("JCODE_TRUSTED_EXTERNAL_AUTH_SOURCES")
+                .and_then(|value| value.to_str().map(str::to_owned)),
         );
         if let Ok(guard) = TRUSTED_EXTERNAL_AUTH_MEMO.lock()
             && let Some((cached_key, lists)) = guard.as_ref()

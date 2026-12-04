@@ -365,3 +365,23 @@ fn missing_output_file_says_it_is_not_available_here() {
         "{rows:#?}"
     );
 }
+
+#[test]
+fn task_output_tail_rejects_symlinks_and_preserves_the_latest_short_dialog_rows() {
+    let root = tempfile::tempdir().unwrap();
+    let output = root.path().join("output");
+    std::fs::write(&output, "old\nlatest\n").unwrap();
+    assert_eq!(read_output_tail(&output, 1).unwrap(), ["latest"]);
+    #[cfg(unix)]
+    {
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&output, &link).unwrap();
+        assert!(read_output_tail(&link, 10).is_none());
+    }
+    let mut tasks = snapshot();
+    tasks.shells[1].output = Some((0..10).map(|i| format!("output {i}")).collect());
+    let mut dialog = Dialog::tasks(tasks);
+    press(&mut dialog, KeyCode::Enter);
+    let rendered = screen(&dialog, 90, 12).join("\n");
+    assert!(rendered.contains("output 9"), "{rendered}");
+}

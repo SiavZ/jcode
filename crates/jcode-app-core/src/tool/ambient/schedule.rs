@@ -122,25 +122,30 @@ impl ScheduleTool {
             })
             .transpose()?;
         let working_dir = ctx.working_dir.as_ref().map(|p| p.display().to_string());
-        let git_branch = ctx
-            .working_dir
-            .as_ref()
-            .and_then(|wd| {
-                std::process::Command::new("git")
-                    .args(["rev-parse", "--abbrev-ref", "HEAD"])
-                    .current_dir(wd)
-                    .output()
-                    .ok()
-            })
-            .and_then(|out| {
-                if out.status.success() {
-                    String::from_utf8(out.stdout)
-                        .ok()
-                        .map(|s| s.trim().to_string())
-                } else {
+        let git_branch = ctx.working_dir.as_ref().and_then(|directory| {
+            match std::process::Command::new("git")
+                .args(["rev-parse", "--abbrev-ref", "HEAD"])
+                .current_dir(directory)
+                .output()
+            {
+                Ok(output) if output.status.success() => match String::from_utf8(output.stdout) {
+                    Ok(branch) => Some(branch.trim().to_owned()),
+                    Err(error) => {
+                        crate::logging::debug(&format!(
+                            "Scheduled task branch is not UTF-8: {error}"
+                        ));
+                        None
+                    }
+                },
+                Ok(_) => None,
+                Err(error) => {
+                    crate::logging::debug(&format!(
+                        "Scheduled task Git metadata unavailable: {error}"
+                    ));
                     None
                 }
-            });
+            }
+        });
         let target = parse_schedule_target(params.target.as_deref(), &ctx.session_id)?;
         let target_summary = format_schedule_target(&target);
         let request = ScheduleRequest {

@@ -65,6 +65,7 @@ async fn restore_for_concurrency_test(
             disconnect_tx: mpsc::unbounded_channel().0,
         },
     )])));
+    let mut registry = registry.clone();
     let result = handle_resume_session(
         1,
         target_id.to_owned(),
@@ -78,7 +79,7 @@ async fn restore_for_concurrency_test(
         "concurrency-test-connection",
         source,
         provider,
-        registry,
+        &mut registry,
         sessions,
         &Arc::new(RwLock::new(HashMap::new())),
         &Arc::new(RwLock::new(HashMap::new())),

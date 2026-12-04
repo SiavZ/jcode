@@ -4,6 +4,7 @@
 //! so they can be resumed within jcode.
 
 use crate::message::{ContentBlock, Role};
+use crate::opencode_db::path_with_session as opencode_db_with_session;
 use crate::session::{Session, SessionStatus, StoredMessage};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -679,10 +680,12 @@ pub fn import_external_resume_id(resume_id: &str) -> Result<Option<String>> {
 
     // An unreadable opencode.db must not hide a match in the other stores, so
     // its error is only returned when nothing else matched.
-    let opencode_db = opencode_db_with_session(resume_id);
-    if let Ok(Some(db)) = &opencode_db {
-        let session = import_opencode_db_session(db, resume_id)?;
-        return Ok(Some(session.id));
+    let opencode_db = opencode_db_with_session(resume_id).and_then(|db| match db {
+        Some(db) => import_opencode_db_session(&db, resume_id).map(Some),
+        None => Ok(None),
+    });
+    if let Ok(Some(session)) = &opencode_db {
+        return Ok(Some(session.id.clone()));
     }
 
     if let Ok(path) = find_opencode_session_file(resume_id) {
@@ -1288,23 +1291,20 @@ fn find_opencode_session_file(session_id: &str) -> Result<PathBuf> {
 }
 
 pub fn import_opencode_session(session_id: &str) -> Result<Session> {
-    let db = opencode_db_with_session(session_id);
-    if let Ok(Some(db)) = &db {
-        return import_opencode_db_session(db, session_id);
-    }
+    let db = opencode_db_with_session(session_id).and_then(|db| match db {
+        Some(db) => import_opencode_db_session(&db, session_id).map(Some),
+        None => Ok(None),
+    });
+    let db_error = match db {
+        Ok(Some(session)) => return Ok(session),
+        Ok(None) => None,
+        Err(error) => Some(error),
+    };
     // A legacy session still imports when opencode.db is unreadable.
     match find_opencode_session_file(session_id) {
         Ok(path) => import_opencode_session_from_path(&path, Some(session_id)),
-        Err(not_found) => Err(db.err().unwrap_or(not_found)),
+        Err(not_found) => Err(db_error.unwrap_or(not_found)),
     }
-}
-
-/// The OpenCode database path, if it exists and contains `session_id`.
-fn opencode_db_with_session(session_id: &str) -> Result<Option<PathBuf>> {
-    let Some(db) = crate::opencode_db::existing_db_path() else {
-        return Ok(None);
-    };
-    Ok(crate::opencode_db::load_session(&db, session_id)?.map(|_| db))
 }
 
 /// Import one session from OpenCode's SQLite store (OpenCode 1.17+).

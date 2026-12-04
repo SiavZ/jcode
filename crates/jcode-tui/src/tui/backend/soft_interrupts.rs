@@ -57,13 +57,15 @@ impl RemoteConnection {
         Ok(id)
     }
 
-    pub async fn cancel_soft_interrupts(&mut self) -> Result<()> {
+    pub async fn cancel_soft_interrupts(&mut self) -> Result<u64> {
+        let id = self.next_request_id;
         let request = Request::CancelSoftInterrupts {
             id: self.next_request_id,
             client_ids: None,
         };
         self.next_request_id += 1;
         self.send_request_with_interrupt_trigger(request, Some("cancel_soft_interrupts"))
-            .await
+            .await?;
+        Ok(id)
     }
 }

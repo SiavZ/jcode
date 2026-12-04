@@ -15,6 +15,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[path = "file_history_conversation.rs"]
 mod conversation;
 
+#[path = "file_history_link_count.rs"]
+mod link_count;
+use link_count::aliased_target;
+#[cfg(any(unix, windows))]
+use link_count::single_link;
+
 const MAX_CHECKPOINTS: usize = 100;
 static HISTORY_LOCK: Mutex<()> = Mutex::new(());
 
@@ -207,36 +213,17 @@ fn safe_path(path: &Path) -> Result<PathBuf> {
                 "Cannot checkpoint non-regular file: {}",
                 path.display()
             );
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                ensure!(
-                    meta.nlink() == 1,
-                    "Cannot checkpoint hardlinked file: {}",
-                    path.display()
-                );
-            }
+            #[cfg(any(unix, windows))]
+            ensure!(
+                single_link(&path, &meta)?,
+                "Cannot checkpoint hardlinked file: {}",
+                path.display()
+            );
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
         Err(error) => return Err(error.into()),
     }
     Ok(path)
-}
-
-fn aliased_target(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| {
-        if metadata.file_type().is_symlink() {
-            return true;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if metadata.is_file() && metadata.nlink() > 1 {
-                return true;
-            }
-        }
-        false
-    })
 }
 
 fn state(dir: &Path, path: &Path) -> Result<FileState> {

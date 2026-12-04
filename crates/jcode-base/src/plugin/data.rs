@@ -5,6 +5,7 @@
 //! A private ownership marker rejects its otherwise ambiguous encodings.
 use super::PluginRoot;
 use anyhow::{Context, Result, ensure};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{Read, Write},
@@ -22,12 +23,19 @@ fn identity(plugin: &PluginRoot) -> Result<String> {
 }
 
 fn encoded_id(id: &str) -> String {
-    id.encode_utf16()
+    let encoded: String = id
+        .encode_utf16()
         .map(|c| match u8::try_from(c) {
             Ok(c) if c.is_ascii_alphanumeric() || b"-_".contains(&c) => c as char,
             _ => '-',
         })
-        .collect()
+        .collect();
+    if encoded.len() <= 255 {
+        encoded
+    } else {
+        // Dots cannot occur in the legacy encoding, keeping this namespace separate.
+        format!("sha256.{}", hex::encode(Sha256::digest(id.as_bytes())))
+    }
 }
 
 fn path_under(home: &Path, plugin: &PluginRoot) -> Result<PathBuf> {
@@ -235,6 +243,32 @@ mod tests {
         assert_ne!(a, b);
         fs::write(a.join("state"), "first").unwrap();
         assert!(!b.join("state").exists());
+    }
+
+    #[test]
+    fn long_qualified_identities_keep_bounded_independent_data_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let a = plugin(temp.path(), &"a".repeat(128), &"b".repeat(128));
+        let b = plugin(
+            temp.path(),
+            &format!("{}-", "a".repeat(127)),
+            &"b".repeat(128),
+        );
+        let first = prepare_under(temp.path(), &a).unwrap();
+        fs::write(first.join("state"), b"kept").unwrap();
+        let second = prepare_under(temp.path(), &b).unwrap();
+        assert_ne!(first, second);
+        assert!(first.file_name().unwrap().len() <= 255);
+        assert!(second.file_name().unwrap().len() <= 255);
+        assert!(!second.join("state").exists());
+        assert_eq!(prepare_under(temp.path(), &a).unwrap(), first);
+        assert_eq!(fs::read(first.join("state")).unwrap(), b"kept");
+        let boundary = plugin(temp.path(), &"a".repeat(128), &"b".repeat(126));
+        let path = prepare_under(temp.path(), &boundary).unwrap();
+        assert_eq!(
+            path.file_name().unwrap().to_str().unwrap(),
+            format!("{}-{}", boundary.name, boundary.marketplace)
+        );
     }
 
     #[test]

@@ -415,58 +415,7 @@ fn stale_anchor_above_shifted_area_is_rehomed_not_drawn_out_of_bounds() {
     assert_placements_sane("shifted area", area1, &second.visible);
 }
 
-/// Model + context only: the typical session data behind the right-hand box.
-/// Model and context live on the status line, so the Overview is built from
-/// the detail sections a typical session also has: the transport (Runtime) and
-/// subscription limits.
-fn model_and_context_data() -> InfoWidgetData {
-    InfoWidgetData {
-        model: Some("GLM-5.3".to_string()),
-        provider_name: Some("e2e-mock".to_string()),
-        tokens_per_second: Some(42.0),
-        usage_info: Some(crate::tui::info_widget::UsageInfo {
-            provider: crate::tui::info_widget::UsageProvider::Anthropic,
-            five_hour: 0.2,
-            seven_day: 0.4,
-            available: true,
-            ..Default::default()
-        }),
-        context_info: Some(crate::prompt::ContextInfo {
-            system_prompt_chars: 20_000,
-            total_chars: 200_000,
-            ..Default::default()
-        }),
-        ..Default::default()
-    }
-}
-
-/// Ragged chat: a full-width line every `period` rows, so the tallest free
-/// pocket is `period - 1` rows.
-fn ragged_margins(period: usize, scroll_top: usize) -> Margins {
-    let free: Vec<u16> = (0..40)
-        .map(|r| {
-            if (scroll_top + r) % period == period - 1 {
-                4
-            } else {
-                60
-            }
-        })
-        .collect();
-    Margins {
-        right_widths: free.clone(),
-        right_reliable: free,
-        scroll_top,
-        ..Default::default()
-    }
-}
-
-fn right_kinds(placements: &[WidgetPlacement]) -> Vec<WidgetKind> {
-    placements
-        .iter()
-        .filter(|p| p.side == Side::Right)
-        .map(|p| p.kind)
-        .collect()
-}
+include!("info_widget_layout_retained_tests.rs");
 
 /// A pocket tall enough for the combined box must get the combined box, not
 /// its parts scattered as separate boxes. Previously Overview required a fixed

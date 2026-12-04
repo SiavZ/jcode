@@ -56,6 +56,18 @@ impl Drop for SocketClient {
     }
 }
 impl SocketClient {
+    pub(super) async fn send_raw(&mut self, request: Value) {
+        self.writer
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+
+    pub(super) async fn next_event(&mut self) -> ServerEvent {
+        let mut line = String::new();
+        assert!(self.reader.read_line(&mut line).await.unwrap() > 0);
+        serde_json::from_str(&line).unwrap()
+    }
     pub(super) fn new(fixture: &SystemPromptSocketFixture) -> Self {
         let (task, stream) = fixture.connect();
         let (reader, writer) = stream.into_split();

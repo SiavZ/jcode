@@ -1,4 +1,5 @@
 mod catalog_discovery;
+mod context_budget;
 use super::*;
 mod catalog_memo;
 mod saved_account_selection;

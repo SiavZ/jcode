@@ -29,6 +29,7 @@ async fn saved_account_usage_uses_target_headers_without_changing_active_account
     let active_token = format!("usage-wrapper-active-{nonce}");
     let target_token = format!("usage-wrapper-target-{nonce}");
     let account = |label: &str, access: &str, identity: &str| auth::codex::OpenAiAccount {
+        record_id: None,
         label: label.into(),
         access_token: access.into(),
         refresh_token: format!("refresh-{identity}"),
@@ -999,6 +1000,15 @@ fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
     let previous = std::env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     let key = anthropic_usage_cache_key("sk-ant-oat01-some-token", Some("work"));
+    update_anthropic_usage_credentials([("work", "sk-ant-oat01-some-token")].into_iter());
+    let unrelated = anthropic_usage_cache_key("sk-ant-oat01-other-token", Some("other"));
+    store_anthropic_usage(
+        unrelated.clone(),
+        UsageData {
+            fetched_at: Some(Instant::now()),
+            ..Default::default()
+        },
+    );
     store_anthropic_usage(
         key.clone(),
         UsageData {
@@ -1011,6 +1021,7 @@ fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
     assert!(cached_anthropic_usage(&key).is_some());
     invalidate_anthropic_usage_reset_state(Some("work"));
     assert!(cached_anthropic_usage(&key).is_none());
+    assert!(cached_anthropic_usage(&unrelated).is_some());
     match previous {
         Some(value) => crate::env::set_var("JCODE_HOME", value),
         None => crate::env::remove_var("JCODE_HOME"),
@@ -1028,6 +1039,7 @@ async fn active_usage_snapshot_is_dropped_after_same_label_relogin() {
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
     let account = |label: &str, access: &str| crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: access.to_string(),
         refresh: format!("{access}-refresh"),
@@ -1078,6 +1090,7 @@ async fn usage_report_finishing_after_account_switch_keeps_old_account_key() {
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
     let account = |label: &str, access: &str| crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: access.to_string(),
         refresh: format!("{access}-refresh"),
@@ -1119,6 +1132,8 @@ async fn usage_report_finishing_after_account_switch_keeps_old_account_key() {
         ],
         ..Default::default()
     };
+    // The credential-scoped fetch stores quota before advisory aggregate publication.
+    store_anthropic_usage(old_key.clone(), usage_data_from_provider_report(&exhausted));
     sync_active_anthropic_usage_from_reports(&[exhausted], fetched_for).await;
 
     assert!(
@@ -1154,6 +1169,7 @@ fn account_switch_while_enqueueing_usage_does_not_tie_report_to_old_key() {
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
     let account = |label: &str, access: &str| crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: access.to_string(),
         refresh: format!("{access}-refresh"),
@@ -1421,67 +1437,11 @@ fn anthropic_usage_follows_a_token_refresh_of_the_same_login() {
     }
 }
 
-#[test]
-fn test_openai_transport_error_retries_sooner_than_api_errors() {
-    let at = Instant::now() - Duration::from_secs(60);
-    let transport = OpenAIUsageData {
-        fetched_at: Some(at),
-        last_error: Some(format!("{TRANSPORT_ERROR_PREFIX}error sending request")),
-        ..Default::default()
-    };
-    assert!(transport.is_transport_error());
-    assert!(transport.is_stale());
-
-    let api = OpenAIUsageData {
-        fetched_at: Some(at),
-        last_error: Some("API error (500): oops".into()),
-        ..Default::default()
-    };
-    assert!(!api.is_transport_error());
-    assert!(!api.is_stale());
-}
-
-#[test]
-fn test_openai_transport_failure_keeps_recent_last_good_only() {
-    let key = "label:transport-last-good-test".to_string();
-    let window = OpenAIUsageWindow {
-        name: "5-hour window".into(),
-        usage_ratio: 0.2,
-        resets_at: None,
-    };
-    store_openai_usage(
-        key.clone(),
-        OpenAIUsageData {
-            five_hour: Some(window.clone()),
-            fetched_at: Some(Instant::now()),
-            ..Default::default()
-        },
-    );
-    assert!(recent_good_openai_usage(&key).is_some());
-
-    store_openai_usage(
-        key.clone(),
-        OpenAIUsageData {
-            five_hour: Some(window),
-            fetched_at: Some(Instant::now() - TRANSPORT_LAST_GOOD_MAX_AGE - Duration::from_secs(1)),
-            ..Default::default()
-        },
-    );
-    assert!(recent_good_openai_usage(&key).is_none());
-
-    store_openai_usage(
-        key.clone(),
-        OpenAIUsageData {
-            fetched_at: Some(Instant::now()),
-            last_error: Some("API error (500)".into()),
-            ..Default::default()
-        },
-    );
-    assert!(recent_good_openai_usage(&key).is_none());
-}
-
 #[path = "model_scoped_tests.rs"]
 mod model_scoped;
 
 #[path = "tests_additional_tests.rs"]
 mod additional_test_usage_data_default;
+
+#[path = "subscription_cases_1_tests.rs"]
+mod subscription_cases_1;

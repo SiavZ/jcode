@@ -370,10 +370,11 @@ fn native_host_entry_matches_process_evidence(
             .process
             .as_deref()
             .is_some_and(|process| std::path::Path::new(process) == parent_executable)
-        && entry
-            .browser
-            .as_deref()
-            .is_none_or(|browser| BrowserKind::parse(browser) == Some(kind))
+        && entry.browser.as_deref().is_none_or(|browser| {
+            BrowserKind::parse(browser) == Some(kind)
+                || (kind == BrowserKind::Chromium
+                    && BrowserKind::parse(browser) == Some(BrowserKind::Chrome))
+        })
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -1512,33 +1513,6 @@ async fn bridge_ping_info(kind: BrowserKind) -> Result<Option<serde_json::Value>
     bridge_ping_info_at_endpoint(kind, endpoint.as_ref()).await
 }
 
-/// Legacy signed Firefox identity inference is runtime-enabled only on macOS,
-/// where endpoint ownership and native process ancestry have been attested.
-#[cfg(any(target_os = "macos", test))]
-fn accept_attested_legacy_firefox_ping(
-    info: &mut serde_json::Value,
-    kind: BrowserKind,
-    before: Option<&NativeHostEndpoint>,
-    after: Option<&NativeHostEndpoint>,
-) -> bool {
-    let Some(endpoint) = before else {
-        return false;
-    };
-    if kind != BrowserKind::Firefox
-        || info.get("browser").is_some()
-        || info["pong"].as_bool() != Some(true)
-        || after != Some(endpoint)
-        || !macos_process_is_exact_browser(&endpoint.parent_executable, BrowserKind::Firefox)
-    {
-        return false;
-    }
-    info["browser"] = serde_json::json!("firefox");
-    info["identity_evidence"] = serde_json::json!("native_host_process");
-    info["attested_port"] = serde_json::json!(endpoint.entry.port);
-    info["attested_host_pid"] = serde_json::json!(endpoint.entry.pid);
-    true
-}
-
 async fn bridge_ping_info_at_endpoint(
     kind: BrowserKind,
     endpoint: Option<&NativeHostEndpoint>,
@@ -1587,7 +1561,7 @@ async fn bridge_ping_info_at_endpoint(
             #[cfg(target_os = "macos")]
             let info = {
                 let mut info = info;
-                accept_attested_legacy_firefox_ping(&mut info, kind, endpoint, after.as_ref());
+                accept_attested_browser_ping(&mut info, kind, endpoint, after.as_ref());
                 info
             };
             Ok(Some(info))
@@ -2269,3 +2243,7 @@ pub async fn run_setup_command_for(requested: Option<&str>) -> Result<()> {
 #[allow(clippy::await_holding_lock)]
 #[path = "browser_tests.rs"]
 mod browser_tests;
+
+#[cfg(all(test, unix))]
+#[path = "browser_attestation_tests.rs"]
+mod attestation_tests;

@@ -134,10 +134,10 @@ fn validate_bundle(source: &Path) -> Result<(TransferManifest, Payloads)> {
     for reference in
         std::iter::once(&manifest.revision.content).chain(manifest.revision.assets.values())
     {
-        if let Some(previous) = references.insert(reference.digest.clone(), reference.clone()) {
-            if previous.bytes != reference.bytes {
-                bail!("inconsistent repeated digest");
-            }
+        if let Some(previous) = references.insert(reference.digest.clone(), reference.clone())
+            && previous.bytes != reference.bytes
+        {
+            bail!("inconsistent repeated digest");
         }
     }
     exact_entries(&directory, &references.keys().cloned().collect())?;

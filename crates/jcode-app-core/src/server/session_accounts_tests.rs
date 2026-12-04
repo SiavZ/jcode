@@ -94,6 +94,7 @@ impl Provider for PinRecordingProvider {
 
 fn claude_account(label: &str, email: &str) -> crate::auth::claude::AnthropicAccount {
     crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: format!("access-{label}"),
         refresh: format!("refresh-{label}"),
@@ -307,14 +308,14 @@ async fn replacement_request_migrates_only_the_sender_and_rejects_stale_identiti
         .await;
     c1.until(|e| matches!(e, ServerEvent::Done { id: 29 }))
         .await;
-    let old = AccountPin::new("claude-fox", Some("fox@example.com".into()));
-    let new = AccountPin::new("claude-fox", Some("replacement@example.invalid".into()));
+    let old = crate::auth::claude::pin_for_label("claude-fox").unwrap();
     crate::auth::claude::replace_account_if_unchanged(
         "claude-fox",
         old.identity.as_deref(),
         claude_account("claude-fox", "replacement@example.invalid"),
     )
     .expect("save verified synthetic replacement");
+    let new = crate::auth::claude::pin_for_label("claude-fox").unwrap();
 
     // A stale replacement target and an unrelated old pin must both be no-ops.
     for (request_id, old_identity, new_identity) in [
@@ -441,10 +442,7 @@ async fn set_session_account_does_not_change_other_sessions_or_default() {
     let saved = crate::session::Session::load(&id1).expect("S1 persisted");
     assert_eq!(
         saved.account_pins.get("claude"),
-        Some(&AccountPin::new(
-            "claude-fox",
-            Some("fox@example.com".to_string())
-        ))
+        Some(&crate::auth::claude::pin_for_label("claude-fox").unwrap())
     );
 
     // Unpin S1: it follows the default again.

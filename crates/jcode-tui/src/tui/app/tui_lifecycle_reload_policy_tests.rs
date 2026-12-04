@@ -3,7 +3,7 @@ use super::remote_auto_server_reload;
 #[test]
 fn client_reload_policy_suppresses_old_handoff_markers() {
     assert!(!remote_auto_server_reload(true, true, true, true));
-    assert!(!remote_auto_server_reload(true, true, true, false));
+    assert!(remote_auto_server_reload(true, true, true, false));
     assert!(!remote_auto_server_reload(true, true, false, true));
 }
 

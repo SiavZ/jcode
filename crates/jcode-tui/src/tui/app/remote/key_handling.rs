@@ -127,18 +127,7 @@ pub(super) async fn apply_remote_effort_direction(
             if direction > 0 { "max" } else { "min" }
         ));
     } else {
-        app.remember_remote_effort_before_request();
-        app.remote_reasoning_effort = Some(next_effort.to_string());
-        app.invalidate_model_picker_cache();
-        app.set_status_notice(format!(
-            "Effort: {} (will apply to next request)",
-            app_mod::effort_display_label(next_effort)
-        ));
-        if let Err(error) = remote.set_reasoning_effort(next_effort).await {
-            app.restore_rejected_remote_effort();
-            app.set_status_notice("Effort switch failed");
-            return Err(error);
-        }
+        super::effort::request_remote_effort(app, remote, next_effort).await?;
     }
     Ok(())
 }
@@ -313,6 +302,16 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             return Ok(());
         }
         let trimmed = prepared.routing_input().trim();
+        if !prepared.images.is_empty()
+            && matches!(
+                trimmed.split_whitespace().next(),
+                Some("/plugin" | "/tasks" | "/mcp")
+            )
+        {
+            super::input_dispatch::restore_prepared_remote_input(app, prepared);
+            app.set_status_notice("Send or stash attached images before opening this dialog");
+            return Ok(());
+        }
 
         // Before the SSH gate: `/local` must work from a client attached
         // to the cloud copy, because the return is coordinated locally.
@@ -748,21 +747,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
                 app.push_display_message(DisplayMessage::error("Usage: /effort <level>"));
                 return Ok(());
             }
-            let efforts = app.remote_available_efforts();
-            if efforts.contains(&level) {
-                app.remember_remote_effort_before_request();
-                app.remote_reasoning_effort = Some(level.to_string());
-                app.invalidate_model_picker_cache();
-                app.set_status_notice(format!(
-                    "Effort: {} (will apply to next request)",
-                    app_mod::effort_display_label(level)
-                ));
-            }
-            if let Err(error) = remote.set_reasoning_effort(level).await {
-                app.restore_rejected_remote_effort();
-                app.set_status_notice("Effort switch failed");
-                return Err(error);
-            }
+            super::effort::request_remote_effort(app, remote, level).await?;
             return Ok(());
         }
 
@@ -1193,29 +1178,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         }
 
         if trimmed == "/clear" {
-            remote.clear().await?;
-            app.suspend_prompt_history_for_switch();
-            app.clear_provider_messages();
-            app.clear_display_messages();
-            app.queued_messages.clear();
-            app.queued_message_images.clear();
-            app.queued_commands.clear();
-            app.pasted_contents.clear();
-            app.pending_images.clear();
-            app.clear_inline_image_state();
-            app.clear_streaming_render_state();
-            app.clear_live_usage_state();
-            // Full transcript discard: diagrams and side panel pages
-            // are both orphaned (same rationale as
-            // reset_current_session; side panel is #605).
-            crate::tui::mermaid::clear_active_diagrams();
-            app.swarm_plan_items.clear();
-            app.swarm_plan_version = None;
-            app.swarm_plan_swarm_id = None;
-            super::super::commands_review::clear_side_panel_for_new_session(app);
-            app.is_processing = false;
-            app.status = ProcessingStatus::Idle;
-            app.set_status_notice("Session cleared");
+            app.clear_session(remote).await?;
             return Ok(());
         }
 

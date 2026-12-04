@@ -3,7 +3,7 @@ fn reload_replay_history(
     directive: crate::protocol::ReloadRecoverySnapshot,
 ) -> crate::protocol::ServerEvent {
     crate::protocol::ServerEvent::History {
-account_labels: Vec::new(),
+        account_labels: Vec::new(),
         id: 1,
         session_id: session_id.to_string(),
         messages: vec![crate::protocol::HistoryMessage {
@@ -407,17 +407,15 @@ fn reload_recovery_deferred_send_failure_preserves_newer_draft() {
         let mut connection = crate::tui::backend::RemoteConnection::dummy();
         app.remote_model_switch_in_flight = after_model_switch;
         let held_image = ("image/png".to_string(), "held-image".to_string());
+        app.input = "Held prompt".into();
+        app.pending_images = vec![held_image.clone()];
+        app.ensure_input_image_markers();
+        let mut prepared = input::take_prepared_input(&mut app);
+        prepared.expanded = "Expanded held prompt".into();
         rt.block_on(remote::submit_prepared_remote_input(
             &mut app,
             &mut connection,
-            input::PreparedInput {
-                image_markers: Default::default(),
-                routing_input: None,
-                pasted_contents: Vec::new(),
-                raw_input: "Held prompt [image 1]".to_string(),
-                expanded: "Expanded held prompt".to_string(),
-                images: vec![held_image.clone()],
-            },
+            prepared,
         ))
         .unwrap();
         let new_image = ("image/png".to_string(), "new-image".to_string());
@@ -429,15 +427,20 @@ fn reload_recovery_deferred_send_failure_preserves_newer_draft() {
         app.remote_model_switch_in_flight = false;
         drop(connection.take_dummy_peer());
         rt.block_on(remote::process_remote_followups(&mut app, &mut connection));
-        assert_eq!(app.input, "Newer unsent draft [image 1] [image 2]");
-        assert_eq!(app.pending_images, vec![new_image, held_image]);
+        assert_eq!(app.input, "Newer unsent draft [image 1]");
+        assert_eq!(app.pending_images, vec![new_image]);
         assert!(!app.is_processing);
         assert!(app.pending_prompt_after_model_switch.is_none());
         assert!(app.pending_prompt_before_history.is_none());
-        assert!(app.display_messages().iter().any(|message| {
-            message.content.contains("Held prompt [image 1]")
-                && message.content.contains("draft text is preserved")
-        }));
+        assert!(
+            app.display_messages()
+                .iter()
+                .any(|message| message.content.contains("Previous prompt saved"))
+        );
+        app.undo_input_change();
+        assert_eq!(app.input, "Held prompt [image 1]");
+        assert_eq!(app.pending_images, vec![held_image]);
+        assert_eq!(app.input_without_owned_image_markers(), "Held prompt");
         assert!(
             app.display_messages()
                 .iter()

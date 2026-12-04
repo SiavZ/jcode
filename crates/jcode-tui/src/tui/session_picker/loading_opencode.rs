@@ -169,3 +169,45 @@ pub(super) fn load_opencode_session_info(
     };
     Ok(Some((session, search)))
 }
+
+pub(super) fn load_legacy_opencode_sessions(scan_limit: usize) -> Vec<SessionInfo> {
+    let Ok(root) = crate::storage::user_home_path(".local/share/opencode/storage/session") else {
+        return Vec::new();
+    };
+    let db = crate::opencode_db::existing_db_path();
+    let mut sessions = Vec::new();
+    for paths in collect_files_recursive(&root, "json").chunks(500) {
+        let mut batch: Vec<_> = paths
+            .iter()
+            .filter_map(|path| match load_opencode_session_stub(path) {
+                Ok(session) => session,
+                Err(_) => {
+                    crate::logging::debug("OpenCode session metadata unavailable");
+                    None
+                }
+            })
+            .collect();
+        if let Some(db) = &db {
+            let ids: Vec<_> = batch
+                .iter()
+                .filter_map(|session| session.id.strip_prefix("opencode:").map(str::to_owned))
+                .collect();
+            match crate::opencode_db::session_ids_present(db, &ids) {
+                Ok(present) => batch.retain(|session| {
+                    !present.contains(session.id.strip_prefix("opencode:").unwrap_or(&session.id))
+                }),
+                Err(error) => {
+                    crate::logging::warn(&format!("Cannot reconcile OpenCode JSON IDs: {error}"))
+                }
+            }
+        }
+        sessions.extend(batch);
+        sessions.sort_by(|a, b| {
+            b.last_message_time
+                .cmp(&a.last_message_time)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        sessions.truncate(scan_limit);
+    }
+    sessions
+}

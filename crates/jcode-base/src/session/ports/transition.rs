@@ -181,6 +181,7 @@ pub struct CommittedTransition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)] // Single receipt payload, never stored in bulk.
 pub enum TransitionOutcome {
     PrecommitRejected {
         stage: PreparationStage,

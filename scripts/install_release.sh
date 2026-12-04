@@ -83,7 +83,14 @@ if [[ -n "$git_hash" ]]; then
 fi
 
 # Install versioned binary into ~/.jcode/builds/versions/<hash>/
-builds_dir="${JCODE_HOME:-$HOME/.jcode}/builds"
+jcode_home="${JCODE_HOME:-$HOME/.jcode}"
+mkdir -p "$jcode_home"
+jcode_home="$(CDPATH='' cd -P -- "$jcode_home" && printf '%s/' "$PWD")"
+export JCODE_HOME="${jcode_home%/}"
+builds_dir="$JCODE_HOME/builds"
+mkdir -p "$builds_dir"
+builds_dir="$(CDPATH='' cd -P -- "$builds_dir" && printf '%s/' "$PWD")"
+builds_dir=${builds_dir%/}
 version_dir="$builds_dir/versions/$hash"
 stable_dir="$builds_dir/stable"
 current_dir="$builds_dir/current"

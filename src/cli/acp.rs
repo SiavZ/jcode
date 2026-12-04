@@ -22,6 +22,7 @@ use control_routes::*;
 mod config_endpoints;
 mod session_endpoints;
 mod session_wire;
+#[cfg(test)]
 use config_endpoints::compatibility_option_value;
 mod builtins;
 mod client_requests;
@@ -43,6 +44,7 @@ mod output;
 mod permission;
 #[path = "acp/dispatch.rs"]
 mod rpc_dispatch;
+#[cfg(test)]
 use rpc_dispatch::initialize_result;
 mod session_configuration;
 use session_configuration::*;

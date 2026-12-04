@@ -4,8 +4,14 @@ use super::*;
 
 impl App {
     pub(in super::super) fn save_input_for_reload(&self, session_id: &str) {
+        let retained_draft = self.retained_remote_draft();
+        let has_newer_draft = self.prompt_history_search.as_ref().map_or_else(
+            || !self.input.is_empty() || !self.pending_images.is_empty(),
+            |search| !search.original_draft.0.is_empty() || !search.original_draft.2.is_empty(),
+        );
         let resume_prompt = self.rate_limit_pending_message.as_ref().filter(|pending| {
-            !pending.auto_retry
+            !has_newer_draft
+                && !pending.auto_retry
                 && self.rate_limit_reset.is_none()
                 && !pending.is_system
                 && (!pending.content.trim().is_empty() || !pending.images.is_empty())
@@ -18,7 +24,8 @@ impl App {
                     || !pending.images.is_empty()
                     || pending.system_reminder.is_some())
         });
-        if self.input.is_empty()
+        if self.prompt_history_search.is_none()
+            && self.input.is_empty()
             && self.pending_images.is_empty()
             && self.queued_messages.is_empty()
             && self.queued_commands.is_empty()
@@ -103,23 +110,50 @@ impl App {
                     hidden_queued_system_messages.insert(0, reminder);
                 }
             }
-            let resume_input = resume_prompt.map(|pending| pending.content.as_str());
+            let (input, cursor, images, markers, pastes) =
+                if let Some(search) = &self.prompt_history_search {
+                    let (text, cursor, images, markers, pastes) = &search.original_draft;
+                    (
+                        text.as_str(),
+                        *cursor,
+                        images.as_slice(),
+                        markers,
+                        pastes.as_slice(),
+                    )
+                } else {
+                    (
+                        self.input.as_str(),
+                        self.cursor_pos,
+                        self.pending_images.as_slice(),
+                        &self.input_image_markers,
+                        self.pasted_contents.as_slice(),
+                    )
+                };
+            let resume_draft = resume_prompt.and(retained_draft);
+            let resume_input = resume_prompt.map(|pending| {
+                resume_draft.map_or(pending.content.as_str(), |draft| draft.raw_input.as_str())
+            });
             let resume_images = resume_prompt.map(|pending| pending.images.as_slice());
-            let rate_limit_reset_in_ms =
-                rate_limit_reset_in_ms.or_else(|| resume_prompt.map(|_| 0));
+            let rate_limit_reset_in_ms = rate_limit_reset_in_ms.or_else(|| {
+                (resume_prompt.is_some()
+                    || (retained_draft.is_some() && self.rate_limit_pending_message.is_some()))
+                .then_some(0)
+            });
             let pending_soft_interrupt_resend = self
                 .pending_soft_interrupt_requests
                 .iter()
                 .map(|(_, content)| content.clone())
                 .collect::<Vec<_>>();
             let data = serde_json::json!({
-                "cursor": resume_input.map(|input| input.len()).unwrap_or(self.cursor_pos),
-                "input": resume_input.unwrap_or(self.input.as_str()),
-                "pending_images": resume_images.unwrap_or(self.pending_images.as_slice()).iter().map(|(media_type, data)| serde_json::json!({
+                "cursor": resume_input.map(|input| input.len()).unwrap_or(cursor),
+                "input": resume_input.unwrap_or(input),
+                "pending_images": resume_images.unwrap_or(images).iter().map(|(media_type, data)| serde_json::json!({
                     "media_type": media_type,
                     "data": data,
                 })).collect::<Vec<_>>(),
-                "image_markers": if resume_prompt.is_some() { super::input_images::InputImageMarkers::default() } else { self.input_image_markers.clone() },
+                "image_markers": resume_draft.map(|draft| draft.image_markers.clone()).unwrap_or_else(|| if resume_prompt.is_some() { Default::default() } else { markers.clone() }),
+                "pasted_contents": resume_draft.map(|draft| draft.pasted_contents.clone()).unwrap_or_else(|| if resume_prompt.is_some() { Vec::new() } else { pastes.to_vec() }),
+                "last_submitted_draft": retained_draft,
                 "submit_on_restore": resume_prompt.is_some(),
                 "queued_messages": queued_messages,
                 "queued_message_images": queued_message_images,

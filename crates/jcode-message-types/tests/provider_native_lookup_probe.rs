@@ -1,4 +1,5 @@
 //! Standalone allocator isolates this probe from the library test allocator.
+#![cfg(target_os = "linux")]
 use jcode_message_types::provider_native::{ProviderNativeItems, provider_native_display};
 use serde_json::{Value, json};
 use std::alloc::{GlobalAlloc, Layout, System};

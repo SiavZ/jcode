@@ -234,10 +234,23 @@ pub(super) async fn handle_comm_summary(
     let durable =
         tokio::task::spawn_blocking(move || crate::session::Session::load(&saved_id)).await;
     let durable = match durable {
-        Ok(Ok(session)) => Some(session),
-        _ => None,
+        Ok(Ok(session)) if session.id == target_session => Some(session),
+        Ok(Ok(_)) => {
+            crate::logging::warn("Summary snapshot identity does not match the requested session");
+            None
+        }
+        Ok(Err(error)) => {
+            crate::logging::debug(&format!("Cannot load summary snapshot: {error}"));
+            None
+        }
+        Err(error) => {
+            crate::logging::warn(&format!("Summary loader failed: {error}"));
+            None
+        }
     };
 
+    // A previously unloaded member can revive while its durable snapshot loads.
+    let agent = sessions.read().await.get(&target_session).cloned();
     let tool_calls = if let Some(agent) = agent {
         // Recheck after I/O: the agent may have started work or advanced while
         // the durable transcript was loading. Never overwrite its live state.

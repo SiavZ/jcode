@@ -1,7 +1,7 @@
 use crate::id::{extract_session_name, session_icon};
 #[path = "loading_opencode.rs"]
 mod opencode;
-use opencode::load_opencode_session_info;
+use opencode::{load_legacy_opencode_sessions, load_opencode_session_info};
 
 use crate::message::Role;
 use crate::registry::{self, ServerInfo};
@@ -2572,34 +2572,13 @@ fn opencode_db_session_info(
     }
 }
 
-const OPENCODE_DB_PREVIEW_MESSAGES: usize = 40;
-
 fn load_opencode_db_preview(db: &Path, session_id: &str) -> Option<Vec<PreviewMessage>> {
-    let messages =
-        crate::opencode_db::load_messages(db, session_id, Some(OPENCODE_DB_PREVIEW_MESSAGES))
-            .ok()?;
+    let messages = crate::opencode_db::load_preview_messages(db, session_id).ok()?;
     let mut preview = Vec::new();
     for msg in messages {
         push_preview_message(&mut preview, &msg.role, msg.text);
     }
     Some(preview)
-}
-
-fn load_legacy_opencode_sessions(scan_limit: usize) -> Vec<SessionInfo> {
-    let Ok(root) = crate::storage::user_home_path(".local/share/opencode/storage/session") else {
-        return Vec::new();
-    };
-    if !root.exists() {
-        return Vec::new();
-    }
-
-    let paths = collect_recent_files_recursive(&root, "json", scan_limit);
-    parallel_map(paths, |path| {
-        load_opencode_session_stub(&path).ok().flatten()
-    })
-    .into_iter()
-    .flatten()
-    .collect()
 }
 
 #[cfg(test)]

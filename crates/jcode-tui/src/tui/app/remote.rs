@@ -1,5 +1,8 @@
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 
+pub(super) mod effort;
+use effort::forward_pending_reasoning_effort;
+
 pub(super) use server_event_handlers::handle_disconnect;
 #[path = "remote_scroll_delta.rs"]
 mod scroll_delta;
@@ -32,7 +35,7 @@ use input_dispatch::key_scroll_delta;
 mod key_handling;
 mod latency;
 mod login_completion;
-mod queue_recovery;
+pub(super) mod queue_recovery;
 mod reconnect;
 mod server_event_handlers;
 mod server_events;
@@ -140,6 +143,7 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
     needs_redraw |= app.poll_jarvis_speech_error();
     needs_redraw |= app.poll_jarvis_listening(remote).await;
     needs_redraw |= app.poll_pending_startup_transcript();
+    app.expire_remote_usage_hold();
     if app
         .usage_reset
         .limit_wait
@@ -256,6 +260,7 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
         let event = crate::protocol::ServerEvent::Done { id };
         let event = match app.deferred_stream_done_identity.clone() {
             Some(identity) => crate::protocol::ServerEvent::TurnEvent {
+                usage_recovery: None,
                 identity,
                 event: Box::new(event),
             },
@@ -365,11 +370,16 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
         return needs_redraw;
     }
 
-    if !app.is_processing {
+    if app.hold_swarm_navigation_until_ready(remote.has_loaded_history()) {
+        return needs_redraw;
+    }
+    if !app.is_processing
+        && app.prompt_history_scope.switch_request.is_none()
+        && !app.ssh_sessions.is_switch_pending()
+    {
         if let Some(request) = app.take_pending_catchup_resume() {
-            match remote.resume_session(&request.target_session_id).await {
+            match app.resume_session(remote, &request.target_session_id).await {
                 Ok(()) => {
-                    app.suspend_prompt_history_for_switch();
                     let label = crate::id::extract_session_name(&request.target_session_id)
                         .map(|name| name.to_string())
                         .unwrap_or_else(|| request.target_session_id.clone());
@@ -395,9 +405,8 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
         }
 
         if let Some(target_session) = app.workspace_client.take_pending_resume_session() {
-            match remote.resume_session(&target_session).await {
+            match app.resume_session(remote, &target_session).await {
                 Ok(()) => {
-                    app.suspend_prompt_history_for_switch();
                     let label = crate::id::extract_session_name(&target_session)
                         .map(|name| name.to_string())
                         .unwrap_or(target_session);
@@ -438,7 +447,7 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
     // After a reload `is_processing` stays false until the History bootstrap
     // reports whether the server is still mid-turn. Dispatching queued work
     // before then would inject follow-ups into the still-running turn.
-    if !remote.has_loaded_history() {
+    if !remote.has_loaded_history() || app.prompt_history_scope.switch_pending {
         return needs_redraw;
     }
 
@@ -587,6 +596,9 @@ pub(super) async fn dispatch_due_remote_retry(
         );
         return false;
     }
+    if !app.restore_remote_replay_skill() {
+        return true;
+    }
     let reset_time = app.rate_limit_reset.take();
     let account_change_resend = app.account_change_resend_at.take() == reset_time;
     let Some(pending) = app.rate_limit_pending_message.clone() else {
@@ -676,34 +688,6 @@ pub(super) async fn dispatch_due_remote_retry(
         );
     }
     true
-}
-
-/// Forward the reasoning level staged by a model-picker selection (e.g.
-/// gpt-5.5 at high) to the server right after the model-switch request.
-/// In remote mode the picker cannot apply effort to `app.provider` (a local
-/// stand-in), so skipping this leaves the server on its configured default
-/// effort - typically low - silently downgrading the request (issue #427).
-async fn forward_pending_reasoning_effort(app: &mut App, remote: &mut RemoteConnection) {
-    let Some(effort) = app.pending_reasoning_effort.take() else {
-        return;
-    };
-    match remote.set_reasoning_effort(&effort).await {
-        Ok(()) => {
-            // Optimistically track the requested effort so the widget/header
-            // reflect the picker choice; ReasoningEffortChanged confirms it.
-            app.remember_remote_effort_before_request();
-            app.remote_reasoning_effort = Some(effort);
-            app.invalidate_model_picker_cache();
-            app.suppress_next_reasoning_effort_message = true;
-        }
-        Err(error) => {
-            app.push_display_message(DisplayMessage::error(format!(
-                "Failed to request reasoning effort '{}': {}",
-                effort, error
-            )));
-            app.set_status_notice("Effort switch failed");
-        }
-    }
 }
 
 pub(super) async fn handle_terminal_event(
@@ -1181,6 +1165,8 @@ pub(super) async fn handle_remote_event<B: Backend>(
             Ok((RemoteEventOutcome::Continue, false))
         }
         RemoteRead::Disconnected(reason) => {
+            app.reset_tasks_connection();
+            app.reset_swarm_navigation_connection();
             remote.stop_screen_context();
             app.cancel_jarvis_speech();
             app.jarvis_listener.detach();
@@ -1644,7 +1630,7 @@ pub(super) async fn detect_and_cancel_stall(app: &mut App, remote: &mut RemoteCo
             app.is_processing = false;
             app.clear_visible_turn_started();
             app.status = ProcessingStatus::Idle;
-            app.current_message_id = None;
+            app.hold_current_remote_request();
             app.processing_started = None;
             app.last_stream_activity = None;
             if !app.streaming.streaming_text.is_empty() {

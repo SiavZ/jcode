@@ -1357,6 +1357,7 @@ async fn auto_mode_falls_back_to_api_key_when_oauth_is_expired() {
     let _runtime = EnvVarGuard::set("JCODE_RUNTIME_PROVIDER", "auto");
 
     jcode_base::auth::claude::upsert_account(jcode_base::auth::claude::AnthropicAccount {
+        record_id: None,
         label: "claude-1".to_string(),
         access: "expired-oauth-access".to_string(),
         refresh: String::new(),
@@ -1399,6 +1400,7 @@ async fn explicit_oauth_mode_does_not_silently_fall_back_to_api_key() {
     let _runtime = EnvVarGuard::set("JCODE_RUNTIME_PROVIDER", "claude");
 
     jcode_base::auth::claude::upsert_account(jcode_base::auth::claude::AnthropicAccount {
+        record_id: None,
         label: "claude-1".to_string(),
         access: "expired-oauth-access".to_string(),
         refresh: String::new(),
@@ -1434,6 +1436,7 @@ async fn rejected_refresh_preserves_access_until_real_expiry() {
         .unwrap();
     for expired in [false, true] {
         jcode_base::auth::claude::upsert_account(jcode_base::auth::claude::AnthropicAccount {
+            record_id: None,
             label: "claude-otter".into(),
             access: "test-live-access".into(),
             refresh: refresh.into(),
@@ -2213,6 +2216,7 @@ fn oauth_account(
     refresh: &str,
 ) -> jcode_base::auth::claude::AnthropicAccount {
     jcode_base::auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: access.to_string(),
         refresh: refresh.to_string(),
@@ -2747,7 +2751,8 @@ async fn claude_refresh_finishing_after_account_switch_keeps_new_login() {
         source,
         refreshed_claude_tokens("first-account-refreshed", "first-account-rotated"),
     )
-    .await;
+    .await
+    .unwrap();
 
     assert_eq!(bearer, "second-account-access");
     assert!(
@@ -2788,7 +2793,8 @@ async fn claude_refresh_without_account_switch_updates_cache() {
         source.clone(),
         refreshed_claude_tokens("account-refreshed-1", "account-rotated-1"),
     )
-    .await;
+    .await
+    .unwrap();
     assert_eq!(bearer, "account-refreshed-1");
 
     // Stored-account style: the refresh was persisted under the same label.
@@ -2804,7 +2810,8 @@ async fn claude_refresh_without_account_switch_updates_cache() {
         source,
         refreshed_claude_tokens("account-refreshed-2", "account-rotated-2"),
     )
-    .await;
+    .await
+    .unwrap();
     assert_eq!(bearer, "account-refreshed-2");
     assert_eq!(
         credentials.read().await.as_ref().unwrap().access_token,
@@ -2887,56 +2894,9 @@ async fn two_anthropic_forks_with_different_pins_send_different_bearers() {
 
 /// A turn retrying otter's short throttle is waiting when this window is
 /// pinned to fox. The retry must wake and finish on fox.
-#[tokio::test]
-async fn anthropic_retry_after_pin_change_uses_new_account() {
-    let _guard = jcode_base::storage::lock_test_env();
-    let temp = tempfile::TempDir::new().unwrap();
-    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
-    let _runtime = EnvVarGuard::set("JCODE_RUNTIME_PROVIDER", "claude");
-    jcode_base::auth::claude::set_active_account_override(None);
-    let (url, seen) = spawn_fake_messages_api(3).await;
-    let _url = OAuthUrlOverride::set(&url);
-
-    let mut otter = oauth_account("claude-1", "token-otter-LIMITED", "refresh-otter");
-    otter.email = Some("otter@example.com".to_string());
-    let mut fox = oauth_account("claude-2", "token-fox-HEALTHY", "refresh-fox");
-    fox.email = Some("fox@example.com".to_string());
-    let otter_label = jcode_base::auth::claude::upsert_account(otter).unwrap();
-    let fox_label = jcode_base::auth::claude::upsert_account(fox).unwrap();
-    jcode_base::auth::claude::set_active_account(&otter_label).unwrap();
-    jcode_base::auth::claude::set_active_account_override(None);
-    let fox_pin = jcode_base::auth::claude::pin_for_label(&fox_label).unwrap();
-
-    let provider = AnthropicProvider::new();
-    let mut rx = start_oauth_stream(&provider).await;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while seen.lock().unwrap().is_empty() {
-        assert!(std::time::Instant::now() < deadline, "no first request");
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
-    let pinned_at = std::time::Instant::now();
-    provider
-        .set_account_pin(AccountProviderKind::Claude, Some(fox_pin))
-        .unwrap();
-
-    let (text, error) =
-        tokio::time::timeout(std::time::Duration::from_secs(10), drain_stream(&mut rx))
-            .await
-            .expect("the held retry must wake on a pin change");
-    assert_eq!(error, None);
-    assert_eq!(text, "hi from B");
-    assert!(pinned_at.elapsed() < std::time::Duration::from_secs(5));
-    assert_eq!(
-        seen.lock().unwrap().clone(),
-        vec!["token-otter-LIMITED", "token-fox-HEALTHY"]
-    );
-    assert_eq!(
-        jcode_base::auth::claude::default_account_label().as_deref(),
-        Some("claude-otter")
-    );
-}
 
 #[path = "anthropic_tests_additional_tests.rs"]
 mod additional_direct_api_url_supports_standard_and_profile_overrides;
+
+#[path = "message_cases_1_tests.rs"]
+mod message_cases_1;

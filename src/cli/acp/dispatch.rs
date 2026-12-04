@@ -25,7 +25,15 @@ impl AcpRuntime {
         match method {
             "initialize" => {
                 self.client.observe_initialize(&message.params);
-                let _ = self.jcode_ext.set(jcode_ext::opted_in(&message.params));
+                if self
+                    .jcode_ext
+                    .set(jcode_ext::opted_in(&message.params))
+                    .is_err()
+                {
+                    crate::logging::debug(
+                        "ACP ignored repeated extension capability initialization",
+                    );
+                }
                 if let Some(id) = message.id {
                     self.write_result(id, initialize_result(&message.params, self.profile))
                         .await?;
@@ -114,8 +122,7 @@ impl AcpRuntime {
     }
 }
 
-pub(super) fn initialize_result(params: &Value, profile: AcpProfile) -> Value {
-    let _ = params;
+pub(super) fn initialize_result(_params: &Value, profile: AcpProfile) -> Value {
     let mut capabilities = json!({
         "loadSession":true,
         "promptCapabilities":{"image":true,"audio":false,"embeddedContext":true},
@@ -125,10 +132,8 @@ pub(super) fn initialize_result(params: &Value, profile: AcpProfile) -> Value {
         "sessionCapabilities":{"close":{},"resume":{},"list":{},"fork":{}}
     });
     if profile.is_extended() {
-        capabilities.as_object_mut().unwrap().insert(
-            "_meta".into(),
-            json!({"jcode":{"profile":profile.as_str(),"extensions":["raw_server_event"]}}),
-        );
+        capabilities["_meta"] =
+            json!({"jcode":{"profile":profile.as_str(),"extensions":["raw_server_event"]}});
     }
     jcode_ext::announce(&mut capabilities, profile);
     json!({"protocolVersion":ACP_PROTOCOL_VERSION,"agentCapabilities":capabilities,

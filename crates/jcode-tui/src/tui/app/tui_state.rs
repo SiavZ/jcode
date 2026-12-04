@@ -186,20 +186,6 @@ impl App {
         (provider, model)
     }
 
-    pub(super) fn remember_remote_effort_before_request(&mut self) {
-        if self.remote_reasoning_effort_before_request.is_none() {
-            self.remote_reasoning_effort_before_request =
-                Some(self.remote_reasoning_effort.clone());
-        }
-    }
-
-    pub(super) fn restore_rejected_remote_effort(&mut self) {
-        if let Some(confirmed) = self.remote_reasoning_effort_before_request.take() {
-            self.remote_reasoning_effort = confirmed;
-            self.invalidate_model_picker_cache();
-        }
-    }
-
     /// Available reasoning efforts for the active remote provider/model.
     ///
     /// For Antigravity, uses the live remote catalog routes when available so
@@ -237,6 +223,9 @@ impl App {
     /// reported one yet, so pre-settle effort cycling starts from the value the
     /// session will actually use instead of assuming the maximum.
     pub(super) fn remote_reasoning_effort_hint(&self) -> Option<String> {
+        if let Some((_, effort)) = &self.remote_effort_state.requested {
+            return Some(effort.clone());
+        }
         if crate::tui::is_ssh_remote() {
             return self.remote_reasoning_effort.clone().or_else(|| {
                 let (provider, model) = self.remote_effort_identity();
@@ -2394,66 +2383,6 @@ impl App {
             }
             None => false,
         }
-    }
-
-    /// Queue the selected agent session in this terminal and remember the
-    /// current session as the return target.
-    pub(crate) fn enter_selected_swarm_agent(&mut self) {
-        if self.is_processing {
-            self.set_status_notice("Finish current work before entering an agent");
-            return;
-        }
-        let members = self.inline_swarm_members();
-        let Some(member) = crate::tui::info_widget::swarm_gallery::members_display_order(&members)
-            .get(
-                self.swarm_panel_selected
-                    .min(members.len().saturating_sub(1)),
-            )
-            .and_then(|session_id| {
-                members
-                    .iter()
-                    .find(|member| member.session_id == *session_id)
-            })
-        else {
-            self.set_status_notice("No swarm agents to enter");
-            return;
-        };
-        let session_id = member.session_id.clone();
-        let label = member
-            .friendly_name
-            .clone()
-            .unwrap_or_else(|| session_id.chars().take(8).collect());
-        let parent = self
-            .remote_session_id
-            .as_deref()
-            .or(self.resume_session_id.as_deref())
-            .unwrap_or(&self.session.id)
-            .to_string();
-        if session_id == parent {
-            self.set_status_notice("Already in this agent session");
-            return;
-        }
-        self.swarm_parent_session_id = Some(parent);
-        self.swarm_panel_focused = false;
-        self.swarm_panel_full_page = false;
-        self.workspace_client.queue_resume_session(session_id);
-        self.set_status_notice(format!("Entering {label}…"));
-    }
-
-    /// Queue a return to the parent captured when entering a swarm agent.
-    pub(crate) fn return_to_swarm_parent(&mut self) {
-        if self.is_processing {
-            self.set_status_notice("Finish current work before returning to the parent");
-            return;
-        }
-        let Some(parent) = self.swarm_parent_session_id.take() else {
-            self.set_status_notice("No parent session to return to");
-            return;
-        };
-        self.workspace_client.queue_resume_session(parent);
-        self.swarm_panel_focused = false;
-        self.swarm_panel_full_page = false;
-        self.set_status_notice("Returning to parent session…");
     }
 
     pub(crate) fn handle_swarm_agent_shortcut(

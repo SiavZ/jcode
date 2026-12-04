@@ -15,11 +15,11 @@ impl Agent {
         if let Some(warning) = outcome.maintenance_warning() {
             crate::logging::warn(warning);
         }
-        self.restore_execution_policy();
+        self.restore_execution_policy()?;
         Ok(())
     }
 
-    pub(super) fn restore_execution_policy(&self) {
+    pub(super) fn restore_execution_policy(&self) -> Result<()> {
         policy::set_session_execution_mode(
             &self.session.id,
             if self.session.planning_mode {
@@ -27,11 +27,12 @@ impl Agent {
             } else {
                 SessionExecutionMode::Normal
             },
-        );
+        )?;
+        Ok(())
     }
 
     pub(super) fn ensure_execution_policy_supported(&self) -> Result<()> {
-        self.restore_execution_policy();
+        self.restore_execution_policy()?;
         policy::ensure_provider_execution_supported(
             &self.session.id,
             self.provider.handles_tools_internally(),

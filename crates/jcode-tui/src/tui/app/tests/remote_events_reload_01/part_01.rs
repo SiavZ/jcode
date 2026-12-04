@@ -927,9 +927,8 @@ fn test_handle_post_connect_marker_without_reload_context_does_not_queue_selfdev
     let mut app = create_test_app();
     // This fixture exercises marker recovery, not client binary replacement.
     // Concurrent release builds must not turn the reconnect into a re-exec.
-    app.client_binary_mtime = Some(
-        std::time::SystemTime::now() + std::time::Duration::from_secs(3600),
-    );
+    app.client_binary_mtime =
+        Some(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
     assert!(!app.has_newer_binary());
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _enter = rt.enter();
@@ -1002,9 +1001,8 @@ fn test_handle_post_connect_defers_reload_followup_to_server_history_payload() {
 
     let mut app = create_test_app();
     // Keep this history-recovery fixture independent of release builds on disk.
-    app.client_binary_mtime = Some(
-        std::time::SystemTime::now() + std::time::Duration::from_secs(3600),
-    );
+    app.client_binary_mtime =
+        Some(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
     assert!(!app.has_newer_binary());
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _enter = rt.enter();
@@ -1065,9 +1063,8 @@ fn test_handle_post_connect_clears_deferred_dispatch_before_reload_followup() {
 
     let mut app = create_test_app();
     // Exercise queued continuation dispatch without taking the binary-reload arm.
-    app.client_binary_mtime = Some(
-        std::time::SystemTime::now() + std::time::Duration::from_secs(3600),
-    );
+    app.client_binary_mtime =
+        Some(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
     assert!(!app.has_newer_binary());
     app.pending_queued_dispatch = true;
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -1273,7 +1270,7 @@ fn test_remote_interrupted_recovers_pending_interleaves_in_order() {
     );
     assert_eq!(app.pending_soft_interrupts, vec!["acked interleave"]);
 
-    rt.block_on(remote::process_remote_followups(&mut app, &mut remote));
+    rt.block_on(process_followups_with_clear_ack(&mut app, &mut remote));
     assert!(app.pending_soft_interrupts.is_empty());
     assert!(app.pending_soft_interrupt_requests.is_empty());
     assert_eq!(
@@ -1328,7 +1325,7 @@ fn test_remote_done_recovers_stranded_soft_interrupt_as_queued_followup() {
     );
     assert_eq!(app.queued_messages(), &["queued later"]);
 
-    rt.block_on(remote::process_remote_followups(&mut app, &mut remote));
+    rt.block_on(process_followups_with_clear_ack(&mut app, &mut remote));
 
     assert!(app.pending_soft_interrupts.is_empty());
     assert!(app.pending_soft_interrupt_requests.is_empty());

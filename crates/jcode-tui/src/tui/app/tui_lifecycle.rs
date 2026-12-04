@@ -8,6 +8,7 @@ mod remote_startup;
 use super::*;
 use crate::tui::{backend, keybind};
 
+use super::tui_lifecycle_runtime::credential_change_applies_to;
 pub(super) use super::tui_lifecycle_runtime::remote_auto_server_reload;
 
 #[cfg(test)]
@@ -277,6 +278,7 @@ impl App {
         }
     }
     pub(super) fn clear_pending_remote_retry(&mut self) {
+        self.last_submitted_draft = None;
         self.rate_limit_pending_message = None;
         self.rate_limit_reset = None;
     }
@@ -585,6 +587,8 @@ impl App {
             input_selection_scroll: None,
             debug_tx: None,
             remote_client_instance_id: crate::id::new_id("client"),
+            claude_cli_controls: Default::default(),
+            pending_startup_accounts: backend::take_startup_accounts(),
             remote_provider_name: None,
             remote_provider_model: None,
             remote_model_route: None,
@@ -603,7 +607,7 @@ impl App {
             model_catalog_after_history: false,
             pending_initial_model_spec: None,
             remote_reasoning_effort: None,
-            remote_reasoning_effort_before_request: None,
+            remote_effort_state: Default::default(),
             remote_service_tier: None,
             remote_available_service_tiers: None,
             remote_reported_service_tier: None,
@@ -672,8 +676,9 @@ impl App {
             swarm_panel_selected: 0,
             swarm_panel_focused: false,
             task_pill_selected: false,
+            task_stop: Default::default(),
             swarm_panel_full_page: false,
-            swarm_parent_session_id: None,
+            swarm_navigation: Default::default(),
             diff_mode: display.diff_mode,
             centered: display.centered,
             diagram_mode: display.diagram_mode,
@@ -849,6 +854,7 @@ impl App {
             consecutive_credential_failures: 0,
             last_stream_error: None,
             last_submitted_input: None,
+            last_submitted_draft: None,
             reload_info: Vec::new(),
             debug_trace: DebugTrace::new(),
             streaming_md_renderer: RefCell::new(IncrementalMarkdownRenderer::new(None)),
@@ -863,6 +869,7 @@ impl App {
             last_mouse_scroll: None,
             mouse_scroll_target: None,
             mouse_scroll_queue: 0,
+            jump_to_bottom_mouse_down: false,
             agent_edited_cache: std::cell::RefCell::new(None),
             changelog_scroll: None,
             help_scroll: None,
@@ -1136,6 +1143,8 @@ impl App {
             input_selection_scroll: None,
             debug_tx: None,
             remote_client_instance_id: crate::id::new_id("client"),
+            claude_cli_controls: Default::default(),
+            pending_startup_accounts: backend::take_startup_accounts(),
             remote_provider_name: None,
             remote_provider_model: None,
             remote_model_route: None,
@@ -1154,7 +1163,7 @@ impl App {
             model_catalog_after_history: false,
             pending_initial_model_spec: None,
             remote_reasoning_effort: None,
-            remote_reasoning_effort_before_request: None,
+            remote_effort_state: Default::default(),
             remote_service_tier: None,
             remote_available_service_tiers: None,
             remote_reported_service_tier: None,
@@ -1223,8 +1232,9 @@ impl App {
             swarm_panel_selected: 0,
             swarm_panel_focused: false,
             task_pill_selected: false,
+            task_stop: Default::default(),
             swarm_panel_full_page: false,
-            swarm_parent_session_id: None,
+            swarm_navigation: Default::default(),
             diff_mode: display.diff_mode,
             centered: display.centered,
             diagram_mode: display.diagram_mode,
@@ -1400,6 +1410,7 @@ impl App {
             consecutive_credential_failures: 0,
             last_stream_error: None,
             last_submitted_input: None,
+            last_submitted_draft: None,
             reload_info: Vec::new(),
             debug_trace: DebugTrace::new(),
             streaming_md_renderer: RefCell::new(IncrementalMarkdownRenderer::new(None)),
@@ -1414,6 +1425,7 @@ impl App {
             last_mouse_scroll: None,
             mouse_scroll_target: None,
             mouse_scroll_queue: 0,
+            jump_to_bottom_mouse_down: false,
             agent_edited_cache: std::cell::RefCell::new(None),
             changelog_scroll: None,
             help_scroll: None,
@@ -1698,67 +1710,12 @@ impl App {
     /// Stage a CLI-requested model spec (`--provider`/`--model`) to apply once
     /// after connecting to an already-running shared server.
     pub fn set_initial_model_spec(&mut self, model_spec: String) {
-        self.pending_initial_model_spec = Some(model_spec);
+        if self.pending_startup_accounts.is_none() {
+            self.pending_initial_model_spec = Some(model_spec);
+        }
     }
 
     pub(in crate::tui::app) fn take_pending_initial_model_spec(&mut self) -> Option<String> {
         self.pending_initial_model_spec.take()
-    }
-}
-
-/// Normalize provider labels to the credential family that can unblock a turn.
-fn credential_family(provider: &str) -> String {
-    let normalized = provider.trim().to_ascii_lowercase();
-    // Login labels vary ("claude", "claude-api", "Anthropic API").
-    if normalized.starts_with("anthropic") || normalized.starts_with("claude") {
-        return "anthropic".to_string();
-    }
-    match normalized.as_str() {
-        "openai" | "openai-api" | "openai-oauth" | "openai api" | "codex" | "chatgpt" => {
-            "openai".to_string()
-        }
-        _ => normalized,
-    }
-}
-
-/// Whether a credential change for `changed` can unblock a turn held on
-/// `held`. An unscoped change (`None` or a catch-all such as an auto-import)
-/// applies to every provider, as does a change when the held provider is
-/// unknown.
-fn credential_change_applies_to(changed: Option<&str>, held: Option<&str>) -> bool {
-    let (Some(changed), Some(held)) = (changed, held) else {
-        return true;
-    };
-    let changed = credential_family(changed);
-    if changed.is_empty() || matches!(changed.as_str(), "all" | "auth" | "auto-import") {
-        return true;
-    }
-    let held = credential_family(held);
-    // Only Claude and OpenAI names are reliably comparable. Other ids (e.g. an
-    // OpenAI-compatible profile id vs its "OpenRouter" slot name) may not
-    // match textually, so keep releasing for them rather than strand a hold.
-    let known = |family: &str| matches!(family, "anthropic" | "openai");
-    changed == held || (!known(&changed) && !known(&held))
-}
-
-#[cfg(test)]
-mod credential_scope_tests {
-    use super::credential_change_applies_to as applies;
-
-    #[test]
-    fn credentials_changed_scope_matches_provider_families() {
-        assert!(applies(None, Some("Claude")));
-        assert!(applies(Some("anthropic"), None));
-        assert!(applies(Some("anthropic"), Some("Claude")));
-        assert!(applies(Some("Anthropic API"), Some("claude")));
-        assert!(applies(Some("claude-api"), Some("anthropic")));
-        assert!(applies(Some("openai-api"), Some("OpenAI")));
-        assert!(applies(Some("auto-import"), Some("Claude")));
-        assert!(!applies(Some("openai"), Some("Claude")));
-        assert!(!applies(Some("claude"), Some("OpenAI")));
-        assert!(!applies(Some("gemini"), Some("Claude")));
-        assert!(!applies(Some("anthropic"), Some("OpenRouter")));
-        // Unknown ids are not reliably comparable, so they still release.
-        assert!(applies(Some("deepseek"), Some("OpenRouter")));
     }
 }

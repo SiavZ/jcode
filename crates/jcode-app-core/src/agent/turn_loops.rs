@@ -207,6 +207,7 @@ impl Agent {
                 && !self.provider.owns_agent_loop())
             .then(|| Message::with_timestamps(&messages_with_memory));
             let send_messages = stamped.as_deref().unwrap_or(&messages_with_memory);
+            let request_images = self.image_positions_for_request(send_messages);
             let prompt_has_recent_tool_result = Self::messages_end_with_tool_result(send_messages);
             self.last_status_detail = None;
             self.provider.set_host_tool_executor_available(true);
@@ -234,7 +235,7 @@ impl Agent {
                 Err(e) if self.provider.owns_agent_loop() => return Err(e),
                 Err(e) => {
                     let err_chain = crate::util::format_error_chain(&e);
-                    if self.try_auto_compact_after_context_limit(&err_chain) {
+                    if self.try_auto_compact_after_context_limit(&err_chain, &request_images) {
                         self.record_failed_account_route(&err_chain);
                         context_limit_retries += 1;
                         if context_limit_retries > Self::MAX_CONTEXT_LIMIT_RETRIES {
@@ -339,7 +340,7 @@ impl Agent {
                     Err(e) => {
                         let err_str = crate::util::format_error_chain(&e);
                         usage_recorder.finish();
-                        if self.try_auto_compact_after_context_limit(&err_str) {
+                        if self.try_auto_compact_after_context_limit(&err_str, &request_images) {
                             self.record_failed_account_route(&err_str);
                             log_agent_provider_stream_lifecycle(
                                 logging::LogLevel::Warn,
@@ -861,7 +862,7 @@ impl Agent {
                             eprintln!("[trace] stream_error {}", message);
                         }
                         usage_recorder.finish();
-                        if self.try_auto_compact_after_context_limit(&message) {
+                        if self.try_auto_compact_after_context_limit(&message, &request_images) {
                             log_agent_provider_stream_lifecycle(
                                 logging::LogLevel::Warn,
                                 self,

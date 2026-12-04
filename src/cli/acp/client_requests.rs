@@ -104,8 +104,10 @@ impl AcpRuntime {
         let waiter = value["id"]
             .as_u64()
             .and_then(|id| self.client.pending().remove(&id));
-        if let Some((_, waiter)) = waiter {
-            let _ = waiter.send(value);
+        if let Some((_, waiter)) = waiter
+            && waiter.send(value).is_err()
+        {
+            crate::logging::debug("ACP response arrived after its caller stopped waiting");
         }
         true
     }

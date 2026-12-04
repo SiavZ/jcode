@@ -1895,6 +1895,7 @@ pub struct ModelEffortStep {
     /// Opened by the save-default key: Enter saves model + level as the
     /// default instead of switching.
     pub save_default: bool,
+    pub parent_needs_refresh: bool,
 }
 
 impl InlineInteractiveState {

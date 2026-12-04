@@ -239,6 +239,27 @@ pub(super) fn todo_snapshot_from_output(output: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+fn isolated_ansi_color_test(test: &str) -> bool {
+    const CHILD: &str = "JCODE_REPLAY_COLOR_TEST";
+    if std::env::var(CHILD).as_deref() == Ok(test) {
+        return false;
+    }
+    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", test, "--nocapture"])
+        .env(CHILD, test)
+        .env_remove("NO_COLOR")
+        .output()
+        .expect("isolated ANSI test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "ANSI color test failed or did not run: {stdout} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+#[cfg(test)]
 #[path = "replay_export_tests.rs"]
 mod historical_export_tests;
 
@@ -367,6 +388,11 @@ mod tests {
 
     #[test]
     fn ansi_preserves_unicode_and_blank_cell_backgrounds() {
+        if isolated_ansi_color_test(
+            "tui::app::replay_export::tests::ansi_preserves_unicode_and_blank_cell_backgrounds",
+        ) {
+            return;
+        }
         use ratatui::{layout::Rect, style::Color};
         let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
         buffer[(0, 0)]

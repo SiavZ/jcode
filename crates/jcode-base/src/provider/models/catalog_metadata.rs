@@ -56,7 +56,7 @@ pub fn cached_context_limit_for_scope(provider: &str, scope: &str, model: &str) 
     let model = jcode_provider_core::model_id::canonical(model);
     if let Some(limit) = SCOPED_CONTEXT_LIMITS
         .read()
-        .ok()?
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get(&(provider.to_string(), scope.to_string()))
         .and_then(|limits| limits.get(&model))
         .copied()
@@ -136,3 +136,42 @@ pub(super) fn reset_scoped_metadata_for_tests() {
 #[cfg(test)]
 #[path = "catalog_metadata_tests.rs"]
 mod tests;
+
+pub(super) fn format_elapsed_duration_short(elapsed: Duration) -> String {
+    if elapsed.as_secs() < 60 {
+        format!("{}s", elapsed.as_secs())
+    } else if elapsed.as_secs() < 3600 {
+        format!("{}m", elapsed.as_secs() / 60)
+    } else if elapsed.as_secs() < 86_400 {
+        format!("{}h", elapsed.as_secs() / 3600)
+    } else {
+        format!("{}d", elapsed.as_secs() / 86_400)
+    }
+}
+
+pub fn format_account_model_availability_detail(
+    availability: &AccountModelAvailability,
+) -> Option<String> {
+    let base = match availability.state {
+        AccountModelAvailabilityState::Available => return None,
+        AccountModelAvailabilityState::Unavailable | AccountModelAvailabilityState::Unknown => {
+            availability
+                .reason
+                .clone()
+                .unwrap_or_else(|| "availability unknown".to_string())
+        }
+    };
+
+    let mut meta_parts = vec![availability.source.to_string()];
+    if let Some(observed_at) = availability.observed_at
+        && let Ok(elapsed) = SystemTime::now().duration_since(observed_at)
+    {
+        meta_parts.push(format!("{} ago", format_elapsed_duration_short(elapsed)));
+    }
+
+    if meta_parts.is_empty() {
+        Some(base)
+    } else {
+        Some(format!("{} ({})", base, meta_parts.join(", ")))
+    }
+}

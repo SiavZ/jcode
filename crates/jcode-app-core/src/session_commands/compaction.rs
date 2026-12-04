@@ -81,7 +81,9 @@ pub enum RequestedThreshold {
 pub fn parse_threshold(text: &str) -> Option<RequestedThreshold> {
     let t = text.trim().to_ascii_lowercase();
     if let Some(pct) = t.strip_suffix('%') {
-        let value: f32 = pct.trim().parse().ok()?;
+        let Ok(value) = pct.trim().parse::<f32>() else {
+            return None;
+        };
         return (value > 0.0 && value <= 100.0)
             .then(|| RequestedThreshold::Fraction(value / 100.0));
     }
@@ -90,7 +92,9 @@ pub fn parse_threshold(text: &str) -> Option<RequestedThreshold> {
         b'm' => (&t[..t.len() - 1], 1_000_000),
         _ => (t.as_str(), 1),
     };
-    let value: usize = digits.parse().ok()?;
+    let Ok(value) = digits.parse::<usize>() else {
+        return None;
+    };
     let tokens = value.checked_mul(scale)?;
     (tokens > 0).then_some(RequestedThreshold::Tokens(tokens))
 }

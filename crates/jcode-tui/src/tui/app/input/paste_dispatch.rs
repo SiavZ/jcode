@@ -7,6 +7,13 @@ pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
         dialog.paste_ask_user(&text);
         return;
     }
+    if app
+        .dialog
+        .as_mut()
+        .is_some_and(|dialog| dialog.paste_plugin_source(&text))
+    {
+        return;
+    }
     if app.paste_account_manager_prompt(&text) {
         return;
     }
@@ -72,5 +79,137 @@ pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
         });
     } else {
         handle_text_paste(app, text);
+    }
+}
+
+pub(in crate::tui::app) fn handle_text_paste(app: &mut App, text: String) {
+    crate::logging::info(&format!(
+        "Text paste: {} chars, {} lines",
+        text.len(),
+        text.lines().count()
+    ));
+
+    let line_count = text.lines().count().max(1);
+    if line_count < 5 {
+        insert_input_text(app, &text);
+        return;
+    }
+    if app.input_selection().is_none() && expand_matching_paste(app, &text) {
+        return;
+    }
+
+    let placeholder = paste_placeholder(&text);
+    insert_input_text_with_undo(app, &placeholder, false, Some(text));
+}
+
+fn expand_matching_paste(app: &mut App, text: &str) -> bool {
+    let Some(content_index) = app
+        .pasted_contents
+        .iter()
+        .rposition(|content| content == text)
+    else {
+        return false;
+    };
+    let Some((start, _, _)) = paste_placeholder_spans(&app.pasted_contents, &app.input)
+        .into_iter()
+        .find(|&(_, _, index)| index == content_index)
+    else {
+        return false;
+    };
+    app.follow_chat_bottom_for_typing();
+    app.remember_input_undo_state();
+    expand_paste_at(app, start, text);
+    true
+}
+
+pub(in crate::tui::app) fn paste_placeholder_spans(
+    pasted_contents: &[String],
+    input: &str,
+) -> Vec<(usize, usize, usize)> {
+    let mut search_ends = std::collections::HashMap::new();
+    let mut spans: Vec<_> = pasted_contents
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(index, content)| {
+            let label = paste_placeholder(content);
+            let search_end = search_ends.entry(label.clone()).or_insert(input.len());
+            let start = input[..*search_end].rfind(&label)?;
+            *search_end = start;
+            Some((start, start + label.len(), index))
+        })
+        .collect();
+    spans.sort_unstable_by_key(|&(start, _, _)| std::cmp::Reverse(start));
+    spans
+}
+
+pub(in crate::tui::app) fn expand_paste_spans(
+    app: &mut App,
+    spans: &[(usize, usize, usize)],
+    mut cursor: usize,
+) {
+    let contents = std::mem::take(&mut app.pasted_contents);
+    for &(start, end, index) in spans {
+        let content = &contents[index];
+        app.remove_input_range(start, end);
+        app.input.insert_str(start, content);
+        app.input_images_inserted(start, content.len(), None);
+        if cursor >= end {
+            cursor = cursor - (end - start) + content.len();
+        } else if cursor > start {
+            cursor = start + content.len();
+        }
+    }
+    app.cursor_pos = cursor;
+}
+
+pub(in crate::tui::app) fn expand_paste_for_literal_insert(app: &mut App, text: &str) {
+    let spans = paste_placeholder_spans(&app.pasted_contents, &app.input);
+    if spans.is_empty() {
+        return;
+    }
+    let mut proposed = app.input.clone();
+    proposed.insert_str(app.cursor_pos, text);
+    let expected: Vec<_> = spans
+        .iter()
+        .map(|&(start, end, index)| {
+            let shift = if start >= app.cursor_pos {
+                text.len()
+            } else {
+                0
+            };
+            (start + shift, end + shift, index)
+        })
+        .collect();
+    if paste_placeholder_spans(&app.pasted_contents, &proposed) != expected {
+        expand_paste_spans(app, &spans, app.cursor_pos);
+    }
+}
+
+fn expand_paste_at(app: &mut App, start: usize, text: &str) {
+    let spans = paste_placeholder_spans(&app.pasted_contents, &app.input);
+    if spans.iter().any(|&(other, _, index)| {
+        other != start && text.contains(paste_placeholder(&app.pasted_contents[index]).as_str())
+    }) {
+        // Expose colliding payloads together, before literal labels can claim them.
+        expand_paste_spans(app, &spans, start + paste_placeholder(text).len());
+    } else {
+        app.remove_input_range(start, start + paste_placeholder(text).len());
+        let start = app.cursor_pos;
+        app.input.insert_str(start, text);
+        app.input_images_inserted(start, text.len(), None);
+        app.cursor_pos = start + text.len();
+    }
+    app.reset_tab_completion();
+    app.sync_model_picker_preview_from_input();
+}
+
+pub(in crate::tui::app) fn expand_paste_for_edit(app: &mut App) {
+    if let Some((start, _, index)) = paste_placeholder_spans(&app.pasted_contents, &app.input)
+        .into_iter()
+        .find(|&(start, end, _)| start < app.cursor_pos && app.cursor_pos < end)
+    {
+        let text = app.pasted_contents[index].clone();
+        expand_paste_at(app, start, &text);
     }
 }

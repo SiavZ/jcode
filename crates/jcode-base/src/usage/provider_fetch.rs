@@ -26,36 +26,119 @@ pub(super) async fn fetch_anthropic_usage_for_token(
     account_label: String,
     expires_at: i64,
 ) -> ProviderUsage {
-    let initial_key = anthropic_usage_cache_key(&access_token, Some(&account_label));
+    let accounts = match auth::claude::list_accounts_with_refresh_sources() {
+        Ok(accounts) => accounts,
+        Err(error) => {
+            return ProviderUsage {
+                provider_name: display_name,
+                error: Some(error.to_string()),
+                ..Default::default()
+            };
+        }
+    };
+    let mut matches = accounts
+        .into_iter()
+        .filter(|(account, _)| account.access == access_token && account.refresh == refresh_token);
+    let first = matches.next();
+    if matches.next().is_some() {
+        return ProviderUsage {
+            provider_name: display_name,
+            error: Some("Claude usage source is ambiguous".into()),
+            ..Default::default()
+        };
+    }
+    let source = first.map(|(_, source)| source);
+    let source = match source {
+        Some(source) => Ok(source),
+        None => {
+            auth::claude::ExternalClaudeRefreshSource::capture_tokens(&access_token, &refresh_token)
+                .map(auth::claude::ClaudeRefreshSource::External)
+        }
+    };
+    let source = match source {
+        Ok(source) => source,
+        Err(error) => {
+            return ProviderUsage {
+                provider_name: display_name,
+                error: Some(error.to_string()),
+                ..Default::default()
+            };
+        }
+    };
+    fetch_anthropic_usage_for_source(
+        display_name,
+        auth::claude::ClaudeCredentials {
+            access_token,
+            refresh_token,
+            expires_at,
+            scopes: Vec::new(),
+            subscription_type: None,
+        },
+        Some(account_label),
+        source,
+    )
+    .await
+}
+
+pub(super) async fn fetch_anthropic_usage_for_source(
+    display_name: String,
+    credentials: auth::claude::ClaudeCredentials,
+    account_label: Option<String>,
+    source: auth::claude::ClaudeRefreshSource,
+) -> ProviderUsage {
+    fetch_anthropic_usage_with(
+        display_name,
+        credentials,
+        account_label,
+        source,
+        |refresh, source| async move {
+            auth::oauth::refresh_claude_tokens_from_source(&refresh, &source).await
+        },
+        |token, key| async move { fetch_anthropic_usage_data(token, key).await },
+    )
+    .await
+}
+
+pub(super) async fn fetch_anthropic_usage_with<R, RF, P, PF>(
+    display_name: String,
+    credentials: auth::claude::ClaudeCredentials,
+    account_label: Option<String>,
+    source: auth::claude::ClaudeRefreshSource,
+    refresh: R,
+    probe: P,
+) -> ProviderUsage
+where
+    R: FnOnce(String, auth::claude::ClaudeRefreshSource) -> RF,
+    RF: std::future::Future<Output = Result<auth::oauth::OAuthTokens>>,
+    P: FnOnce(String, String) -> PF,
+    PF: std::future::Future<Output = Result<UsageData>>,
+{
+    let account_label = account_label.unwrap_or_else(|| "default".into());
+    let initial_key = anthropic_usage_cache_key(&credentials.access_token, Some(&account_label));
     let cached = cached_or_shared_anthropic_usage(&initial_key);
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now = chrono::Utc::now().timestamp_millis();
     let access_token = if cached.is_none()
-        && expires_at < now_ms + 300_000
-        && !refresh_token.is_empty()
+        && credentials.expires_at < now + 300_000
+        && !credentials.refresh_token.is_empty()
     {
-        match crate::auth::oauth::refresh_claude_tokens_for_account(&refresh_token, &account_label)
-            .await
-        {
-            Ok(refreshed) => refreshed.access_token,
-            Err(error) => {
-                if expires_at < now_ms {
-                    return ProviderUsage {
-                        provider_name: display_name,
-                        error: Some(anthropic_response::credential_error(error).to_string()),
-                        ..Default::default()
-                    };
-                }
-                access_token
+        match refresh(credentials.refresh_token, source).await {
+            Ok(tokens) => tokens.access_token,
+            Err(error) if credentials.expires_at < now => {
+                return ProviderUsage {
+                    provider_name: display_name,
+                    error: Some(anthropic_response::credential_error(error).to_string()),
+                    ..Default::default()
+                };
             }
+            Err(_) => credentials.access_token,
         }
     } else {
-        access_token
+        credentials.access_token
     };
-
     let cache_key = anthropic_usage_cache_key(&access_token, Some(&account_label));
     let usage = match cached {
         Some(data) => Ok(data),
-        None => fetch_anthropic_usage_data(access_token.clone(), cache_key).await,
+        None => probe(access_token.clone(), cache_key).await,
     };
     match usage {
         Ok(data) => {
@@ -227,7 +310,7 @@ pub(super) async fn fetch_openai_usage_for_account(
             ..Default::default()
         };
     };
-    let probe_started = Instant::now();
+    let probe_started = super::recovery::begin_probe();
     let client = crate::provider::shared_http_client();
     let request = || {
         let mut builder = client

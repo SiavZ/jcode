@@ -56,6 +56,7 @@ fn handle_server_event_inner(
     app: &mut App,
     event: ServerEvent,
     remote: &mut impl RemoteEventState,
+    usage_recovery: Option<crate::protocol::UsageRecoveryCursor>,
 ) -> bool {
     // Pure presence/catalog/telemetry traffic must not defeat a 30-minute idle
     // period. Every other event may mutate the transcript or start active work.
@@ -865,10 +866,7 @@ fn handle_server_event_inner(
             });
             true
         }
-        ServerEvent::Ack { id } => {
-            let _ = app.acknowledge_pending_soft_interrupt(id);
-            false
-        }
+        ServerEvent::Ack { id } => app.acknowledge_pending_soft_interrupt(id),
         ServerEvent::SoftInterruptsCancelled {
             id,
             cancelled,
@@ -890,6 +888,7 @@ fn handle_server_event_inner(
                 .as_ref()
                 .is_some_and(|pending| pending.auto_retry && app.rate_limit_reset.is_some());
             if !keep_pending_retry {
+                app.restore_retained_remote_draft();
                 app.clear_pending_remote_retry();
             }
             let recovered_local = recover_local_interleave_to_queue(app, "interrupt");
@@ -935,7 +934,7 @@ fn handle_server_event_inner(
             app.status = ProcessingStatus::Idle;
             app.stream_message_ended = false;
             app.processing_started = None;
-            app.current_message_id = None;
+            app.hold_current_remote_request();
             remote.clear_pending();
             remote.reset_call_output_tokens_seen();
             let auto_poked = app.schedule_turn_end_followups();
@@ -1123,7 +1122,9 @@ fn handle_server_event_inner(
             retry_after_secs,
             server_resumes,
         } => {
-            app.cancel_prompt_history_switch();
+            if app.fail_prompt_history_switch(id) {
+                remote.mark_history_loaded();
+            }
             if app.pending_agent_model_request_id == Some(id) {
                 app.pending_agent_model_request_id = None;
                 app.push_display_message(DisplayMessage::error(format!(
@@ -1230,6 +1231,14 @@ fn handle_server_event_inner(
                 || is_permanent_refresh_rejection
             {
                 None
+            } else if let Some(reset) =
+                app_mod::parse_quota_window_reset(&message, chrono::Utc::now())
+            {
+                Some(reset)
+            } else if jcode_provider_core::is_definitive_usage_exhaustion(&message)
+                && app.subscription_usage_route().is_none()
+            {
+                None
             } else {
                 retry_after_secs
                     .map(|secs| Duration::from_secs(secs.min(MAX_TURN_HOLD_SECS)))
@@ -1287,7 +1296,8 @@ fn handle_server_event_inner(
             // the error line above is the whole explanation. Offer the next
             // pool account as one line and skip retry/poke chatter, since
             // resending to the spent account can never succeed.
-            if !is_failover_prompt
+            if reset_duration.is_none()
+                && !is_failover_prompt
                 && !previous_account_limit
                 && jcode_provider_core::classify_failover_error_message(&message)
                     .should_mark_provider_unavailable()
@@ -1297,7 +1307,9 @@ fn handle_server_event_inner(
                     failed_fallback_payload.clone(),
                 )
             {
+                let draft = app.last_submitted_draft.take();
                 app.clear_pending_remote_retry();
+                app.last_submitted_draft = draft;
                 crate::tui::app::commands::disable_auto_poke(app);
                 app.overnight_auto_poke = None;
                 if app.pending_provider_failover.is_none()
@@ -1330,7 +1342,7 @@ fn handle_server_event_inner(
                     )
                     .is_some()
                     {
-                        app.watch_usage_limit_recovery();
+                        app.watch_remote_usage_recovery(usage_recovery);
                     }
                     if previous_account_limit {
                         app.arm_account_change_resend(Instant::now());
@@ -1351,7 +1363,7 @@ fn handle_server_event_inner(
                     app.stream_message_ended = false;
                     app.processing_started = None;
                     app.clear_visible_turn_started();
-                    app.current_message_id = None;
+                    app.hold_current_remote_request();
                     remote.clear_pending();
                     remote.reset_call_output_tokens_seen();
                     return false;
@@ -1488,6 +1500,7 @@ fn handle_server_event_inner(
             // request. Fail fast with an actionable hint instead of burning the
             // auto-retry budget on guaranteed 4xx responses (#387).
             if crate::tui::app::commands::is_fatal_model_endpoint_error(&message) {
+                app.restore_terminal_remote_retry_input();
                 app.clear_pending_remote_retry();
                 if app.auto_poke_incomplete_todos {
                     crate::tui::app::commands::stop_auto_poke_for_non_retryable_error(
@@ -1534,6 +1547,7 @@ fn handle_server_event_inner(
                 return false;
             }
             if !app.schedule_pending_remote_retry("⚠ Remote request failed.") {
+                app.restore_terminal_remote_retry_input();
                 app.clear_pending_remote_retry();
                 // No automatic retry will resend this turn, so restore the prompt the
                 // user typed back into the input box instead of dropping it.
@@ -1548,6 +1562,9 @@ fn handle_server_event_inner(
             false
         }
         ServerEvent::SessionId { session_id } => {
+            if !app.prompt_history_switch_accepts(&session_id, None) {
+                return false;
+            }
             app.jarvis_session_changed(&session_id);
             if app.remote_session_id.as_ref() != Some(&session_id) {
                 app.remote_available_service_tiers = None;
@@ -1657,6 +1674,7 @@ fn handle_server_event_inner(
             false
         }
         ServerEvent::History {
+            id,
             mut messages,
             messages_base_count,
             images_unchanged,
@@ -1698,6 +1716,9 @@ fn handle_server_event_inner(
             account_labels,
             ..
         } => {
+            if !app.prompt_history_switch_accepts(&session_id, Some(id)) {
+                return false;
+            }
             if app.remote_session_id.as_deref() != Some(session_id.as_str())
                 || provider_model.as_deref() != app.remote_provider_model.as_deref()
             {
@@ -1907,21 +1928,23 @@ fn handle_server_event_inner(
                 app.remote_available_service_tiers = None;
                 app.usage_reset.openai_quota_rejected = false;
             }
-            // The initial history snapshot predates an early Message sent on
-            // the same ordered connection, including hidden reload continuations
-            // which have no pending_startup_prompt_echo. Adopting its session id
-            // must not make that in-flight request idle or discard its retry payload.
-            // An actual session switch must still reset the old session's state.
+            // Bootstrap History predates early sends and restored holds on this connection.
             let preserve_startup_send = prev_session_id.is_none()
                 && !remote.has_loaded_history()
                 && app.is_processing
                 && app.current_message_id.is_some();
 
+            let preserve_saved_retry = prev_session_id.is_none()
+                && app.resume_session_id.as_deref() == Some(session_id.as_str())
+                && app.last_submitted_draft.is_some();
             if session_changed {
-                if !preserve_startup_send {
+                if !preserve_startup_send && !preserve_saved_retry {
                     app.rate_limit_pending_message = None;
+                    app.last_submitted_draft = None;
                 }
-                app.rate_limit_reset = None;
+                if !preserve_saved_retry {
+                    app.rate_limit_reset = None;
+                }
                 app.connection_type = None;
                 app.status_detail = None;
                 app.clear_display_messages();
@@ -2027,8 +2050,6 @@ fn handle_server_event_inner(
             if let Some(tiers) = available_service_tiers {
                 app.remote_available_service_tiers = Some(tiers);
             }
-            // History is authoritative from here on: a later ModelChanged is a
-            // real switch and must announce itself.
             app.remote_session_facts_provisional = false;
             app.clear_remote_startup_phase();
             // The model-catalog response reuses the History event shape with
@@ -2042,16 +2063,13 @@ fn handle_server_event_inner(
             let carries_server_identity =
                 server_name.is_some() || server_version.is_some() || is_canary.is_some();
             let authoritative = session_changed || carries_server_identity;
-            if authoritative {
-                app.session.subagent_model = subagent_model;
-                app.session.agent_model_overrides = agent_model_overrides;
-                app.session.autoreview_enabled = autoreview_enabled;
-                app.session.autojudge_enabled = autojudge_enabled;
-                app.autoreview_enabled =
-                    autoreview_enabled.unwrap_or(crate::config::config().autoreview.enabled);
-                app.autojudge_enabled =
-                    autojudge_enabled.unwrap_or(crate::config::config().autojudge.enabled);
-            }
+            app.apply_history_agent_settings(
+                authoritative,
+                subagent_model,
+                agent_model_overrides,
+                autoreview_enabled,
+                autojudge_enabled,
+            );
             if upstream_provider.is_some() {
                 app.upstream_provider = upstream_provider;
             }
@@ -2065,8 +2083,10 @@ fn handle_server_event_inner(
                 app.status_detail = status_detail;
             }
             if session_changed || reasoning_effort.is_some() {
-                app.remote_reasoning_effort_before_request = None;
-                app.remote_reasoning_effort = reasoning_effort;
+                if session_changed {
+                    app.reset_remote_effort_for_session();
+                }
+                app.observe_remote_effort(reasoning_effort, Some(id));
             }
             app.remote_service_tier = service_tier;
             app.remote_compaction_mode = Some(compaction_mode);
@@ -2670,23 +2690,7 @@ fn handle_server_event_inner(
             false
         }
         event @ ServerEvent::ModelChanged { .. } => model_changed::handle(app, event),
-        ServerEvent::AccountUsage {
-            anthropic,
-            openai,
-            recoveries,
-            ..
-        } => {
-            crate::usage::set_remote_account_usage(anthropic, openai);
-            for recovery in recoveries {
-                app.resume_after_usage_recovery(
-                    &recovery.provider,
-                    &recovery.account_label,
-                    recovery.checked_at_unix_ms,
-                );
-            }
-            crate::tui::ui::prepare::invalidate_header_prep_cache();
-            true
-        }
+        usage @ ServerEvent::AccountUsage { .. } => app.apply_remote_account_usage(usage),
         ServerEvent::ModelUsageUpdated { route } => {
             for cached in &mut app.remote_model_options {
                 if cached.model == route.model
@@ -2800,59 +2804,11 @@ fn handle_server_event_inner(
             true
         }
         ServerEvent::ReasoningEffortChanged {
+            id,
             effort,
             model,
             error,
-            ..
-        } => {
-            if let Some(err) = error {
-                app.restore_rejected_remote_effort();
-                app.set_status_notice("Effort switch failed");
-                app.push_display_message(DisplayMessage::error(format!(
-                    "Failed to set effort: {}",
-                    err
-                )));
-                false
-            } else {
-                app.remote_reasoning_effort_before_request = None;
-                app.remote_reasoning_effort = effort.clone();
-                let model_changed = if let Some(new_model) = model {
-                    let changed = app.remote_provider_model.as_deref() != Some(new_model.as_str());
-                    app.remote_provider_model = Some(new_model.clone());
-                    app.session.model = Some(new_model);
-                    changed
-                } else {
-                    false
-                };
-                app.invalidate_model_picker_cache();
-                app.persist_remote_header_hint();
-                if model_changed {
-                    crate::tui::ui::prepare::invalidate_header_prep_cache();
-                }
-                app.invalidate_model_picker_cache();
-                // ChatGPT web levels have their own context window (Instant
-                // 52K, Thinking 262K, Pro 410K) from the shared catalog.
-                if let Some(model) = app.effective_remote_provider_model()
-                    && jcode_provider_core::is_chatgpt_web_model(&model)
-                    && let Some(window) =
-                        crate::provider::chatgpt_web::context_tokens(&model, effort.as_deref())
-                {
-                    app.update_context_limit_for_model(&model, Some(window as u64));
-                }
-                let label = effort
-                    .as_deref()
-                    .map(app_mod::effort_display_label)
-                    .unwrap_or("default");
-                if !std::mem::take(&mut app.suppress_next_reasoning_effort_message) {
-                    app.push_display_message(DisplayMessage::system(format!(
-                        "✓ Reasoning effort → {}",
-                        label
-                    )));
-                }
-                app.set_status_notice(format!("Effort: {}", label));
-                true
-            }
-        }
+        } => super::effort::handle_effort_changed(app, id, effort, model, error),
         ServerEvent::ServiceTierChanged {
             service_tier,
             error,

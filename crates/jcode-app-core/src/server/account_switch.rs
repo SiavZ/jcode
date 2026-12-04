@@ -142,12 +142,12 @@ pub(super) fn spawn_account_switch_refresh(
             "anthropic" => {
                 crate::usage::invalidate_active_anthropic_usage();
                 tokio::spawn(async {
-                    let _ = crate::usage::get().await;
+                    crate::usage::get().await;
                 });
             }
             "openai" => {
                 tokio::spawn(async {
-                    let _ = crate::usage::get_openai_usage().await;
+                    crate::usage::get_openai_usage().await;
                 });
             }
             _ => {}

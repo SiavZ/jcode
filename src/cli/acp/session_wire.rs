@@ -58,8 +58,13 @@ impl DaemonSession {
     }
 
     pub(super) fn skills(&self) -> crate::skill::SkillRegistry {
-        crate::skill::SkillRegistry::load_for_working_dir(self.working_dir.as_deref())
-            .unwrap_or_default()
+        match crate::skill::SkillRegistry::load_for_working_dir(self.working_dir.as_deref()) {
+            Ok(skills) => skills,
+            Err(error) => {
+                crate::logging::warn(&format!("ACP skills could not be loaded: {error:#}"));
+                crate::skill::SkillRegistry::default()
+            }
+        }
     }
 
     #[cfg(test)]
@@ -220,7 +225,7 @@ impl DaemonSession {
         }
         let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
-        let n = reader.read_until(b'\n', &mut *line).await?;
+        let n = reader.read_until(b'\n', &mut line).await?;
         // A frame cut short by EOF: the daemon died mid-write.
         if n == 0 || line.last() != Some(&b'\n') {
             line.clear();

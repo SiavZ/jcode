@@ -94,7 +94,14 @@ pub fn instance_ids() -> Vec<String> {
 pub fn pin_for_label(label: &str) -> Result<AccountPin> {
     let label = label.trim();
     match instance(label) {
-        Some(instance) => Ok(AccountPin::new(instance.id, None)),
+        Some(instance) => {
+            let mut pin = match instance.jcode_account.as_deref() {
+                Some(label) => crate::auth::claude::pin_for_label(label)?,
+                None => AccountPin::new(&instance.id, None),
+            };
+            pin.label = instance.id;
+            Ok(pin)
+        }
         None => bail!(
             "No Claude Code instance '{}' configured. Known instances: {}",
             label,
@@ -105,6 +112,16 @@ pub fn pin_for_label(label: &str) -> Result<AccountPin> {
 
 /// Current id of the instance a pin names, `None` when it was removed.
 pub fn resolve_pin(pin: &AccountPin) -> Option<String> {
+    if let Some(record_id) = &pin.record_id {
+        let mut matches = instances().into_iter().filter(|instance| {
+            instance.jcode_account.as_deref().is_some_and(|label| {
+                crate::auth::claude::pin_for_label(label)
+                    .is_ok_and(|candidate| candidate.record_id.as_ref() == Some(record_id))
+            })
+        });
+        let instance = matches.next()?;
+        return matches.next().is_none().then_some(instance.id);
+    }
     instance(&pin.label).map(|instance| instance.id)
 }
 

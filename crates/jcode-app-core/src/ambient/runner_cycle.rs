@@ -25,7 +25,9 @@ impl AmbientRunnerHandle {
         s.status = AmbientStatus::Running {
             detail: detail.to_string(),
         };
-        let _ = s.save();
+        if let Err(error) = s.save() {
+            logging::warn(&format!("Cannot persist ambient running state: {error:#}"));
+        }
     }
 
     async fn build_cycle_context(
@@ -146,7 +148,9 @@ impl AmbientRunnerHandle {
             If you are done with your work, call end_ambient_cycle with a summary of \
             what you accomplished and schedule your next wake. \
             If you are not done, continue what you were doing.";
-        let _ = agent.run_once_capture(continuation).await;
+        if let Err(error) = agent.run_once_capture(continuation).await {
+            logging::warn(&format!("Ambient continuation failed: {error:#}"));
+        }
         if let Some(result) = ambient_tools::take_cycle_result() {
             ambient_tools::unregister_ambient_session(&ambient_session_id);
             let conversation = agent.export_conversation_markdown();
@@ -193,8 +197,11 @@ impl AmbientRunnerHandle {
             initial_message,
         };
         context.save()?;
-        if let Ok(result_path) = VisibleCycleContext::result_path() {
-            let _ = std::fs::remove_file(&result_path);
+        if let Ok(result_path) = VisibleCycleContext::result_path()
+            && let Err(error) = std::fs::remove_file(&result_path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            logging::warn(&format!("Cannot remove ambient cycle result: {error}"));
         }
         logging::info("Ambient visible: spawning kitty with jcode TUI");
         match launch_visible() {
@@ -210,7 +217,11 @@ impl AmbientRunnerHandle {
                     && let Ok(result) =
                         crate::storage::read_json::<AmbientCycleResult>(&result_path)
                 {
-                    let _ = std::fs::remove_file(&result_path);
+                    if let Err(error) = std::fs::remove_file(&result_path)
+                        && error.kind() != std::io::ErrorKind::NotFound
+                    {
+                        logging::warn(&format!("Cannot remove ambient cycle result: {error}"));
+                    }
                     return Ok(VisibleCycleOutcome::Completed(Box::new(
                         AmbientCycleResult {
                             started_at,

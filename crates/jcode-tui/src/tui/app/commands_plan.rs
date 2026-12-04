@@ -69,7 +69,14 @@ pub(super) fn handle_plan_command_local(app: &mut App, command: PlanCommand) {
     }
     match app.session.set_planning_mode_persisted(true) {
         Ok(outcome) => {
-            policy::set_session_execution_mode(&app.session.id, SessionExecutionMode::Planning);
+            if let Err(error) =
+                policy::set_session_execution_mode(&app.session.id, SessionExecutionMode::Planning)
+            {
+                app.push_display_message(DisplayMessage::error(format!(
+                    "Planning mode could not be applied: {error}"
+                )));
+                return;
+            }
             if let Some(warning) = outcome.maintenance_warning() {
                 app.push_display_message(DisplayMessage::system(warning.to_string()));
             }

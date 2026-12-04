@@ -488,6 +488,7 @@ pub(in crate::tui::app) async fn connect_with_retry(
         return Ok(outcome);
     }
 
+    app.reconnect_claude_cli_login();
     let client_has_local_history = !crate::tui::is_ssh_remote()
         && session_to_resume.is_some()
         && !app.display_messages().is_empty();
@@ -495,7 +496,7 @@ pub(in crate::tui::app) async fn connect_with_retry(
         session_to_resume.and_then(|session_id| app.take_history_base_for_subscribe(session_id));
     let client_instance_id = app.remote_client_instance_id.clone();
     let allow_session_takeover = should_allow_reconnect_takeover(app, state, session_to_resume);
-    let connect = RemoteConnection::connect_with_session_and_profile(
+    let connect = RemoteConnection::connect_with_startup_profile(
         session_to_resume,
         Some(client_instance_id.as_str()),
         client_has_local_history,
@@ -503,6 +504,7 @@ pub(in crate::tui::app) async fn connect_with_retry(
         allow_session_takeover,
         remote_working_dir,
         agent_profile_name,
+        app.pending_startup_accounts.clone(),
     );
     crate::logging::info(&format!(
         "Remote reconnect attempt: resume={:?}, reconnect_attempts={}, client_instance_id={}, local_history={}, allow_takeover={}",
@@ -529,10 +531,19 @@ pub(in crate::tui::app) async fn connect_with_retry(
         }
     } {
         Ok(remote) => {
+            if app.pending_startup_accounts.take().is_some() {
+                let session = remote
+                    .session_id()
+                    .ok_or_else(|| anyhow::anyhow!("Startup account connection has no session"))?
+                    .to_string();
+                app.remote_session_id = Some(session.clone());
+                app.resume_session_id = Some(session);
+            }
             // Request IDs are scoped to a connection. Old acknowledgements cannot
             // arrive on this new socket and must not swallow a new turn's Done.
             app.usage_reset.invalidate_requests.clear();
             app.reset_account_requests_for_new_connection();
+            app.reset_swarm_navigation_connection();
             crate::logging::info(&format!(
                 "[TIMING] remote bootstrap: connected after {}ms (resume={:?}, reconnect_attempts={})",
                 app.app_started.elapsed().as_millis(),
@@ -550,6 +561,9 @@ pub(in crate::tui::app) async fn connect_with_retry(
             Ok(ConnectOutcome::Connected(remote))
         }
         Err(e) => {
+            if crate::tui::backend::StartupAccounts::is_rejected(&e) {
+                return Err(e);
+            }
             if state.reconnect_attempts == 0 && !app.server_spawning {
                 if let Some(host) = crate::tui::ssh_remote_host() {
                     return Err(anyhow::anyhow!(
@@ -1165,36 +1179,5 @@ pub(in crate::tui::app) fn finalize_reload_reconnect(
 }
 
 #[cfg(test)]
-mod reconnect_context_tests {
-    use super::*;
-    use crate::tui::app::tests::create_test_app;
-
-    #[test]
-    fn reconnect_preserves_peeked_context_after_file_is_consumed() {
-        let _env_guard = crate::storage::lock_test_env();
-        let mut app = create_test_app();
-        let session_id = crate::id::new_id("reload_context_race");
-        let ctx = ReloadContext {
-            task_context: None,
-            version_before: "before".to_string(),
-            version_after: "after".to_string(),
-            session_id: session_id.clone(),
-            timestamp: chrono::Utc::now().to_rfc3339(),
-        };
-        ctx.save().unwrap();
-        let hints = load_reload_reconnect_hints(&mut app, Some(&session_id));
-        assert!(hints.reload_ctx_for_session.is_some());
-        ReloadContext::load_for_session(&session_id)
-            .unwrap()
-            .unwrap();
-
-        finalize_reload_reconnect(&mut app, Some(&session_id), hints.clone(), true);
-        assert_eq!(app.hidden_queued_system_messages.len(), 1);
-        assert!(app.hidden_queued_system_messages[0].contains("before → after"));
-        assert!(app.reload_recovery_dispatch_pending);
-
-        // A delayed second bootstrap still must not duplicate the recovery.
-        finalize_reload_reconnect(&mut app, Some(&session_id), hints, true);
-        assert_eq!(app.hidden_queued_system_messages.len(), 1);
-    }
-}
+#[path = "reconnect_context_tests.rs"]
+mod reconnect_context_tests;

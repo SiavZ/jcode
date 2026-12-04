@@ -52,19 +52,26 @@ struct RegistryHost {
     registry: Registry,
     ctx: ToolContext,
     counter: AtomicUsize,
+    outer_handoff: Option<Arc<crate::background::ToolHandoff>>,
 }
 
 impl Host for RegistryHost {
     fn call_tool(&self, name: String, args: Value) -> BoxFuture<'static, Result<Value, String>> {
         let n = self.counter.fetch_add(1, Ordering::SeqCst) + 1;
         let registry = self.registry.clone();
+        let outer_handoff = self.outer_handoff.clone();
         let sub_ctx = self.ctx.for_subcall(format!("codemode-{n}-{name}"));
         Box::pin(async move {
             let args = match args {
                 Value::Object(map) => Value::Object(map),
                 other => return Err(format!("arguments must be an object, got {other}")),
             };
-            match registry.execute(&name, args, sub_ctx).await {
+            let call = registry.execute(&name, args, sub_ctx);
+            let result = match outer_handoff {
+                Some(owner) => owner.scope(call).await,
+                None => call.await,
+            };
+            match result {
                 Ok(output) => Ok(jcode_codemode::decode_tool_output(&output.output)),
                 Err(err) => Err(crate::util::format_error_chain(&err)),
             }
@@ -226,6 +233,7 @@ impl Tool for CodemodeTool {
             registry,
             ctx: ctx.clone(),
             counter: AtomicUsize::new(0),
+            outer_handoff: crate::background::ToolHandoff::current_owner(),
         });
         let store = load_store(&ctx.session_id);
         let limits = Limits {

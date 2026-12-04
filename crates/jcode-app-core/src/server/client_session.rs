@@ -124,7 +124,8 @@ pub(super) async fn handle_clear_session(
     client_connection_id: &str,
     agent: &Arc<Mutex<Agent>>,
     provider: &Arc<dyn Provider>,
-    registry: &Registry,
+    registry: &mut Registry,
+    mcp_pool: &Arc<crate::mcp::SharedMcpPool>,
     sessions: &SessionAgents,
     shutdown_signals: &Arc<RwLock<HashMap<String, InterruptSignal>>>,
     soft_interrupt_queues: &SessionInterruptQueues,
@@ -173,17 +174,27 @@ pub(super) async fn handle_clear_session(
         )
     };
 
+    let new_registry = Registry::new(Arc::clone(provider)).await;
     let mut new_agent = Agent::new_with_initial_working_dir(
         Arc::clone(provider),
-        registry.clone(),
+        new_registry.clone(),
         working_dir.as_deref(),
     );
     let new_id = new_agent.session_id().to_string();
+    new_registry
+        .register_mcp_tools_for_dir(
+            Some(client_event_tx.clone()),
+            Some(Arc::clone(mcp_pool)),
+            Some(new_id.clone()),
+            working_dir.as_deref().map(PathBuf::from),
+        )
+        .await;
     // A cleared lane kept its route and effort only when the connection's own
     // provider happened to hold them (1.12.2026: lanes lost effort on clear).
     new_agent.inherit_model_choice_from(&*agent.lock().await);
 
     if client_selfdev {
+        new_registry.register_selfdev_tools().await;
         new_agent.set_canary("self-dev");
     }
     if preserve_debug {
@@ -367,6 +378,7 @@ pub(super) async fn handle_clear_session(
             ("elapsed_ms", clear_start.elapsed().as_millis().to_string()),
         ],
     );
+    *registry = new_registry;
     drop(new_lease);
     drop(replacement_lease);
     new_agent
@@ -510,15 +522,9 @@ async fn ensure_client_swarm_member(
 }
 
 pub(super) use super::subscribe_working_dir::{
-    effective_subscribe_working_dir, subscribe_working_dir_replacement,
+    effective_subscribe_working_dir, log_ignored_subscribe_working_dir, rebind_mcp_dir,
+    subscribe_working_dir_replacement,
 };
-
-fn log_ignored_subscribe_working_dir(session_id: &str, current: &str, reported: &str) {
-    crate::logging::warn(&format!(
-        "Ignoring subscribe working_dir {} for session {}: it is the home directory while the session is already bound to {} (issue #481)",
-        reported, session_id, current
-    ));
-}
 
 fn apply_or_defer_subscribe_working_dir(
     agent: &Arc<Mutex<Agent>>,
@@ -1227,16 +1233,17 @@ async fn claim_live_target_agent(
     _source_agent: &Arc<Mutex<Agent>>,
     sessions: &SessionAgents,
     client_connections: &Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
-) -> Option<Arc<Mutex<Agent>>> {
+) -> Option<(Arc<Mutex<Agent>>, Registry)> {
     let mut connections = client_connections.write().await;
     let sessions_guard = sessions.read().await;
     let target = sessions_guard.get(session_id).cloned()?;
+    let registry = sessions.tool_registry(session_id)?;
     let info = connections.get_mut(client_connection_id)?;
     crate::session::clear_window_closed(session_id);
     info.session_id = session_id.to_string();
     info.client_instance_id = client_instance_id.map(str::to_string);
     info.last_seen = Instant::now();
-    Some(target)
+    Some((target, registry))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1253,7 +1260,7 @@ pub(super) async fn handle_resume_session(
     client_connection_id: &str,
     agent: &Arc<Mutex<Agent>>,
     provider: &Arc<dyn Provider>,
-    registry: &Registry,
+    registry: &mut Registry,
     sessions: &SessionAgents,
     shutdown_signals: &Arc<RwLock<HashMap<String, InterruptSignal>>>,
     soft_interrupt_queues: &SessionInterruptQueues,
@@ -1319,7 +1326,9 @@ pub(super) async fn handle_resume_session(
     )
     .await;
 
-    if let Some(live_target_agent) = live_target_agent.as_ref() {
+    if let Some((live_target_agent, target_registry)) = live_target_agent {
+        let live_target_agent = &live_target_agent;
+        *registry = target_registry;
         drop(resume_guard);
         let old_session_id = client_session_id.clone();
 
@@ -1509,35 +1518,14 @@ pub(super) async fn handle_resume_session(
             ),
         )
         .await;
-        // Resolve project-local MCP config against the resumed session's
-        // working dir, not the server process cwd (issue #420).
-        // Do not block on the agent lock here: the target agent may be busy
-        // mid-turn (lock held), and awaiting it would deadlock the resume.
-        let mcp_working_dir = working_dir_override.map(PathBuf::from).or_else(|| {
-            live_target_agent
-                .try_lock()
-                .ok()
-                .and_then(|agent_guard| agent_guard.working_dir().map(PathBuf::from))
-                .or_else(|| {
-                    crate::session::Session::load_startup_stub(&session_id)
-                        .map(Some)
-                        .unwrap_or_else(|error| {
-                            crate::logging::warn(&format!(
-                                "Failed to load MCP session fallback for {session_id}: {error}"
-                            ));
-                            None
-                        })
-                        .and_then(|session| session.working_dir.map(PathBuf::from))
-                })
-        });
-        registry
-            .register_mcp_tools_for_dir(
-                Some(client_event_tx.clone()),
-                Some(Arc::clone(mcp_pool)),
-                Some(session_id.clone()),
-                mcp_working_dir,
-            )
-            .await;
+        rebind_mcp_dir(
+            registry,
+            working_dir_override,
+            client_event_tx,
+            mcp_pool,
+            &session_id,
+        )
+        .await;
         spawn_model_prefetch_update(Arc::clone(provider), Arc::clone(live_target_agent));
         crate::logging::event_info(
             "SESSION_LIFECYCLE",
@@ -1688,7 +1676,8 @@ pub(super) async fn handle_resume_session(
     // different session into that published Arc: doing so silently changes
     // every observer's runtime beneath its still-old session ID.
     let source_agent = agent;
-    let mut detached = Agent::new(provider.fork(), registry.clone());
+    let restored_registry = Registry::new(Arc::clone(provider)).await;
+    let mut detached = Agent::new(provider.fork(), restored_registry.clone());
     if let Ok(source) = source_agent.try_lock() {
         detached.set_debug(source.is_debug());
     }
@@ -1718,7 +1707,7 @@ pub(super) async fn handle_resume_session(
 
     if result.is_ok() && is_canary {
         *client_selfdev = true;
-        registry.register_selfdev_tools().await;
+        restored_registry.register_selfdev_tools().await;
     }
 
     let restored_ms = resume_start.elapsed().as_millis();
@@ -1751,6 +1740,7 @@ pub(super) async fn handle_resume_session(
             };
 
             resume_guard.publish(Arc::clone(agent)).await?;
+            *registry = restored_registry.clone();
             lap("sessions");
             crate::runtime_memory_log::emit_event(
                 crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
@@ -2025,7 +2015,7 @@ pub(super) async fn handle_resume_session(
             let _ = client_event_tx.send(model_changed);
             // Resolve project-local MCP config against the restored session's
             // working dir captured before publication (issue #420).
-            registry
+            restored_registry
                 .register_mcp_tools_for_dir(
                     Some(client_event_tx.clone()),
                     Some(Arc::clone(mcp_pool)),

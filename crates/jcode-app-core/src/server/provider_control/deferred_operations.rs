@@ -42,7 +42,7 @@ pub(super) fn log_provider_control_completed(operation: &'static str, id: u64, q
     );
 }
 
-pub(super) fn spawn_deferred_agent_mutation<F>(
+pub(in crate::server) fn spawn_deferred_agent_mutation<F>(
     operation: &'static str,
     id: u64,
     agent: Arc<Mutex<Agent>>,

@@ -323,6 +323,11 @@ async fn await_or_background_search(
         .0
         .as_mut()
         .ok_or_else(|| anyhow::anyhow!("agentgrep task owner is missing"))?;
+    if crate::background::ToolHandoff::current_owner().is_some() {
+        return work_handle
+            .await
+            .map_err(|error| anyhow::anyhow!("agentgrep task failed to join: {error}"))?;
+    }
     match tokio::time::timeout(foreground_budget, work_handle).await {
         Ok(joined) => {
             joined.map_err(|err| anyhow::anyhow!("agentgrep task failed to join: {err}"))?

@@ -21,7 +21,7 @@
 
 use super::grant_store::{GrantLifetime, GrantRequest, GrantStore};
 use super::{SessionExecutionMode, session_execution_mode, set_session_execution_mode};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -117,8 +117,8 @@ fn pending_is_current(session: &str, state: &State) -> bool {
 
 /// Enter planning. The mode table is what admission reads, so this takes
 /// effect before the next admission, including already queued tool calls.
-pub(crate) fn enter_planning(session: &str) -> u64 {
-    set_session_execution_mode(session, SessionExecutionMode::Planning).revision
+pub(crate) fn enter_planning(session: &str) -> Result<u64> {
+    Ok(set_session_execution_mode(session, SessionExecutionMode::Planning)?.revision)
 }
 
 /// Propose a plan. Bumps the plan version and replaces any pending plan, so an
@@ -136,11 +136,12 @@ pub(crate) fn propose(
         current == expected_session_revision,
         "stale session revision {expected_session_revision}; current is {current}"
     );
-    let session_revision = enter_planning(session);
-    state.version = state
+    let version = state
         .version
         .checked_add(1)
-        .expect("plan version exhausted");
+        .context("plan version exhausted")?;
+    let session_revision = enter_planning(session)?;
+    state.version = version;
     let card = PlanCard {
         version: state.version,
         digest: plan_digest(plan_text),
@@ -212,15 +213,24 @@ pub(crate) fn approve(
             Err(error) => {
                 // All or nothing: a partial scope must not stay live.
                 for id in &grant_ids {
-                    let _ = store.revoke(id, now);
+                    store
+                        .revoke(id, now)
+                        .context("Cannot revoke a partially issued approval scope")?;
                 }
                 return Err(error);
             }
         }
     }
+    if let Err(error) = set_session_execution_mode(session, SessionExecutionMode::Normal) {
+        for id in &grant_ids {
+            store
+                .revoke(id, now)
+                .context("Cannot revoke approval after a mode change failure")?;
+        }
+        return Err(error);
+    }
     state.pending = None;
     state.executing = grant_ids.clone();
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
     Ok(ApprovalOutcome::Approved { grant_ids })
 }
 

@@ -519,7 +519,10 @@ async fn refuse_pending_tools(
                 &NativeToolResult::error(call_id, reason.into()),
             )),
         );
-        let _ = child.send(&reply).await;
+        if child.send(&reply).await.is_err() {
+            jcode_base::logging::warn("Claude Code: could not refuse pending tool calls");
+            break;
+        }
     }
 }
 

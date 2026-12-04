@@ -10,6 +10,23 @@ pub(super) struct PluginMcpRefresh {
     observed: Option<Vec<u8>>,
 }
 
+impl Registry {
+    /// Project directory of this registry's MCP manager, if one is installed.
+    pub async fn mcp_project_dir(&self) -> Option<PathBuf> {
+        let manager = self
+            .plugin_mcp_refresh
+            .read()
+            .await
+            .as_ref()
+            .map(|state| Arc::clone(&state.manager))?;
+        manager
+            .read()
+            .await
+            .project_dir()
+            .map(std::path::Path::to_path_buf)
+    }
+}
+
 impl PluginMcpRefresh {
     pub(super) fn new(manager: Arc<RwLock<crate::mcp::McpManager>>) -> Self {
         Self {

@@ -206,6 +206,10 @@ fn test_user_typed_remote_turn_with_usage_limit_is_held_until_the_reset() {
             overload_attempts: 0,
             retry_at: None,
         });
+        app.is_remote = true;
+        app.remote_provider_name = Some("claude".into());
+        app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
+        app.remote_provider_oauth_account_label = Some("held-account".into());
         app.is_processing = true;
         app.status = ProcessingStatus::Streaming;
         app.current_message_id = Some(12);
@@ -225,7 +229,10 @@ fn test_user_typed_remote_turn_with_usage_limit_is_held_until_the_reset() {
             .rate_limit_reset
             .expect("turn held for a resend at the reset");
         let wait = reset.saturating_duration_since(Instant::now());
-        assert!(app.usage_reset.limit_wait.is_some(), "held usage limits must watch for early recovery");
+        assert!(
+            app.usage_reset.remote_limit_wait.is_none(),
+            "legacy errors without a daemon cursor cannot authorize an early resend"
+        );
         assert!(
             wait > Duration::from_secs(40 * 60 - 60) && wait <= Duration::from_secs(40 * 60),
             "{retry_after_secs:?}: {wait:?}"
@@ -244,10 +251,11 @@ fn test_user_typed_remote_turn_with_usage_limit_is_held_until_the_reset() {
 fn test_usage_limit_recovery_releases_only_a_fresh_matching_held_turn() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    for provider in ["openai", "claude", "claude-code"] {
+    for provider in ["openai", "claude"] {
         let mut app = create_test_app();
         app.is_remote = true;
         app.remote_provider_name = Some(provider.into());
+        app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
         app.remote_provider_oauth_account_label = Some("held-account".into());
         app.input = "keep my draft".into();
         app.rate_limit_pending_message = Some(PendingRemoteMessage {
@@ -263,8 +271,11 @@ fn test_usage_limit_recovery_releases_only_a_fresh_matching_held_turn() {
         });
         let reset = Instant::now() + Duration::from_secs(5 * 3600);
         app.rate_limit_reset = Some(reset);
-        app.watch_usage_limit_recovery();
-        let since = app.usage_reset.limit_wait.unwrap().1;
+        let since = 10;
+        app.watch_remote_usage_recovery(Some(crate::protocol::UsageRecoveryCursor {
+            daemon: "held-daemon".into(),
+            sequence: since,
+        }));
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         let event = |label: &str, at| crate::protocol::ServerEvent::AccountUsage {
             id: 0,
@@ -273,14 +284,32 @@ fn test_usage_limit_recovery_releases_only_a_fresh_matching_held_turn() {
             recoveries: vec![crate::protocol::AccountUsageRecovery {
                 provider: provider.into(),
                 account_label: label.into(),
-                checked_at_unix_ms: at,
+                checked_at_unix_ms: i64::MIN,
+                cursor: Some(crate::protocol::UsageRecoveryCursor {
+                    daemon: "held-daemon".into(),
+                    sequence: at,
+                }),
             }],
             cli_accounts: vec![],
         };
         app.handle_server_event(event("other-account", since + 1), &mut remote);
         app.handle_server_event(event("held-account", since), &mut remote);
         assert_eq!(app.rate_limit_reset, Some(reset));
-        assert!(!app.resume_after_usage_recovery("gemini", "held-account", since + 1));
+        let mut legacy = event("held-account", since + 1);
+        if let crate::protocol::ServerEvent::AccountUsage { recoveries, .. } = &mut legacy {
+            recoveries[0].cursor = None;
+            recoveries[0].checked_at_unix_ms = i64::MAX;
+        }
+        app.handle_server_event(legacy, &mut remote);
+        let mut restarted = event("held-account", u64::MAX);
+        if let crate::protocol::ServerEvent::AccountUsage { recoveries, .. } = &mut restarted {
+            recoveries[0].cursor.as_mut().unwrap().daemon = "restarted-daemon".into();
+        }
+        app.handle_server_event(restarted, &mut remote);
+        app.remote_provider_oauth_account_label = Some("other-account".into());
+        app.handle_server_event(event("held-account", since + 1), &mut remote);
+        assert_eq!(app.rate_limit_reset, Some(reset));
+        app.remote_provider_oauth_account_label = Some("held-account".into());
         app.handle_server_event(event("held-account", since + 1), &mut remote);
         assert!(app.rate_limit_reset.unwrap() <= Instant::now());
         let pending = app.rate_limit_pending_message.as_ref().unwrap();
@@ -288,8 +317,8 @@ fn test_usage_limit_recovery_releases_only_a_fresh_matching_held_turn() {
         assert_eq!(pending.retry_attempts, 2);
         assert_eq!(pending.content, "finish my task");
         assert_eq!(app.input, "keep my draft");
-        assert!(app.usage_reset.limit_wait.is_none());
-        assert!(!app.resume_after_usage_recovery(provider, "held-account", since + 2));
+        assert!(app.usage_reset.remote_limit_wait.is_none());
+        app.handle_server_event(event("held-account", since + 2), &mut remote);
     }
 }
 

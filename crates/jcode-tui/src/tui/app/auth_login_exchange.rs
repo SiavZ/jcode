@@ -111,6 +111,7 @@ impl App {
                 );
             }
             let replacement = crate::auth::codex::OpenAiAccount {
+                record_id: None,
                 label: label.clone(),
                 access_token: oauth_tokens.access_token.clone(),
                 refresh_token: oauth_tokens.refresh_token.clone(),
@@ -244,6 +245,7 @@ impl App {
                 })?;
             Self::verify_login_target_snapshot("claude", label, &target_snapshot)?;
             let replacement = crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.to_string(),
                 access: oauth_tokens.access_token.clone(),
                 refresh: oauth_tokens.refresh_token.clone(),

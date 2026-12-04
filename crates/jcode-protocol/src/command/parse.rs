@@ -43,7 +43,7 @@ pub fn parse_command(input: &str, catalog: &CommandCatalog, policy: ParsePolicy)
         return ParseResult::Prompt;
     }
     let Some((name, descriptor)) = catalog.longest_prefix(text) else {
-        let token = text.split_whitespace().next().unwrap_or_default();
+        let token = text.split_whitespace().next().unwrap_or("");
         return if token[1..].contains('/') || token.contains('.') || token.contains('\\') {
             ParseResult::Prompt
         } else {
@@ -62,7 +62,7 @@ pub fn parse_command(input: &str, catalog: &CommandCatalog, policy: ParsePolicy)
     let mut tokens = tokens.into_iter().peekable();
     for spec in &descriptor.arguments {
         let mut values = Vec::new();
-        while let Some(token) = tokens.next() {
+        for token in tokens.by_ref() {
             let value = match &spec.kind {
                 ArgumentKind::String => ArgumentValue::String(token),
                 ArgumentKind::Path => ArgumentValue::Path(token),

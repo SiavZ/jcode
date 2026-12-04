@@ -4,6 +4,23 @@
 
 use super::*;
 
+impl crate::tool::Registry {
+    pub(crate) async fn mcp_status(&self) -> crate::protocol::ServerEvent {
+        let mut counts = std::collections::BTreeMap::<String, usize>::new();
+        for tool in self.tools.read().await.values() {
+            if let Some((server, _)) = tool.mcp_identity() {
+                *counts.entry(server.to_owned()).or_default() += 1;
+            }
+        }
+        crate::protocol::ServerEvent::McpStatus {
+            servers: counts
+                .into_iter()
+                .map(|(server, count)| format!("{server}:{count}"))
+                .collect(),
+        }
+    }
+}
+
 impl McpManagementTool {
     pub(super) async fn inspect_servers(&self) -> Result<ToolOutput> {
         let manager = self.manager.read().await;

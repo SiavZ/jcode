@@ -71,7 +71,11 @@ pub fn write_create_new(
         .and_then(|()| file.sync_all())
         .and_then(|()| std::fs::hard_link(&partial, &destination));
     drop(file);
-    let _ = std::fs::remove_file(&partial);
+    if let Err(error) = std::fs::remove_file(&partial)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        crate::logging::warn(&format!("Cannot remove export temporary file: {error}"));
+    }
     match result {
         Ok(()) => Ok(destination),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {

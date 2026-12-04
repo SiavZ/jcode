@@ -63,7 +63,7 @@ impl AcpRuntime {
             Some(name) => Some(name),
             None => match resolve_acp_skill_invocation(&skills, &text) {
                 Some((name, prompt)) => {
-                    text = prompt.unwrap_or_default();
+                    text = prompt.unwrap_or_else(String::new);
                     Some(name)
                 }
                 None => None,
@@ -133,9 +133,9 @@ impl AcpRuntime {
         // Admission of the session this prompt moved to after a daemon restart.
         let mut _reattached = None;
         loop {
-            let read = match queue.retry_at {
-                _ if lost.is_some() => Err(lost.take().unwrap()),
-                None if !held.is_empty() => {
+            let read = match (lost.take(), queue.retry_at) {
+                (Some(error), _) => Err(error),
+                (None, None) if !held.is_empty() => {
                     match tokio::time::timeout_at(held_until, session.read_event()).await {
                         Ok(read) => read,
                         // The daemon stayed up after all: the held ends are real.
@@ -146,8 +146,8 @@ impl AcpRuntime {
                         }
                     }
                 }
-                None => session.read_event().await,
-                Some(at) => match wait_queued(&session, at).await {
+                (None, None) => session.read_event().await,
+                (None, Some(at)) => match wait_queued(&session, at).await {
                     Err(error) => Err(error),
                     Ok(Queued::Event(event)) => Ok(*event),
                     Ok(Queued::Retry) => {

@@ -20,7 +20,10 @@ fn aggregate_usage_report_does_not_bypass_scoped_mark_clearing() {
                 }],
                 ..Default::default()
             };
-            rt.block_on(crate::usage::sync_openai_usage_reports_for_tests(&[report], generation));
+            rt.block_on(crate::usage::sync_openai_usage_reports_for_tests(
+                &[report],
+                generation,
+            ));
             assert!(
                 provider_unavailability_detail_for_account("openai").is_some(),
                 "aggregate display synchronization must not clear {reason}; exact-label generation-bound cache storage owns clearing"
@@ -53,7 +56,11 @@ fn mark_exhausted() {
 }
 
 fn mark_cooldown() {
-    record_provider_unavailable_for_account_label("openai", Some(LABEL), "openai-otter is out of usage");
+    record_provider_unavailable_for_account_label(
+        "openai",
+        Some(LABEL),
+        "openai-otter is out of usage",
+    );
 }
 
 fn store_available() {
@@ -171,7 +178,11 @@ fn accepted_snapshot_clears_older_quota_cooldown() {
 fn accepted_snapshot_preserves_non_quota_cooldown() {
     with_account_failover_env(|| {
         store_openai_accounts(1);
-        record_provider_unavailable_for_account_label("openai", Some(LABEL), "authentication failed");
+        record_provider_unavailable_for_account_label(
+            "openai",
+            Some(LABEL),
+            "authentication failed",
+        );
         store_available();
         assert!(provider_unavailability_detail_for_account_label("openai", Some(LABEL)).is_some());
     });
@@ -181,9 +192,16 @@ fn accepted_snapshot_preserves_non_quota_cooldown() {
 fn accepted_snapshot_clears_older_rate_limit_cooldown() {
     with_account_failover_env(|| {
         store_openai_accounts(1);
-        record_provider_unavailable_for_account_label("openai", Some(LABEL), "OpenAI API error (429): too many requests");
+        record_provider_unavailable_for_account_label(
+            "openai",
+            Some(LABEL),
+            "OpenAI API error (429): too many requests",
+        );
         store_available();
-        assert_eq!(provider_unavailability_detail_for_account_label("openai", Some(LABEL)), None);
+        assert_eq!(
+            provider_unavailability_detail_for_account_label("openai", Some(LABEL)),
+            None
+        );
     });
 }
 
@@ -191,7 +209,11 @@ fn accepted_snapshot_clears_older_rate_limit_cooldown() {
 fn accepted_snapshot_preserves_auth_cooldown_mentioning_quota() {
     with_account_failover_env(|| {
         store_openai_accounts(1);
-        record_provider_unavailable_for_account_label("openai", Some(LABEL), "OpenAI API error (401 Unauthorized): quota unavailable until authentication succeeds");
+        record_provider_unavailable_for_account_label(
+            "openai",
+            Some(LABEL),
+            "OpenAI API error (401 Unauthorized): quota unavailable until authentication succeeds",
+        );
         store_available();
         assert!(provider_unavailability_detail_for_account_label("openai", Some(LABEL)).is_some());
     });
@@ -201,7 +223,9 @@ fn accepted_snapshot_preserves_auth_cooldown_mentioning_quota() {
 fn accepted_snapshot_clears_marker_quota_cooldown() {
     with_account_failover_env(|| {
         store_openai_accounts(1);
-        record_provider_unavailable_for_account_label("openai", Some(LABEL),
+        record_provider_unavailable_for_account_label(
+            "openai",
+            Some(LABEL),
             &jcode_provider_core::account_usage_limit_marker(None),
         );
         store_available();
@@ -218,7 +242,10 @@ fn accepted_snapshot_preserves_other_account_cooldown() {
         store_openai_accounts(2);
         record_provider_unavailable_for_account_label("openai", Some("openai-fox"), "out of usage");
         store_available();
-        assert!(provider_unavailability_detail_for_account_label("openai", Some("openai-fox")).is_some());
+        assert!(
+            provider_unavailability_detail_for_account_label("openai", Some("openai-fox"))
+                .is_some()
+        );
     });
 }
 
@@ -226,7 +253,11 @@ fn accepted_snapshot_preserves_other_account_cooldown() {
 fn claude_cooldown_does_not_advance_openai_generation() {
     with_account_failover_env(|| {
         let generation = crate::usage::openai_usage_generation();
-        record_provider_unavailable_for_account_label("claude", Some("claude-otter"), "out of usage");
+        record_provider_unavailable_for_account_label(
+            "claude",
+            Some("claude-otter"),
+            "out of usage",
+        );
         assert_eq!(crate::usage::openai_usage_generation(), generation);
     });
 }
@@ -333,7 +364,9 @@ fn deferred_default_snapshot_preserves_newer_quota_cooldown() {
         deferred_snapshot_for_key("token:default-race".to_string(), || {
             mark_default("429 newer quota limit");
         });
-        assert!(default_cooldown().is_some_and(|reason| reason.starts_with("429 newer quota limit")));
+        assert!(
+            default_cooldown().is_some_and(|reason| reason.starts_with("429 newer quota limit"))
+        );
     });
 }
 

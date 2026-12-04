@@ -70,11 +70,16 @@ impl EventMapper {
                     json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":text}}),
                 )]
             }
-            ServerEvent::Todos { payload, .. } => serde_json::from_str::<Value>(&payload)
-                .ok()
-                .and_then(|snapshot| plan_update(&snapshot))
-                .into_iter()
-                .collect(),
+            ServerEvent::Todos { payload, .. } => match serde_json::from_str::<Value>(&payload) {
+                Ok(snapshot) => plan_update(&snapshot).into_iter().collect(),
+                Err(error) => {
+                    crate::logging::warn(&format!(
+                        "ACP todo snapshot for {} was invalid: {error}",
+                        self.session_id
+                    ));
+                    Vec::new()
+                }
+            },
             ServerEvent::ToolStart { id, name } => {
                 self.current_tool_id = Some(id.clone());
                 self.tool_inputs.entry(id.clone()).or_default();
@@ -156,7 +161,7 @@ impl EventMapper {
                 revised_prompt,
                 ..
             } => vec![
-                json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":"completed","content":[{"type":"content","content":{"type":"text","text":format!("Generated image: {path} ({output_format}){}",revised_prompt.map(|p|format!("\nRevised prompt: {p}")).unwrap_or_default())}}]}),
+                json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":"completed","content":[{"type":"content","content":{"type":"text","text":format!("Generated image: {path} ({output_format}){}",revised_prompt.map_or_else(String::new, |p|format!("\nRevised prompt: {p}")))}}]}),
             ],
             ServerEvent::Compaction { trigger, .. } if self.profile.is_extended() => {
                 vec![agent_message_chunk(format!(
@@ -172,15 +177,14 @@ impl EventMapper {
                     servers.join(", ")
                 ))]
             }
-            _ => {
-                let _ = &self.session_id;
-                vec![]
-            }
+            _ => vec![],
         }
     }
 }
 fn parse_json_object(input: &str) -> Option<Value> {
-    let value: Value = serde_json::from_str(input).ok()?;
+    let Ok(value) = serde_json::from_str::<Value>(input) else {
+        return None;
+    };
     value.as_object()?;
     Some(value)
 }

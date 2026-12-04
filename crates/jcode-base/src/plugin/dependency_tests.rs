@@ -325,13 +325,14 @@ fn disabled_transitive_cached_dependency_and_scope_masks_are_not_overridden() {
     manager.enable("leaf", PluginScope::Project).unwrap();
     manager.install("leaf", PluginScope::Local).unwrap();
     manager.disable("leaf", PluginScope::Local).unwrap();
-    let before = registry(&manager);
-    let error = manager
-        .update("root", PluginScope::Project)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("masked"), "{error}");
-    assert_eq!(registry(&manager), before);
+    manager.update("root", PluginScope::Project).unwrap();
+    assert!(
+        manager
+            .list()
+            .unwrap()
+            .iter()
+            .any(|p| p.name == "leaf" && p.scope == PluginScope::Local && !p.enabled)
+    );
     assert!(manager.enabled_roots().unwrap().is_empty());
 }
 
@@ -390,4 +391,449 @@ fn disabled_default_root_does_not_activate_new_dependency() {
     assert!(!installed.enabled);
     assert!(manager.list().unwrap().iter().all(|p| !p.enabled));
     assert!(manager.enabled_roots().unwrap().is_empty());
+    manager.enable("root", PluginScope::User).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 2);
+}
+
+#[test]
+fn enabling_an_inactive_root_preserves_explicit_dependency_disables() {
+    let (temp, manager) = fixture();
+    let root = market(
+        temp.path(),
+        "fixture",
+        json!([
+            {"name":"root","source":"./root","defaultEnabled":false,"dependencies":["middle"]},
+            {"name":"middle","source":"./middle","dependencies":["leaf"]},
+            {"name":"leaf","source":"./leaf"}
+        ]),
+        &[],
+    );
+    manager.add_marketplace(root.to_str().unwrap()).unwrap();
+    manager.install("root", PluginScope::User).unwrap();
+    manager.disable("leaf", PluginScope::User).unwrap();
+    let before = registry(&manager);
+    assert!(manager.enable("root", PluginScope::User).is_err());
+    assert_eq!(registry(&manager), before);
+    manager.enable("leaf", PluginScope::User).unwrap();
+    manager.enable("root", PluginScope::User).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 3);
+}
+
+#[test]
+fn requested_scope_changes_succeed_under_higher_disabled_masks() {
+    for with_dependency in [false, true] {
+        let (temp, manager) = fixture();
+        let mut plugin = json!({"name":"root","source":"./root"});
+        if with_dependency {
+            plugin["dependencies"] = json!(["leaf"]);
+        }
+        let root = market(
+            temp.path(),
+            "fixture",
+            json!([
+                plugin, {"name":"leaf","source":"./leaf"}
+            ]),
+            &[],
+        );
+        manager.add_marketplace(root.to_str().unwrap()).unwrap();
+        manager.install("root", PluginScope::Local).unwrap();
+        manager.disable("root", PluginScope::Local).unwrap();
+        if with_dependency {
+            manager.disable("leaf", PluginScope::Local).unwrap();
+        }
+        manager.install("root", PluginScope::User).unwrap();
+        manager.update("root", PluginScope::User).unwrap();
+        assert!(manager.enabled_roots().unwrap().is_empty());
+        assert!(
+            manager
+                .list()
+                .unwrap()
+                .iter()
+                .filter(|p| p.scope == PluginScope::Local)
+                .all(|p| !p.enabled)
+        );
+        let other = PluginManager::new(manager.user_root.clone(), temp.path().join("other"));
+        assert_eq!(
+            other.enabled_roots().unwrap().len(),
+            if with_dependency { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn active_root_reuses_automatically_disabled_dependency_without_enabling_other_root() {
+    let (temp, manager) = fixture();
+    let root = market(
+        temp.path(),
+        "fixture",
+        json!([
+            {"name":"inactive","source":"./inactive","defaultEnabled":false,"dependencies":["leaf"]},
+            {"name":"active","source":"./active","dependencies":["leaf"]},
+            {"name":"leaf","source":"./leaf"}
+        ]),
+        &[],
+    );
+    manager.add_marketplace(root.to_str().unwrap()).unwrap();
+    manager.install("inactive", PluginScope::User).unwrap();
+    manager.update("leaf", PluginScope::User).unwrap();
+    manager.update("inactive", PluginScope::User).unwrap();
+    manager.install("active", PluginScope::User).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 2);
+    assert!(
+        !manager
+            .list()
+            .unwrap()
+            .iter()
+            .find(|p| p.name == "inactive")
+            .unwrap()
+            .enabled
+    );
+}
+
+#[test]
+fn higher_scope_marketplace_conflicts_do_not_block_global_management() {
+    let (temp, manager) = fixture();
+    for name in ["local", "global"] {
+        let source = market(
+            temp.path(),
+            name,
+            json!([
+                {"name":"root","source":"./root"}
+            ]),
+            &[],
+        );
+        manager.add_marketplace(source.to_str().unwrap()).unwrap();
+    }
+    manager.install("root@local", PluginScope::Local).unwrap();
+    manager.disable("root@local", PluginScope::Local).unwrap();
+    manager.install("root@global", PluginScope::User).unwrap();
+    manager.update("root@global", PluginScope::User).unwrap();
+    assert!(manager.enabled_roots().unwrap().is_empty());
+    let other = PluginManager::new(manager.user_root.clone(), temp.path().join("other"));
+    let roots = other.enabled_roots().unwrap();
+    assert_eq!(roots.len(), 1);
+    assert_eq!(roots[0].marketplace, "global");
+}
+
+#[test]
+fn legacy_disabled_dependency_without_provenance_stays_explicit() {
+    let (temp, manager) = fixture();
+    let root = market(
+        temp.path(),
+        "fixture",
+        json!([
+            {"name":"root","source":"./root","defaultEnabled":false,"dependencies":["leaf"]},
+            {"name":"leaf","source":"./leaf"}
+        ]),
+        &[],
+    );
+    manager.add_marketplace(root.to_str().unwrap()).unwrap();
+    manager.install("root", PluginScope::User).unwrap();
+    let mut saved: Value = serde_json::from_slice(&registry(&manager)).unwrap();
+    for record in saved["installed"].as_array_mut().unwrap() {
+        record
+            .as_object_mut()
+            .unwrap()
+            .remove("automatically_disabled");
+    }
+    atomic_json(&manager.base().join("registry.json"), &saved).unwrap();
+    let before = registry(&manager);
+    assert!(manager.enable("root", PluginScope::User).is_err());
+    assert_eq!(registry(&manager), before);
+    manager.enable("leaf", PluginScope::User).unwrap();
+    manager.enable("root", PluginScope::User).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 2);
+}
+
+#[test]
+fn enabled_lower_scope_dependencies_allow_root_reactivation() {
+    let (temp, manager) = fixture();
+    let root = market(
+        temp.path(),
+        "fixture",
+        json!([
+            {"name":"root","source":"./root","dependencies":["leaf"]},
+            {"name":"leaf","source":"./leaf"}
+        ]),
+        &[],
+    );
+    manager.add_marketplace(root.to_str().unwrap()).unwrap();
+    manager.install("root", PluginScope::Project).unwrap();
+    manager.install("leaf", PluginScope::User).unwrap();
+    manager.uninstall("leaf", PluginScope::Project).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 2);
+    manager.disable("root", PluginScope::Project).unwrap();
+    manager.enable("root", PluginScope::Project).unwrap();
+    assert_eq!(manager.enabled_roots().unwrap().len(), 2);
+    assert!(manager.list().unwrap().iter().all(|p| p.enabled));
+}
+
+#[test]
+fn reactivation_never_auto_enables_a_lower_scope_dependency() {
+    for automatic in [false, true] {
+        let (temp, manager) = fixture();
+        let root = market(
+            temp.path(),
+            "fixture",
+            json!([
+                {"name":"root","source":"./root","dependencies":["leaf"]},
+                {"name":"inactive","source":"./inactive","defaultEnabled":false,"dependencies":["leaf"]},
+                {"name":"leaf","source":"./leaf"}
+            ]),
+            &[],
+        );
+        manager.add_marketplace(root.to_str().unwrap()).unwrap();
+        if automatic {
+            manager.install("inactive", PluginScope::User).unwrap();
+        } else {
+            manager.install("leaf", PluginScope::User).unwrap();
+        }
+        manager.install("root", PluginScope::Project).unwrap();
+        manager.uninstall("leaf", PluginScope::Project).unwrap();
+        if !automatic {
+            manager.disable("leaf", PluginScope::User).unwrap();
+        }
+        manager.disable("root", PluginScope::Project).unwrap();
+        let before = registry(&manager);
+        assert!(manager.enable("root", PluginScope::Project).is_err());
+        assert_eq!(registry(&manager), before);
+        let leaf = manager
+            .list()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.name == "leaf")
+            .unwrap();
+        assert!(!leaf.enabled);
+        assert_eq!(leaf.automatically_disabled, automatic);
+    }
+}
+
+#[test]
+fn dependency_name_policy_catalog_and_manifest_install_leading_punctuation() {
+    for from_manifest in [false, true] {
+        for market_name in ["fixture", "_fixture", "-fixture"] {
+            for name in ["_leaf", "-leaf"] {
+                for declaration in [
+                    json!(name),
+                    json!(format!("{name}@{market_name}")),
+                    json!({"name":name}),
+                ] {
+                    let (temp, manager) = fixture();
+                    let mut root_plugin = json!({"name":"root","source":"./root"});
+                    if !from_manifest {
+                        root_plugin["dependencies"] = json!([declaration]);
+                    }
+                    let source = market(
+                        temp.path(),
+                        market_name,
+                        json!([root_plugin, {"name":name,"source":format!("./{name}")}]),
+                        &[],
+                    );
+                    if from_manifest {
+                        manifest(
+                            &source,
+                            "root",
+                            json!({"name":"root","dependencies":[declaration]}),
+                        );
+                    }
+                    manager.add_marketplace(source.to_str().unwrap()).unwrap();
+                    manager
+                        .install(&format!("root@{market_name}"), PluginScope::User)
+                        .unwrap();
+                    let installed = manager.list().unwrap();
+                    assert_eq!(installed.len(), 2);
+                    let dependency = installed.iter().find(|plugin| plugin.name == name).unwrap();
+                    assert_eq!(dependency.marketplace, market_name);
+                    assert!(
+                        installed
+                            .iter()
+                            .all(|plugin| plugin.enabled && plugin.scope == PluginScope::User)
+                    );
+                    assert_eq!(
+                        fs::read_to_string(dependency.root.join("bytes")).unwrap(),
+                        name
+                    );
+                    assert!(manager.dependency_diagnostics().unwrap().is_empty());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dependency_name_policy_cross_market_names_keep_root_allowlist_and_atomicity() {
+    for from_manifest in [false, true] {
+        for market_name in ["_other", "-other"] {
+            for name in ["leaf", "_leaf", "-leaf"] {
+                for declaration in [
+                    json!(format!("{name}@{market_name}")),
+                    json!({"name":name,"marketplace":market_name}),
+                ] {
+                    let (temp, manager) = fixture();
+                    let mut root_plugin = json!({"name":"root","source":"./root"});
+                    if !from_manifest {
+                        root_plugin["dependencies"] = json!([declaration]);
+                    }
+                    let root = market(temp.path(), "fixture", json!([root_plugin]), &[]);
+                    if from_manifest {
+                        manifest(
+                            &root,
+                            "root",
+                            json!({"name":"root","dependencies":[declaration]}),
+                        );
+                    }
+                    let dependency = market(
+                        temp.path(),
+                        market_name,
+                        json!([{"name":name,"source":format!("./{name}")}]),
+                        &[],
+                    );
+                    for source in [&root, &dependency] {
+                        manager.add_marketplace(source.to_str().unwrap()).unwrap();
+                    }
+                    let before = registry(&manager);
+                    let error = manager
+                        .install("root@fixture", PluginScope::User)
+                        .unwrap_err()
+                        .to_string();
+                    assert!(error.contains("ROOT"), "{error}");
+                    assert_eq!(registry(&manager), before);
+                    assert!(manager.list().unwrap().is_empty());
+                    assert!(!manager.base().join("cache").exists());
+                    let path = root.join(".claude-plugin/marketplace.json");
+                    let mut catalog: Value =
+                        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                    catalog["allowCrossMarketplaceDependenciesOn"] = json!([market_name]);
+                    fs::write(path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+                    manager.update_marketplace("fixture").unwrap();
+                    manager.install("root@fixture", PluginScope::User).unwrap();
+                    let installed = manager.list().unwrap();
+                    assert_eq!(installed.len(), 2);
+                    assert!(installed.iter().all(|plugin| plugin.enabled));
+                    assert_eq!(
+                        installed
+                            .iter()
+                            .find(|plugin| plugin.name == name)
+                            .unwrap()
+                            .marketplace,
+                        market_name
+                    );
+                    assert!(manager.dependency_diagnostics().unwrap().is_empty());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dependency_name_policy_parser_matches_boundary_names_and_useful_errors() {
+    for name in [
+        "_".to_string(),
+        "-".into(),
+        "_leaf".into(),
+        "-leaf".into(),
+        "x-_9".into(),
+        "x".repeat(128),
+    ] {
+        assert!(safe_name(&name).is_ok());
+        for declaration in [json!(name), json!({"name":name})] {
+            assert_eq!(
+                dependencies::parse(Some(&json!([declaration]))).unwrap(),
+                [name.clone()]
+            );
+        }
+        for declaration in [
+            json!(format!("leaf@{name}")),
+            json!({"name":"leaf","marketplace":name}),
+        ] {
+            assert_eq!(
+                dependencies::parse(Some(&json!([declaration]))).unwrap(),
+                [format!("leaf@{name}")]
+            );
+        }
+    }
+    for name in [
+        "".to_string(),
+        ".".into(),
+        "bad.name".into(),
+        "../escape".into(),
+        "a/b".into(),
+        "a\\b".into(),
+        "é".into(),
+        "x".repeat(129),
+    ] {
+        assert!(safe_name(&name).is_err());
+        for (declaration, expected) in [
+            (json!(name), "invalid dependency identifier"),
+            (
+                json!(format!("leaf@{name}")),
+                "invalid dependency identifier",
+            ),
+            (json!({"name":name}), "invalid dependency object name"),
+            (
+                json!({"name":"leaf","marketplace":name}),
+                "invalid dependency marketplace",
+            ),
+        ] {
+            let error = dependencies::parse(Some(&json!([declaration])))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+}
+
+#[test]
+fn dependency_name_policy_invalid_edges_preserve_registry_and_installed_bytes() {
+    for from_manifest in [false, true] {
+        let (temp, manager) = fixture();
+        let source = market(
+            temp.path(),
+            "fixture",
+            json!([{"name":"root","source":"./root"}]),
+            &[],
+        );
+        manager.add_marketplace(source.to_str().unwrap()).unwrap();
+        let installed = manager.install("root", PluginScope::User).unwrap();
+        let saved = serde_json::to_value(manager.list().unwrap()).unwrap();
+        for declaration in [
+            json!("bad.name"),
+            json!("leaf@bad.market"),
+            json!({"name":"bad.name"}),
+            json!({"name":"leaf","marketplace":"bad.market"}),
+            json!("../escape"),
+            json!({"name":"../escape"}),
+            json!("x".repeat(129)),
+            json!({"name":"leaf","marketplace":"x".repeat(129)}),
+        ] {
+            if from_manifest {
+                manifest(
+                    &source,
+                    "root",
+                    json!({"name":"root","dependencies":[declaration]}),
+                );
+            } else {
+                let path = source.join(".claude-plugin/marketplace.json");
+                let mut catalog: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                catalog["plugins"][0]["dependencies"] = json!([declaration]);
+                fs::write(path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+            }
+            manager.update_marketplace("fixture").unwrap();
+            let before = registry(&manager);
+            let error = manager
+                .update("root", PluginScope::User)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("invalid dependency"), "{error}");
+            assert_eq!(registry(&manager), before);
+            assert_eq!(
+                serde_json::to_value(manager.list().unwrap()).unwrap(),
+                saved
+            );
+            assert_eq!(
+                fs::read_to_string(installed.root.join("bytes")).unwrap(),
+                "root"
+            );
+        }
+    }
 }

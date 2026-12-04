@@ -16,10 +16,10 @@ pub(super) fn active_runtime_provider_key() -> Option<String> {
 pub(super) fn remote_auto_server_reload(
     configured: bool,
     has_resume_target: bool,
-    resuming_handoff: bool,
+    _resuming_handoff: bool,
     reload_fast_start: bool,
 ) -> bool {
-    configured && !(has_resume_target && (resuming_handoff || reload_fast_start))
+    configured && !(has_resume_target && reload_fast_start)
 }
 
 impl App {
@@ -877,4 +877,61 @@ pub(super) fn handle_dev_command(app: &mut App, trimmed: &str) -> bool {
     }
 
     false
+}
+
+/// Normalize provider labels to the credential family that can unblock a turn.
+fn credential_family(provider: &str) -> String {
+    let normalized = provider.trim().to_ascii_lowercase();
+    // Login labels vary ("claude", "claude-api", "Anthropic API").
+    if normalized.starts_with("anthropic") || normalized.starts_with("claude") {
+        return "anthropic".to_string();
+    }
+    match normalized.as_str() {
+        "openai" | "openai-api" | "openai-oauth" | "openai api" | "codex" | "chatgpt" => {
+            "openai".to_string()
+        }
+        _ => normalized,
+    }
+}
+
+/// Whether a credential change for `changed` can unblock a turn held on
+/// `held`. An unscoped change (`None` or a catch-all such as an auto-import)
+/// applies to every provider, as does a change when the held provider is
+/// unknown.
+pub(super) fn credential_change_applies_to(changed: Option<&str>, held: Option<&str>) -> bool {
+    let (Some(changed), Some(held)) = (changed, held) else {
+        return true;
+    };
+    let changed = credential_family(changed);
+    if changed.is_empty() || matches!(changed.as_str(), "all" | "auth" | "auto-import") {
+        return true;
+    }
+    let held = credential_family(held);
+    // Only Claude and OpenAI names are reliably comparable. Other ids (e.g. an
+    // OpenAI-compatible profile id vs its "OpenRouter" slot name) may not
+    // match textually, so keep releasing for them rather than strand a hold.
+    let known = |family: &str| matches!(family, "anthropic" | "openai");
+    changed == held || (!known(&changed) && !known(&held))
+}
+
+#[cfg(test)]
+mod credential_scope_tests {
+    use super::credential_change_applies_to as applies;
+
+    #[test]
+    fn credentials_changed_scope_matches_provider_families() {
+        assert!(applies(None, Some("Claude")));
+        assert!(applies(Some("anthropic"), None));
+        assert!(applies(Some("anthropic"), Some("Claude")));
+        assert!(applies(Some("Anthropic API"), Some("claude")));
+        assert!(applies(Some("claude-api"), Some("anthropic")));
+        assert!(applies(Some("openai-api"), Some("OpenAI")));
+        assert!(applies(Some("auto-import"), Some("Claude")));
+        assert!(!applies(Some("openai"), Some("Claude")));
+        assert!(!applies(Some("claude"), Some("OpenAI")));
+        assert!(!applies(Some("gemini"), Some("Claude")));
+        assert!(!applies(Some("anthropic"), Some("OpenRouter")));
+        // Unknown ids are not reliably comparable, so they still release.
+        assert!(applies(Some("deepseek"), Some("OpenRouter")));
+    }
 }

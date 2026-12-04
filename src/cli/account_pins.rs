@@ -1,26 +1,15 @@
 //! `--account <label>`: per-window / per-run account pins.
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 /// Resolve `--account` values to `(provider, label)` pins. The provider is
 /// inferred from the label prefix (`claude-fox`, `openai-otter`) or, for an
 /// email or custom label, from the stored accounts. One pin per provider.
 pub fn resolve_account_pins(values: &[String]) -> Result<Vec<(String, String)>> {
-    let mut pins: Vec<(String, String)> = Vec::new();
-    for value in values {
-        let value = value.trim();
-        if value.is_empty() {
-            continue;
-        }
-        let (provider, label) = resolve_one(value)?;
-        if pins.iter().any(|(existing, _)| *existing == provider) {
-            bail!(
-                "Use one --account per provider ({provider} was given twice). A window uses one account per provider."
-            );
-        }
-        pins.push((provider, label));
-    }
-    Ok(pins)
+    Ok(crate::auth::account_selectors::resolve(values)?
+        .into_iter()
+        .map(|(family, pin)| (family, pin.label))
+        .collect())
 }
 
 /// `jcode --account X run --account Y`: the top-level values apply to `run`
@@ -36,85 +25,6 @@ pub fn merge_account_values(
         }
     }
     Ok(pins)
-}
-
-/// Stored (label, email) pairs for one provider family.
-fn stored(kind: crate::auth::AccountProviderKind) -> Vec<(String, Option<String>)> {
-    match kind {
-        crate::auth::AccountProviderKind::Claude => crate::auth::claude::list_accounts()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|a| (a.label, a.email))
-            .collect(),
-        crate::auth::AccountProviderKind::OpenAi => crate::auth::codex::list_accounts()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|a| (a.label, a.email))
-            .collect(),
-        // Only explicitly configured Claude Code instances are addressable,
-        // so a bare `--account default` keeps its old meaning.
-        crate::auth::AccountProviderKind::ClaudeCode => {
-            if crate::config::config()
-                .provider
-                .claude_code
-                .instances
-                .is_empty()
-            {
-                Vec::new()
-            } else {
-                crate::auth::claude_code::instance_ids()
-                    .into_iter()
-                    .map(|id| (id, None))
-                    .collect()
-            }
-        }
-    }
-}
-
-fn known_labels_hint() -> String {
-    let labels: Vec<String> = crate::auth::AccountProviderKind::ALL
-        .into_iter()
-        .flat_map(stored)
-        .map(|(label, _)| label)
-        .collect();
-    if labels.is_empty() {
-        "No Claude or OpenAI accounts are saved. Log in with `jcode login claude` or `jcode login openai`.".to_string()
-    } else {
-        format!(
-            "Saved accounts: {}. Run `jcode auth status` for details.",
-            labels.join(", ")
-        )
-    }
-}
-
-/// A value must name a stored account (by label or email). A known prefix
-/// alone (`claude-typo`) is not enough.
-fn resolve_one(value: &str) -> Result<(String, String)> {
-    let matches: Vec<(crate::auth::AccountProviderKind, String)> =
-        crate::auth::AccountProviderKind::ALL
-            .into_iter()
-            .filter_map(|kind| {
-                stored(kind)
-                    .into_iter()
-                    .find(|(label, email)| {
-                        label == value
-                            || email
-                                .as_deref()
-                                .is_some_and(|email| email.eq_ignore_ascii_case(value))
-                    })
-                    .map(|(label, _)| (kind, label))
-            })
-            .collect();
-    match matches.as_slice() {
-        [(kind, label)] => Ok((kind.key().to_string(), label.clone())),
-        [] => bail!(
-            "--account {value}: no saved Claude or OpenAI account with that label or email. {}",
-            known_labels_hint()
-        ),
-        _ => bail!(
-            "--account {value} matches accounts of more than one provider. Use its unique label (claude-…, openai-…, or a Claude Code instance id)."
-        ),
-    }
 }
 
 /// Pin a standalone provider (`jcode run`) to the requested accounts. This

@@ -200,7 +200,7 @@ impl Registry {
         );
         let file_path = input.get("file_path").and_then(Value::as_str);
         if sandboxed && matches!(name, "write" | "edit") {
-            let path = ctx.resolve_path(std::path::Path::new(file_path.unwrap_or_default()));
+            let path = ctx.resolve_path(std::path::Path::new(file_path.unwrap_or("")));
             let wd = ctx.working_dir.as_deref();
             anyhow::ensure!(
                 file_path.is_some() && super::sandbox::write_contained(&ctx.session_id, wd, &path),

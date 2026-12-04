@@ -179,6 +179,7 @@ impl Agent {
                 && !self.provider.owns_agent_loop())
             .then(|| Message::with_timestamps(&messages_with_memory));
             let send_messages = stamped.as_deref().unwrap_or(&messages_with_memory);
+            let request_images = self.image_positions_for_request(send_messages);
             let prompt_has_recent_tool_result = Self::messages_end_with_tool_result(send_messages);
             let provider = Arc::clone(&self.provider);
             // Capture the model id the request was issued with. A provider may
@@ -261,7 +262,7 @@ impl Agent {
                                 Err(e) if self.provider.owns_agent_loop() => return Err(e),
                                 Err(e) => {
                                     let err_chain = crate::util::format_error_chain(&e);
-                                    if self.try_auto_compact_after_context_limit(&err_chain) {
+                                    if self.try_auto_compact_after_context_limit(&err_chain, &request_images) {
                                         self.record_failed_account_route(&err_chain);
                                         context_limit_retries += 1;
                                         if context_limit_retries > Self::MAX_CONTEXT_LIMIT_RETRIES {
@@ -494,7 +495,7 @@ impl Agent {
                     Err(e) => {
                         usage_recorder.finish();
                         let err_str = crate::util::format_error_chain(&e);
-                        if self.try_auto_compact_after_context_limit(&err_str) {
+                        if self.try_auto_compact_after_context_limit(&err_str, &request_images) {
                             self.record_failed_account_route(&err_str);
                             log_agent_provider_stream_lifecycle(
                                 logging::LogLevel::Warn,
@@ -1182,7 +1183,7 @@ impl Agent {
                         retry_after_secs,
                     } => {
                         usage_recorder.finish();
-                        if self.try_auto_compact_after_context_limit(&message) {
+                        if self.try_auto_compact_after_context_limit(&message, &request_images) {
                             log_agent_provider_stream_lifecycle(
                                 logging::LogLevel::Warn,
                                 self,
@@ -1768,6 +1769,7 @@ impl Agent {
                 let tool_name_for_spawn = tc.name.clone();
                 let tool_input_for_spawn = tc.input.clone();
                 let handoff = Arc::new(crate::background::ToolHandoff::default());
+                let requested_handoff = handoff.request_signal();
                 let tool_handle = crate::runtime_activity::spawn_session(
                     &self.session.id,
                     handoff.scope(async move {
@@ -1788,7 +1790,9 @@ impl Agent {
                 let bg_signal = self.background_tool_signal.clone();
                 let shutdown_signal = self.graceful_shutdown.clone();
                 let foreground_budget = tool_handoff::foreground_budget();
-                let allow_reload_handoff = tc.name == "bash";
+                let resolved = Registry::resolve_tool_name_for_session(&self.session.id, &tc.name);
+                let allow_reload_handoff =
+                    resolved == "bash" && !crate::tool::sdk::custom(&self.session.id, resolved);
                 let tool_result;
                 let mut automatic_background = false;
                 let mut tool_handle = tool_handle;
@@ -1802,7 +1806,10 @@ impl Agent {
                             Err(e) => Err(anyhow::anyhow!("Tool task panicked: {}", e)),
                         });
                     }
-                    automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, auto_background_allowed(&tc.name, &tc.input), foreground_budget) => {
+                    automatic = async { tokio::select! {
+                        automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, auto_background_allowed(&tc.name, &tc.input), foreground_budget) => automatic,
+                        _ = requested_handoff.notified() => true,
+                    }} => {
                         automatic_background = automatic;
                         if self.is_graceful_shutdown() && allow_reload_handoff {
                             tool_result = match tokio::time::timeout(
@@ -1954,7 +1961,8 @@ impl Agent {
                         tool_elapsed.as_secs_f64()
                     ));
 
-                    let (notify, wake) = tool_handoff::handoff_delivery(&tc.name, &tc.input);
+                    let (notify, wake) =
+                        tool_handoff::handoff_delivery(&self.session.id, &tc.name, &tc.input);
                     let bg_info = crate::background::global()
                         .adopt_handoff(
                             Some(handoff),

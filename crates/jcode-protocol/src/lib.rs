@@ -77,6 +77,7 @@ pub use transport::{decode_request, encode_event, encode_event_into};
 pub use wire::{
     AccountUsageRecovery, AccountUsageSnapshot, AccountUsageWindow, Request, ServerEvent,
     SessionAccountInfo, SessionToolConfig, SessionToolDefinition, TurnIdentity,
+    UsageRecoveryCursor,
 };
 
 // The existing wire module consumes these imports through its parent scope.

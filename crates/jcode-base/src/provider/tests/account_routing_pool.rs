@@ -57,14 +57,6 @@ impl Provider for AccountRoutingStreamProvider {
 
 struct AccountRoutingFixtureCleanup;
 
-struct RemoteQuotaCleanup;
-
-impl Drop for RemoteQuotaCleanup {
-    fn drop(&mut self) {
-        crate::usage::clear_remote_account_usage();
-    }
-}
-
 fn exhausted_account_snapshot(label: &str) -> jcode_protocol::AccountUsageSnapshot {
     serde_json::from_value(serde_json::json!({
         "label": label,
@@ -81,7 +73,7 @@ fn account_router_skips_known_exhausted_alternates_without_runtime_errors() {
         let runtime = enter_test_runtime();
         let _guard = runtime.enter();
         let (provider, _, _cleanup) = account_routing_fixture(&[]);
-        let _quota_cleanup = RemoteQuotaCleanup;
+        let _quota_cleanup = crate::usage::RemoteUsageTestGuard::new();
         crate::usage::set_remote_account_usage(
             vec![],
             vec![exhausted_account_snapshot("openai-fox")],
@@ -101,7 +93,7 @@ fn bound_account_router_checks_known_quota_before_sending_in_both_modes() {
             for split in [false, true] {
                 let (provider, attempts, _cleanup) = account_routing_fixture(&[]);
                 bind_fixture_account(&provider, &attempts, "openai-otter", &[]);
-                let _quota_cleanup = RemoteQuotaCleanup;
+                let _quota_cleanup = crate::usage::RemoteUsageTestGuard::new();
                 crate::usage::set_remote_account_usage(
                     vec![],
                     vec![exhausted_account_snapshot("openai-otter")],
@@ -122,7 +114,6 @@ fn bound_account_router_checks_known_quota_before_sending_in_both_modes() {
         });
     });
 }
-
 
 impl Drop for AccountRoutingFixtureCleanup {
     fn drop(&mut self) {
@@ -791,7 +782,7 @@ fn auto_initial_account_skips_known_quota_before_sending_in_both_modes() {
                 let (provider, attempts, _cleanup) = account_routing_fixture(&[]);
                 bind_fixture_account(&provider, &attempts, "unbound", &[]);
                 provider.openai_provider().unwrap().set_credential_mode(CredentialMode::Auto).unwrap();
-                let _quota_cleanup = RemoteQuotaCleanup;
+                let _quota_cleanup = crate::usage::RemoteUsageTestGuard::new();
                 crate::usage::set_remote_account_usage(vec![], vec![
                     exhausted_account_snapshot("openai-otter"),
                     exhausted_account_snapshot("openai-fox"),
@@ -824,6 +815,7 @@ fn auto_initial_anthropic_account_skips_weekly_quota_without_cooldown() {
         let (provider, attempts, _cleanup) = account_routing_fixture(&[]);
         for label in ["claude-otter", "claude-fox", "claude-panda"] {
             auth::claude::upsert_account(auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.into(),
                 access: "access".into(),
                 refresh: "refresh".into(),
@@ -849,14 +841,16 @@ fn auto_initial_anthropic_account_skips_weekly_quota_without_cooldown() {
             mode: Mutex::new(CredentialMode::Auto),
         });
         *provider.anthropic.write().unwrap() = Some(original.clone());
-        let _quota_cleanup = RemoteQuotaCleanup;
+        let _quota_cleanup = crate::usage::RemoteUsageTestGuard::new();
         crate::usage::set_remote_account_usage(
-            vec![serde_json::from_value(serde_json::json!({
-                "label": "claude-otter", "exhausted": false,
-                "five_hour_ratio": 0.1, "seven_day_ratio": 1.0,
-                "resets_at": "2999-01-01T00:00:00Z"
-            }))
-            .unwrap()],
+            vec![
+                serde_json::from_value(serde_json::json!({
+                    "label": "claude-otter", "exhausted": false,
+                    "five_hour_ratio": 0.1, "seven_day_ratio": 1.0,
+                    "resets_at": "2999-01-01T00:00:00Z"
+                }))
+                .unwrap(),
+            ],
             vec![],
         );
         provider
@@ -897,7 +891,7 @@ fn auto_initial_quota_routing_preserves_pins_disabled_failover_and_pool_boundari
                     _ => CredentialMode::Auto,
                 })
                 .unwrap();
-            let _quota_cleanup = RemoteQuotaCleanup;
+            let _quota_cleanup = crate::usage::RemoteUsageTestGuard::new();
             let mut snapshots = vec![exhausted_account_snapshot("openai-otter")];
             if case == "no-ready" {
                 snapshots.extend([
@@ -912,7 +906,8 @@ fn auto_initial_quota_routing_preserves_pins_disabled_failover_and_pool_boundari
                 pool.members.retain(|member| {
                     !matches!(member.as_str(), "openai:openai-fox" | "openai:openai-panda")
                 });
-                pool.excluded.extend(["openai:openai-fox".into(), "openai:openai-panda".into()]);
+                pool.excluded
+                    .extend(["openai:openai-fox".into(), "openai:openai-panda".into()]);
             }
             pool.save().unwrap();
             provider

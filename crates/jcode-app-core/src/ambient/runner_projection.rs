@@ -34,7 +34,13 @@ impl AmbientRunnerHandle {
             "last_summary": state.last_summary, "last_memories_modified": state.last_memories_modified,
             "last_compactions": state.last_compactions, "active_user_sessions": active_sessions,
         });
-        let manager = AmbientManager::new().ok();
+        let manager = match AmbientManager::new() {
+            Ok(manager) => Some(manager),
+            Err(error) => {
+                logging::warn(&format!("Ambient queue status unavailable: {error:#}"));
+                None
+            }
+        };
         let items = manager.as_ref().map(|m| m.queue().items()).unwrap_or(&[]);
         for (direct, prefix) in [
             (false, "queue"),

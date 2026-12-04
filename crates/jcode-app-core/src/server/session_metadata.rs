@@ -44,18 +44,17 @@ use tokio::sync::{Mutex, RwLock};
 pub(super) struct MetadataPeer(bool);
 
 impl MetadataPeer {
-    pub(super) fn authenticate(stream: &crate::transport::Stream) -> Self {
+    pub(super) fn authenticate(_stream: &crate::transport::Stream) -> Self {
         #[cfg(unix)]
         {
             Self(
-                stream
+                _stream
                     .peer_cred()
                     .is_ok_and(|peer| peer.uid() == unsafe { libc::geteuid() }),
             )
         }
         #[cfg(not(unix))]
         {
-            let _ = stream;
             Self(false)
         }
     }

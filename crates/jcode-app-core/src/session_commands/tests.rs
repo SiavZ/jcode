@@ -200,6 +200,20 @@ fn bookmark_title_coupling_and_exact_strings_restore_from_disk() {
             assert_eq!(loaded.save_label.as_deref(), label);
             assert_eq!(loaded.custom_title.as_deref(), title);
             assert_eq!(metadata_revision(&loaded), metadata_revision(&session));
+            // Keep the metadata digest compatible with its original tuple encoding.
+            let original_bytes = serde_json::to_vec(&(
+                "session.metadata.v1",
+                &loaded.id,
+                loaded.saved,
+                &loaded.save_label,
+                &loaded.custom_title,
+            ))
+            .unwrap();
+            use sha2::Digest;
+            assert_eq!(
+                metadata_revision(&loaded),
+                format!("metadata-v1:{:x}", sha2::Sha256::digest(original_bytes))
+            );
         }
     });
 }

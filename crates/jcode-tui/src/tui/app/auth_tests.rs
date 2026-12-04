@@ -42,9 +42,16 @@ fn claude_code_choice_offers_host_command_when_terminal_cannot_open() {
     use super::PendingLogin;
     let mut app = crate::tui::app::tests::create_test_app();
     app.handle_login_input(PendingLogin::ClaudeMethodChoice, "2".into());
-    assert!(app.pending_login.is_none());
+    assert!(matches!(
+        app.pending_login,
+        Some(PendingLogin::ClaudeCli { .. })
+    ));
     let message = &app.display_messages().last().unwrap().content;
-    assert!(message.contains("jcode login --provider claude --claude-code"));
+    assert!(
+        message.contains("jcode login --provider claude --claude-code")
+            || message.contains("'jcode' 'login' '--provider' 'claude' '--claude-code'"),
+        "{message}"
+    );
     assert!(
         message.contains("No new terminal was available")
             || message.contains("remote host")
@@ -62,7 +69,11 @@ fn claude_code_choice_does_not_launch_terminal_with_custom_profile() {
     app.handle_login_input(PendingLogin::ClaudeMethodChoice, "2".into());
     let message = &app.display_messages().last().unwrap().content;
     assert!(message.contains("same environment settings"));
-    assert!(message.contains("jcode login --provider claude --claude-code"));
+    assert!(
+        message.contains("jcode login --provider claude --claude-code")
+            || message.contains("'jcode' 'login' '--provider' 'claude' '--claude-code'"),
+        "{message}"
+    );
     if let Some(value) = old_config {
         crate::env::set_var("CLAUDE_CONFIG_DIR", value);
     } else {
@@ -321,16 +332,14 @@ fn claude_login_defaults_to_claude_code_cli_and_enter_picks_default() {
     app.pending_login = None;
     app.handle_login_input(PendingLogin::ClaudeMethodChoice, String::new());
     assert!(
-        app.pending_login.is_none(),
-        "Enter must start the default method"
+        matches!(app.pending_login, Some(PendingLogin::ClaudeCli { .. })),
+        "Enter must start and track the default method"
     );
+    let message = &app.display_messages().last().unwrap().content;
     assert!(
-        app.display_messages()
-            .last()
-            .unwrap()
-            .content
-            .contains("jcode login --provider claude --claude-code"),
-        "Enter must start the Claude Code CLI method"
+        message.contains("jcode login --provider claude --claude-code")
+            || message.contains("'jcode' 'login' '--provider' 'claude' '--claude-code'"),
+        "Enter must offer the Claude Code CLI command: {message}"
     );
 
     crate::env::set_var("JCODE_CLAUDE_LOGIN_METHOD", "oauth");

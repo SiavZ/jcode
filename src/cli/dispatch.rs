@@ -45,24 +45,19 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
         let Some(Command::Plugin(plugin)) = args.command else {
             unreachable!("plugin command checked above");
         };
-        return super::plugin::run(plugin);
+        return super::plugin::run(plugin, args.cwd.as_deref());
     }
-    if !args.account.is_empty() {
-        // `jcode --account <label>`: pin the new window's session. Sent once
-        // with the TUI's first Subscribe.
-        let pins = if args.ssh.is_some() {
-            // Labels belong to the remote host; infer from the prefix only.
-            args.account
-                .iter()
-                .filter_map(|label| {
-                    crate::auth::AccountProviderKind::from_label(label)
-                        .map(|kind| (kind.key().to_string(), label.clone()))
-                })
-                .collect()
-        } else {
-            super::account_pins::resolve_account_pins(&args.account)?
-        };
-        crate::tui::backend::set_startup_account_pins(pins);
+    if !args.account.is_empty()
+        && !matches!(args.command, Some(Command::Run { .. } | Command::Repl))
+    {
+        crate::tui::backend::set_startup_accounts(
+            args.account.clone(),
+            client_initial_model_spec(
+                &args.provider,
+                args.model.as_deref(),
+                args.provider_profile.as_deref(),
+            ),
+        );
     }
     if args.ssh.is_some() {
         // A remote session ID and working directory belong to the remote host.
@@ -88,7 +83,10 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
     if args.resume.as_deref() == Some("") {
         return tui_launch::list_sessions();
     }
-    resolve_resume_arg(&mut args)?;
+    if args.account.is_empty() || matches!(args.command, Some(Command::Run { .. } | Command::Repl))
+    {
+        resolve_resume_arg(&mut args)?;
+    }
 
     // One-time config migration: users whose config.toml still carries the old
     // baked-in `swarm_spawn_mode = "visible"` default get flipped to the
@@ -160,7 +158,7 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
     }
 
     match args.command {
-        Some(Command::Plugin(plugin)) => super::plugin::run(plugin)?,
+        Some(Command::Plugin(plugin)) => super::plugin::run(plugin, args.cwd.as_deref())?,
         Some(Command::Mcp { action }) => super::mcp::run(action).await?,
         Some(Command::Serve {
             temporary_server,
@@ -199,7 +197,7 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
             .await?;
         }
         Some(Command::Connect) => {
-            tui_launch::run_client().await?;
+            tui_launch::run_client(args.resume.as_deref()).await?;
         }
         #[cfg(unix)]
         Some(Command::ApiBridge { api_socket, stdio }) => {
@@ -374,14 +372,14 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
             }
         },
         Some(Command::Run {
-            account,
+            account: _,
             message,
             json,
             ndjson,
         }) => {
             // `jcode --account X run ...`: the global flag applies to run too;
             // a `run --account` value wins for the same provider.
-            let pins = super::account_pins::merge_account_values(&args.account, &account)?;
+            let pins = args.captured_account_pins.clone();
             register_on_demand_server_spawner_for_run(
                 args.provider,
                 args.model.clone(),
@@ -405,6 +403,7 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
             enterprise_url,
             no_browser,
             claude_code,
+            claude_code_completion,
             oauth,
             print_auth_url,
             callback_url,
@@ -451,6 +450,7 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
                 copilot_enterprise_url: enterprise_url,
                 no_browser,
                 claude_code,
+                claude_code_completion,
                 print_auth_url,
                 callback_url,
                 auth_code,
@@ -483,10 +483,16 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
         },
         Some(Command::Mobile { action }) => account::run_mobile(action).await?,
         Some(Command::Repl) => {
-            let (provider, registry) =
-                provider_init::init_provider_and_registry(&args.provider, args.model.as_deref())
-                    .await?;
+            let provider = provider_init::init_provider_for_run(
+                &args.provider,
+                args.model.as_deref(),
+                true,
+                &args.captured_account_pins,
+            )
+            .await?;
+            let registry = crate::tool::Registry::new(provider.clone()).await;
             let mut agent = agent::Agent::new(provider, registry);
+            agent.apply_startup_account_pins(&args.captured_account_pins, args.model.as_deref())?;
             agent.repl().await?;
         }
         Some(Command::Update {

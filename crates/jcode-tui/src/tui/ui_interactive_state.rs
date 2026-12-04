@@ -75,7 +75,14 @@ pub(crate) struct InteractiveRenderState {
     idle_area: Option<Rect>,
     badge: (bool, Option<usize>, Option<Rect>),
     tail: (bool, bool),
-    todo_areas: (Option<Rect>, Option<Rect>),
+    todo: (
+        Option<Rect>,
+        Option<Rect>,
+        Option<Rect>,
+        usize,
+        usize,
+        usize,
+    ),
     jump_area: Option<Rect>,
     images: Vec<(Rect, u64)>,
 }
@@ -102,10 +109,7 @@ pub(crate) fn preserve_interactive_render_state() -> InteractiveRenderState {
             badge_rect(),
         ),
         tail: (tail_catchup_active(), take_tail_follow_snap_request()),
-        todo_areas: (
-            viewport::pinned_todo_more_area(),
-            viewport::pinned_todo_card_area(),
-        ),
+        todo: viewport::interaction_geometry(),
         jump_area: viewport::jump_to_bottom_area(),
         images: panel_image_preview::snapshot_regions(),
     }
@@ -138,9 +142,29 @@ impl Drop for InteractiveRenderState {
         if self.tail.1 {
             request_tail_follow_snap();
         }
-        viewport::set_pinned_todo_more_area(self.todo_areas.0);
-        viewport::set_pinned_todo_card_area(self.todo_areas.1);
+        viewport::restore_interaction_geometry(self.todo);
         viewport::set_jump_to_bottom_area(self.jump_area);
         panel_image_preview::restore_regions(self.images.clone());
+    }
+}
+
+#[cfg(test)]
+mod retained_tests {
+    use super::*;
+
+    #[test]
+    fn offscreen_unwind_restores_todo_scroll_and_click_geometry() {
+        let _render = render_state_test_lock();
+        let _original = preserve_interactive_render_state();
+        let area = Rect::new(1, 2, 30, 4);
+        let todo = (Some(area), Some(area), Some(area), 2, 4, 4);
+        viewport::restore_interaction_geometry(todo);
+        let result = std::panic::catch_unwind(|| {
+            let _saved = preserve_interactive_render_state();
+            viewport::restore_interaction_geometry((None, None, None, 0, 0, 0));
+            panic!("offscreen diagnostic failed");
+        });
+        assert!(result.is_err());
+        assert_eq!(viewport::interaction_geometry(), todo);
     }
 }

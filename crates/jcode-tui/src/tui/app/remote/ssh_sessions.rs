@@ -9,6 +9,12 @@ pub(in crate::tui::app) struct State {
     ready_prompt: Option<String>,
 }
 
+impl State {
+    pub(in crate::tui::app) fn is_switch_pending(&self) -> bool {
+        self.navigation.is_some() || self.child.is_some()
+    }
+}
+
 struct Navigation {
     request_id: u64,
     target: String,
@@ -52,8 +58,11 @@ async fn navigate(
     returning: bool,
     prompt: Option<String>,
 ) -> Result<()> {
+    app.check_prompt_history_switch()?;
     let previous = remote.session_id().map(str::to_owned);
+    let had_history = remote.has_loaded_history();
     let request_id = remote.resume_ssh_session(target).await?;
+    app.suspend_prompt_history_for_request(request_id, Some(target), had_history);
     app.ssh_sessions.navigation = Some(Navigation {
         request_id,
         target: target.to_owned(),
@@ -203,12 +212,13 @@ pub(in crate::tui::app) async fn handle_event(
             navigate(app, remote, new_session_id, false, child.prompt).await?;
             return Ok(true);
         }
-        ServerEvent::History { session_id, .. }
-            if app
-                .ssh_sessions
-                .navigation
-                .as_ref()
-                .is_some_and(|nav| nav.target == *session_id) =>
+        ServerEvent::History { id, session_id, .. }
+            if app.prompt_history_switch_accepts(session_id, Some(*id))
+                && app
+                    .ssh_sessions
+                    .navigation
+                    .as_ref()
+                    .is_some_and(|nav| nav.target == *session_id) =>
         {
             let navigation = app
                 .ssh_sessions

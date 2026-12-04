@@ -51,38 +51,6 @@ const BASH_TOOL_DESCRIPTION: &str =
 const WINDOWS_SHELL_TOOL_DESCRIPTION: &str =
     "Run a Windows cmd.exe command (compatibility name `bash`). Use cmd.exe syntax, not Bash.";
 
-#[cfg(unix)]
-fn shell_single_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\"'\"'"))
-}
-
-/// Route ordinary `cargo` invocations (including those inside child scripts)
-/// through the repository wrapper. Besides applying the project's build policy,
-/// that wrapper appends real action timings to rust-actions.jsonl.
-#[cfg(unix)]
-fn wrap_repo_cargo_commands(command: &str, working_dir: Option<&Path>) -> Option<String> {
-    let working_dir = working_dir?;
-    let repo = crate::build::find_repo_in_ancestors(working_dir)?;
-    let wrapper = repo.join("scripts").join("dev_cargo.sh");
-    if !wrapper.is_file() {
-        return None;
-    }
-
-    Some(format!(
-        r#"export JCODE_DEV_CARGO_SCRIPT={wrapper}
-cargo() {{
-  if [[ "${{JCODE_IN_DEV_CARGO:-0}}" == "1" ]]; then
-    command cargo "$@"
-  else
-    JCODE_IN_DEV_CARGO=1 "$JCODE_DEV_CARGO_SCRIPT" "$@"
-  fi
-}}
-export -f cargo
-{command}"#,
-        wrapper = shell_single_quote(&wrapper.to_string_lossy()),
-    ))
-}
-
 /// Build a clear timeout message. The `timeout` param is in milliseconds, which
 /// agents frequently mistake for seconds (e.g. passing 1000 thinking it means
 /// 1000s when it is 1s). Spell out the seconds equivalent and, for suspiciously
@@ -688,31 +656,6 @@ fn configure_tool_env(command: &mut std::process::Command) {
     crate::hooks::apply_current_client_terminal_env(command);
 }
 
-#[cfg(unix)]
-struct ProcessGroupKillGuard {
-    pid: Option<u32>,
-}
-
-#[cfg(unix)]
-impl ProcessGroupKillGuard {
-    fn new(pid: Option<u32>) -> Self {
-        Self { pid }
-    }
-
-    fn disarm(&mut self) {
-        self.pid = None;
-    }
-}
-
-#[cfg(unix)]
-impl Drop for ProcessGroupKillGuard {
-    fn drop(&mut self) {
-        if let Some(pid) = self.pid {
-            let _ = crate::platform::signal_detached_process_group(pid, libc::SIGKILL);
-        }
-    }
-}
-
 #[cfg(test)]
 fn build_shell_command(cmd_str: &str) -> TokioCommand {
     build_contained_shell_command(cmd_str, None)
@@ -755,26 +698,20 @@ fn configure_background_command_stdio(command: &mut TokioCommand) {
         .stderr(Stdio::piped());
 }
 
-/// Keep cloud environment values out of tool arguments and transcript output.
-/// Read on each spawn so a just-completed opaque transfer is available to the
-/// next command without changing the long-lived daemon's global environment.
-fn cloud_command_environment(
-    working_dir: Option<&Path>,
-) -> Result<std::collections::BTreeMap<String, String>> {
-    let root = match working_dir {
-        Some(path) => path.to_path_buf(),
-        None => std::env::current_dir()?,
-    };
-    crate::cloud_environment::load_environment(&root)
-        .map_err(|_| anyhow::anyhow!("could not load saved cloud environment"))
-}
+#[path = "bash_environment.rs"]
+mod environment;
+use environment::cloud_command_environment;
+#[cfg(all(test, unix))]
+use environment::shell_single_quote;
+#[cfg(unix)]
+use environment::{ProcessGroupKillGuard, wrap_repo_cargo_commands};
 
 #[cfg(unix)]
 fn build_detached_shell_wrapper(command: &str, sandbox: Option<&SandboxPlan>) -> StdCommand {
     let mut cmd = sandbox::shell_command(sandbox);
     cmd.arg("-lc")
         .arg(
-            r#"eval "$JCODE_RELOAD_DETACH_COMMAND"; status=$?; printf '\n--- Command finished with exit code: %s ---\n' "$status"; exit "$status""#,
+            r#"(eval "$JCODE_RELOAD_DETACH_COMMAND"); status=$?; printf '\n--- Command finished with exit code: %s ---\n' "$status"; exit "$status""#,
         )
         .env("JCODE_RELOAD_DETACH_COMMAND", command)
         .envs(NON_INTERACTIVE_ENV.iter().copied())
@@ -1014,6 +951,7 @@ impl BashTool {
         let mut command = build_contained_shell_command(&params.command, sandbox);
         command.envs(cloud_command_environment(ctx.working_dir.as_deref())?);
         command.envs(crate::session_env::session_env(&ctx.session_id));
+        crate::hooks::apply_current_client_terminal_env(command.as_std_mut());
         command
             .env("JCODE_SESSION_ID", &ctx.session_id)
             .kill_on_drop(true)
@@ -1091,11 +1029,21 @@ impl BashTool {
         // `kill_on_drop` child dies with it; a timeout promotion detaches it.
         let mut work_handle = tokio_util::task::AbortOnDropHandle::new(unguarded_work_handle);
 
-        let join_result = match tokio::time::timeout(timeout_duration, &mut work_handle).await {
+        let result = match crate::background::ToolHandoff::current_owner() {
+            Some(owner) if owner.requested_handoff_available() => {
+                tokio::time::timeout(timeout_duration, &mut work_handle).await
+            }
+            Some(_) => Ok((&mut work_handle).await),
+            None => tokio::time::timeout(timeout_duration, &mut work_handle).await,
+        };
+        let join_result = match result {
             Ok(join_result) => join_result,
             // The background task that adopted this call reports the real
             // exit; promoting again would make one shell two tasks.
-            Err(_) if crate::background::ToolHandoff::current_handed_off() => {
+            Err(_)
+                if crate::background::ToolHandoff::request_handoff()
+                    || crate::background::ToolHandoff::current_handed_off() =>
+            {
                 (&mut work_handle).await
             }
             Err(_) => {
@@ -1185,6 +1133,7 @@ impl BashTool {
         let mut cmd = build_detached_shell_wrapper(&params.command, sandbox);
         cmd.envs(cloud_command_environment(ctx.working_dir.as_deref())?);
         cmd.envs(crate::session_env::session_env(&ctx.session_id));
+        crate::hooks::apply_current_client_terminal_env(&mut cmd);
         cmd.env("JCODE_SESSION_ID", &ctx.session_id);
         let stdout = OpenOptions::new()
             .create(true)
@@ -1221,7 +1170,8 @@ impl BashTool {
             // Once adopted, the background task owns this shell and reports
             // its exit; promoting it again would make one shell two tasks.
             if started.elapsed() >= timeout_duration
-                && !crate::background::ToolHandoff::current_handed_off()
+                && !crate::background::ToolHandoff::request_handoff()
+                && crate::background::ToolHandoff::current_owner().is_none()
             {
                 let elapsed = started.elapsed();
                 manager
@@ -1361,6 +1311,7 @@ impl BashTool {
 					let mut cmd = build_contained_shell_command(&command, sandbox.as_ref());
 					cmd.envs(cloud_environment);
 					cmd.envs(session_environment);
+                    crate::hooks::apply_current_client_terminal_env(cmd.as_std_mut());
 					cmd.env("JCODE_SESSION_ID", &session_id_env);
 					// build_shell_command runs the child in its own session
 					// (setsid), so it is already its own process group leader.

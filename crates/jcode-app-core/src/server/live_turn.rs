@@ -153,7 +153,9 @@ pub(super) async fn idle_live_agent(
     let agent =
         super::worker_revive::live_or_revived_agent(session_id, sessions, swarm_members).await?;
 
-    let agent = agent.try_lock_owned().ok()?;
+    let Ok(agent) = agent.try_lock_owned() else {
+        return None;
+    };
     let eligible = {
         let members = swarm_members.read().await;
         members

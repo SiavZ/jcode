@@ -47,10 +47,9 @@ impl ReportOutcome {
     }
 
     pub fn message(&self) -> String {
-        let draft = |d: &Option<PathBuf>| {
-            d.as_ref()
-                .map(|p| format!(" Draft kept at {}.", p.display()))
-                .unwrap_or_default()
+        let draft = |d: &Option<PathBuf>| match d {
+            Some(path) => format!(" Draft kept at {}.", path.display()),
+            None => String::new(),
         };
         match self {
             Self::Drafted { path } => format!("Report drafted at {}; not sent.", path.display()),

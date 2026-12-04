@@ -1355,7 +1355,7 @@ fn spawn_single_response_models_server(body: &'static str) -> (String, mpsc::Rec
     (format!("http://{addr}/v1"), request_rx)
 }
 
-fn spawn_single_response_chat_server() -> (String, mpsc::Receiver<String>) {
+pub(super) fn spawn_single_response_chat_server() -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind fake provider server");
     let addr = listener.local_addr().expect("fake provider addr");
     let (request_tx, request_rx) = mpsc::channel();
@@ -3668,72 +3668,14 @@ fn named_openai_compatible_provider_keeps_stable_name_and_profile_display_name()
     assert_eq!(Provider::display_name(&provider), "example-compat");
 }
 
-#[test]
-fn vsllm_uses_conservative_context_when_catalog_omits_limits() {
-    let _lock = ENV_LOCK.lock();
-    let temp = TempDir::new().expect("create temp home");
-    let _jcode_home = EnvVarGuard::set("JCODE_HOME", temp.path());
-    let profile = jcode_base::config::NamedProviderConfig {
-        base_url: "https://vsllm.cc/v1".to_string(),
-        auth: jcode_base::config::NamedProviderAuth::None,
-        model_catalog: true,
-        default_model: Some("gpt-6.1-sol".to_string()),
-        ..Default::default()
-    };
-    let provider = OpenRouterProvider::new_named_openai_compatible("vsllm-api", &profile)
-        .expect("VSLLM profile should initialize");
-    provider
-        .set_model("gpt-6.1-sol")
-        .expect("VSLLM accepts catalog model ids");
-    let _context_limits = jcode_base::provider::models::ContextLimitCacheGuardForTests::new();
-    assert_eq!(provider.context_window(), 32_768);
-}
-
 #[path = "openrouter_wire_tests.rs"]
 mod wire_tests;
-
-#[test]
-fn venice_disables_venice_system_prompt_by_default_but_user_can_override() {
-    let body = OpenRouterProvider::with_profile_default_extra_body(Some("venice"), None).unwrap();
-    assert_eq!(
-        body["venice_parameters"]["include_venice_system_prompt"],
-        serde_json::json!(false)
-    );
-    let user = serde_json::json!({"venice_parameters": {"include_venice_system_prompt": true}})
-        .as_object()
-        .cloned();
-    let body = OpenRouterProvider::with_profile_default_extra_body(Some("venice"), user).unwrap();
-    assert_eq!(
-        body["venice_parameters"]["include_venice_system_prompt"],
-        serde_json::json!(true)
-    );
-    assert!(OpenRouterProvider::with_profile_default_extra_body(Some("cerebras"), None).is_none());
-}
 
 #[path = "catalog_auth_tests.rs"]
 mod catalog_auth;
 
-#[test]
-fn credential_failure_is_returned_instead_of_a_silently_closed_stream() {
-    let provider = OpenRouterProvider {
-        supports_model_catalog: false,
-        auth: Arc::new(|| Err(anyhow::anyhow!("external key approval revoked"))),
-        ..make_custom_compatible_provider()
-    };
-    let messages = vec![Message::user("hello")];
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("runtime");
-    let error = match rt.block_on(provider.complete(&messages, &[], "", None)) {
-        Ok(_) => panic!("a credential failure must not start a stream"),
-        Err(error) => error,
-    };
-    assert!(
-        format!("{error:#}").contains("external key approval revoked"),
-        "{error:#}"
-    );
-}
-
 #[path = "openrouter_tests_additional_tests.rs"]
 mod additional_cache_breakpoint_preserves_shared_payload_when_already_marked;
+
+#[path = "wire_cases_1_tests.rs"]
+mod wire_cases_1;

@@ -1,6 +1,46 @@
 use super::*;
 
 impl MultiProvider {
+    pub(super) fn resolved_active_credential(
+        &self,
+    ) -> Option<jcode_provider_core::ResolvedCredential> {
+        use jcode_provider_core::ResolvedCredential;
+        match self.active_provider() {
+            ActiveProvider::Claude => {
+                let anthropic = self.anthropic_provider()?;
+                Some(match anthropic.credential_mode() {
+                    anthropic::AnthropicCredentialMode::OAuth => ResolvedCredential::Oauth,
+                    anthropic::AnthropicCredentialMode::ApiKey => ResolvedCredential::ApiKey,
+                    // Auto prefers OAuth (Claude subscription) when available,
+                    // otherwise falls back to the API key. Mirror that exactly.
+                    anthropic::AnthropicCredentialMode::Auto => {
+                        if crate::auth::claude::load_credentials().is_ok() {
+                            ResolvedCredential::Oauth
+                        } else {
+                            ResolvedCredential::ApiKey
+                        }
+                    }
+                })
+            }
+            ActiveProvider::OpenAI => {
+                let openai = self.openai_provider()?;
+                Some(match openai.credential_mode() {
+                    openai::OpenAICredentialMode::OAuth => ResolvedCredential::Oauth,
+                    openai::OpenAICredentialMode::ApiKey => ResolvedCredential::ApiKey,
+                    // Auto resolves to OAuth first when available, otherwise API key.
+                    openai::OpenAICredentialMode::Auto => {
+                        if crate::auth::codex::load_oauth_credentials().is_ok() {
+                            ResolvedCredential::Oauth
+                        } else {
+                            ResolvedCredential::ApiKey
+                        }
+                    }
+                })
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn anthropic_provider(&self) -> Option<Arc<dyn Provider>> {
         self.anthropic
             .read()
@@ -77,6 +117,22 @@ impl MultiProvider {
         ProviderRegistry::new(self).active_openrouter_execution()
     }
 
+    pub(super) fn active_runtime_provider(&self) -> Option<Arc<dyn Provider>> {
+        match self.active_provider() {
+            ActiveProvider::Claude => self.anthropic_provider(),
+            ActiveProvider::OpenAI => self.openai_provider(),
+            ActiveProvider::Copilot => self.copilot_provider(),
+            ActiveProvider::Antigravity => self.antigravity_provider(),
+            ActiveProvider::Gemini => self.gemini_provider(),
+            ActiveProvider::Cursor => self.cursor_provider(),
+            ActiveProvider::ClaudeCode => self.claude_code_provider(),
+            ActiveProvider::Bedrock => self
+                .bedrock_provider()
+                .map(|provider| provider as Arc<dyn Provider>),
+            ActiveProvider::OpenRouter => self.active_openrouter_execution_provider(),
+        }
+    }
+
     pub(super) fn clear_active_openai_compatible_profile(&self) {
         ProviderRegistry::new(self).clear_active_compatible_profile();
     }
@@ -118,4 +174,21 @@ impl MultiProvider {
         Provider::on_auth_changed(self);
         self.provider_slot_available(provider)
     }
+}
+
+/// Whether reasoning deltas should be persisted in session history for later
+/// provider context reconstruction.
+///
+/// Display is controlled separately by `display.show_thinking`. Persist only
+/// when a provider request builder can safely send the stored block back in
+/// the provider-native shape. Anthropic is included only because we preserve
+/// its thinking signatures in `ContentBlock::AnthropicThinking`.
+pub fn stores_reasoning_content_for_context(provider_name: &str) -> bool {
+    if !crate::config::config().provider.preserve_reasoning_context {
+        return false;
+    }
+    matches!(
+        provider_name.to_ascii_lowercase().as_str(),
+        "openrouter" | "anthropic" | "claude" | "openai"
+    )
 }

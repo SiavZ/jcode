@@ -114,6 +114,7 @@ fn rotated_tokens() -> oauth::OAuthTokens {
 /// leave the consumed refresh token in memory.
 #[tokio::test]
 async fn refresh_commit_survives_caller_cancellation() {
+    let _sandbox = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let credentials = dummy_credentials();
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
@@ -146,6 +147,7 @@ async fn refresh_commit_survives_caller_cancellation() {
 
 #[tokio::test]
 async fn refresh_failure_leaves_in_memory_credentials_untouched() {
+    let _sandbox = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let credentials = dummy_credentials();
     let err = refresh_and_commit_openai_tokens(&credentials, "rt_old", async {
         anyhow::bail!("OpenAI token refresh timed out after 30s waiting for response headers")

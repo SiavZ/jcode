@@ -61,6 +61,25 @@ async fn agent(session_id: &str) -> AgentHandle {
     )))
 }
 
+#[tokio::test]
+async fn tool_registry_tracks_the_published_owner_while_busy_and_expires_on_remove() {
+    let _env = crate::storage::lock_test_env();
+    let _home = TestHome::new();
+    let manager = SessionManager::new();
+    let owner = agent("registry-owner").await;
+    manager
+        .register_new("registry-owner".into(), Arc::clone(&owner))
+        .await
+        .unwrap();
+    let busy = owner.lock().await;
+    let registry = manager.tool_registry("registry-owner").unwrap();
+    let expected = busy.registry_weak().upgrade().unwrap();
+    assert!(Arc::ptr_eq(&registry.compaction(), &expected.compaction()));
+    drop(busy);
+    manager.remove("registry-owner").await;
+    assert!(manager.tool_registry("registry-owner").is_none());
+}
+
 #[allow(
     clippy::await_holding_lock,
     reason = "test environment guard serializes process globals across async assertions"

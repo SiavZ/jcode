@@ -2,6 +2,11 @@
 
 #[path = "mcp_inspect.rs"]
 mod inspect;
+#[path = "mcp_search_output.rs"]
+mod search_output;
+#[cfg(test)]
+use search_output::clip_description;
+use search_output::{append_server_instructions, fit_search_results};
 #[cfg(test)]
 #[path = "mcp_remote_management_tests.rs"]
 mod remote_management_tests;
@@ -45,17 +50,6 @@ const SEARCH_TOKEN_BUDGET: usize = 6_000;
 /// Shortest a description is clipped to when fitting the search budget.
 const MIN_SEARCH_DESCRIPTION_CHARS: usize = 120;
 
-/// Clip `text` to `max` chars on a char boundary, marking the cut.
-fn clip_description(text: &str, max: usize) -> String {
-    let text = text.trim();
-    if text.chars().count() <= max {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(max).collect();
-    out.push('…');
-    out
-}
-
 /// How well a tool matches a search query. Name matches outrank description
 /// matches, so a query like "calendar" does not return every tool whose
 /// documentation merely mentions a calendar.
@@ -84,73 +78,6 @@ fn match_rank(
         .iter()
         .all(|term| all.contains(term.as_str()))
         .then_some(MatchRank::Description)
-}
-
-/// Render search matches within `budget` tokens. Tries the loosest settings
-/// first: every match in full, then shorter descriptions, then full detail for
-/// only the leading matches with the rest listed by name. The first rendering
-/// that fits wins, so small results are never trimmed.
-fn fit_search_results(matches: &[McpSearchResult], budget: usize) -> Result<(String, usize)> {
-    use jcode_core::util::estimate_tokens;
-    let render = |detailed: usize, description_chars: Option<usize>| -> Result<String> {
-        let head: Vec<McpSearchResult> = matches[..detailed]
-            .iter()
-            .map(|m| McpSearchResult {
-                name: m.name.clone(),
-                server: m.server.clone(),
-                tool: m.tool.clone(),
-                description: description_chars.map_or_else(
-                    || m.description.clone(),
-                    |max| clip_description(&m.description, max),
-                ),
-                input_schema: m.input_schema.clone(),
-            })
-            .collect();
-        let mut out = serde_json::to_string(&head)?;
-        if detailed < matches.len() {
-            let rest: Vec<&str> = matches[detailed..]
-                .iter()
-                .map(|m| m.name.as_str())
-                .collect();
-            out.push_str(&format!(
-                "\n\n{} more matches (names only; search for one by name for its schema): {}",
-                rest.len(),
-                rest.join(", ")
-            ));
-        }
-        Ok(out)
-    };
-    let fits = |out: &String| estimate_tokens(out) <= budget;
-
-    let full = render(matches.len(), None)?;
-    if fits(&full) {
-        return Ok((full, matches.len()));
-    }
-    // Shorten descriptions progressively, keeping every schema.
-    let longest = matches
-        .iter()
-        .map(|m| m.description.chars().count())
-        .max()
-        .unwrap_or(0);
-    let mut chars = longest / 2;
-    while chars >= MIN_SEARCH_DESCRIPTION_CHARS {
-        let out = render(matches.len(), Some(chars))?;
-        if fits(&out) {
-            return Ok((out, matches.len()));
-        }
-        chars /= 2;
-    }
-    // Keep full detail for as many leading matches as fit.
-    let (mut lo, mut hi) = (0usize, matches.len());
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if fits(&render(mid, Some(MIN_SEARCH_DESCRIPTION_CHARS))?) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    Ok((render(lo, Some(MIN_SEARCH_DESCRIPTION_CHARS))?, lo))
 }
 
 /// Fixed MCP discovery surface used when individual server definitions are deferred.
@@ -322,10 +249,7 @@ impl Tool for McpSearchTool {
         let manager = self.manager.read().await;
         for server in servers {
             if let Some(instructions) = manager.server_instructions(server).await {
-                output.push_str(&format!(
-                    "\n\n## Instructions from MCP server `{server}`\n{}",
-                    instructions.trim()
-                ));
+                append_server_instructions(&mut output, server, &instructions, budget);
             }
         }
         drop(manager);
@@ -960,17 +884,23 @@ impl McpManagementTool {
         match crate::mcp::interactive_connect(manager.connect(&server_name, &config)).await {
             Ok(()) => {
                 let tools = manager.all_tools().await;
-                let connected = manager.connected_servers().await;
+                #[allow(clippy::manual_unwrap_or_default)]
+                // Explicit for the swallowed-error ratchet.
+                let server_tools = match manager.server_tools(&server_name).await {
+                    Some(tools) => tools,
+                    None => Vec::new(),
+                };
                 drop(manager);
                 let registry = self.registry.as_ref().and_then(|r| r.upgrade());
                 if let Some(registry) = &registry {
                     registry
                         .refresh_mcp_tools(
-                            crate::mcp::create_mcp_tools_from_cached_many(
-                                &tools,
+                            crate::mcp::create_mcp_tools_from_cached(
+                                &server_name,
+                                &server_tools,
                                 Arc::clone(&self.manager),
                             ),
-                            &connected,
+                            std::slice::from_ref(&server_name),
                         )
                         .await;
                 }
@@ -1083,12 +1013,8 @@ impl McpManagementTool {
             .and_then(|registry| registry.upgrade())
         {
             let removed = registry.unregister_mcp_server(&server_name).await;
-            let connected = self.manager.read().await.connected_servers().await;
             registry
-                .refresh_mcp_tools(
-                    crate::mcp::create_mcp_tools(Arc::clone(&self.manager)).await,
-                    &connected,
-                )
+                .refresh_mcp_tools(Vec::new(), std::slice::from_ref(&server_name))
                 .await;
             crate::logging::event_info(
                 "MCP_LIFECYCLE",

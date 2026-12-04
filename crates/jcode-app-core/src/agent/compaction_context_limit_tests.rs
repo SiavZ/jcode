@@ -110,7 +110,10 @@ async fn ntl_context_limit_recovery_preserves_durable_transcript_and_resets_resu
         let original_messages = serde_json::to_value(&agent.session.messages).unwrap();
         let original_system = agent.session.system_prompt.clone();
 
-        assert!(agent.try_auto_compact_after_context_limit(error), "{error}");
+        assert!(
+            agent.try_auto_compact_after_context_limit(error, &[]),
+            "{error}"
+        );
         assert!(agent.provider_session_id.is_none());
         assert!(agent.session.provider_session_id.is_none());
         assert!(agent.locked_tools.is_none());

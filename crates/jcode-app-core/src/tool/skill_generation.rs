@@ -46,7 +46,11 @@ fn trusted_roots() -> TrustCommit {
         .flatten()
         .chain(plugins.into_iter().map(|p| p.root))
     {
-        let _ = trust.commit(&root);
+        if let Err(error) = trust.commit(&root)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            crate::logging::warn(&format!("Cannot commit native skill trust root: {error}"));
+        }
     }
     trust
 }
@@ -54,11 +58,10 @@ fn trusted_roots() -> TrustCommit {
 /// Tool names this registry exposes; empty when the table is momentarily locked,
 /// which only adds `unknown-tool` warnings.
 pub(crate) fn host_tools(registry: &Registry) -> Vec<String> {
-    registry
-        .tools
-        .try_read()
-        .map(|tools| tools.keys().cloned().collect())
-        .unwrap_or_default()
+    match registry.tools.try_read() {
+        Ok(tools) => tools.keys().cloned().collect(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// Refresh the shadow generation from the GLOBAL registry and report

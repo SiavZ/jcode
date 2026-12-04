@@ -89,6 +89,16 @@ impl WorkspaceClientState {
         self.pending_resume_session.take()
     }
 
+    pub(crate) fn pending_resume_session(&self) -> Option<&str> {
+        self.pending_resume_session.as_deref()
+    }
+
+    pub(crate) fn discard_pending_resume_session(&mut self, target: &str) {
+        if self.pending_resume_session.as_deref() == Some(target) {
+            self.pending_resume_session = None;
+        }
+    }
+
     pub(crate) fn queue_resume_session(&mut self, session_id: String) {
         self.pending_resume_session = Some(session_id);
     }

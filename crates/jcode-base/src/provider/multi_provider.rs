@@ -551,8 +551,16 @@ impl MultiProvider {
         if self.account_failover.home(kind).is_none() {
             let home = original_pin
                 .cloned()
-                .unwrap_or_else(|| pin_for_label(kind, from));
-            self.account_failover.set_home(kind, Some(home));
+                .or_else(|| match pin_for_label(kind, from) {
+                    Ok(pin) => Some(pin),
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "Could not retain account failover home: {error:#}"
+                        ));
+                        None
+                    }
+                });
+            self.account_failover.set_home(kind, home);
         }
         let reset = match account_resets_at(kind, from) {
             Some(at) => format!("{from} resets {}", format_reset_clock(at)),
@@ -729,6 +737,7 @@ fn claude_saved_account_readiness_uses_live_access_or_usable_refresh() {
         (now - 60_000, "saved-account-fresh-refresh", true),
     ] {
         crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: "claude-otter".into(),
             access: "saved-access".into(),
             refresh: refresh.into(),

@@ -68,21 +68,19 @@ pub fn set_session_mcp_servers(
 ) -> SessionMcpServers {
     let mut servers = SessionMcpServers::new();
     for (name, value) in raw {
-        let parsed = serde_json::from_value::<crate::mcp::McpServerConfig>(value)
-            .ok()
-            .filter(|config| {
-                !name.trim().is_empty()
+        match serde_json::from_value::<crate::mcp::McpServerConfig>(value) {
+            Ok(mut config)
+                if !name.trim().is_empty()
                     && config.is_runnable()
-                    && config.remote_transport() != Some(crate::mcp::RemoteTransport::LegacySse)
-            });
-        match parsed {
-            Some(mut config) => {
+                    && config.remote_transport()
+                        != Some(crate::mcp::RemoteTransport::LegacySse) =>
+            {
                 config.shared = false;
                 config.enabled = None;
                 config.disabled = None;
                 servers.insert(name, config);
             }
-            None => crate::logging::warn(&format!(
+            Ok(_) | Err(_) => crate::logging::warn(&format!(
                 "Ignoring session MCP server '{name}': not a runnable stdio or HTTP server"
             )),
         }
@@ -124,12 +122,14 @@ pub fn session_launch_context(session_id: &str) -> jcode_provider_core::SessionL
 
 /// Owned snapshot of a session's client-supplied MCP servers.
 pub fn session_mcp_servers(session_id: &str) -> SessionMcpServers {
-    SESSION_MCP
+    match SESSION_MCP
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .get(session_id)
-        .cloned()
-        .unwrap_or_default()
+    {
+        Some(servers) => servers.clone(),
+        None => SessionMcpServers::new(),
+    }
 }
 
 /// Replace all overrides atomically. An empty map clears the entry.

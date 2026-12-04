@@ -389,6 +389,7 @@ fn stored_openai_account(
     refresh: &str,
 ) -> jcode_base::auth::codex::OpenAiAccount {
     jcode_base::auth::codex::OpenAiAccount {
+        record_id: None,
         label: label.to_string(),
         access_token: access.to_string(),
         refresh_token: refresh.to_string(),

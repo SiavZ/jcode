@@ -256,14 +256,17 @@ pub(super) fn fresh(key: &str) -> Option<UsageData> {
 }
 
 /// Cold-start routing can reuse a dated last-good quota even after the polling
-/// deadline expired. Never import token scopes or error-only zero placeholders.
+/// deadline expired. Fingerprints must belong to a currently saved account;
+/// unrecognized credentials and error-only zero placeholders stay excluded.
 /// The caller runs outside rendering and only fills missing in-memory entries.
 pub(super) fn saved_account_last_good() -> HashMap<String, UsageData> {
     load()
         .into_iter()
         .filter_map(|(key, entry)| {
-            let label = key.strip_prefix("label:")?;
-            if label.trim().is_empty() || label == "default" {
+            let legacy_label = key
+                .strip_prefix("label:")
+                .is_some_and(|label| !label.trim().is_empty() && label != "default");
+            if !legacy_label && super::credential_keys::labels_for_key(&key).is_empty() {
                 return None;
             }
             let good = entry.last_good.as_ref()?;
@@ -486,15 +489,32 @@ pub fn import_last_good(bytes: &[u8]) {
 /// login), unless `to` already has its own entry.
 pub(super) fn rename(from: &str, to: &str) {
     let Some(path) = path() else { return };
+    let Ok(_lock) = map_lock(&path) else { return };
     let mut map = load();
-    if map.contains_key(to) {
-        return;
-    }
     let Some(entry) = map.remove(from) else {
         return;
     };
-    map.insert(to.to_string(), entry);
-    let _ = crate::storage::write_json_secret(&path, &map);
+    if let Some(current) = map.get_mut(to) {
+        current.adaptive_interval_secs = current
+            .adaptive_interval_secs
+            .max(entry.adaptive_interval_secs);
+        current.retry_not_before_ms = deadline(current).into_iter().chain(deadline(&entry)).max();
+        if let Some(good) = entry.last_good
+            && current
+                .last_good
+                .as_ref()
+                .is_none_or(|have| have.fetched_unix_ms < good.fetched_unix_ms)
+        {
+            current.last_good = Some(good);
+        }
+    } else {
+        map.insert(to.to_string(), entry);
+    }
+    if let Err(error) = crate::storage::write_json_secret(&path, &map) {
+        crate::logging::warn(&format!(
+            "Could not retain refreshed Claude usage cache: {error:#}"
+        ));
+    }
 }
 
 /// Forget persisted data for a login after a limit reset.

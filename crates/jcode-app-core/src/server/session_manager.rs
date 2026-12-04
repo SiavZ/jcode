@@ -22,6 +22,7 @@ pub(crate) struct SessionManager {
     // idle agents and expire as soon as the last old handle is gone.
     owners: StdMutex<HashMap<String, Weak<Mutex<Agent>>>>,
     observers: StdMutex<HashMap<String, crate::agent::TurnObserver>>,
+    registries: StdMutex<HashMap<String, crate::tool::WeakRegistry>>,
 }
 
 #[cfg(test)]
@@ -39,6 +40,14 @@ impl SessionManager {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(session_id)
             .cloned()
+    }
+
+    pub(super) fn tool_registry(&self, session_id: &str) -> Option<crate::tool::Registry> {
+        self.registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(session_id)
+            .and_then(crate::tool::WeakRegistry::upgrade)
     }
 
     pub(super) async fn read(&self) -> RwLockReadGuard<'_, AgentMap> {
@@ -103,6 +112,10 @@ impl SessionManager {
         let mut agents = self.agents.write().await;
         let removed = agents.remove(session_id);
         if removed.is_some() {
+            self.registries
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(session_id);
             self.observers
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -118,6 +131,10 @@ impl SessionManager {
             .is_some_and(|agent| Arc::ptr_eq(agent, expected))
         {
             agents.remove(session_id);
+            self.registries
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(session_id);
             self.observers
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -131,6 +148,10 @@ impl SessionManager {
     pub(super) async fn retain(&self, mut keep: impl FnMut(&String, &AgentHandle) -> bool) {
         let mut agents = self.agents.write().await;
         agents.retain(|id, agent| keep(id, agent));
+        self.registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|id, _| agents.contains_key(id));
         self.observers
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -139,6 +160,15 @@ impl SessionManager {
 
     #[cfg(test)]
     pub(super) fn from_agents(agents: AgentMap) -> Self {
+        let registries = agents
+            .iter()
+            .filter_map(|(id, agent)| {
+                agent
+                    .try_lock()
+                    .ok()
+                    .map(|owner| (id.clone(), owner.registry_weak()))
+            })
+            .collect();
         let observers = agents
             .iter()
             .filter_map(|(id, agent)| {
@@ -157,6 +187,7 @@ impl SessionManager {
             reservations: StdMutex::default(),
             owners: StdMutex::new(owners),
             observers: StdMutex::new(observers),
+            registries: StdMutex::new(registries),
         }
     }
 
@@ -165,6 +196,7 @@ impl SessionManager {
         self.agents.write().await.clear();
         self.owners.lock().unwrap().clear();
         self.observers.lock().unwrap().clear();
+        self.registries.lock().unwrap().clear();
     }
 
     #[cfg(test)]
@@ -252,7 +284,7 @@ impl SessionReservation<'_> {
     }
 
     async fn publish_rekeyed(&self, old_id: Option<&str>, agent: AgentHandle) -> Result<()> {
-        let observer = {
+        let (observer, registry) = {
             let owner = agent
                 .try_lock()
                 .map_err(|_| anyhow::anyhow!("Cannot publish a busy runtime"))?;
@@ -262,7 +294,7 @@ impl SessionReservation<'_> {
                     self.session_id
                 );
             }
-            owner.server_turn_observer()
+            (owner.server_turn_observer(), owner.registry_weak())
         };
         let mut agents = self.manager.agents.write().await;
         let mut owners = self
@@ -298,11 +330,21 @@ impl SessionReservation<'_> {
             agents.remove(old_id);
             owners.remove(old_id);
             self.manager
+                .registries
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(old_id);
+            self.manager
                 .observers
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove(old_id);
         }
+        self.manager
+            .registries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(self.session_id.clone(), registry);
         self.manager
             .observers
             .lock()

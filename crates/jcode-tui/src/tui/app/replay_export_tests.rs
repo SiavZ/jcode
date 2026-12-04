@@ -54,6 +54,11 @@ fn parses_saved_and_public_todos_and_labeled_metadata() {
 
 #[test]
 fn ansi_preserves_rgb_blank_backgrounds_and_wide_cells() {
+    if isolated_ansi_color_test(
+        "tui::app::replay_export::historical_export_tests::ansi_preserves_rgb_blank_backgrounds_and_wide_cells",
+    ) {
+        return;
+    }
     use ratatui::{layout::Rect, style::Color};
     let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
     buffer[(0, 0)]

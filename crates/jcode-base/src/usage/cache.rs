@@ -1,8 +1,9 @@
-use super::openai_helpers::{classify_openai_limits, usage_percent_to_ratio};
-use super::{
-    AccountUsageSnapshot, ModelScopedUsageWindow, OpenAIUsageData, ProviderUsage, UsageData,
-    UsageLimit,
-};
+#[cfg(test)]
+use super::ModelScopedUsageWindow;
+use super::openai_helpers::classify_openai_limits;
+#[cfg(test)]
+use super::openai_helpers::usage_percent_to_ratio;
+use super::{AccountUsageSnapshot, OpenAIUsageData, ProviderUsage, UsageData, UsageLimit};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -12,32 +13,10 @@ use std::time::Instant;
 static ANTHROPIC_USAGE_CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<String, UsageData>>> =
     std::sync::OnceLock::new();
 
-static ANTHROPIC_USAGE_KEYS: std::sync::LazyLock<std::sync::RwLock<HashMap<String, String>>> =
-    std::sync::LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
-
-/// Publish credential fingerprints when the auth store is read or saved, so
-/// render-time quota lookups need no file access and cannot reuse another login.
-pub(crate) fn update_anthropic_usage_credentials<'a>(
-    accounts: impl Iterator<Item = (&'a str, &'a str)>,
-) {
-    let keys = accounts
-        .filter(|(_, token)| !token.trim().is_empty())
-        .map(|(label, token)| {
-            (
-                label.to_owned(),
-                format!(
-                    "{}{}",
-                    anthropic_label_key_prefix(label),
-                    anthropic_token_fingerprint(token)
-                ),
-            )
-        })
-        .collect();
-    *ANTHROPIC_USAGE_KEYS
-        .write()
-        .unwrap_or_else(|p| p.into_inner()) = keys;
-}
-
+pub use super::credential_keys::carry_anthropic_usage_across_token_refresh;
+pub(crate) use super::credential_keys::{
+    anthropic_usage_cache_key, update_anthropic_usage_credentials,
+};
 static OPENAI_USAGE_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn openai_usage_generation() -> u64 {
@@ -325,7 +304,7 @@ mod account_snapshot_tests {
         let accounts = [("saved-a", token)];
         let key =
             |label| anthropic_usage_cache_key_with_accounts(token, label, accounts.into_iter());
-        assert!(key(Some("saved-a")).starts_with("label:saved-a:"));
+        assert!(key(Some("saved-a")).starts_with("token:sha256:"));
         assert!(!key(Some("saved-a")).contains(token));
         assert_eq!(key(None), key(Some("saved-a")));
         assert_eq!(key(Some("default")), key(None));
@@ -401,7 +380,7 @@ mod account_snapshot_tests {
             assert!(cached_account_usage_status_snapshot(provider, label).is_none());
         }
         {
-            let _guard = ANTHROPIC_USAGE_KEYS.write().unwrap();
+            let _guard = super::super::credential_keys::CREDENTIALS.write().unwrap();
             assert!(cached_account_usage_snapshot(provider, label).is_none());
             assert!(cached_account_usage_status_snapshot(provider, label).is_none());
         }
@@ -541,112 +520,31 @@ pub(super) fn invalidate_openai_usage_after_reset(access_token: &str, account_la
 /// Forget one Claude login's quota after a session-limit reset so the next
 /// check fetches fresh limits. `None` clears token-keyed (unlabelled) entries.
 pub(super) fn invalidate_anthropic_usage_after_reset(account_label: Option<&str>) {
-    let label = account_label
-        .map(str::trim)
-        .filter(|label| !label.is_empty());
+    let key = account_label.and_then(super::credential_keys::current_key_for_label);
+    let matches = |candidate: &str| match &key {
+        Some(key) => candidate == key,
+        None if account_label.is_none() => candidate.starts_with("token:"),
+        None => false,
+    };
     if let Ok(mut map) = anthropic_usage_cache().lock() {
-        match label {
-            Some(label) => {
-                let prefix = anthropic_label_key_prefix(label);
-                map.retain(|key, _| !key.starts_with(&prefix));
-            }
-            None => {
-                let default_prefix = anthropic_label_key_prefix("default");
-                map.retain(|key, _| {
-                    !key.starts_with("token:") && !key.starts_with(&default_prefix)
-                });
-            }
-        }
+        map.retain(|candidate, _| !matches(candidate));
     }
-    // Never hold the memory mutex while waiting for the on-disk transaction.
-    // Fetch completion writes disk first, then memory.
-    match label {
-        Some(label) => {
-            let prefix = anthropic_label_key_prefix(label);
-            super::disk_cache::invalidate(|candidate| candidate.starts_with(&prefix));
-        }
-        None => super::disk_cache::invalidate(|key| {
-            key.starts_with("token:") || key.starts_with("label:default:")
-        }),
-    }
+    super::disk_cache::invalidate(matches);
+    super::accessors::invalidate_active_anthropic_usage();
     if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
         && let Ok(mut map) = cache.lock()
     {
-        // As for OpenAI: a partially cleared aggregate would skip the refetch.
         map.clear();
     }
 }
 
-/// Key prefix shared by every credential stored under one Claude label.
-fn anthropic_label_key_prefix(label: &str) -> String {
-    format!("label:{label}:")
-}
-
-/// Short, non-reversible fingerprint of an access token.
-fn anthropic_token_fingerprint(access_token: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(access_token.trim().as_bytes());
-    format!("{:x}", digest)[..16].to_string()
-}
-
-/// Usage is keyed by the label *and* the credential. A relogin that reuses a
-/// label (often "default") for a different Claude account must not inherit
-/// the old account's exhausted limits or its shared 429 backoff, while the
-/// same credential keeps one key so the cross-process backoff still applies.
-pub(crate) fn anthropic_usage_cache_key(access_token: &str, account_label: Option<&str>) -> String {
-    let accounts = crate::auth::claude::list_accounts().unwrap_or_default();
-    anthropic_usage_cache_key_with_accounts(
-        access_token,
-        account_label,
-        accounts
-            .iter()
-            .map(|account| (account.label.as_str(), account.access.as_str())),
-    )
-}
-
+#[cfg(test)]
 fn anthropic_usage_cache_key_with_accounts<'a>(
     access_token: &str,
     account_label: Option<&str>,
-    accounts: impl Iterator<Item = (&'a str, &'a str)>,
+    _accounts: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> String {
-    let actual_label = accounts
-        .into_iter()
-        .find(|(_, token)| !access_token.is_empty() && *token == access_token)
-        .map(|(label, _)| label);
-    let fingerprint = anthropic_token_fingerprint(access_token);
-    match actual_label
-        .or(account_label.filter(|label| label.trim() != "default"))
-        .map(str::trim)
-        .filter(|label| !label.is_empty())
-    {
-        Some(label) => format!("{}{fingerprint}", anthropic_label_key_prefix(label)),
-        None => format!("token:sha256:{fingerprint}"),
-    }
-}
-
-/// A token refresh rotates the access token of the same Claude login, which
-/// changes its usage cache key. Carry the cached usage and the shared 429
-/// backoff over to the new key so the refreshed login is not refetched (and
-/// rejected) as if it were a new account. A relogin under the same label does
-/// not go through here and still starts with a clean key.
-pub fn carry_anthropic_usage_across_token_refresh(
-    account_label: &str,
-    old_access_token: &str,
-    new_access_token: &str,
-) {
-    if old_access_token.trim().is_empty() || old_access_token == new_access_token {
-        return;
-    }
-    let from = anthropic_usage_cache_key(old_access_token, Some(account_label));
-    let to = anthropic_usage_cache_key(new_access_token, Some(account_label));
-    if let Ok(mut map) = anthropic_usage_cache().lock()
-        && !map.contains_key(&to)
-        && let Some(entry) = map.remove(&from)
-    {
-        map.insert(to.clone(), entry);
-    }
-    super::disk_cache::rename(&from, &to);
-    super::accessors::rename_active_usage_key(&from, &to);
+    anthropic_usage_cache_key(access_token, account_label)
 }
 
 pub(super) fn openai_usage_cache_key(access_token: &str, account_label: Option<&str>) -> String {
@@ -676,10 +574,7 @@ fn anthropic_usage_for_label<'a>(
     map: &'a HashMap<String, UsageData>,
     label: &str,
 ) -> Option<&'a UsageData> {
-    let Ok(keys) = ANTHROPIC_USAGE_KEYS.try_read() else {
-        return None;
-    };
-    map.get(keys.get(label)?)
+    map.get(&super::credential_keys::current_key_for_label(label)?)
 }
 
 /// Fresh cached usage for the credential currently saved under a Claude label.
@@ -899,6 +794,7 @@ pub(super) fn provider_report_from_usage_data(
     }
 }
 
+#[cfg(test)]
 pub(super) fn usage_data_from_provider_report(report: &ProviderUsage) -> UsageData {
     if let Some(error) = &report.error {
         return UsageData {

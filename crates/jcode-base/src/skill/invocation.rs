@@ -7,6 +7,23 @@ pub struct SkillInvocation<'a> {
     pub prompt: Option<&'a str>,
 }
 
+impl SkillInvocation<'_> {
+    /// Keep the resolved skill when attachment removal exposes a longer skill name.
+    pub fn prompt_from_input<'a>(&self, input: &'a str) -> Option<&'a str> {
+        let prompt = input.trim().strip_prefix('/')?.strip_prefix(self.name)?;
+        if !prompt.is_empty() && !prompt.starts_with(char::is_whitespace) {
+            return None;
+        }
+        let prompt = prompt.trim();
+        Some(match prompt.as_bytes() {
+            [b'"', .., b'"'] | [b'\'', .., b'\''] if prompt.len() >= 2 => {
+                &prompt[1..prompt.len() - 1]
+            }
+            _ => prompt,
+        })
+    }
+}
+
 impl SkillRegistry {
     /// Resolve a slash invocation against registered names, including names
     /// containing spaces. The longest registered name wins; unknown names fall
@@ -145,5 +162,33 @@ mod tests {
                 prompt: Some("build a settings page"),
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod retained_routing_tests {
+    use super::*;
+
+    #[test]
+    fn selected_skill_extracts_its_own_prompt_after_image_removal() {
+        let selected = SkillInvocation {
+            name: "my",
+            prompt: None,
+        };
+        assert_eq!(
+            selected.prompt_from_input(" \t/my\t skill question"),
+            Some("skill question")
+        );
+        assert_eq!(
+            selected.prompt_from_input("/my 'skill question'"),
+            Some("skill question")
+        );
+        assert_eq!(selected.prompt_from_input("/my"), Some(""));
+        assert_eq!(selected.prompt_from_input("/myother question"), None);
+        let unicode = SkillInvocation {
+            name: "my 技能",
+            prompt: None,
+        };
+        assert_eq!(unicode.prompt_from_input("/my 技能 问题"), Some("问题"));
     }
 }

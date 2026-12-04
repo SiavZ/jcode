@@ -101,7 +101,7 @@ pub(super) async fn handle_remote_key_internal(
                 }
             }
             Some(crate::tui::dialog::DialogKey::StopTask(target)) => {
-                app_mod::tasks_dialog::stop_task_remote(app, remote, target).await;
+                app_mod::tasks_dialog_stop::stop_task_remote(app, remote, target).await;
             }
             _ => {}
         }
@@ -321,7 +321,13 @@ pub(super) async fn handle_remote_key_internal(
         return Ok(());
     }
 
+    if app.handle_swarm_return_shortcut(code, modifiers) {
+        return Ok(());
+    }
     if app.open_resume_key_matches(code, modifiers) {
+        if app.wait_for_prompt_history_switch() {
+            return Ok(());
+        }
         if crate::tui::is_ssh_remote() {
             app.set_status_notice(
                 "Local session picker disabled for SSH; use --ssh HOST --resume REMOTE_ID",

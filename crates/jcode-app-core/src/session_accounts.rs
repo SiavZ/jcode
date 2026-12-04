@@ -368,8 +368,10 @@ pub fn apply_manual_pin(
 
 /// Conditionally migrate a replaced login's identity. The session pin and the
 /// failover home are each rewritten from `expected` to `replacement` only when
-/// they exactly equal `expected`; the provider instance is only touched when it
-/// agrees with the session (same value, or no value at all). Unlike
+/// they equal `expected`; the provider instance is only touched when it
+/// agrees with the session (same value, or no value at all). An `expected`
+/// without a record id (the wire carries only label and identity) matches any
+/// record of that label and identity. Unlike
 /// [`apply_manual_pin`] this never clears the failover home, so the
 /// "return home after reset" target survives the identity swap, and it never
 /// overrides a pin or home the user or failover has since moved elsewhere.
@@ -386,13 +388,20 @@ pub fn migrate_pin_identity(
         return Ok(false);
     }
     let key = kind.key();
-    let pin_matches = session.account_pins.get(key) == Some(expected) && {
-        let provider_pin = provider.account_pin(kind);
-        provider_pin.is_none() || provider_pin.as_ref() == Some(expected)
+    let same = |pin: Option<&AccountPin>| {
+        pin.is_some_and(|pin| {
+            pin.label == expected.label
+                && pin.identity == expected.identity
+                && (expected.record_id.is_none() || pin.record_id == expected.record_id)
+        })
     };
-    let home_matches = session.account_failover_home.get(key) == Some(expected) && {
+    let pin_matches = same(session.account_pins.get(key)) && {
+        let provider_pin = provider.account_pin(kind);
+        provider_pin.is_none() || same(provider_pin.as_ref())
+    };
+    let home_matches = same(session.account_failover_home.get(key)) && {
         let provider_home = provider.account_failover_home(kind);
-        provider_home.is_none() || provider_home.as_ref() == Some(expected)
+        provider_home.is_none() || same(provider_home.as_ref())
     };
     if !pin_matches && !home_matches {
         return Ok(false);
@@ -599,6 +608,7 @@ mod metadata_tests {
             openai_accounts: ["otter", "fox", "panda"]
                 .into_iter()
                 .map(|name| crate::auth::codex::OpenAiAccount {
+                    record_id: None,
                     label: format!("openai-{name}"),
                     access_token: format!("access-{name}"),
                     refresh_token: format!("refresh-{name}"),

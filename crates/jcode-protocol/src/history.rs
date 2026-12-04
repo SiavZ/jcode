@@ -56,7 +56,7 @@ pub fn history_images_fingerprint(images: &[jcode_session_types::RenderedImage])
         fingerprinter.feed(image.label.as_deref().unwrap_or("\u{0}").as_bytes());
         fingerprinter.feed(
             serde_json::to_string(&(&image.source, &image.anchor, &image.history_message_index))
-                .unwrap_or_default()
+                .unwrap_or_else(|error| format!("<invalid history image metadata: {error}>"))
                 .as_bytes(),
         );
         fingerprinter.count += 1;
@@ -122,11 +122,7 @@ impl HistoryFingerprinter {
                 self.feed(b"tool");
                 self.feed(tool.id.as_bytes());
                 self.feed(tool.name.as_bytes());
-                self.feed(
-                    serde_json::to_string(&tool.input)
-                        .unwrap_or_default()
-                        .as_bytes(),
-                );
+                self.feed(tool.input.to_string().as_bytes());
             }
             None => self.feed(b"-"),
         }

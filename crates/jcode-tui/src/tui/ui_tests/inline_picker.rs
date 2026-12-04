@@ -349,6 +349,7 @@ fn model_effort_step_names_the_model_and_lists_levels() {
             model: model_picker_entry(),
             parent,
             save_default: false,
+            parent_needs_refresh: false,
         })),
     };
 

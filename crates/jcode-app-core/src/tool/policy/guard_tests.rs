@@ -152,7 +152,7 @@ fn model_justification_never_substitutes_for_approval() {
         "approved": true,
     });
     let session = "policy-justification-planning";
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     let error = registry
         .admit_session_action(
             "bash",
@@ -163,7 +163,7 @@ fn model_justification_never_substitutes_for_approval() {
         )
         .unwrap_err();
     assert!(error.to_string().contains("planning_policy_denied"));
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 
     let session = "policy-justification-grant";
     let owner = register_session_tool_policy_with_grant(

@@ -49,7 +49,11 @@ pub fn db_path() -> Option<PathBuf> {
     {
         return Some(PathBuf::from(xdg).join("opencode").join(DB_FILE_NAME));
     }
-    crate::storage::user_home_path(format!(".local/share/opencode/{DB_FILE_NAME}")).ok()
+    let Ok(path) = crate::storage::user_home_path(format!(".local/share/opencode/{DB_FILE_NAME}"))
+    else {
+        return None;
+    };
+    Some(path)
 }
 
 /// The database path, only if the file exists.
@@ -151,7 +155,16 @@ fn ms(value: Option<i64>) -> Option<DateTime<Utc>> {
 }
 
 const SESSION_COLUMNS: &str = "s.id, s.title, s.directory, \
-     json_extract(s.model, '$.providerID'), json_extract(s.model, '$.id'), \
+     COALESCE(NULLIF(CASE WHEN json_valid(s.model) THEN CASE WHEN json_type(s.model, '$.providerID') = 'text' THEN json_extract(s.model, '$.providerID') END END, ''), \
+       (SELECT NULLIF(json_extract(m.data, '$.providerID'), '') FROM message m \
+        WHERE m.session_id = s.id AND CASE WHEN json_valid(m.data) THEN json_extract(m.data, '$.role') END IN ('user', 'assistant') \
+          AND CASE WHEN json_valid(m.data) THEN json_type(m.data, '$.providerID') = 'text' AND json_extract(m.data, '$.providerID') != '' END \
+        ORDER BY m.time_created ASC, m.id ASC LIMIT 1)), \
+     COALESCE(NULLIF(CASE WHEN json_valid(s.model) THEN CASE WHEN json_type(s.model, '$.id') = 'text' THEN json_extract(s.model, '$.id') END END, ''), \
+       (SELECT NULLIF(json_extract(m.data, '$.modelID'), '') FROM message m \
+        WHERE m.session_id = s.id AND CASE WHEN json_valid(m.data) THEN json_extract(m.data, '$.role') END IN ('user', 'assistant') \
+          AND CASE WHEN json_valid(m.data) THEN json_type(m.data, '$.modelID') = 'text' AND json_extract(m.data, '$.modelID') != '' END \
+        ORDER BY m.time_created ASC, m.id ASC LIMIT 1)), \
      s.time_created, s.time_updated, \
      (SELECT COUNT(*) FROM message m WHERE m.session_id = s.id)";
 
@@ -177,7 +190,7 @@ pub fn list_sessions(path: &Path, limit: usize) -> Result<Vec<OpenCodeDbSession>
     let sql = format!(
         "SELECT {SESSION_COLUMNS} FROM session s \
          WHERE s.parent_id IS NULL AND s.time_archived IS NULL \
-         ORDER BY s.time_updated DESC LIMIT ?1"
+         ORDER BY s.time_updated DESC, s.id ASC LIMIT ?1"
     );
     let mut stmt = db.prepare(&sql)?;
     let rows = stmt
@@ -187,6 +200,34 @@ pub fn list_sessions(path: &Path, limit: usize) -> Result<Vec<OpenCodeDbSession>
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
+}
+
+/// Identify database-owned IDs before legacy copies consume a search slot.
+/// Includes archived and child sessions so a legacy copy cannot revive them.
+pub fn session_ids_present(
+    path: &Path,
+    session_ids: &[String],
+) -> Result<std::collections::HashSet<String>> {
+    if session_ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let db = open(path)?;
+    let placeholders = std::iter::repeat_n("?", session_ids.len())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut statement = db.prepare(&format!(
+        "SELECT id FROM session WHERE id IN ({placeholders})"
+    ))?;
+    let rows = statement.query_map(rusqlite::params_from_iter(session_ids), |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The OpenCode database path, if it exists and contains `session_id`.
+pub(crate) fn path_with_session(session_id: &str) -> Result<Option<PathBuf>> {
+    let Some(db) = existing_db_path() else {
+        return Ok(None);
+    };
+    Ok(load_session(&db, session_id)?.map(|_| db))
 }
 
 pub fn load_session(path: &Path, session_id: &str) -> Result<Option<OpenCodeDbSession>> {
@@ -217,19 +258,41 @@ pub(crate) struct ImportMessages {
     pub model_id: Option<String>,
 }
 
-/// Scan text in bounded UTF-8 chunks, retaining only a provider-safe tail.
-/// SQLite still parses each JSON part, but neither a whole text part nor the
-/// full history is copied into Rust. Older turns are scanned for exact omission
-/// diagnostics and the original oldest-first metadata fallback.
-/// The 32 KiB blob chunks bound Rust payloads, not SQLite's internal JSON
-/// allocations or total database RSS. A partial UTF-8 scalar carries at most
-/// three bytes into the next chunk. Blob slicing also preserves embedded NULs.
+/// Retain up to 40 recent preview turns, with 128 KiB of body text overall
+/// and 16 KiB per turn. The SQL limit avoids scanning older history.
+pub fn load_preview_messages(path: &Path, session_id: &str) -> Result<Vec<OpenCodeDbMessage>> {
+    Ok(load_retained_messages(path, session_id, 40, 128 * 1024, 16 * 1024, Some(40))?.messages)
+}
+
+/// Retain only a provider-safe tail while borrowing each SQLite text payload.
+/// Each scan extracts JSON once; neither a whole part nor the full history is
+/// copied into Rust. Older turns are scanned for exact omission diagnostics and
+/// the original oldest-first metadata fallback. SQLite's internal JSON buffers
+/// and total database RSS are not bounded by the Rust retention budget.
 pub(crate) fn load_import_messages(
     path: &Path,
     session_id: &str,
     max_messages: usize,
     max_bytes: usize,
     max_block_bytes: usize,
+) -> Result<ImportMessages> {
+    load_retained_messages(
+        path,
+        session_id,
+        max_messages,
+        max_bytes,
+        max_block_bytes,
+        None,
+    )
+}
+
+fn load_retained_messages(
+    path: &Path,
+    session_id: &str,
+    max_messages: usize,
+    max_bytes: usize,
+    max_block_bytes: usize,
+    scan_limit: Option<usize>,
 ) -> Result<ImportMessages> {
     anyhow::ensure!(
         max_messages > 0 && max_block_bytes >= 128 && max_block_bytes <= max_bytes,
@@ -238,21 +301,27 @@ pub(crate) fn load_import_messages(
     let db = open(path)?;
     let mut stmt = db.prepare(
         "SELECT id, time_created, json_extract(data, '$.role'), \
-         json_extract(data, '$.providerID'), json_extract(data, '$.modelID') \
+         CASE WHEN json_type(data, '$.providerID') = 'text' THEN json_extract(data, '$.providerID') END, \
+         CASE WHEN json_type(data, '$.modelID') = 'text' THEN json_extract(data, '$.modelID') END \
          FROM message WHERE session_id = ?1 \
-         AND json_extract(data, '$.role') IN ('user', 'assistant') \
-         ORDER BY time_created DESC, id DESC",
+         AND CASE WHEN json_valid(data) THEN json_extract(data, '$.role') END IN ('user', 'assistant') \
+         ORDER BY time_created DESC, id DESC LIMIT ?2",
     )?;
     let mut parts = db.prepare(
-        "SELECT id FROM part WHERE message_id = ?1 \
-         AND json_extract(data, '$.type') = 'text' \
-         AND COALESCE(json_extract(data, '$.synthetic'), 0) = 0 ORDER BY id",
+        "SELECT id FROM part WHERE message_id = ?1 AND session_id = ?2 \
+         AND CASE WHEN json_valid(data) THEN json_extract(data, '$.type') = 'text' \
+         AND COALESCE(json_extract(data, '$.synthetic'), 0) = 0 END ORDER BY id",
     )?;
     let mut chunk = db.prepare(
-        "SELECT substr(CAST(json_extract(data, '$.text') AS BLOB), ?2, 32768) \
+        "SELECT CASE WHEN json_valid(data) THEN CASE WHEN json_type(data, '$.text') = 'text' THEN CAST(json_extract(data, '$.text') AS BLOB) END END \
          FROM part WHERE id = ?1",
     )?;
-    let mut rows = stmt.query(params![session_id])?;
+    let mut rows = stmt.query(params![
+        session_id,
+        scan_limit
+            .map(|n| n.min(i64::MAX as usize) as i64)
+            .unwrap_or(-1)
+    ])?;
     let mut result = ImportMessages {
         messages: Vec::new(),
         omitted: 0,
@@ -277,7 +346,7 @@ pub(crate) fn load_import_messages(
             result.model_id = message.model_id.clone();
         }
         let mut text = ImportText::new(max_block_bytes);
-        let mut part_rows = parts.query(params![message.id])?;
+        let mut part_rows = parts.query(params![message.id, session_id])?;
         let mut has_part = false;
         while let Some(part) = part_rows.next()? {
             let id: String = part.get(0)?;
@@ -286,7 +355,6 @@ pub(crate) fn load_import_messages(
             let mut usable = false;
             scan_import_part(&mut chunk, &id, |s| {
                 usable |= !s.trim().is_empty();
-                !usable
             })?;
             if !usable {
                 continue;
@@ -302,7 +370,6 @@ pub(crate) fn load_import_messages(
             has_part = true;
             scan_import_part(&mut chunk, &id, |s| {
                 text.push(s);
-                true
             })?;
         }
         let Some(text) = text.finish() else {
@@ -327,28 +394,19 @@ pub(crate) fn load_import_messages(
 fn scan_import_part(
     stmt: &mut rusqlite::Statement<'_>,
     id: &str,
-    mut visit: impl FnMut(&str) -> bool,
+    mut visit: impl FnMut(&str),
 ) -> Result<()> {
-    let mut offset = 1i64;
-    let mut pending = Vec::new();
-    loop {
-        let bytes: Option<Vec<u8>> = stmt.query_row(params![id, offset], |row| row.get(0))?;
-        let Some(bytes) = bytes.filter(|s| !s.is_empty()) else {
-            anyhow::ensure!(pending.is_empty(), "Incomplete UTF-8 OpenCode text part");
-            break;
-        };
-        offset += bytes.len() as i64;
-        pending.extend_from_slice(&bytes);
-        let valid = match std::str::from_utf8(&pending) {
-            Ok(_) => pending.len(),
-            Err(error) if error.error_len().is_none() => error.valid_up_to(),
-            Err(error) => return Err(error.into()),
-        };
-        if !visit(std::str::from_utf8(&pending[..valid])?) {
-            break;
-        }
-        pending.drain(..valid);
-    }
+    stmt.query_row(params![id], |row| match row.get_ref(0)? {
+        rusqlite::types::ValueRef::Null => Ok(Ok(())),
+        rusqlite::types::ValueRef::Blob(bytes) => Ok(std::str::from_utf8(bytes).map(|text| {
+            visit(text);
+        })),
+        value => Err(rusqlite::Error::InvalidColumnType(
+            0,
+            "text".into(),
+            value.data_type(),
+        )),
+    })??;
     Ok(())
 }
 
@@ -406,6 +464,45 @@ impl ImportText {
     }
 }
 
+/// Visit searchable parts of one session without retaining its history.
+/// The callback borrows `(role, kind, JSON)` from SQLite and returns whether
+/// to continue. Cancellation is checked before opening and between rows;
+/// SQLite's own query/JSON buffers are outside the Rust retention budget.
+pub fn visit_search_parts(
+    path: &Path,
+    session_id: &str,
+    cancelled: impl Fn() -> bool,
+    mut visit: impl FnMut(&str, &str, &str) -> bool,
+) -> Result<()> {
+    if cancelled() {
+        return Ok(());
+    }
+    let db = open(path)?;
+    let mut statement = db.prepare(
+        "SELECT json_extract(m.data, '$.role'), json_extract(p.data, '$.type'), p.data \
+         FROM message m JOIN part p ON p.message_id = m.id AND p.session_id = m.session_id \
+         WHERE m.session_id = ?1 \
+           AND CASE WHEN json_valid(m.data) THEN json_extract(m.data, '$.role') IN ('user','assistant') ELSE 0 END \
+           AND CASE WHEN json_valid(p.data) THEN json_extract(p.data, '$.type') IN ('text','reasoning','tool') \
+             AND COALESCE(json_extract(p.data, '$.synthetic'), 0) = 0 ELSE 0 END \
+         ORDER BY m.time_created, m.id, p.id"
+    )?;
+    let mut rows = statement.query(params![session_id])?;
+    while !cancelled() {
+        let Some(row) = rows.next()? else {
+            break;
+        };
+        if !visit(
+            row.get_ref(0)?.as_str()?,
+            row.get_ref(1)?.as_str()?,
+            row.get_ref(2)?.as_str()?,
+        ) {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Like [`load_messages`] without a limit, but for session search: with
 /// `include_tools` the text also carries `reasoning` parts and `tool` part
 /// input and output, exactly like the legacy JSON store's search text.
@@ -428,19 +525,21 @@ fn load_messages_with(
     let mut stmt = db.prepare(
         "SELECT m.id, m.time_created, \
                 json_extract(m.data, '$.role'), \
-                json_extract(m.data, '$.providerID'), \
-                json_extract(m.data, '$.modelID'), \
+                CASE WHEN json_type(m.data, '$.providerID') = 'text' THEN json_extract(m.data, '$.providerID') END, \
+                CASE WHEN json_type(m.data, '$.modelID') = 'text' THEN json_extract(m.data, '$.modelID') END, \
                 json_extract(p.data, '$.type'), \
                 CASE WHEN json_extract(p.data, '$.type') = 'text' \
-                     THEN json_extract(p.data, '$.text') ELSE p.data END \
+                     THEN CASE WHEN json_type(p.data, '$.text') = 'text' THEN json_extract(p.data, '$.text') END ELSE p.data END \
          FROM (SELECT id, time_created, data FROM message \
                WHERE session_id = ?1 \
-                 AND json_extract(data, '$.role') IN ('user', 'assistant') \
+                 AND CASE WHEN json_valid(data) THEN json_extract(data, '$.role') END \
+                     IN ('user', 'assistant') \
                ORDER BY time_created DESC, id DESC LIMIT ?2) m \
-         LEFT JOIN part p ON p.message_id = m.id \
-              AND (json_extract(p.data, '$.type') = 'text' \
-                   OR (?3 AND json_extract(p.data, '$.type') IN ('reasoning', 'tool'))) \
-              AND COALESCE(json_extract(p.data, '$.synthetic'), 0) = 0 \
+         LEFT JOIN part p ON p.message_id = m.id AND p.session_id = ?1 \
+              AND CASE WHEN json_valid(p.data) THEN \
+                   (json_extract(p.data, '$.type') = 'text' \
+                    OR (?3 AND json_extract(p.data, '$.type') IN ('reasoning', 'tool'))) \
+                   AND COALESCE(json_extract(p.data, '$.synthetic'), 0) = 0 END \
          ORDER BY m.time_created, m.id, p.id",
     )?;
     let mut rows = stmt.query(params![session_id, limit, include_tools])?;
@@ -568,9 +667,9 @@ pub fn sessions_matching_terms(
         .join(", ");
     let sql = format!(
         "SELECT p.session_id, {hits}, \
-         MAX(length(CAST({field} AS BLOB)) != length({field}) OR instr({field}, '\\u') > 0) \
+         MAX(length(CAST({field} AS BLOB)) != length({field}) OR instr({field}, '\\') > 0) \
          FROM part p \
-         WHERE p.session_id IN ({ids}) AND json_extract(p.data, '$.type') IN {types} \
+         WHERE p.session_id IN ({ids}) AND CASE WHEN json_valid(p.data) THEN json_extract(p.data, '$.type') END IN {types} \
          GROUP BY p.session_id"
     );
     let db = open(path)?;
@@ -582,7 +681,7 @@ pub fn sessions_matching_terms(
         .collect();
     let mut rows = stmt.query(values.as_slice())?;
     while let Some(row) = rows.next()? {
-        let hits: i64 = row.get(1)?;
+        let hits = row.get::<_, Option<i64>>(1)?.unwrap_or(0);
         let has_unicode: bool = row.get::<_, Option<bool>>(2)?.unwrap_or(false);
         if has_unicode || hits.max(0) as usize >= needed {
             matched.insert(row.get(0)?);

@@ -1,9 +1,11 @@
 use super::*;
 
 pub(in crate::tui::app) struct RestoredReloadInput {
+    pub last_submitted_draft: Option<input::PreparedInput>,
     pub input: String,
     pub cursor: usize,
     pub pending_images: Vec<(String, String)>,
+    pub pasted_contents: Vec<String>,
     pub image_markers: super::super::input_images::InputImageMarkers,
     pub submit_on_restore: bool,
     pub queued_messages: Vec<String>,
@@ -41,9 +43,12 @@ impl App {
         &mut self,
         restored: RestoredReloadInput,
     ) {
+        self.last_submitted_draft = restored.last_submitted_draft.map(|draft| (None, draft));
+        self.current_message_id = None;
         self.input = restored.input;
-        self.cursor_pos = restored.cursor;
+        self.cursor_pos = input::floor_char_boundary(&self.input, restored.cursor);
         self.pending_images = restored.pending_images;
+        self.pasted_contents = restored.pasted_contents;
         self.input_image_markers = restored.image_markers;
         self.ensure_input_image_markers();
         self.submit_input_on_startup = restored.submit_on_restore
