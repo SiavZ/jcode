@@ -338,6 +338,8 @@ pub fn apply_instance_env(command: &mut tokio::process::Command, instance: &Clau
         command.env_remove("ANTHROPIC_AUTH_TOKEN");
     }
     command.envs(instance_env(instance));
+    // Only the persistent child has a host that answers refresh requests.
+    command.env_remove("CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH");
 }
 
 /// Env var through which a jcode account's OAuth token reaches the CLI.

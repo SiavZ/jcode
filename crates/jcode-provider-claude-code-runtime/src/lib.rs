@@ -12,6 +12,7 @@
 //! - accounts are instances, each an isolated `CLAUDE_CONFIG_DIR`. jcode never
 //!   reads or stores Claude Code credentials.
 
+mod account_refresh;
 mod background;
 pub mod control;
 mod file_tool_routing;
@@ -518,8 +519,9 @@ impl ClaudeCodeProvider {
         if let Some(child) = state.child.take() {
             let launch = &child.launch;
             let same_home = settings::same_account(&launch.instance, &instance);
-            // A refreshed account token needs a new child, resuming the session.
-            let same_token = launch.instance.env == instance.env;
+            // A token the live child has not received yet needs a restart.
+            let same_token = child.account_token.lock().await.as_ref()
+                == instance.env.get(settings::OAUTH_TOKEN_ENV);
             let same_shape = launch.spec.expose_mcp == expose_mcp
                 && launch.spec.permission_mode == permission_mode
                 && launch.spec.host_file_tools == host_file_tools

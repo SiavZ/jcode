@@ -124,6 +124,7 @@ pub struct ChildHandle {
     pending: StdMutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     stderr_tail: Arc<StdMutex<String>>,
     pub launch: LaunchConfig,
+    pub(crate) account_token: Mutex<Option<String>>,
     pub init: StdMutex<InitInfo>,
     exited: Arc<std::sync::atomic::AtomicBool>,
     /// jcode tools offered over the SDK MCP server (latest turn's list).
@@ -419,6 +420,11 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
             .filter(|(key, _)| settings::is_session_env_passthrough(key)),
     );
     settings::apply_instance_env(&mut command, &launch.instance);
+    if launch.instance.jcode_account.is_some() {
+        // The CLI's host OAuth bridge excludes the sdk-ts entrypoint.
+        command.env("CLAUDE_CODE_ENTRYPOINT", "local-agent");
+        command.env("CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH", "1");
+    }
     if let Some(cwd) = launch.cwd.as_ref().filter(|dir| dir.is_dir()) {
         command.current_dir(cwd);
     }
@@ -448,6 +454,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let model = launch.spec.model.clone();
     let handle = Arc::new(ChildHandle {
+        account_token: Mutex::new(launch.instance.env.get(settings::OAUTH_TOKEN_ENV).cloned()),
         stdin: Mutex::new(Some(stdin)),
         child: Mutex::new(Some(child)),
         turn_tx: StdMutex::new(None),
@@ -567,6 +574,14 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
 /// else goes to the turn.
 async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+    if kind == "control_request" && value["request"]["subtype"] == "oauth_token_refresh" {
+        let handle = handle.clone();
+        // Refresh can need network I/O; keep routing stdout and tool replies.
+        tokio::spawn(async move {
+            crate::account_refresh::answer(&handle, &value).await;
+        });
+        return;
+    }
     if kind == "control_request"
         && let Some(request) = value.get("request")
         && request.get("subtype").and_then(Value::as_str) == Some("mcp_message")

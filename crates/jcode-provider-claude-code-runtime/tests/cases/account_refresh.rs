@@ -1,0 +1,169 @@
+//! Purpose: Verify live Claude credential recovery through the native host callback.
+
+use super::*;
+use jcode_base::auth::{claude, oauth};
+use std::io::{BufRead, Read, Write};
+
+struct AuthHome(Option<std::ffi::OsString>);
+
+impl Drop for AuthHome {
+    fn drop(&mut self) {
+        oauth::set_token_url_override_for_tests(oauth::TokenUrlProvider::Claude, None);
+        match self.0.take() {
+            Some(previous) => jcode_base::env::set_var("JCODE_HOME", previous),
+            None => jcode_base::env::remove_var("JCODE_HOME"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn live_oauth_refresh_reuses_rotated_tokens_and_renews_refused_tokens() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let fake = Fake::new();
+    let _home = AuthHome(std::env::var_os("JCODE_HOME"));
+    jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
+    let account = claude::AnthropicAccount {
+        label: "claude-test".into(),
+        access: "fixture-original".into(),
+        refresh: "fixture-refresh".into(),
+        expires: chrono::Utc::now().timestamp_millis() + 3_600_000,
+        email: Some("fixture@example.invalid".into()),
+        subscription_type: None,
+        scopes: vec!["user:inference".into()],
+    };
+    let label = claude::upsert_account(account.clone()).unwrap();
+    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: label.clone(),
+        instances: vec![ClaudeCodeInstance {
+            id: label.clone(),
+            jcode_account: Some(label.clone()),
+            ..Default::default()
+        }],
+        ..fake.settings()
+    });
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    oauth::set_token_url_override_for_tests(
+        oauth::TokenUrlProvider::Claude,
+        Some(format!("http://{}/token", server.local_addr().unwrap())),
+    );
+    let mock = std::thread::spawn(move || {
+        for (status, body) in [
+            (
+                "200 OK",
+                json!({"access_token":"fixture-renewed", "refresh_token":"fixture-refresh-new",
+                "expires_in":3600, "scope":"user:inference"}),
+            ),
+            (
+                "400 Bad Request",
+                json!({"error":"invalid_grant", "detail":"fixture-secret-response"}),
+            ),
+        ] {
+            let (mut socket, _) = server.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = std::io::BufReader::new(&socket);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse::<usize>().unwrap();
+                }
+            }
+            let mut payload = vec![0; length];
+            reader.read_exact(&mut payload).unwrap();
+            let payload: Value = serde_json::from_slice(&payload).unwrap();
+            assert!(
+                payload["refresh_token"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("fixture-refresh")
+            );
+            let body = body.to_string();
+            write!(socket, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        }
+    });
+    let mut messages = Vec::new();
+    for (prompt, replacement, expected) in [
+        ("oauthrefresh not_refused", None, "recovered"),
+        ("oauthrefresh refused", Some("fixture-rotated"), "recovered"),
+        ("oauthrefresh refused", None, "recovered"),
+        ("oauthrefresh idle", None, "idle"),
+        ("text", None, "Hello from fake claude"),
+        ("oauthrefresh sessions", None, ""),
+        ("oauthrefresh refused", None, ""),
+    ] {
+        messages.push(Message::user(prompt));
+        let answer = |_: &str, _: &Value| {
+            if let Some(token) = replacement {
+                let mut rotated = account.clone();
+                rotated.label = label.clone();
+                rotated.access = token.into();
+                claude::upsert_account(rotated).unwrap();
+            }
+            NativeToolResult::success("".into(), "ready".into())
+        };
+        let events = run_turn(&provider, &messages, Some(&answer)).await;
+        assert!(
+            matches!(events.last(), Some(StreamEvent::MessageEnd { .. })),
+            "{events:?}"
+        );
+        assert_eq!(text(&events), expected);
+        assert_eq!(
+            errors(&events).is_empty(),
+            !expected.is_empty(),
+            "{events:?}"
+        );
+        assert_eq!(
+            fake.launches().len(),
+            1,
+            "refresh must preserve the live child"
+        );
+        assert_eq!(fake.launches()[0]["oauth_refresh"], "1");
+        assert_eq!(fake.launches()[0]["entrypoint"], "local-agent");
+        messages.push(Message::assistant_text(expected));
+        if prompt == "oauthrefresh idle" {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while !fake.root.join("idle-refreshed").exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+    }
+    mock.join().unwrap();
+    let tokens: Vec<_> = fake
+        .inputs()
+        .iter()
+        .filter_map(|row| {
+            row["message"]["response"]["response"]["accessToken"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            "fixture-original",
+            "fixture-rotated",
+            "fixture-renewed",
+            "fixture-renewed"
+        ]
+    );
+    assert!(
+        !serde_json::to_string(&fake.inputs())
+            .unwrap()
+            .contains("fixture-secret-response")
+    );
+    provider.shutdown().await;
+    let own_login = fake.provider();
+    run_turn(&own_login, &[Message::user("authfail")], None).await;
+    assert!(fake.launches().last().unwrap()["oauth_refresh"].is_null());
+    assert_eq!(fake.launches().last().unwrap()["entrypoint"], "sdk-ts");
+    own_login.shutdown().await;
+}

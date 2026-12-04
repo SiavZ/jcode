@@ -41,7 +41,9 @@ log_path = os.environ.get("FAKE_CLAUDE_LOG")
 if log_path:
     with open(log_path, "a") as f:
         f.write(json.dumps({"argv": argv, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR"), "cwd": os.getcwd(),
-                            "lane": {k: os.environ.get(k) for k in ("AM_ME", "YARAN_HOME")}}) + "\n")
+                            "lane": {k: os.environ.get(k) for k in ("AM_ME", "YARAN_HOME")},
+                            "oauth_refresh": os.environ.get("CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH"),
+                            "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT")}) + "\n")
 
 if "-p" in argv:
     # One-shot mode (`complete_simple`): prompt on stdin, JSON result on stdout.
@@ -332,6 +334,29 @@ def turn(msg):
                           "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
         result(user_uuid, is_error=True, extra={"api_error_status": 429, "terminal_reason": "api_error",
                                                 "result": "You've hit your 5-hour limit"})
+    elif cmd == "oauthrefresh":
+        state = words[1] if len(words) > 1 else "refused"
+        if state != "idle":
+            rid = control_request({"subtype": "mcp_message", "server_name": "jcode",
+                                   "message": {"method": "tools/call", "params": {"name": "echo", "arguments": {}},
+                                               "jsonrpc": "2.0", "id": 9}})
+            wait_response(rid)
+        else:
+            assistant_text("idle")
+            result(user_uuid)
+        request = {"subtype": "oauth_token_refresh", "token_state": "not_refused" if state == "idle" else state}
+        if state == "sessions":
+            request["kind"] = "sessions"
+        resp = wait_response(control_request(request))
+        if resp["subtype"] == "success" and resp["response"].get("accessToken"):
+            if state == "idle":
+                open(os.path.join(state_dir, "idle-refreshed"), "w").close()
+                return
+            assistant_text("recovered")
+            result(user_uuid)
+        else:
+            send({"type": "assistant", "error": "authentication_failed"})
+            result(user_uuid, is_error=True, extra={"api_error_status": 401})
     elif cmd == "authfail":
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
               "message": {"id": "msg_auth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})

@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 #[path = "cases/profile_sources.rs"]
 mod profile_sources;
 
+#[path = "cases/account_refresh.rs"]
+mod account_refresh;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
 mod history_continuity;
