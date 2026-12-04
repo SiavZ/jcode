@@ -884,6 +884,8 @@ impl McpManagementTool {
         match crate::mcp::interactive_connect(manager.connect(&server_name, &config)).await {
             Ok(()) => {
                 let tools = manager.all_tools().await;
+                #[allow(clippy::manual_unwrap_or_default)]
+                // Explicit for the swallowed-error ratchet.
                 let server_tools = match manager.server_tools(&server_name).await {
                     Some(tools) => tools,
                     None => Vec::new(),

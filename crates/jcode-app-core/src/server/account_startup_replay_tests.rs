@@ -342,6 +342,12 @@ fn startup_persistence_failure_restores_model_pins_and_revision() {
     let path = crate::session::session_path(agent.session_id()).unwrap();
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
+    // A model/pin change is journaled once a snapshot exists, so block both writers.
+    let journal = crate::session::session_journal_path_from_snapshot(&path);
+    if journal.exists() {
+        std::fs::remove_file(&journal).unwrap();
+    }
+    std::fs::create_dir(&journal).unwrap();
     let before = SavedChoice::of(agent.session_for_split());
     let revision = agent.user_choice_revision();
     let result = agent.apply_startup_account_pins(
@@ -363,6 +369,7 @@ fn startup_persistence_failure_restores_model_pins_and_revision() {
     );
     assert_eq!(agent.user_choice_revision(), revision);
     std::fs::remove_dir(&path).unwrap();
+    std::fs::remove_dir(&journal).unwrap();
 }
 
 #[test]

@@ -142,14 +142,14 @@ impl App {
             self.pending_soft_interrupt_requests
                 .retain(|(id, _)| *id != request_id);
         }
-        if self.sent_soft_interrupts.is_empty() && index < unnamed {
-            if let Some(request) = self
+        if self.sent_soft_interrupts.is_empty()
+            && index < unnamed
+            && let Some(request) = self
                 .pending_soft_interrupt_requests
                 .iter()
                 .position(|(_, text)| text == &self.pending_soft_interrupts[index])
-            {
-                self.pending_soft_interrupt_requests.remove(request);
-            }
+        {
+            self.pending_soft_interrupt_requests.remove(request);
         }
         if let Some(SoftInterruptRecovery::ClearAll(_, _, covered)) =
             &mut self.soft_interrupt_recovery

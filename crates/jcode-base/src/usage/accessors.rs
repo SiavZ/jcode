@@ -664,21 +664,21 @@ pub async fn fetch_usage_for_access_token(access_token: &str) -> Result<UsageDat
 
 /// Get usage data synchronously (returns cached data, triggers refresh if stale)
 pub fn get_sync() -> UsageData {
-    if let Some(usage) = USAGE.get() {
-        if let Ok(snapshot) = usage.try_read() {
-            let current = snapshot
-                .key
-                .as_deref()
-                .is_some_and(credential_keys::key_is_current);
-            if !current || snapshot.data.is_stale() {
-                try_spawn_refresh(usage.clone());
-            }
-            return if current {
-                snapshot.data.display_snapshot()
-            } else {
-                UsageData::default()
-            };
+    if let Some(usage) = USAGE.get()
+        && let Ok(snapshot) = usage.try_read()
+    {
+        let current = snapshot
+            .key
+            .as_deref()
+            .is_some_and(credential_keys::key_is_current);
+        if !current || snapshot.data.is_stale() {
+            try_spawn_refresh(usage.clone());
         }
+        return if current {
+            snapshot.data.display_snapshot()
+        } else {
+            UsageData::default()
+        };
     }
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(async {

@@ -1000,6 +1000,15 @@ fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
     let previous = std::env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     let key = anthropic_usage_cache_key("sk-ant-oat01-some-token", Some("work"));
+    update_anthropic_usage_credentials([("work", "sk-ant-oat01-some-token")].into_iter());
+    let unrelated = anthropic_usage_cache_key("sk-ant-oat01-other-token", Some("other"));
+    store_anthropic_usage(
+        unrelated.clone(),
+        UsageData {
+            fetched_at: Some(Instant::now()),
+            ..Default::default()
+        },
+    );
     store_anthropic_usage(
         key.clone(),
         UsageData {
@@ -1012,6 +1021,7 @@ fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
     assert!(cached_anthropic_usage(&key).is_some());
     invalidate_anthropic_usage_reset_state(Some("work"));
     assert!(cached_anthropic_usage(&key).is_none());
+    assert!(cached_anthropic_usage(&unrelated).is_some());
     match previous {
         Some(value) => crate::env::set_var("JCODE_HOME", value),
         None => crate::env::remove_var("JCODE_HOME"),
@@ -1122,6 +1132,8 @@ async fn usage_report_finishing_after_account_switch_keeps_old_account_key() {
         ],
         ..Default::default()
     };
+    // The credential-scoped fetch stores quota before advisory aggregate publication.
+    store_anthropic_usage(old_key.clone(), usage_data_from_provider_report(&exhausted));
     sync_active_anthropic_usage_from_reports(&[exhausted], fetched_for).await;
 
     assert!(

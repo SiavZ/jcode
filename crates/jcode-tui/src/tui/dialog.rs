@@ -769,9 +769,6 @@ impl Dialog {
         (body.len() + chrome).min(usize::from(u16::MAX)) as u16
     }
 
-    /// Claude Code's layout: a `▔` rule in the accent color, then the
-    /// title, subtitle, content and an italic key guide, indented 3 columns.
-
     /// Claude Code's key guides, per view. `/skills` has none: its hints
     /// are in the subtitle.
     fn hint(&self, view: &View) -> Option<String> {

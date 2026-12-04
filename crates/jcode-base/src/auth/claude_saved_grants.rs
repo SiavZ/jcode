@@ -178,12 +178,8 @@ pub(in crate::auth) fn initialize_transfer_grants(
     store: &mut serde_json::Value,
 ) -> Result<()> {
     let mut auth: JcodeAuthFile = serde_json::from_value(store.clone())?;
-    for (index, row) in auth.anthropic_accounts.iter_mut().enumerate() {
-        let id = row
-            .record_id
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
-        store["anthropic_accounts"][index]["record_id"] = id.clone().into();
-    }
+    auth.anthropic_accounts
+        .retain(|row| row.record_id.is_some());
     publish_at(home, &store.clone(), &auth, store)
 }
 
@@ -331,10 +327,9 @@ pub(in crate::auth) fn transfer_lineage(
             .into_iter()
             .flatten()
             .find(|row| row["record_id"].as_str() == Some(id))
+            && let Some(access) = row["access"].as_str()
         {
-            if let Some(access) = row["access"].as_str() {
-                grant.aliases.insert(pair(access, new_refresh));
-            }
+            grant.aliases.insert(pair(access, new_refresh));
         }
     }
     store[FIELD] = serde_json::to_value(ledger)?;

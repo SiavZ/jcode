@@ -197,12 +197,11 @@ impl AmbientRunnerHandle {
             initial_message,
         };
         context.save()?;
-        if let Ok(result_path) = VisibleCycleContext::result_path() {
-            if let Err(error) = std::fs::remove_file(&result_path)
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                logging::warn(&format!("Cannot remove ambient cycle result: {error}"));
-            }
+        if let Ok(result_path) = VisibleCycleContext::result_path()
+            && let Err(error) = std::fs::remove_file(&result_path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            logging::warn(&format!("Cannot remove ambient cycle result: {error}"));
         }
         logging::info("Ambient visible: spawning kitty with jcode TUI");
         match launch_visible() {

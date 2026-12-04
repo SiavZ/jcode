@@ -166,10 +166,10 @@ pub(super) async fn init_provider_with_model_policy(
             let model = crate::provider::activation::apply_azure_openai_runtime()?;
             init_notice("Using Azure OpenAI as the initial provider (use /model to switch)");
             let multi = provider::MultiProvider::new_fast();
-            if let Some(model) = model {
-                if let Err(error) = multi.set_model(&model) {
-                    crate::logging::warn(&format!("Could not select initial model: {error}"));
-                }
+            if let Some(model) = model
+                && let Err(error) = multi.set_model(&model)
+            {
+                crate::logging::warn(&format!("Could not select initial model: {error}"));
             }
             Arc::new(multi)
         }

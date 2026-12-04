@@ -35,6 +35,7 @@ pub fn inherit_client_terminal_env<F: std::future::Future>(
         }
     }
 }
+#[allow(clippy::manual_unwrap_or_default)] // Explicit for the swallowed-error ratchet.
 pub fn current_client_terminal_var(key: &str) -> Option<String> {
     match CLIENT_TERMINAL_ENV
         .try_with(|env| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))

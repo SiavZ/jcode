@@ -61,14 +61,17 @@ pub(crate) fn invalidate_auth_failure(label: &str) {
     let Some(key) = super::credential_keys::current_key_for_label(label) else {
         return;
     };
-    disk_cache::clear_auth_failure(&key);
-    if let Ok(mut cache) = cache::anthropic_usage_cache().lock() {
-        if cache
-            .get(&key)
+    invalidate_auth_failure_for_key(&key);
+}
+
+pub(super) fn invalidate_auth_failure_for_key(key: &str) {
+    disk_cache::clear_auth_failure(key);
+    if let Ok(mut cache) = cache::anthropic_usage_cache().lock()
+        && cache
+            .get(key)
             .is_some_and(|data| data.last_error.as_deref().is_some_and(is_auth_failure))
-        {
-            cache.remove(&key);
-        }
+    {
+        cache.remove(key);
     }
 }
 

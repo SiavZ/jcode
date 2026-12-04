@@ -302,12 +302,11 @@ impl App {
         };
         if login.success {
             if self.is_remote && !matches!(activation, Activation::Confirmed) {
-                if matches!(activation, Activation::Waiting) {
-                    if let Some(PendingLogin::ClaudeCli { activation, .. }) =
+                if matches!(activation, Activation::Waiting)
+                    && let Some(PendingLogin::ClaudeCli { activation, .. }) =
                         &mut self.pending_login
-                    {
-                        *activation = Activation::ApplyQueued;
-                    }
+                {
+                    *activation = Activation::ApplyQueued;
                 }
                 return false;
             }

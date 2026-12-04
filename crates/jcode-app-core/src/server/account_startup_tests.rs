@@ -87,7 +87,6 @@ struct Api {
     mode: StdMutex<CredentialMode>,
     pins: StdMutex<Pins>,
     model: StdMutex<String>,
-    route: StdMutex<Option<String>>,
 }
 impl Api {
     fn new(family: Family, mode: CredentialMode) -> Self {
@@ -98,7 +97,6 @@ impl Api {
             mode: StdMutex::new(mode),
             pins: Default::default(),
             model: StdMutex::new("initial".into()),
-            route: Default::default(),
         }
     }
 }
@@ -127,6 +125,8 @@ impl Provider for Api {
         self.model.lock().unwrap().clone()
     }
     fn set_model(&self, model: &str) -> Result<()> {
+        // Like production auth routes, the route selects credentials; it is not an OpenRouter-style
+        // explicit provider pin, so `provider_model()` stays the bare model.
         let model = if let Some((route, model)) = model.split_once(':') {
             if route.contains("-oauth") || route.contains("-api") {
                 *self.mode.lock().unwrap() = if route.contains("-oauth") {
@@ -134,7 +134,6 @@ impl Provider for Api {
                 } else {
                     CredentialMode::ApiKey
                 };
-                *self.route.lock().unwrap() = Some(route.into());
                 model
             } else {
                 model
@@ -194,12 +193,6 @@ impl Provider for Api {
     fn set_route_selection(&self, selection: &crate::provider::RouteSelection) -> Result<()> {
         self.set_model(&selection.routed_model_spec())
     }
-    fn explicit_provider_pin_for_current_model(&self) -> Option<String> {
-        if self.cli_on_claude_pin {
-            return None;
-        }
-        self.route.lock().unwrap().clone()
-    }
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self {
             family: self.family,
@@ -208,7 +201,6 @@ impl Provider for Api {
             mode: StdMutex::new(self.credential_mode()),
             pins: StdMutex::new(self.pins.lock().unwrap().clone()),
             model: StdMutex::new(self.model()),
-            route: StdMutex::new(self.route.lock().unwrap().clone()),
         })
     }
 }

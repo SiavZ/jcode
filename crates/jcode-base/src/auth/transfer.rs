@@ -1093,6 +1093,13 @@ fn import_cloud_inner(
             for key in optional_fields {
                 object.remove(*key);
             }
+            if object
+                .get("record_id")
+                .and_then(serde_json::Value::as_str)
+                .is_none()
+            {
+                object.insert("record_id".into(), uuid::Uuid::new_v4().to_string().into());
+            }
             object.extend(
                 envelope
                     .credential

@@ -233,6 +233,7 @@ pub(crate) fn commit(
 
 /// Replace `child`'s roots with the parent roots named in `subset`, at no more
 /// than the requested and parent access. Unknown paths are dropped.
+#[allow(clippy::unwrap_or_default)] // Explicit for the swallowed-error ratchet.
 pub(crate) fn inherit(parent: &str, child: &str, subset: &[(PathBuf, RootAccess)]) -> u64 {
     let mut roots = ROOTS.write().unwrap_or_else(|e| e.into_inner());
     let entries: Vec<RootEntry> = roots

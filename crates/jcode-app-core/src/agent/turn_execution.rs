@@ -39,7 +39,8 @@ impl Agent {
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("usage_limit_resume");
-        let result = self.run_turn_streaming_mpsc(event_tx).await;
+        // Keep the streaming loop off enclosing resume/publication future stacks.
+        let result = Box::pin(self.run_turn_streaming_mpsc(event_tx)).await;
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }
@@ -281,7 +282,7 @@ impl Agent {
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("chat");
-        let result = self.run_turn_streaming_mpsc(event_tx).await;
+        let result = Box::pin(self.run_turn_streaming_mpsc(event_tx)).await;
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }

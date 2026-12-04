@@ -522,15 +522,9 @@ async fn ensure_client_swarm_member(
 }
 
 pub(super) use super::subscribe_working_dir::{
-    effective_subscribe_working_dir, subscribe_working_dir_replacement,
+    effective_subscribe_working_dir, log_ignored_subscribe_working_dir, rebind_mcp_dir,
+    subscribe_working_dir_replacement,
 };
-
-fn log_ignored_subscribe_working_dir(session_id: &str, current: &str, reported: &str) {
-    crate::logging::warn(&format!(
-        "Ignoring subscribe working_dir {} for session {}: it is the home directory while the session is already bound to {} (issue #481)",
-        reported, session_id, current
-    ));
-}
 
 fn apply_or_defer_subscribe_working_dir(
     agent: &Arc<Mutex<Agent>>,
@@ -1524,7 +1518,14 @@ pub(super) async fn handle_resume_session(
             ),
         )
         .await;
-        // Live attachments retain the session's manager and user disconnect state.
+        rebind_mcp_dir(
+            registry,
+            working_dir_override,
+            client_event_tx,
+            mcp_pool,
+            &session_id,
+        )
+        .await;
         spawn_model_prefetch_update(Arc::clone(provider), Arc::clone(live_target_agent));
         crate::logging::event_info(
             "SESSION_LIFECYCLE",

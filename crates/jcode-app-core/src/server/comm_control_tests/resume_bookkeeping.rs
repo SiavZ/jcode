@@ -1,5 +1,34 @@
 // Actual assigned-task runner regression: stall bookkeeping after the resume
 // finishes, then attempt the reservation a concurrent successor would need.
+#[tokio::test]
+async fn streaming_turn_entry_futures_fit_the_default_runtime_stack_budget() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = test_agent().await.lock_owned().await;
+    let lease = agent.claim_server_turn().unwrap();
+    let (events, _receiver) = mpsc::unbounded_channel();
+    let initial = agent.run_reserved_streaming_mpsc(
+        &lease,
+        "fixture",
+        Vec::new(),
+        None,
+        events.clone(),
+        None,
+    );
+    let initial_bytes = std::mem::size_of_val(&initial);
+    drop(initial);
+    let resumed = agent.resume_reserved_turn_streaming_mpsc(&lease, None, events);
+    let resumed_bytes = std::mem::size_of_val(&resumed);
+    drop(resumed);
+    // Entry futures nest inside publication, failover and cancellation wrappers.
+    for (name, bytes) in [("initial", initial_bytes), ("resumed", resumed_bytes)] {
+        println!("Streaming {name} entry future: {bytes} bytes");
+        assert!(
+            bytes <= 64 * 1024,
+            "Streaming {name} entry grew to {bytes} bytes"
+        );
+    }
+}
+
 #[derive(Clone)]
 struct GatedBookkeepingResumeProvider {
     first: LimitedOnceProvider,

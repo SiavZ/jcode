@@ -106,10 +106,7 @@ impl ToolHandoff {
     }
 
     pub fn current_owner() -> Option<Arc<Self>> {
-        match TOOL_HANDOFF.try_with(Arc::clone) {
-            Ok(owner) => Some(owner),
-            Err(_) => None,
-        }
+        TOOL_HANDOFF.try_with(Arc::clone).ok()
     }
 
     pub fn request_signal(&self) -> jcode_agent_runtime::InterruptSignal {

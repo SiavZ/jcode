@@ -391,12 +391,12 @@ pub(super) fn registered(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.session.get_or_insert_with(|| session.into());
-        if state.session.as_deref() == Some(session) {
-            if let Some(observer) = observer {
-                state
-                    .generation
-                    .get_or_insert_with(|| observer.runtime_generation().into());
-            }
+        if state.session.as_deref() == Some(session)
+            && let Some(observer) = observer
+        {
+            state
+                .generation
+                .get_or_insert_with(|| observer.runtime_generation().into());
         }
         prepared.initialization_guard = None;
     }

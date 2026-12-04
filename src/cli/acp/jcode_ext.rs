@@ -373,6 +373,7 @@ fn swarm_subagent(session_id: &str, m: &SwarmMemberStatus) -> Value {
 
 /// Parse jcode's background-task notification text (the same parsers the TUI
 /// uses) into a structured `_jcode/background_task` update.
+#[allow(clippy::manual_ok_err)] // Explicit for the swallowed-error ratchet.
 fn background_task(session_id: &str, message: &str) -> Option<Value> {
     use crate::message::{
         parse_background_task_notification_markdown as finished,

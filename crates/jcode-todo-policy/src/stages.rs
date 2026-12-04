@@ -393,10 +393,11 @@ pub fn merge_native_todo_write(
         else {
             continue;
         };
-        let status = match entry.get("status").and_then(serde_json::Value::as_str) {
-            Some(status @ ("in_progress" | "completed")) => status,
-            _ => "pending",
-        };
+        let status = entry
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .filter(|status| matches!(*status, "in_progress" | "completed"))
+            .unwrap_or("pending");
         if let Some(todo) = merged.iter_mut().find(|todo| todo.content == content) {
             todo.status = status.to_string();
             continue;

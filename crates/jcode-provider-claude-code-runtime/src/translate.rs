@@ -694,6 +694,7 @@ impl Translator {
                     .collect()
             })
             .unwrap_or_default();
+        #[allow(clippy::unwrap_or_default)] // Explicit for the swallowed-error ratchet.
         let result_text = str_field(line, "result").unwrap_or_else(String::new);
 
         if self.auth_failed || api_status == Some(401) {

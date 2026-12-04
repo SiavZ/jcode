@@ -108,6 +108,7 @@ pub(super) fn error(
 
 /// Shared admission: closed descriptor set, trusted scope/caller, protocol
 /// validation against trusted capabilities and no idempotency promise.
+#[allow(clippy::result_large_err)] // The outcome is the wire reply; boxing only moves it.
 pub(super) fn admit(
     invocation: &CommandInvocation,
     descriptors: Vec<CommandDescriptor>,
@@ -251,6 +252,7 @@ pub struct PreparedExport {
     file_name: Option<String>,
 }
 
+#[allow(clippy::result_large_err)] // The outcome is the wire reply; boxing only moves it.
 pub fn prepare_export(
     session: &Session,
     invocation: &CommandInvocation,

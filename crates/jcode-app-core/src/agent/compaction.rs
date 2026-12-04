@@ -96,10 +96,7 @@ impl Agent {
                     format!(
                         "{}\n\n⚠ **Cannot compact:** {}",
                         status(&detail["budget"]),
-                        match detail["reason"].as_str() {
-                            Some(reason) => reason,
-                            None => "unknown reason",
-                        }
+                        detail["reason"].as_str().unwrap_or("unknown reason")
                     ),
                     false,
                 ),

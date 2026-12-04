@@ -6,10 +6,10 @@ use anyhow::Context;
 impl App {
     pub(in crate::tui::app) fn reconnect_claude_cli_login(&mut self) {
         self.claude_cli_controls.cancel_requests.clear();
-        if let Some(PendingLogin::ClaudeCli { activation, .. }) = &mut self.pending_login {
-            if !matches!(activation, Activation::CaptureQueued) {
-                *activation = Activation::ResumeQueued;
-            }
+        if let Some(PendingLogin::ClaudeCli { activation, .. }) = &mut self.pending_login
+            && !matches!(activation, Activation::CaptureQueued)
+        {
+            *activation = Activation::ResumeQueued;
         }
     }
     pub(in crate::tui::app) fn claude_cli_activation_pending(&self) -> bool {

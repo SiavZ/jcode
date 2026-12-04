@@ -1,6 +1,7 @@
 //! Purpose: Attach a runtime connection only after its startup account receipt is confirmed.
 use super::*;
 impl RemoteConnection {
+    #[allow(clippy::too_many_arguments)]
     pub async fn connect_with_startup_profile(
         resume_session: Option<&str>,
         client_instance_id: Option<&str>,

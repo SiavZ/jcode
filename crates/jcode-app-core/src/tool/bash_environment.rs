@@ -33,12 +33,12 @@ impl ProcessGroupKillGuard {
 #[cfg(unix)]
 impl Drop for ProcessGroupKillGuard {
     fn drop(&mut self) {
-        if let Some(pid) = self.pid {
-            if let Err(error) = crate::platform::signal_detached_process_group(pid, libc::SIGKILL) {
-                crate::logging::debug(&format!(
-                    "Cannot terminate dropped background process group: {error}"
-                ));
-            }
+        if let Some(pid) = self.pid
+            && let Err(error) = crate::platform::signal_detached_process_group(pid, libc::SIGKILL)
+        {
+            crate::logging::debug(&format!(
+                "Cannot terminate dropped background process group: {error}"
+            ));
         }
     }
 }

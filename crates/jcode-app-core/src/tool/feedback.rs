@@ -20,6 +20,7 @@ pub mod report;
 const MAX_SUMMARY_CHARS: usize = 240;
 const MAX_DETAILS_CHARS: usize = 1500;
 
+#[derive(Default)]
 pub struct MaintainerFeedbackTool;
 
 impl MaintainerFeedbackTool {

@@ -173,7 +173,7 @@ fn retained_scoped_usage_error_carries_the_recovery_cursor_into_its_hold() {
         },
         &mut remote,
     );
-    let resets_at = chrono::Utc::now().timestamp() + 3600;
+    let resets_at = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
     app.handle_server_event(
         ServerEvent::TurnEvent {
             identity,
@@ -183,7 +183,7 @@ fn retained_scoped_usage_error_carries_the_recovery_cursor_into_its_hold() {
             }),
             event: Box::new(ServerEvent::Error {
                 id: 12,
-                message: format!("usage_limit_reached [account-usage-limit resets_at={resets_at}]"),
+                message: format!("Usage limit reached: {{\"resets_at\":\"{resets_at}\"}}"),
                 retry_after_secs: Some(1),
                 server_resumes: false,
             }),

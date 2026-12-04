@@ -28,15 +28,25 @@ pub(crate) fn update_anthropic_usage_credentials_with_active<'a>(
         active,
         selected_key: None,
     };
-    {
+    let retired = {
         let mut current = CREDENTIALS
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if current.keys == next.keys && current.active == next.active {
             return;
         }
+        let retired = current
+            .keys
+            .values()
+            .filter(|key| !next.keys.values().any(|next| next == *key))
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
         *current = next;
         GENERATION.fetch_add(1, Ordering::SeqCst);
+        retired
+    };
+    for key in retired {
+        super::anthropic_response::invalidate_auth_failure_for_key(&key);
     }
     invalidate_active();
 }
@@ -69,6 +79,18 @@ pub(super) fn current_key_for_label(label: &str) -> Option<String> {
         return None;
     };
     current.keys.get(label).cloned()
+}
+
+pub(super) fn labels_for_key(key: &str) -> Vec<String> {
+    let Ok(current) = CREDENTIALS.try_read() else {
+        return Vec::new();
+    };
+    current
+        .keys
+        .iter()
+        .filter(|(_, current)| current.as_str() == key)
+        .map(|(label, _)| label.clone())
+        .collect()
 }
 
 /// The same credential shares one cache across labels, imports and renames.

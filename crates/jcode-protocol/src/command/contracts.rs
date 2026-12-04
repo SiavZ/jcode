@@ -318,6 +318,7 @@ pub struct OperationEvent {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // Wire DTO; one event per message, never stored in bulk.
 pub enum OperationEventBody {
     Progress {
         completed: u64,

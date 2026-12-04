@@ -342,12 +342,7 @@ async fn fetch_anthropic_usage_data_uncached(
         last_error: None,
     };
 
-    if let Some((label, _)) = cache_key
-        .strip_prefix("label:")
-        .and_then(|key| key.rsplit_once(':'))
-        && auth::claude::load_credentials_for_account(label).is_ok_and(|credentials| {
-            anthropic_usage_cache_key(&credentials.access_token, Some(label)) == cache_key
-        })
+    if anthropic_usage_cache_key(&access_token, None) == cache_key
         && quota_known
         && !usage.is_stale()
         && [usage.five_hour, usage.seven_day]
@@ -356,7 +351,21 @@ async fn fetch_anthropic_usage_data_uncached(
             .chain(usage.model_scoped.iter().map(|window| window.utilization))
             .all(|ratio| ratio.is_finite() && (0.0..0.99).contains(&ratio))
     {
-        recovery::record_available("claude", label, probe_started);
+        let recovered = (|| -> Result<()> {
+            let _lock =
+                auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+            for account in auth::claude::list_accounts()? {
+                if account.access == access_token {
+                    recovery::record_available("claude", &account.label, probe_started);
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = recovered {
+            crate::logging::debug(&format!(
+                "Could not reconcile Claude quota recovery: {error:#}"
+            ));
+        }
     }
     let usage = disk_cache::store_success_with_reset_status(&cache_key, &usage, Some(reset_status));
     store_anthropic_usage(cache_key, usage.clone());

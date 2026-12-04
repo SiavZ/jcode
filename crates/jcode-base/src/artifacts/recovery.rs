@@ -65,7 +65,7 @@ impl Repository {
             }
             let aged = SystemTime::now()
                 .duration_since(meta.modified()?)
-                .map_or(Duration::ZERO, |age| age)
+                .unwrap_or(Duration::ZERO)
                 >= Duration::from_secs(86400);
             if reclaim
                 && aged

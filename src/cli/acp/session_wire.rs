@@ -225,7 +225,7 @@ impl DaemonSession {
         }
         let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
-        let n = reader.read_until(b'\n', &mut *line).await?;
+        let n = reader.read_until(b'\n', &mut line).await?;
         // A frame cut short by EOF: the daemon died mid-write.
         if n == 0 || line.last() != Some(&b'\n') {
             line.clear();

@@ -256,14 +256,17 @@ pub(super) fn fresh(key: &str) -> Option<UsageData> {
 }
 
 /// Cold-start routing can reuse a dated last-good quota even after the polling
-/// deadline expired. Never import token scopes or error-only zero placeholders.
+/// deadline expired. Fingerprints must belong to a currently saved account;
+/// unrecognized credentials and error-only zero placeholders stay excluded.
 /// The caller runs outside rendering and only fills missing in-memory entries.
 pub(super) fn saved_account_last_good() -> HashMap<String, UsageData> {
     load()
         .into_iter()
         .filter_map(|(key, entry)| {
-            let label = key.strip_prefix("label:")?;
-            if label.trim().is_empty() || label == "default" {
+            let legacy_label = key
+                .strip_prefix("label:")
+                .is_some_and(|label| !label.trim().is_empty() && label != "default");
+            if !legacy_label && super::credential_keys::labels_for_key(&key).is_empty() {
                 return None;
             }
             let good = entry.last_good.as_ref()?;

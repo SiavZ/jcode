@@ -52,6 +52,7 @@ mod tests {
             cache: std::mem::take(&mut *cache.lock().unwrap()),
         };
         crate::env::set_var("JCODE_HOME", home.path());
+        accessors::current_anthropic_usage_key();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

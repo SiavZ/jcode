@@ -227,10 +227,6 @@ impl McpManager {
 
     /// Connect to all configured servers.
     /// Shared servers go to the pool, non-shared are spawned per-session.
-    #[expect(
-        clippy::collapsible_if,
-        reason = "MCP connect flow keeps shared-pool and owned-server paths explicit"
-    )]
     pub async fn connect_all(&self) -> Result<(usize, Vec<(String, String)>)> {
         let attempts = self
             .config

@@ -34,20 +34,19 @@ pub(in crate::server) async fn handle_replace_session_account_identity(
         return;
     };
     let expected = crate::provider::AccountPin::new(label.clone(), old_identity);
-    let replacement = crate::provider::AccountPin::new(label, new_identity);
     let apply = move |agent_guard: &mut Agent,
                       client_event_tx: &mpsc::UnboundedSender<ServerEvent>| {
         // Re-check the saved store at execution time (this closure may run
         // deferred): if another replacement has since won, the new identity is
-        // no longer stored and the migration is a no-op.
-        let replacement_still_stored =
-            crate::session_accounts::pin_for_label(kind, &replacement.label)
-                .map(|stored| stored == replacement)
-                .unwrap_or(false);
-        if !replacement_still_stored {
-            let _ = client_event_tx.send(ServerEvent::Done { id });
-            return;
-        }
+        // no longer stored and the migration is a no-op. The stored pin also
+        // carries the replacement's record id, which the wire request lacks.
+        let replacement = match crate::session_accounts::pin_for_label(kind, &label) {
+            Ok(stored) if stored.label == label && stored.identity == new_identity => stored,
+            _ => {
+                let _ = client_event_tx.send(ServerEvent::Done { id });
+                return;
+            }
+        };
         match agent_guard.replace_account_pin_identity(kind, &expected, &replacement) {
             Ok(changed) => {
                 if changed && supports_session_accounts {

@@ -198,17 +198,16 @@ impl AcpRuntime {
                 .cloned();
             permission::route_approvals_for_prompt(current.as_deref().unwrap_or(&session), false)
                 .await;
-            if let Err(error) = result {
-                if let Err(error) = runtime
+            if let Err(error) = result
+                && let Err(error) = runtime
                     .write_error_value(
                         id,
                         JSONRPC_INTERNAL_ERROR,
                         format!("Prompt failed: {error:#}"),
                     )
                     .await
-                {
-                    crate::logging::warn(&format!("Failed to report ACP prompt error: {error:#}"));
-                }
+            {
+                crate::logging::warn(&format!("Failed to report ACP prompt error: {error:#}"));
             }
         });
         Ok(())
@@ -304,18 +303,18 @@ impl AcpRuntime {
             }
         };
         let session = self.sessions.lock().await.get(&session_id).cloned();
-        if let Some(session) = session {
-            if session.prompt_running.load(Ordering::SeqCst) {
-                session.cancel_requested.store(true, Ordering::SeqCst);
-                session.cancel_notify.notify_waiters();
-                // A queued prompt has not reached the daemon; its own turn runs on.
-                if !session.prompt_queued.load(Ordering::SeqCst) {
-                    let id = session.next_id();
-                    if let Err(error) = session.send(&Request::Cancel { id }).await {
-                        crate::logging::debug(&format!(
-                            "ACP cancel was not delivered to the daemon: {error:#}"
-                        ));
-                    }
+        if let Some(session) = session
+            && session.prompt_running.load(Ordering::SeqCst)
+        {
+            session.cancel_requested.store(true, Ordering::SeqCst);
+            session.cancel_notify.notify_waiters();
+            // A queued prompt has not reached the daemon; its own turn runs on.
+            if !session.prompt_queued.load(Ordering::SeqCst) {
+                let id = session.next_id();
+                if let Err(error) = session.send(&Request::Cancel { id }).await {
+                    crate::logging::debug(&format!(
+                        "ACP cancel was not delivered to the daemon: {error:#}"
+                    ));
                 }
             }
         }

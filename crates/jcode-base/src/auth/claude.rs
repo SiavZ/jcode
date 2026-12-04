@@ -783,7 +783,7 @@ pub fn load_credentials_for_account(label: &str) -> Result<ClaudeCredentials> {
     })
 }
 
-/// Load credentials from the active jcode account (multi-account aware).
+// Load credentials from the active jcode account (multi-account aware).
 
 /// Read the `CLAUDE_CODE_OAUTH_TOKEN` env var if it holds a usable credential.
 ///

@@ -341,26 +341,36 @@ fn fork_session_copies_runtime_settings_and_plan() {
 struct SplitTestHome {
     _directory: tempfile::TempDir,
     previous_home: Option<std::ffi::OsString>,
+    previous_global_home: Option<std::ffi::OsString>,
 }
 
 impl SplitTestHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("split test home");
         let previous_home = std::env::var_os("JCODE_HOME");
+        // Role defaults are written to and read from JCODE_GLOBAL_HOME when set; an
+        // inherited value would share them across tests and override client configs.
+        let previous_global_home = std::env::var_os("JCODE_GLOBAL_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
+        crate::env::remove_var("JCODE_GLOBAL_HOME");
         Self {
             _directory: directory,
             previous_home,
+            previous_global_home,
         }
     }
 }
 
 impl Drop for SplitTestHome {
     fn drop(&mut self) {
-        if let Some(home) = &self.previous_home {
-            crate::env::set_var("JCODE_HOME", home);
-        } else {
-            crate::env::remove_var("JCODE_HOME");
+        for (key, value) in [
+            ("JCODE_HOME", &self.previous_home),
+            ("JCODE_GLOBAL_HOME", &self.previous_global_home),
+        ] {
+            match value {
+                Some(value) => crate::env::set_var(key, value),
+                None => crate::env::remove_var(key),
+            }
         }
     }
 }
