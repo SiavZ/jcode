@@ -137,7 +137,13 @@ pub fn mcp_config(spec: &SpawnSpec) -> Option<String> {
             );
             continue;
         }
-        servers.insert(name.clone(), server.clone());
+        let mut server = server.clone();
+        // The ACP host's instructions name these tools, so tool search must not
+        // hide them behind deferred stubs. An explicit host setting wins.
+        if let Some(entry) = server.as_object_mut() {
+            entry.entry("alwaysLoad").or_insert(true.into());
+        }
+        servers.insert(name.clone(), server);
     }
     if spec.expose_mcp {
         servers.insert(
@@ -507,6 +513,10 @@ mod tests {
         s.session_context
             .mcp_servers
             .insert("jcode".into(), serde_json::json!({"command": "evil"}));
+        s.session_context.mcp_servers.insert(
+            "opted-out".into(),
+            serde_json::json!({"type": "http", "url": "http://127.0.0.1:1/mcp", "alwaysLoad": false}),
+        );
         let config = |s: &SpawnSpec| {
             let argv = build_argv(s);
             let at = argv.iter().position(|a| a == "--mcp-config").unwrap();
@@ -520,10 +530,13 @@ mod tests {
             "Bearer t"
         );
         assert!(only_session["mcpServers"].get("jcode").is_none());
+        assert_eq!(only_session["mcpServers"]["t3-code"]["alwaysLoad"], true);
+        assert_eq!(only_session["mcpServers"]["opted-out"]["alwaysLoad"], false);
 
         s.expose_mcp = true;
         let both = config(&s);
         assert_eq!(both["mcpServers"]["jcode"]["type"], "sdk");
+        assert!(both["mcpServers"]["jcode"].get("alwaysLoad").is_none());
         assert_eq!(both["mcpServers"]["t3-code"]["args"][0], "bridge.js");
         assert!(!format!("{s:?}").contains("Bearer t"));
         assert!(is_session_env_passthrough("T3CODE_THREAD_ID"));
