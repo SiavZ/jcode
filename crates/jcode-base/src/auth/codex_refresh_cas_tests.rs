@@ -23,6 +23,7 @@ impl Drop for HomeGuard {
 
 fn account() -> OpenAiAccount {
     OpenAiAccount {
+        record_id: None,
         label: "work".into(),
         access_token: "old-access".into(),
         refresh_token: "old-refresh".into(),
@@ -44,9 +45,12 @@ fn response() -> OAuthTokens {
 }
 
 fn snapshot(account: &OpenAiAccount) -> RefreshAccount {
+    let (workspace, email) = identity_claims(account);
     RefreshAccount {
         refresh_token: account.refresh_token.clone(),
-        identity: account_identity(account),
+        record_id: account.record_id.clone(),
+        workspace,
+        email,
     }
 }
 
@@ -204,7 +208,8 @@ fn refresh_cas_sidecar_lock_coordinates_cross_process_replacement() {
     }
     // The child has verified exclusion while a refresh transaction owns the lock.
     let mut auth = load_auth_file_unlocked().unwrap();
-    apply_refresh(&mut auth, &snapshot(&account()), &response()).unwrap();
+    let expected = snapshot(&auth.openai_accounts[0]);
+    apply_refresh(&mut auth, &expected, &response()).unwrap();
     save_auth_file_unlocked(&auth).unwrap();
     drop(lock);
     assert!(child.wait().unwrap().success());
@@ -214,4 +219,51 @@ fn refresh_cas_sidecar_lock_coordinates_cross_process_replacement() {
         auth.openai_accounts[0].account_id.as_deref(),
         Some("workspace-replacement")
     );
+}
+
+#[test]
+fn refresh_cas_accepts_profile_enrichment_but_rejects_conflicting_known_claims() {
+    let mut original = account();
+    original.account_id = None;
+    original.email = None;
+    original.id_token = None;
+    let expected = snapshot(&original);
+    original.account_id = Some("newly-discovered-workspace".into());
+    original.email = Some("hydrated@example.invalid".into());
+    let mut auth = JcodeOpenAiAuthFile {
+        openai_accounts: vec![original],
+        active_openai_account: None,
+    };
+    apply_refresh(&mut auth, &expected, &response()).unwrap();
+    assert_eq!(
+        auth.openai_accounts[0].email.as_deref(),
+        Some("hydrated@example.invalid")
+    );
+    assert_eq!(
+        auth.openai_accounts[0].account_id.as_deref(),
+        Some("newly-discovered-workspace")
+    );
+
+    let mut original = account();
+    original.account_id = None;
+    original.id_token = None;
+    let expected = snapshot(&original);
+    original.account_id = Some("newly-discovered-workspace".into());
+    auth.openai_accounts = vec![original];
+    apply_refresh(&mut auth, &expected, &response()).unwrap();
+
+    let expected = snapshot(&account());
+    auth.openai_accounts = vec![account()];
+    auth.openai_accounts[0].email = Some("updated-address@example.invalid".into());
+    apply_refresh(&mut auth, &expected, &response()).unwrap();
+
+    let mut original = account();
+    original.account_id = None;
+    original.id_token = None;
+    let expected = snapshot(&original);
+    original.email = Some("conflicting@example.invalid".into());
+    auth.openai_accounts = vec![original];
+    let before = serde_json::to_vec(&auth).unwrap();
+    assert!(apply_refresh(&mut auth, &expected, &response()).is_err());
+    assert_eq!(serde_json::to_vec(&auth).unwrap(), before);
 }

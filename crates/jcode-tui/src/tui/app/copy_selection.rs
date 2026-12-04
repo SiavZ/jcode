@@ -475,7 +475,9 @@ impl App {
             return false;
         }
         if pane == crate::tui::CopySelectionPane::Input {
-            return self.step_copy_selection_scroll(pane, upward);
+            let changed = self.step_copy_selection_scroll(pane, upward);
+            self.mirror_input_copy_selection(MouseEventKind::Drag(MouseButton::Left));
+            return changed;
         }
         // Extend the selection to the current edge line, then scroll once more.
         if let Some(point) = crate::tui::ui::copy_pane_autoscroll_edge_point(pane, upward) {

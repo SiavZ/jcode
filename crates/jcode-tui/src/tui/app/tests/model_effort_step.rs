@@ -44,8 +44,7 @@ impl Provider for EffortRecordingProvider {
     }
 
     fn set_route_selection(&self, selection: &crate::provider::RouteSelection) -> Result<()> {
-        *self.route.lock().unwrap() =
-            Some(format!("{}:{}", selection.api_method, selection.model));
+        *self.route.lock().unwrap() = Some(format!("{}:{}", selection.api_method, selection.model));
         Ok(())
     }
 
@@ -68,14 +67,21 @@ fn effort_command_unknown_default_bar_uses_highest_reasoning_rung() {
     let _guard = crate::storage::lock_test_env();
     let mut app = create_test_app();
     app.provider = Arc::new(EffortRecordingProvider::default());
-    assert!(super::model_context::handle_model_command(&mut app, "/effort default"));
-    assert_eq!(app.status_notice.as_ref().map(|(text, _)| text.as_str()),
-        Some(format!("Effort: default {}", super::helpers::effort_bar(2, 5)).as_str()));
+    assert!(super::model_context::handle_model_command(
+        &mut app,
+        "/effort default"
+    ));
+    assert_eq!(
+        app.status_notice.as_ref().map(|(text, _)| text.as_str()),
+        Some(format!("Effort: default {}", super::helpers::effort_bar(2, 5)).as_str())
+    );
 }
 
 fn selected_row_name(app: &App) -> String {
     let picker = app.inline_interactive_state.as_ref().expect("picker open");
-    picker.entries[picker.filtered[picker.selected]].name.clone()
+    picker.entries[picker.filtered[picker.selected]]
+        .name
+        .clone()
 }
 
 /// Select the row for `model` reached through `api_method`.
@@ -183,10 +189,7 @@ fn effort_step_enter_on_effort_model_opens_levels_without_switching() {
     );
     let picker = app.inline_interactive_state.as_ref().unwrap();
     assert!(
-        picker
-            .entries
-            .iter()
-            .all(|entry| entry.effort.is_some()),
+        picker.entries.iter().all(|entry| entry.effort.is_some()),
         "every level row carries its effort"
     );
 }
@@ -315,14 +318,22 @@ fn effort_step_preselects_current_effort_for_the_current_model() {
         app.open_model_picker();
         select_model_row(&mut app, "gpt-5.2", "openai-oauth");
         press(&mut app, KeyCode::Enter);
-        assert_eq!(selected_row_name(&app), "low", "current model keeps its level");
+        assert_eq!(
+            selected_row_name(&app),
+            "low",
+            "current model keeps its level"
+        );
 
         press(&mut app, KeyCode::Esc);
         select_model_row(&mut app, "claude-opus-4-8", "claude-oauth");
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             selected_row_name(&app),
-            crate::config::Config::load().provider.anthropic_reasoning_effort.as_deref().unwrap_or("high"),
+            crate::config::Config::load()
+                .provider
+                .anthropic_reasoning_effort
+                .as_deref()
+                .unwrap_or("high"),
             "another family starts on its configured default"
         );
 
@@ -372,7 +383,10 @@ fn effort_step_old_effort_keyed_favorites_and_usage_match_the_model_row() {
             .iter()
             .find(|entry| entry.name == "gpt-5.5")
             .expect("gpt-5.5 row");
-        assert!(row.is_favorite, "the old effort-keyed favorite marks the row");
+        assert!(
+            row.is_favorite,
+            "the old effort-keyed favorite marks the row"
+        );
         assert_eq!(row.usage_score, 350, "picks at every level count");
     });
 }
@@ -395,7 +409,10 @@ fn effort_step_save_default_saves_model_and_chosen_level() {
         );
         press(&mut app, KeyCode::Esc);
         assert!(
-            crate::config::Config::load().provider.default_model.is_none(),
+            crate::config::Config::load()
+                .provider
+                .default_model
+                .is_none(),
             "Esc saves nothing"
         );
 
@@ -419,7 +436,10 @@ fn effort_step_save_default_saves_model_and_chosen_level() {
             .expect("back in the model list");
         assert!(picker.effort_step.is_none());
         assert!(picker.entries[picker.filtered[picker.selected]].is_default);
-        assert!(app.pending_route_selection.is_none(), "saving does not switch");
+        assert!(
+            app.pending_route_selection.is_none(),
+            "saving does not switch"
+        );
     });
 }
 
@@ -450,7 +470,11 @@ fn effort_step_other_route_of_the_current_model_uses_the_saved_level() {
 
         select_model_row(&mut app, "gpt-5.2", "openai-oauth");
         press(&mut app, KeyCode::Enter);
-        assert_eq!(selected_row_name(&app), "low", "the active route keeps its level");
+        assert_eq!(
+            selected_row_name(&app),
+            "low",
+            "the active route keeps its level"
+        );
 
         press(&mut app, KeyCode::Esc);
         select_model_row(&mut app, "gpt-5.2", "openai-api-key");
@@ -484,7 +508,9 @@ fn effort_step_confirming_a_level_drops_a_pending_route_load() {
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(Ok(ModelPickerRoutesResult {
             outcome: ModelPickerBuildOutcome::Built {
-                entries: Vec::new(), model_count: 0, routes: app.remote_model_options.clone(),
+                entries: Vec::new(),
+                model_count: 0,
+                routes: app.remote_model_options.clone(),
             },
         }))
         .unwrap();
@@ -503,7 +529,7 @@ fn effort_step_confirming_a_level_drops_a_pending_route_load() {
             &efforts,
         );
         app.pending_model_picker_load = Some(PendingModelPickerLoad {
-store_remote_routes: true,
+            store_remote_routes: true,
             request_id: app.model_picker_load_request_id,
             signature,
             picker_started: std::time::Instant::now(),
@@ -511,11 +537,44 @@ store_remote_routes: true,
         });
 
         press(&mut app, KeyCode::Enter);
-        assert!(app.inline_interactive_state.is_none(), "confirming closes the picker");
+        assert!(
+            app.inline_interactive_state.is_none(),
+            "confirming closes the picker"
+        );
         app.poll_model_picker_load();
         assert!(
             app.inline_interactive_state.is_none(),
             "the finished route load must not reopen the model list"
         );
     });
+}
+
+#[test]
+fn effort_step_catalog_refresh_returns_to_updated_models_without_losing_filter() {
+    let mut app = create_test_app();
+    configure_test_remote_models_with_openai_recommendations(&mut app);
+    app.open_model_picker();
+    select_model_row(&mut app, "gpt-5.5", "openai-oauth");
+    press(&mut app, KeyCode::Enter);
+    app.refresh_open_model_picker_after_catalog_update();
+    let step = app
+        .inline_interactive_state
+        .as_ref()
+        .unwrap()
+        .effort_step
+        .as_ref()
+        .unwrap();
+    let expected_filter = step.parent.filter.clone();
+    assert!(
+        app.inline_interactive_state
+            .as_ref()
+            .unwrap()
+            .effort_step
+            .is_some()
+    );
+    press(&mut app, KeyCode::Esc);
+    let picker = app.inline_interactive_state.as_ref().unwrap();
+    assert!(picker.effort_step.is_none());
+    assert_eq!(picker.filter, expected_filter);
+    assert!(picker.entries.iter().any(|entry| entry.name == "gpt-5.5"));
 }

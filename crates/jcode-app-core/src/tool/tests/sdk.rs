@@ -3,6 +3,7 @@ use crate::protocol::{ServerEvent, SessionToolConfig, SessionToolDefinition};
 
 #[test]
 fn sdk_system_prompt_append_validation_and_disconnect() {
+    let _lock = crate::storage::lock_test_env();
     let session = "sdk-prompt-validation";
     let _cleanup = Cleanup(session.into());
     let (tx, _rx) = mpsc::unbounded_channel();
@@ -328,6 +329,7 @@ async fn sdk_disabled_batch_subcalls_and_cancel_cleanup() {
 
 #[test]
 fn sdk_inheritance_and_deferred_mcp_policy() {
+    let _lock = crate::storage::lock_test_env();
     let session = "sdk-mcp-policy";
     let _cleanup = Cleanup(session.into());
     let (tx, _rx) = mpsc::unbounded_channel();

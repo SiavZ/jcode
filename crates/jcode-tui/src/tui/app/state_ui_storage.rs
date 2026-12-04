@@ -812,6 +812,11 @@ impl App {
     /// Recover the complete user payload before a terminal retry path clears it.
     /// Restoring only `last_submitted_input` loses consumed image attachments.
     pub(super) fn restore_terminal_remote_retry_input(&mut self) {
+        if self.restore_retained_remote_draft() {
+            self.rate_limit_pending_message = None;
+            self.last_submitted_input = None;
+            return;
+        }
         self.log_recovery_event(
             crate::logging::LogLevel::Warn,
             "RECOVERY_RETRY_RESTORE",
@@ -843,6 +848,10 @@ impl App {
     /// "token refresh needed" / auth error). Only restores when the input box is
     /// empty, so we never clobber text the user has already started typing.
     pub(super) fn restore_failed_input_to_box(&mut self) {
+        if self.restore_retained_remote_draft() {
+            self.last_submitted_input = None;
+            return;
+        }
         let Some(prompt) = self.last_submitted_input.take() else {
             return;
         };

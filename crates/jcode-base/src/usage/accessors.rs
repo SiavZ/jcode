@@ -1,168 +1,200 @@
 use super::provider_fetch::fetch_openai_usage_report;
 use super::*;
 
-static USAGE: tokio::sync::OnceCell<Arc<RwLock<UsageData>>> = tokio::sync::OnceCell::const_new();
+#[derive(Default)]
+pub(super) struct ActiveUsage {
+    pub(super) key: Option<String>,
+    pub(super) data: UsageData,
+}
+static USAGE: tokio::sync::OnceCell<Arc<RwLock<ActiveUsage>>> = tokio::sync::OnceCell::const_new();
 static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
-/// Cache key (label plus credential fingerprint) of the login `USAGE` was
-/// fetched for. Lets the request precheck notice that the active Claude login
-/// changed underneath the process-wide snapshot.
-static USAGE_KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-pub(super) fn set_active_usage_key(key: Option<String>) {
-    *USAGE_KEY.lock().unwrap_or_else(|e| e.into_inner()) = key;
-}
-
-/// Follow a token refresh of the login the active snapshot was fetched for.
-pub(super) fn rename_active_usage_key(from: &str, to: &str) {
-    let mut key = USAGE_KEY.lock().unwrap_or_else(|e| e.into_inner());
-    if key.as_deref() == Some(from) {
-        *key = Some(to.to_string());
-    }
-}
-
-/// Usage cache key for whichever Claude login requests would use right now.
-pub(super) fn current_anthropic_usage_key() -> Option<String> {
-    let creds = auth::claude::load_credentials().ok()?;
-    let label =
-        auth::claude::active_account_label().unwrap_or_else(auth::claude::primary_account_label);
-    Some(anthropic_usage_cache_key(&creds.access_token, Some(&label)))
-}
-
-/// Forget the process-wide Claude usage snapshot so the next read refetches
-/// for the login that is active now. Call after any Claude auth change.
 pub fn invalidate_active_anthropic_usage() {
     if let Some(usage) = USAGE.get()
         && let Ok(mut data) = usage.try_write()
     {
-        *data = UsageData::default();
+        *data = ActiveUsage::default();
     }
-    set_active_usage_key(None);
 }
 
-/// True when the active Claude login's 5-hour and weekly windows are both
-/// spent. Used to skip Claude before sending a request, so it must never
-/// judge a new login by the previous login's usage: after a relogin (often
-/// under the same label) or an account switch the stale snapshot is dropped
-/// and a refresh starts instead of rejecting the prompt.
+pub(super) fn current_anthropic_usage_key() -> Option<String> {
+    let Ok(creds) = auth::claude::load_credentials() else {
+        credential_keys::observe_selected_key(None);
+        return None;
+    };
+    let key = anthropic_usage_cache_key(&creds.access_token, None);
+    credential_keys::observe_selected_key(Some(&key));
+    Some(key)
+}
+
+/// Quota prechecks must compare the snapshot with the login used now.
 pub fn active_claude_usage_exhausted_sync() -> bool {
-    let usage = get_sync();
-    if !(usage.five_hour >= 0.99 && usage.seven_day >= 0.99) {
+    let current = current_anthropic_usage_key();
+    let Some(usage) = USAGE.get() else {
         return false;
+    };
+    let Ok(snapshot) = usage.try_read() else {
+        return false;
+    };
+    if current.is_some() && snapshot.key == current {
+        let data = snapshot.data.display_snapshot();
+        return data.five_hour >= 0.99 && data.seven_day >= 0.99;
     }
-    let fetched_for = USAGE_KEY.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if fetched_for.is_some() && fetched_for == current_anthropic_usage_key() {
-        return true;
-    }
+    drop(snapshot);
     invalidate_active_anthropic_usage();
-    if let Some(usage) = USAGE.get() {
-        try_spawn_refresh(usage.clone());
-    }
+    try_spawn_refresh(usage.clone());
     false
 }
 
-#[cfg(test)]
-pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
-    *get_usage().await.write().await = data;
-    set_active_usage_key(key);
-}
-
-pub(super) async fn get_usage() -> Arc<RwLock<UsageData>> {
+pub(super) async fn get_usage() -> Arc<RwLock<ActiveUsage>> {
     USAGE
-        .get_or_init(|| async { Arc::new(RwLock::new(UsageData::default())) })
+        .get_or_init(|| async { Arc::new(RwLock::new(ActiveUsage::default())) })
         .await
         .clone()
 }
 
-/// Fetch usage data from the API, with the cache key it was fetched for.
-async fn fetch_usage() -> Result<(UsageData, String)> {
-    let creds = auth::claude::load_credentials().context("Failed to load Claude credentials")?;
-
-    let now = chrono::Utc::now().timestamp_millis();
-    let active_label = auth::claude::active_account_label();
-    let initial_key = anthropic_usage_cache_key(&creds.access_token, active_label.as_deref());
-    if let Some(data) = cached_or_shared_anthropic_usage(&initial_key) {
-        return Ok((data, initial_key));
-    }
-    let refresh_label = active_label
-        .clone()
-        .unwrap_or_else(auth::claude::primary_account_label);
-    let access_token = if creds.expires_at < now + 300_000 && !creds.refresh_token.is_empty() {
-        match auth::oauth::refresh_claude_tokens_for_account(&creds.refresh_token, &refresh_label)
+/// Both success and failure retain the credential selected before the request.
+async fn fetch_usage(
+    creds: auth::claude::ClaudeCredentials,
+    source: auth::claude::ClaudeRefreshSource,
+    url: &str,
+) -> (String, Result<UsageData>) {
+    fetch_usage_with_credentials(
+        creds,
+        source,
+        |token, source| async move {
+            auth::oauth::refresh_claude_tokens_from_source(&token, &source).await
+        },
+        |access_token, key| async move {
+            flight::fetch(key.clone(), || {
+                fetch_anthropic_usage_data_uncached(access_token, key.clone(), url)
+            })
             .await
-        {
-            Ok(refreshed) => refreshed.access_token,
-            Err(error) if creds.expires_at < now => {
-                return Err(anthropic_response::credential_error(error));
-            }
-            Err(_) => creds.access_token,
-        }
-    } else if creds.expires_at < now {
-        return Err(anthropic_response::credential_error(anyhow::anyhow!(
-            "OAuth token expired"
-        )));
-    } else {
-        creds.access_token
-    };
-
-    let cache_key = anthropic_usage_cache_key(&access_token, active_label.as_deref());
-    let data = fetch_anthropic_usage_data(access_token, cache_key.clone()).await?;
-    Ok((data, cache_key))
+        },
+    )
+    .await
 }
 
-async fn refresh_usage(usage: Arc<RwLock<UsageData>>) {
-    match fetch_usage().await {
-        Ok((new_data, key)) => {
-            let mut data = usage.write().await;
-            // The login may have switched while the fetch was in flight. The
-            // result is already cached under `key`; only publish it as the
-            // active snapshot when that login is still the active one.
-            if current_anthropic_usage_key().as_deref() == Some(key.as_str()) {
-                *data = new_data;
-                set_active_usage_key(Some(key));
+pub(super) async fn fetch_usage_with_credentials<R, RF, P, PF>(
+    creds: auth::claude::ClaudeCredentials,
+    source: auth::claude::ClaudeRefreshSource,
+    refresh: R,
+    probe: P,
+) -> (String, Result<UsageData>)
+where
+    R: FnOnce(String, auth::claude::ClaudeRefreshSource) -> RF,
+    RF: std::future::Future<Output = Result<auth::oauth::OAuthTokens>>,
+    P: FnOnce(String, String) -> PF,
+    PF: std::future::Future<Output = Result<UsageData>>,
+{
+    let active_label = source.account_label().map(str::to_owned);
+    let mut key = anthropic_usage_cache_key(&creds.access_token, active_label.as_deref());
+    let result = async {
+        if let Some(data) = cached_or_shared_anthropic_usage(&key) {
+            return Ok(data);
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let access_token = if creds.expires_at < now + 300_000 && !creds.refresh_token.is_empty() {
+            match refresh(creds.refresh_token, source).await {
+                Ok(refreshed) => refreshed.access_token,
+                Err(error) if creds.expires_at < now => {
+                    return Err(anthropic_response::credential_error(error));
+                }
+                Err(_) => creds.access_token,
+            }
+        } else if creds.expires_at < now {
+            return Err(anthropic_response::credential_error(anyhow::anyhow!(
+                "OAuth token expired"
+            )));
+        } else {
+            creds.access_token
+        };
+        key = anthropic_usage_cache_key(&access_token, active_label.as_deref());
+        probe(access_token, key.clone()).await
+    }
+    .await;
+    (key, result)
+}
+
+async fn refresh_usage(usage: Arc<RwLock<ActiveUsage>>, url: &str) {
+    let (creds, source) = match auth::claude::load_credentials_with_source() {
+        Ok(selected) => selected,
+        Err(error) => {
+            crate::logging::debug(&format!(
+                "Cannot refresh Claude usage without credentials: {error}"
+            ));
+            return;
+        }
+    };
+    let (key, result) = fetch_usage(creds, source, url).await;
+    let mut snapshot = usage.write().await;
+    let current = current_anthropic_usage_key();
+    if current.as_deref() != Some(&key) {
+        return;
+    }
+    match result {
+        Ok(data) => {
+            *snapshot = ActiveUsage {
+                key: Some(key),
+                data,
             }
         }
-        Err(e) => {
-            let err_msg = e.to_string();
-            let mut data = usage.write().await;
-            let is_new_error = data.last_error.as_deref() != Some(&err_msg);
-            data.last_error = Some(err_msg.clone());
-            data.fetched_at = Some(Instant::now());
-            if is_new_error {
-                crate::logging::error(&format!("Usage fetch error: {}", err_msg));
+        Err(error) => {
+            let message = error.to_string();
+            if snapshot.key.as_deref() != Some(&key) {
+                snapshot.data = UsageData::default();
+            }
+            let new_error = snapshot.data.last_error.as_deref() != Some(&message);
+            snapshot.key = Some(key);
+            snapshot.data.last_error = Some(message.clone());
+            snapshot.data.fetched_at = Some(Instant::now());
+            if new_error {
+                crate::logging::error(&format!("Usage fetch error: {message}"));
             }
         }
     }
 }
 
-fn try_spawn_refresh(usage: Arc<RwLock<UsageData>>) {
+struct RefreshFinished;
+impl Drop for RefreshFinished {
+    fn drop(&mut self) {
+        REFRESH_IN_FLIGHT.store(false, Ordering::SeqCst);
+    }
+}
+fn try_spawn_refresh(usage: Arc<RwLock<ActiveUsage>>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
     if REFRESH_IN_FLIGHT
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
         return;
     }
-
-    tokio::spawn(async move {
-        refresh_usage(usage).await;
-        REFRESH_IN_FLIGHT.store(false, Ordering::SeqCst);
+    // Capture before spawning so dropping an unpolled task releases admission too.
+    let finished = RefreshFinished;
+    runtime.spawn(async move {
+        let _finished = finished;
+        refresh_usage(usage, USAGE_URL).await;
     });
 }
 
-/// Get current usage data, refreshing if stale
+/// Get current usage data, refreshing if stale.
 pub async fn get() -> UsageData {
     let usage = get_usage().await;
-
-    // Check if we need to refresh
-    let (should_refresh, current_data) = {
-        let data = usage.read().await;
-        (data.is_stale(), data.clone())
-    };
-
-    if should_refresh {
+    let snapshot = usage.read().await;
+    let current = snapshot
+        .key
+        .as_deref()
+        .is_some_and(credential_keys::key_is_current);
+    if !current || snapshot.data.is_stale() {
         try_spawn_refresh(usage.clone());
     }
-
-    current_data.display_snapshot()
+    if current {
+        snapshot.data.display_snapshot()
+    } else {
+        UsageData::default()
+    }
 }
 
 static OPENAI_USAGE: tokio::sync::OnceCell<Arc<RwLock<OpenAIUsageData>>> =
@@ -421,7 +453,11 @@ pub fn has_extra_usage() -> bool {
     if let Some(usage) = USAGE.get()
         && let Ok(data) = usage.try_read()
     {
-        return data.extra_usage_enabled;
+        return data
+            .key
+            .as_deref()
+            .is_some_and(credential_keys::key_is_current)
+            && data.data.extra_usage_enabled;
     }
     false
 }
@@ -628,24 +664,27 @@ pub async fn fetch_usage_for_access_token(access_token: &str) -> Result<UsageDat
 
 /// Get usage data synchronously (returns cached data, triggers refresh if stale)
 pub fn get_sync() -> UsageData {
-    // Try to get cached data
     if let Some(usage) = USAGE.get() {
-        // Return current cached value (blocking read)
-        if let Ok(data) = usage.try_read() {
-            if data.is_stale() {
+        if let Ok(snapshot) = usage.try_read() {
+            let current = snapshot
+                .key
+                .as_deref()
+                .is_some_and(credential_keys::key_is_current);
+            if !current || snapshot.data.is_stale() {
                 try_spawn_refresh(usage.clone());
             }
-            return data.display_snapshot();
+            return if current {
+                snapshot.data.display_snapshot()
+            } else {
+                UsageData::default()
+            };
         }
     }
-
-    // Not initialized yet - trigger initialization
-    if tokio::runtime::Handle::try_current().is_ok() {
-        tokio::spawn(async {
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(async {
             let _ = get().await;
         });
     }
-
     UsageData::default()
 }
 
@@ -777,6 +816,7 @@ mod email_usage_tests {
 
     fn account(label: &str, email: Option<&str>) -> auth::codex::OpenAiAccount {
         auth::codex::OpenAiAccount {
+            record_id: None,
             label: label.into(),
             email: email.map(str::to_string),
             access_token: String::new(),
@@ -879,5 +919,19 @@ mod email_usage_tests {
     fn email_accessor_without_runtime_is_unavailable_for_unknown_identity() {
         assert!(!get_openai_usage_for_email_sync("").has_limits());
         assert!(!get_openai_usage_for_email_sync("unknown-accessor@example.test").has_limits());
+    }
+}
+
+#[cfg(test)]
+pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
+    credential_keys::observe_selected_key(key.as_deref());
+    *get_usage().await.write().await = ActiveUsage { key, data };
+}
+#[cfg(test)]
+pub(super) fn set_active_usage_key(key: Option<String>) {
+    if let Some(usage) = USAGE.get()
+        && let Ok(mut snapshot) = usage.try_write()
+    {
+        snapshot.key = key;
     }
 }

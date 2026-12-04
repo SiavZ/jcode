@@ -12,6 +12,7 @@ fn claude_account(
     email: &str,
 ) -> claude::AnthropicAccount {
     claude::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: access.to_string(),
         refresh: refresh.to_string(),
@@ -39,6 +40,7 @@ fn seed_two_claude_accounts() {
 
 fn seed_two_openai_accounts(expires_at: i64) {
     let account = |label: &str, access: &str, refresh: &str, email: &str| codex::OpenAiAccount {
+        record_id: None,
         label: label.to_string(),
         access_token: access.to_string(),
         refresh_token: refresh.to_string(),
@@ -262,4 +264,86 @@ async fn refresh_for_pinned_label_persists_to_that_label_only() {
     let fox_acc = accounts.iter().find(|a| a.label == "openai-fox").unwrap();
     assert_eq!(otter.access_token, "o-access");
     assert_eq!(fox_acc.access_token, "of-new");
+}
+
+#[test]
+fn saved_record_pins_survive_rotation_and_rename_but_never_follow_recreated_logins() {
+    let _sandbox = AuthTestSandbox::new().unwrap();
+    seed_two_claude_accounts();
+    seed_two_openai_accounts(FAR_FUTURE_MS);
+    let claude_pin = claude::pin_for_label("claude-fox").unwrap();
+    let openai_pin = codex::pin_for_label("openai-fox").unwrap();
+    assert!(claude_pin.record_id.is_some());
+    assert!(openai_pin.record_id.is_some());
+    claude::update_account_tokens("claude-fox", "rotated", "rotated-refresh", FAR_FUTURE_MS)
+        .unwrap();
+    codex::update_account_tokens(
+        "openai-fox",
+        "rotated",
+        "rotated-refresh",
+        None,
+        None,
+        Some(FAR_FUTURE_MS),
+    )
+    .unwrap();
+    claude::update_account_profile("claude-fox", Some("enriched@example.invalid".into())).unwrap();
+    codex::update_account_profile("openai-fox", Some("enriched@example.invalid".into())).unwrap();
+    claude::rename_account("claude-fox", "claude-renamed").unwrap();
+    codex::rename_account("openai-fox", "openai-renamed").unwrap();
+    assert_eq!(
+        claude::resolve_pin(&claude_pin).as_deref(),
+        Some("claude-renamed")
+    );
+    assert_eq!(
+        codex::resolve_pin(&openai_pin).as_deref(),
+        Some("openai-renamed")
+    );
+    let mut claude_copy = claude::list_accounts()
+        .unwrap()
+        .into_iter()
+        .find(|row| row.label == "claude-renamed")
+        .unwrap();
+    let mut openai_copy = codex::list_accounts()
+        .unwrap()
+        .into_iter()
+        .find(|row| row.label == "openai-renamed")
+        .unwrap();
+    claude::remove_account("claude-renamed").unwrap();
+    codex::remove_account("openai-renamed").unwrap();
+    // Even a caller supplying the removed record id cannot copy it into a new row.
+    claude_copy.label = "claude-fox".into();
+    openai_copy.label = "openai-fox".into();
+    let recreated_claude = claude::upsert_account(claude_copy).unwrap();
+    let recreated_openai = codex::upsert_account(openai_copy).unwrap();
+    assert_ne!(
+        claude::pin_for_label(&recreated_claude).unwrap().record_id,
+        claude_pin.record_id
+    );
+    assert_ne!(
+        codex::pin_for_label(&recreated_openai).unwrap().record_id,
+        openai_pin.record_id
+    );
+    assert!(claude::load_credentials_scoped(AccountScope::Pinned(&claude_pin)).is_err());
+    assert!(codex::load_oauth_credentials_scoped(AccountScope::Pinned(&openai_pin)).is_err());
+}
+
+#[test]
+fn legacy_accounts_receive_one_durable_record_id_and_duplicate_records_are_ambiguous() {
+    let _sandbox = AuthTestSandbox::new().unwrap();
+    let path = crate::storage::jcode_dir().unwrap().join("auth.json");
+    crate::storage::write_json_secret(&path, &serde_json::json!({
+        "anthropic_accounts": [{"label":"claude-fox", "access":"access", "refresh":"refresh", "expires":FAR_FUTURE_MS}]
+    })).unwrap();
+    let first = claude::pin_for_label("claude-fox").unwrap();
+    let second = claude::pin_for_label("claude-fox").unwrap();
+    assert!(first.record_id.is_some());
+    assert_eq!(first, second);
+    let mut auth = claude::load_auth_file().unwrap();
+    let mut duplicate = auth.anthropic_accounts[0].clone();
+    duplicate.label = "duplicate".into();
+    auth.anthropic_accounts.push(duplicate);
+    claude::save_auth_file(&auth).unwrap();
+    assert!(claude::resolve_pin(&first).is_none());
+    let ambiguous_legacy = AccountPin::new("claude-fox", first.identity.clone());
+    assert!(claude::resolve_pin(&ambiguous_legacy).is_none());
 }

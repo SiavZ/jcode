@@ -46,13 +46,16 @@
 //! ├── crates/jcode-base/src/auth/account_control.rs
 //! └── crates/jcode-base/src/lib.rs
 pub mod account_control;
+pub mod account_pins;
 pub mod account_pool;
+pub mod account_selectors;
 pub mod account_store;
 pub mod active_method;
 pub mod antigravity;
 pub mod api_key_login;
 pub mod azure;
 pub mod claude;
+pub mod claude_cli_completion;
 pub mod claude_code;
 pub mod codex;
 mod commands;
@@ -1398,243 +1401,9 @@ fn summarize_sources(
     }
 }
 
-fn env_source(env_key: &str) -> Option<(AuthCredentialSource, String)> {
-    env_var_nonempty(env_key).then(|| {
-        (
-            AuthCredentialSource::EnvironmentVariable,
-            format!("{env_key} environment variable"),
-        )
-    })
-}
-
-fn config_source(
-    env_key: &str,
-    file_name: &str,
-    path_label: impl Into<String>,
-) -> Option<(AuthCredentialSource, String)> {
-    config_file_has_key(file_name, env_key).then(|| {
-        (
-            AuthCredentialSource::AppConfigFile,
-            format!("{} ({env_key})", path_label.into()),
-        )
-    })
-}
-
-fn external_api_key_source(env_key: &str) -> Option<(AuthCredentialSource, String)> {
-    crate::auth::external::load_api_key_for_env(env_key).map(|_| {
-        (
-            AuthCredentialSource::TrustedExternalFile,
-            format!("trusted external auth import ({env_key})"),
-        )
-    })
-}
-
-fn azure_entra_source() -> Option<(AuthCredentialSource, String)> {
-    crate::auth::azure::uses_entra_id().then(|| {
-        (
-            AuthCredentialSource::AzureDefaultCredential,
-            "Azure DefaultAzureCredential".to_string(),
-        )
-    })
-}
-
-fn anthropic_oauth_source(status: &AuthStatus) -> Option<(AuthCredentialSource, String)> {
-    if !status.anthropic.has_oauth {
-        return None;
-    }
-    if !crate::auth::claude::list_accounts()
-        .unwrap_or_default()
-        .is_empty()
-    {
-        return Some((
-            AuthCredentialSource::JcodeManagedFile,
-            "~/.jcode/auth.json".to_string(),
-        ));
-    }
-    if let Some(source) = crate::auth::claude::preferred_external_auth_source()
-        && let Ok(path) = source.path()
-        && crate::config::Config::external_auth_source_allowed_for_path(source.source_id(), &path)
-    {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            format!("trusted external file ({})", path.display()),
-        ));
-    }
-    if crate::auth::external::load_anthropic_oauth_tokens().is_some() {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            "trusted external auth import".to_string(),
-        ));
-    }
-    None
-}
-
-fn openai_oauth_source(status: &AuthStatus) -> Option<(AuthCredentialSource, String)> {
-    if !status.openai_has_oauth {
-        return None;
-    }
-    if !crate::auth::codex::list_accounts()
-        .unwrap_or_default()
-        .is_empty()
-    {
-        return Some((
-            AuthCredentialSource::JcodeManagedFile,
-            "~/.jcode/openai-auth.json".to_string(),
-        ));
-    }
-    if crate::auth::codex::legacy_auth_allowed() && crate::auth::codex::legacy_auth_source_exists()
-    {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            "trusted legacy Codex auth file".to_string(),
-        ));
-    }
-    if crate::auth::external::load_openai_oauth_tokens().is_some() {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            "trusted external auth import".to_string(),
-        ));
-    }
-    None
-}
-
-fn gemini_source() -> Option<(AuthCredentialSource, String)> {
-    if let Ok(path) = crate::auth::gemini::tokens_path()
-        && path.exists()
-    {
-        return Some((
-            AuthCredentialSource::JcodeManagedFile,
-            format!("{}", path.display()),
-        ));
-    }
-    if let Ok(path) = crate::auth::gemini::gemini_cli_oauth_path()
-        && path.exists()
-        && crate::config::Config::external_auth_source_allowed_for_path(
-            crate::auth::gemini::GEMINI_CLI_AUTH_SOURCE_ID,
-            &path,
-        )
-    {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            format!("trusted Gemini CLI file ({})", path.display()),
-        ));
-    }
-    crate::auth::external::load_gemini_oauth_tokens().map(|_| {
-        (
-            AuthCredentialSource::TrustedExternalFile,
-            "trusted external auth import".to_string(),
-        )
-    })
-}
-
-fn antigravity_source() -> Option<(AuthCredentialSource, String)> {
-    antigravity::official_cli_path().map(|path| {
-        (
-            AuthCredentialSource::LocalCliSession,
-            format!(
-                "Official Antigravity CLI: {} (login managed by agy)",
-                path.display()
-            ),
-        )
-    })
-}
-
-fn google_source() -> Option<(AuthCredentialSource, String)> {
-    if let (Ok(tokens_path), Ok(credentials_path)) = (
-        crate::auth::google::tokens_path(),
-        crate::auth::google::credentials_path(),
-    ) && tokens_path.exists()
-        && credentials_path.exists()
-    {
-        return Some((
-            AuthCredentialSource::JcodeManagedFile,
-            format!("{} + {}", credentials_path.display(), tokens_path.display()),
-        ));
-    }
-    None
-}
-
-fn cursor_source() -> Option<(AuthCredentialSource, String)> {
-    if env_var_nonempty("CURSOR_ACCESS_TOKEN") || env_var_nonempty("CURSOR_API_KEY") {
-        return Some((
-            AuthCredentialSource::EnvironmentVariable,
-            "CURSOR_ACCESS_TOKEN / CURSOR_API_KEY environment variable".to_string(),
-        ));
-    }
-    if let Ok(file_path) = crate::auth::cursor::cursor_auth_file_path()
-        && file_path.exists()
-        && crate::config::Config::external_auth_source_allowed_for_path(
-            crate::auth::cursor::CURSOR_AUTH_FILE_SOURCE_ID,
-            &file_path,
-        )
-    {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            format!("trusted Cursor auth file ({})", file_path.display()),
-        ));
-    }
-    if let Some(source) = crate::auth::cursor::preferred_external_auth_source()
-        && matches!(
-            source,
-            crate::auth::cursor::ExternalCursorAuthSource::CursorVscdb
-        )
-        && let Ok(path) = source.path()
-    {
-        return Some((
-            AuthCredentialSource::TrustedExternalAppState,
-            format!("trusted Cursor app state ({})", path.display()),
-        ));
-    }
-    if config_source("CURSOR_API_KEY", "cursor.env", "~/.config/jcode/cursor.env").is_some() {
-        return config_source("CURSOR_API_KEY", "cursor.env", "~/.config/jcode/cursor.env");
-    }
-    None
-}
-
-fn copilot_source() -> Option<(AuthCredentialSource, String)> {
-    if env_var_nonempty("COPILOT_GITHUB_TOKEN")
-        || env_var_nonempty("GH_TOKEN")
-        || env_var_nonempty("GITHUB_TOKEN")
-    {
-        return Some((
-            AuthCredentialSource::EnvironmentVariable,
-            "COPILOT_GITHUB_TOKEN / GH_TOKEN / GITHUB_TOKEN".to_string(),
-        ));
-    }
-
-    for source in [
-        crate::auth::copilot::ExternalCopilotAuthSource::ConfigJson,
-        crate::auth::copilot::ExternalCopilotAuthSource::HostsJson,
-        crate::auth::copilot::ExternalCopilotAuthSource::AppsJson,
-    ] {
-        let path = source.path();
-        if path.exists()
-            && crate::config::Config::external_auth_source_allowed_for_path(
-                source.source_id(),
-                &path,
-            )
-        {
-            return Some((
-                AuthCredentialSource::TrustedExternalFile,
-                format!("trusted Copilot file ({})", path.display()),
-            ));
-        }
-    }
-
-    if crate::auth::external::load_copilot_oauth_token().is_some() {
-        return Some((
-            AuthCredentialSource::TrustedExternalFile,
-            "trusted external auth import".to_string(),
-        ));
-    }
-
-    crate::auth::copilot::load_github_token().ok().map(|_| {
-        (
-            AuthCredentialSource::LocalCliSession,
-            "gh CLI token fallback".to_string(),
-        )
-    })
-}
+#[path = "credential_sources.rs"]
+mod credential_sources;
+use credential_sources::*;
 
 fn env_var_nonempty(key: &str) -> bool {
     std::env::var(key)

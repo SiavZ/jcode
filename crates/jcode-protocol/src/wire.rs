@@ -1084,6 +1084,7 @@ pub enum Request {
 mod events;
 pub use events::{
     AccountUsageRecovery, AccountUsageSnapshot, AccountUsageWindow, ServerEvent, TurnIdentity,
+    UsageRecoveryCursor,
 };
 
 impl std::fmt::Debug for Request {

@@ -41,7 +41,7 @@ async fn typed_management_inspects_but_denies_connection_effects_in_planning() {
     let counted = Arc::new(Counted(std::sync::atomic::AtomicUsize::new(0)));
     registry.register("mcp".into(), counted.clone()).await;
     let session = "policy-typed-management";
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     for action in [
         McpManagementAction::Connect("fixture".into()),
         McpManagementAction::Disconnect("fixture".into()),
@@ -60,5 +60,5 @@ async fn typed_management_inspects_but_denies_connection_effects_in_planning() {
         .unwrap();
     assert!(output.output.contains("inspect"));
     assert_eq!(counted.0.load(std::sync::atomic::Ordering::Relaxed), 1);
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }

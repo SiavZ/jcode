@@ -555,6 +555,7 @@ pub fn save_claude_tokens_for_account(tokens: &OAuthTokens, label: &str) -> Resu
         tokens.scopes.clone()
     };
     let account = claude_auth::AnthropicAccount {
+        record_id: None,
         label: label.to_string(),
         access: tokens.access_token.clone(),
         refresh: tokens.refresh_token.clone(),
@@ -836,8 +837,7 @@ async fn send_claude_refresh_request(
     Ok(resp.json().await?)
 }
 
-async fn refresh_claude_tokens_inner(refresh_token: &str, label: &str) -> Result<OAuthTokens> {
-    let expected = claude_auth::capture_refresh_account(label, refresh_token)?;
+async fn request_claude_token_refresh(refresh_token: &str) -> Result<OAuthTokens> {
     let scoped_result =
         send_claude_refresh_request(refresh_token, Some(claude::REFRESH_SCOPES)).await;
     let tokens = match scoped_result {
@@ -871,87 +871,18 @@ async fn refresh_claude_tokens_inner(refresh_token: &str, label: &str) -> Result
         scopes,
     };
 
-    claude_auth::commit_captured_refresh(label, expected.as_ref(), refresh_token, &oauth_tokens)?;
-
     Ok(oauth_tokens)
 }
 
-/// Refresh Claude OAuth tokens for the active (or primary) stored account.
-pub async fn refresh_claude_tokens(refresh_token: &str) -> Result<OAuthTokens> {
-    let label =
-        claude_auth::active_account_label().unwrap_or_else(claude_auth::primary_account_label);
-    refresh_claude_tokens_for_account(refresh_token, &label).await
-}
-
-/// Refresh Claude tokens for `scope`. `Pinned` refreshes and persists to the
-/// pinned account's current label only. `Default` keeps the legacy behaviour.
-pub async fn refresh_claude_tokens_scoped(
-    refresh_token: &str,
-    scope: crate::auth::AccountScope<'_>,
-) -> Result<OAuthTokens> {
-    match scope {
-        crate::auth::AccountScope::Default => refresh_claude_tokens(refresh_token).await,
-        crate::auth::AccountScope::Pinned(pin) => {
-            let label = claude_auth::resolve_pin(pin).ok_or_else(|| {
-                anyhow::Error::new(crate::auth::account_store::PinnedAccountMissing(
-                    pin.label.clone(),
-                ))
-            })?;
-            refresh_claude_tokens_for_account(refresh_token, &label).await
-        }
-    }
-}
-
-/// Refresh Claude OAuth tokens for a specific account.
-///
-/// Serialized per account via the refresh coordinator: Anthropic rotates
-/// refresh tokens, so two concurrent refreshes can otherwise persist a dead
-/// refresh token and break the account.
-pub async fn refresh_claude_tokens_for_account(
-    refresh_token: &str,
-    label: &str,
-) -> Result<OAuthTokens> {
-    let observed_refresh = refresh_token.to_string();
-    let label = label.to_string();
-    let result = crate::auth::refresh_coordinator::single_flight(
-        format!("claude:{label}"),
-        {
-            let label = label.clone();
-            move || claude_auth::stored_claude_tokens(&label)
-        },
-        {
-            let observed = observed_refresh.clone();
-            move |stored: &OAuthTokens| {
-                stored.refresh_token != observed
-                    && crate::auth::refresh_coordinator::expiry_is_fresh(stored.expires_at)
-            }
-        },
-        move |stored: Option<OAuthTokens>| async move {
-            // Prefer the newest stored refresh token over the caller's
-            // possibly stale observation.
-            let token = stored
-                .map(|tokens| tokens.refresh_token)
-                .filter(|token| !token.is_empty())
-                .unwrap_or(observed_refresh);
-            // Check the newest stored token under the flight lock, not the
-            // caller's possibly superseded token. Usage polling used to bypass
-            // the terminal-rejection guard and retry invalid_grant forever.
-            crate::auth::refresh_state::ensure_refresh_allowed(
-                "claude",
-                &token,
-                "Run `/login claude` to sign in again.",
-            )?;
-            refresh_claude_tokens_inner(&token, &label).await
-        },
-    )
-    .await;
-
-    // Shared recorder: permanent rejections become terminal, transient
-    // failures stay retryable. Same policy for every provider.
-    crate::auth::refresh_state::record_refresh_outcome("claude", refresh_token, &result);
-
-    result
-}
+/// Refresh the currently selected Claude login without changing its credential source.
+#[path = "claude_refresh_entrypoints.rs"]
+mod claude_refresh_entrypoints;
+#[cfg(test)]
+pub(crate) use claude_refresh_entrypoints::refresh_claude_source_owned_with;
+pub use claude_refresh_entrypoints::{
+    refresh_claude_tokens, refresh_claude_tokens_for_account, refresh_claude_tokens_from_source,
+    refresh_claude_tokens_scoped,
+};
 
 /// Save OpenAI tokens to auth file
 pub fn save_openai_tokens(tokens: &OAuthTokens) -> Result<()> {
@@ -1003,12 +934,19 @@ pub async fn refresh_openai_tokens_scoped(
     match scope {
         crate::auth::AccountScope::Default => refresh_openai_tokens(refresh_token).await,
         crate::auth::AccountScope::Pinned(pin) => {
-            let label = crate::auth::codex::resolve_pin(pin).ok_or_else(|| {
-                anyhow::Error::new(crate::auth::account_store::PinnedAccountMissing(
-                    pin.label.clone(),
-                ))
-            })?;
-            refresh_openai_tokens_for_account(refresh_token, &label).await
+            let label = crate::auth::account_pins::resolve_openai(pin)?;
+            let pin = crate::auth::account_pins::openai_pin(&label)?;
+            let observed = refresh_token.to_owned();
+            run_refresh_transaction(Box::pin(async move {
+                source_refresh::refresh_openai_pin_at(
+                    pin,
+                    observed,
+                    openai::TOKEN_URL,
+                    OPENAI_REFRESH_TIMEOUT,
+                )
+                .await
+            }))
+            .await
         }
     }
 }
@@ -1066,6 +1004,7 @@ where
     T: Send + 'static,
     F: std::future::Future<Output = Result<T>> + Send + 'static,
 {
+    let transaction = crate::auth::claude_cli_completion::inherit_validation_refreshes(transaction);
     match tokio::runtime::Handle::try_current() {
         Ok(handle) => handle
             .spawn(transaction)
@@ -1346,3 +1285,14 @@ mod device_request_tests {
 #[cfg(test)]
 #[path = "oauth_tests/mod.rs"]
 mod tests;
+
+#[path = "claude_refresh_transaction.rs"]
+mod claude_refresh_cas;
+#[path = "oauth_source_refresh.rs"]
+mod source_refresh;
+pub use source_refresh::{refresh_claude_tokens_for_source, refresh_openai_tokens_for_source};
+#[path = "openai_refresh_pin.rs"]
+mod openai_refresh_cas;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use claude_refresh_cas::refresh_selected_with as refresh_claude_tokens_with_request;

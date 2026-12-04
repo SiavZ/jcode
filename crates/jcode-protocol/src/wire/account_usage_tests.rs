@@ -48,7 +48,11 @@ fn account_usage_roundtrips_as_lightweight_control() {
         recoveries: vec![AccountUsageRecovery {
             provider: "openai".into(),
             account_label: "remote-account".into(),
-            checked_at_unix_ms: 1234,
+            checked_at_unix_ms: 0,
+            cursor: Some(UsageRecoveryCursor {
+                daemon: "test-daemon".into(),
+                sequence: 17,
+            }),
         }],
         cli_accounts: Vec::new(),
     };
@@ -67,7 +71,8 @@ fn account_usage_roundtrips_as_lightweight_control() {
     assert_eq!(id, 71);
     assert_eq!(anthropic, vec![snapshot.clone()]);
     assert!(openai.is_empty());
-    assert_eq!(recoveries[0].checked_at_unix_ms, 1234);
+    assert_eq!(recoveries[0].checked_at_unix_ms, 0);
+    assert_eq!(recoveries[0].cursor.as_ref().unwrap().sequence, 17);
     let legacy: ServerEvent = serde_json::from_value(serde_json::json!({
         "type": "account_usage", "id": 71, "anthropic": [], "openai": []
     }))

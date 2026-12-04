@@ -14,7 +14,7 @@ class HostedPackagingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="jcode hosted package ")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         (self.root / "scripts").mkdir()
         shutil.copy2(ROOT / "scripts/package_preview_linux_hosted.sh", self.root / "scripts")
         self.binary = self.root / "target/x86_64-unknown-linux-gnu/release/jcode"
@@ -27,7 +27,7 @@ class HostedPackagingTests(unittest.TestCase):
         docker.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$DOCKER_LOG"\nexit "${DOCKER_STATUS:-0}"\n')
         docker.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
-                    "DOCKER_LOG": str(self.root / "docker.log")}
+                    "DOCKER_LOG": str(self.root / "docker.log"), "COPYFILE_DISABLE": "1"}
 
     def run_package(self, *args, **extra):
         return subprocess.run(["bash", str(self.root / "scripts/package_preview_linux_hosted.sh"), *args],

@@ -123,7 +123,7 @@ impl SharedMcpPool {
         Self::new_for_dir(config, std::env::current_dir().ok())
     }
 
-    fn new_for_dir(config: McpConfig, config_dir: Option<std::path::PathBuf>) -> Self {
+    pub(super) fn new_for_dir(config: McpConfig, config_dir: Option<std::path::PathBuf>) -> Self {
         Self {
             clients: Mutex::new(HashMap::new()),
             handles: RwLock::new(HashMap::new()),
@@ -199,6 +199,16 @@ impl SharedMcpPool {
         }
 
         (successes, failures)
+    }
+
+    pub(super) async fn matches_session_server(
+        &self,
+        name: &str,
+        config: &McpServerConfig,
+        cwd: Option<&std::path::Path>,
+    ) -> bool {
+        self.config.read().await.servers.get(name) == Some(config)
+            && (!config.is_stdio() || cwd.is_none() || cwd == self.config_dir.as_deref())
     }
 
     /// Connect to a specific server by name and config
@@ -504,7 +514,13 @@ impl SharedMcpPool {
                     name: name.clone(),
                     notify: Some(Arc::clone(&notify)),
                 };
-                let result = match McpClient::connect(name.clone(), &config).await {
+                let result = match McpClient::connect_in_dir(
+                    name.clone(),
+                    &config,
+                    self.config_dir.as_deref(),
+                )
+                .await
+                {
                     Ok(mut client) if client.handle().is_channel_server() => {
                         client.shutdown().await;
                         PER_SESSION_SERVERS

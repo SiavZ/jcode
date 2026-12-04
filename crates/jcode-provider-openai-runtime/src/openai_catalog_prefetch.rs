@@ -11,6 +11,7 @@ impl OpenAIProvider {
                 jcode_base::provider::chatgpt_web::refresh_models().await?,
             );
         }
+        self.sync_credentials().await?;
         // Optional discovery must not wait for an unrelated active browser turn.
         spawn_optional_browser_catalog_refresh(jcode_base::provider::chatgpt_web::refresh_models());
         // The loaded credential's *shape* is authoritative for which catalog

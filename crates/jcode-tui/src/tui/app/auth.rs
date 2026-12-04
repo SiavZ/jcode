@@ -1,3 +1,5 @@
+#[path = "auth_claude_cli.rs"]
+pub(super) mod claude_cli;
 #[path = "auth_login_exchange.rs"]
 mod login_exchange;
 
@@ -558,8 +560,9 @@ impl App {
     }
 
     pub(super) fn begin_pending_login(&mut self, pending: PendingLogin) {
-        if let Some(previous) = self.pending_login.as_ref() {
+        if let Some(previous) = self.pending_login.as_ref().cloned() {
             previous.cancel_saved_attempt();
+            self.cancel_claude_cli_selection(&previous);
         }
         if let Some((provider, method)) = pending.telemetry_context() {
             crate::telemetry::record_auth_started(&provider, &method);
@@ -582,64 +585,6 @@ impl App {
         let label = crate::auth::claude::login_target_label(None)
             .unwrap_or_else(|_| crate::auth::claude::primary_account_label());
         self.start_claude_login_for_account(&label);
-    }
-
-    fn start_claude_code_cli_login(&mut self) {
-        if crate::tui::is_ssh_remote() {
-            self.push_display_message(DisplayMessage::error(
-                "Claude Code CLI login must run on the remote host. SSH into that host and run `jcode login --provider claude --claude-code` there."
-                    .to_string(),
-            ));
-            return;
-        }
-        let command = "jcode login --provider claude --claude-code";
-        // macOS terminal launchers start a fresh login shell rather than
-        // inheriting this process's environment. Do not silently sign into a
-        // different Claude profile or Jcode home.
-        if ["CLAUDE_CONFIG_DIR", "JCODE_HOME"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-        {
-            self.push_display_message(DisplayMessage::system(format!(
-                "This Jcode session uses CLAUDE_CONFIG_DIR or JCODE_HOME. Open a terminal with the same environment settings, then run:\n\n  {command}\n\nA new terminal here may lose those settings and sign into the wrong profile."
-            )));
-            self.set_status_notice(
-                "Claude Code CLI login: run on Jcode host with same environment",
-            );
-            return;
-        }
-        let opened = if cfg!(test) {
-            Ok(false)
-        } else {
-            std::env::current_exe().and_then(|exe| {
-                let cwd = std::env::current_dir()?;
-                let invocation = crate::terminal_launch::TerminalCommand::new(
-                    exe,
-                    vec![
-                        "login".into(),
-                        "--provider".into(),
-                        "claude".into(),
-                        "--claude-code".into(),
-                    ],
-                )
-                .title("jcode · Claude Code login".to_string());
-                crate::terminal_launch::spawn_command_in_new_terminal(&invocation, &cwd)
-                    .map_err(std::io::Error::other)
-            })
-        };
-        match opened {
-            Ok(true) => self.push_display_message(DisplayMessage::system(
-                "Opened Claude Code login in a new terminal. Complete sign-in and approve credential reuse there; Jcode will refresh its provider status when that command finishes."
-                    .to_string(),
-            )),
-            Ok(false) => self.push_display_message(DisplayMessage::system(format!(
-                "No new terminal was available. Run this on the Jcode host to sign in:\n\n  {command}"
-            ))),
-            Err(error) => self.push_display_message(DisplayMessage::error(format!(
-                "Could not open a terminal ({error}). Run this on the Jcode host:\n\n  {command}"
-            ))),
-        }
-        self.set_status_notice("Claude Code CLI login: complete in terminal");
     }
 
     pub(super) fn start_jcode_login(&mut self) {
@@ -2098,6 +2043,7 @@ impl App {
     pub(super) fn handle_login_input(&mut self, pending: PendingLogin, input: String) {
         let trimmed = input.trim();
         if trimmed == "/cancel" {
+            self.cancel_claude_cli_selection(&pending);
             if !pending.cancel_saved_attempt() {
                 self.pending_login = Some(pending);
                 self.set_status_notice("Login is already saving; waiting for completion");
@@ -2198,6 +2144,7 @@ impl App {
             self.pending_login = Some(pending.clone());
         }
         match pending {
+            pending @ PendingLogin::ClaudeCli { .. } => self.handle_claude_cli_input(pending),
             PendingLogin::Exchanging { provider } => {
                 self.set_status_notice("Login only: exchanging credentials, input not sent to AI");
                 self.pending_login = Some(PendingLogin::Exchanging { provider });
@@ -3502,7 +3449,11 @@ impl App {
             .and_then(|s| s.split_whitespace().next())
     }
 
-    pub(super) fn handle_login_completed(&mut self, login: LoginCompleted) {
+    pub(super) fn handle_login_completed(&mut self, mut login: LoginCompleted) {
+        let cli_owns_selection = login.provider.starts_with("claude_cli#");
+        if !self.accept_claude_cli_completion(&mut login) {
+            return;
+        }
         if login.provider == "copilot_code" {
             if jcode_tui_messages::parse_collapsible_swarm_content(&login.message).is_some() {
                 self.upsert_login_progress_card(
@@ -3675,7 +3626,8 @@ impl App {
             if Self::login_provider_is_azure(&login.provider) {
                 self.activate_azure_runtime_model_after_login();
             } else {
-                let prefer_strongest = self.onboarding_should_prefer_strongest_model();
+                let prefer_strongest =
+                    !cli_owns_selection && self.onboarding_should_prefer_strongest_model();
                 if prefer_strongest {
                     self.onboarding_auto_model_selection_active
                         .store(true, std::sync::atomic::Ordering::Release);
@@ -3707,7 +3659,7 @@ impl App {
                 self.trigger_provider_auth_changed(
                     Some(&login.provider),
                     prefer_strongest,
-                    !profile_activation_owns_selection,
+                    !profile_activation_owns_selection && !cli_owns_selection,
                 );
             }
             // First-run onboarding: once the user has authenticated on a fresh

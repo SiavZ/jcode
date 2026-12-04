@@ -1016,7 +1016,7 @@ fn test_remote_escape_with_pending_prompt_runs_it_after_interrupt() {
     app.handle_server_event(crate::protocol::ServerEvent::Interrupted, &mut remote);
     assert!(app.pending_queued_dispatch);
     app.pending_queued_dispatch = false;
-    rt.block_on(remote::process_remote_followups(&mut app, &mut remote));
+    rt.block_on(process_followups_with_clear_ack(&mut app, &mut remote));
     if !app.is_processing {
         app.pending_queued_dispatch = false;
         rt.block_on(remote::process_remote_followups(&mut app, &mut remote));

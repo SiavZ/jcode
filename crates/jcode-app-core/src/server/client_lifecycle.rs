@@ -1,84 +1,6 @@
 //! Purpose: Own one client connection's attachment, request dispatch, stream forwarding and disconnect lifecycle.
 //! Invariants: Connection and canonical session registries own attachments; metadata commands verify OS peer identity and execute through a bounded adapter; legacy request semantics remain compatible.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/server/client_lifecycle.rs
-//! ├── crates/jcode-app-core/src/agent.rs
-//! ├── crates/jcode-app-core/src/mobile_push.rs
-//! ├── crates/jcode-app-core/src/screen_context.rs
-//! ├── crates/jcode-app-core/src/server.rs
-//! ├── crates/jcode-app-core/src/server/account_usage.rs
-//! ├── crates/jcode-app-core/src/server/client_actions.rs
-//! ├── crates/jcode-app-core/src/server/client_checkpoint.rs
-//! ├── crates/jcode-app-core/src/server/client_comm.rs
-//! ├── crates/jcode-app-core/src/server/client_comm_swarms.rs
-//! ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
-//! ├── crates/jcode-app-core/src/server/client_event_control.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
-//! ├── crates/jcode-app-core/src/server/client_processing.rs
-//! ├── crates/jcode-app-core/src/server/client_session.rs
-//! ├── crates/jcode-app-core/src/server/client_state.rs
-//! ├── crates/jcode-app-core/src/server/client_subscribe_context.rs
-//! ├── crates/jcode-app-core/src/server/client_target_attach_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_writer.rs
-//! ├── crates/jcode-app-core/src/server/comm_await.rs
-//! ├── crates/jcode-app-core/src/server/comm_control.rs
-//! ├── crates/jcode-app-core/src/server/comm_plan.rs
-//! ├── crates/jcode-app-core/src/server/comm_session.rs
-//! ├── crates/jcode-app-core/src/server/comm_sync.rs
-//! ├── crates/jcode-app-core/src/server/connection_metadata.rs
-//! ├── crates/jcode-app-core/src/server/debug.rs
-//! ├── crates/jcode-app-core/src/server/live_turn.rs
-//! ├── crates/jcode-app-core/src/server/model_catalog_retry.rs
-//! ├── crates/jcode-app-core/src/server/provider_control.rs
-//! ├── crates/jcode-app-core/src/server/request_watchdog.rs
-//! ├── crates/jcode-app-core/src/server/runtime_commands.rs
-//! ├── crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
-//! ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
-//! ├── crates/jcode-app-core/src/server/runtime_ssh_loops.rs
-//! ├── crates/jcode-app-core/src/server/runtime_ssh_sessions.rs
-//! ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
-//! ├── crates/jcode-app-core/src/server/session_accounts_tests.rs
-//! ├── crates/jcode-app-core/src/server/session_connections.rs
-//! ├── crates/jcode-app-core/src/server/session_metadata.rs
-//! ├── crates/jcode-app-core/src/server/state.rs
-//! ├── crates/jcode-app-core/src/server/transport_events.rs
-//! ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
-//! ├── crates/jcode-app-core/src/stream_batching.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! ├── crates/jcode-app-core/src/turn_cancel_registry.rs
-//! ├── crates/jcode-base/src/bus.rs
-//! ├── crates/jcode-base/src/config.rs
-//! ├── crates/jcode-base/src/hooks.rs
-//! ├── crates/jcode-base/src/id.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── crates/jcode-base/src/mcp/mod.rs
-//! ├── crates/jcode-base/src/process_memory.rs
-//! ├── crates/jcode-base/src/provider/mod.rs
-//! ├── crates/jcode-base/src/runtime_activity.rs
-//! ├── crates/jcode-base/src/runtime_memory_log.rs
-//! ├── crates/jcode-base/src/session.rs
-//! ├── crates/jcode-base/src/subscription_api.rs
-//! ├── crates/jcode-base/src/subscription_catalog.rs
-//! ├── crates/jcode-base/src/transport/mod.rs
-//! ├── crates/jcode-base/src/util.rs
-//! ├── crates/jcode-protocol/src/lib.rs
-//! ├── external: anyhow [runtime]
-//! ├── external: futures [runtime]
-//! ├── external: jcode_agent_runtime [runtime]
-//! ├── external: jcode_harness_api [runtime]
-//! ├── external: serde_json [runtime]
-//! ├── external: std [runtime]
-//! └── external: tokio [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-app-core/src/server/client_lifecycle.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-//! └── crates/jcode-app-core/src/server/session_metadata.rs
+
 use super::client_actions::{
     AskUserResponses, NotifySessionContext, handle_ask_user_response, handle_compact,
     handle_input_shell, handle_notify_session, handle_rename_session, handle_run_subagent,
@@ -178,41 +100,9 @@ use subscribe_context::*;
 mod transport_events;
 use transport_events::event_for_transport;
 
-struct ProcessingMessage {
-    jarvis_voice: bool,
-    id: u64,
-    content: String,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    active_skill: Option<String>,
-    /// Retry on the next pool account after a usage limit (API clients).
-    server_failover: bool,
-}
-
-// A client request ID is not a turn identity: clients can reuse it after cancel.
-type ProcessingCompletion = (
-    u64,
-    Result<()>,
-    Option<String>,
-    tokio::task::Id,
-    Option<crate::agent::TurnPublicationPin>,
-    bool, // The task already published status under its durable generation.
-);
-
-struct ProcessingState<'a> {
-    client_is_processing: &'a mut bool,
-    message_id: &'a mut Option<u64>,
-    session_id: &'a mut Option<String>,
-    task: &'a mut Option<tokio::task::JoinHandle<()>>,
-}
-
-struct SwarmStatusRefs<'a> {
-    members: &'a Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarms_by_id: &'a Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    event_history: &'a Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    event_counter: &'a Arc<std::sync::atomic::AtomicU64>,
-    event_tx: &'a broadcast::Sender<SwarmEvent>,
-}
+#[path = "client_runtime_types.rs"]
+mod runtime_types;
+use runtime_types::*;
 
 #[path = "request_watchdog.rs"]
 mod request_watchdog;
@@ -264,6 +154,8 @@ pub(super) async fn handle_client(
     let mut reader = BufReader::new(reader);
     let writer = Arc::new(Mutex::new(writer));
     let mut line = String::new();
+    let client_connection_id = id::new_id("conn");
+    let mut startup_receipt = None;
 
     let mut initial_request = loop {
         line.clear();
@@ -286,6 +178,16 @@ pub(super) async fn handle_client(
 
         match decode_request(&line) {
             Ok(request) => {
+                if super::account_startup::is_capture(&request) {
+                    super::account_startup::receive(
+                        &request,
+                        &sessions,
+                        &writer,
+                        &mut startup_receipt,
+                    )
+                    .await?;
+                    continue;
+                }
                 if !request.is_lightweight_control_request() {
                     crate::logging::info(&format!(
                         "[TIMING] handle_client initial request read: bytes={}, handler_to_read={}ms",
@@ -352,6 +254,29 @@ pub(super) async fn handle_client(
         }
     };
 
+    let mut startup_accounts = match super::account_startup::prepare(
+        startup_receipt,
+        &mut initial_request,
+        &client_connection_id,
+    )
+    .await
+    {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            write_direct_event(
+                &writer,
+                &ServerEvent::Error {
+                    id: initial_request.id(),
+                    message: error.to_string(),
+                    retry_after_secs: None,
+                    server_resumes: false,
+                },
+            )
+            .await?;
+            return Ok(());
+        }
+    };
+    let mut cli_accounts = None;
     let supports_turn_identity = matches!(
         &initial_request,
         Request::Subscribe {
@@ -382,11 +307,11 @@ pub(super) async fn handle_client(
         };
     let mut active_terminal_env = initial_subscribe_terminal_env(&initial_request);
 
-    // Per-client state
     let mut client_is_processing = false;
     let (processing_done_tx, mut processing_done_rx) =
         mpsc::unbounded_channel::<ProcessingCompletion>();
     let mut processing_task: Option<tokio::task::JoinHandle<()>> = None;
+    let mcp_control_slots = Arc::new(tokio::sync::Semaphore::new(32));
     let mut processing_message_id: Option<u64> = None;
     let mut processing_session_id: Option<String> = None;
     let mut current_client_instance_id: Option<String> = None;
@@ -395,22 +320,17 @@ pub(super) async fn handle_client(
     let mut continue_on_disconnect = false;
     let mut model_usage_updates_enabled = false;
     let mut supports_pdf_panels = false;
-    // Old clients count unknown events against a stray-line budget, so
-    // `session_account_changed` goes only to clients that opted in.
+    // Older clients reject unknown account events without an explicit opt-in.
     let supports_session_accounts = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Keep only the window preference, never a session-specific prefix fingerprint.
     let mut recent_history_messages = None;
     let mut supports_user_response = false;
     let mut supports_server_failover = false;
-    // Client selfdev status is determined by Subscribe request, not server's env
     let mut client_selfdev = false;
 
     let client_start = std::time::Instant::now();
 
-    // A target-aware Subscribe for an existing session restores that
-    // session's own model onto this placeholder. Choosing a fresh pool route
-    // for it is wasted work, and in a reload storm the forks serialize on that
-    // choice (seconds when an account's quota state changes mid-storm).
+    // Restored sessions keep their own model; choosing a pool route would serialize reloads.
     let resumes_persisted_session = match &initial_request {
         Request::Subscribe {
             target_session_id: Some(target),
@@ -425,14 +345,13 @@ pub(super) async fn handle_client(
     };
     let provider_fork_ms = client_start.elapsed().as_millis();
     let t0 = std::time::Instant::now();
-    let registry = Registry::new(provider.clone()).await;
+    let mut registry = Registry::new(provider.clone()).await;
     let registry_ms = t0.elapsed().as_millis();
 
     let mut swarm_enabled = crate::config::config().features.swarm;
     let mut last_available_models_snapshot: Option<Arc<str>> = None;
     let mut model_catalog_retry = ModelCatalogRetry::default();
 
-    // Create a new session for this client
     let t0 = std::time::Instant::now();
     let mut new_agent =
         crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async {
@@ -449,9 +368,7 @@ pub(super) async fn handle_client(
 
     new_agent.set_memory_enabled(crate::config::config().features.memory);
     let prewarm_start = std::time::Instant::now();
-    // A target-aware Subscribe replaces this placeholder with the restored
-    // session right away, so warming its provider is wasted work on the
-    // resume critical path (p50 ~200ms per reconnect in a reload storm).
+    // Resume replaces this placeholder, so warming its provider would delay attachment.
     let resuming_existing_session = matches!(
         &initial_request,
         Request::Subscribe {
@@ -470,7 +387,6 @@ pub(super) async fn handle_client(
     ));
     let mut client_session_id = new_agent.session_id().to_string();
     let friendly_name = new_agent.session_short_name().map(|s| s.to_string());
-    let client_connection_id = id::new_id("conn");
     let connected_at = Instant::now();
     let (disconnect_tx, mut disconnect_rx) = mpsc::unbounded_channel::<()>();
 
@@ -502,8 +418,7 @@ pub(super) async fn handle_client(
         }
     }
 
-    // Get lock-free control-plane handles BEFORE wrapping in Mutex.
-    // This allows cancel/soft-interrupt/background-tool requests while the agent is processing.
+    // Capture controls before wrapping the Agent so busy turns can still be interrupted.
     let mut session_control = SessionControlHandle::new(
         client_session_id.clone(),
         new_agent.soft_interrupt_queue(),
@@ -512,8 +427,7 @@ pub(super) async fn handle_client(
     )
     .with_provider(new_agent.provider_handle());
 
-    // Register the shutdown signal in the server-level map so
-    // graceful_shutdown_sessions can signal it without locking the agent mutex
+    // Shutdown must signal busy Agents without taking their mutexes.
     {
         let mut signals = shutdown_signals.write().await;
         signals.insert(
@@ -543,13 +457,11 @@ pub(super) async fn handle_client(
         .force_attribution(),
     );
 
-    // Per-client event channel (not shared with other clients)
     let _sdk_connection_guard = crate::tool::sdk::ConnectionGuard(client_connection_id.clone());
     let _focus_guard = crate::stream_batching::ConnectionFocusGuard(client_connection_id.clone());
     let (client_event_tx, mut client_event_rx) =
         tokio::sync::mpsc::unbounded_channel::<ServerEvent>();
 
-    // Spawn event forwarder for this client only
     let writer_clone = Arc::clone(&writer);
     let client_connection_id_for_events = client_connection_id.clone();
     let client_connections_for_events = Arc::clone(&client_connections);
@@ -574,9 +486,7 @@ pub(super) async fn handle_client(
             encode_event_into(&event, &mut event_buffer);
             let mut w = writer_clone.lock().await;
             if let Err(error) = w.write_all(&event_buffer).await {
-                // A broken pipe here is routine (client reload/disconnect mid
-                // broadcast), so keep the line short: a full Debug dump of e.g.
-                // a SwarmStatus event prints every member and floods the log.
+                // Disconnects are routine; truncate large swarm events in the log.
                 let event_desc = crate::logging::truncate_for_log(&format!("{:?}", event), 200);
                 crate::logging::warn(&format!(
                     "event_forwarder write failed for connection {} while sending {}: {}",
@@ -588,12 +498,9 @@ pub(super) async fn handle_client(
         }
     });
 
-    // Note: Don't send initial SessionId here - it's sent by the Subscribe handler
-    // Sending it via the channel causes race conditions where it can arrive after
-    // other events (like History) that are written directly to the socket.
+    // Subscribe writes SessionId directly so it cannot arrive after History.
 
-    // Set up client debug command channel
-    // This client becomes the "active" debug client that receives client: commands
+    // This connection receives the active client debug commands.
     let (debug_cmd_tx, mut debug_cmd_rx) = mpsc::unbounded_channel::<(u64, String)>();
     let client_debug_id = id::new_id("client");
     {
@@ -610,19 +517,16 @@ pub(super) async fn handle_client(
     let stdin_responses: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<String>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let ask_user_responses: AskUserResponses = Arc::new(Mutex::new(HashMap::new()));
-    // Set by Subscribe. Another client's turn can still route here, so a
-    // client that cannot render questions answers "no interactive user".
+    // Subscribe opts into questions, including those from another attached client's turn.
     let supports_ask_user = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Set by SetToolApproval: the session this client approves tool calls for.
     let tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let mut tool_approval_session: Option<String> = None;
 
-    // Subscribe to bus events so we can forward ModelsUpdated to this client
-    // (e.g. when Copilot finishes async init after the initial History was sent)
+    // Forward model updates that arrive after the initial History.
     let mut bus_rx = Bus::global().subscribe();
 
-    // Set up stdin request forwarding: tools send StdinInputRequest, we forward to TUI
     let (stdin_req_tx, mut stdin_req_rx) =
         tokio::sync::mpsc::unbounded_channel::<crate::tool::ClientInputRequest>();
     {
@@ -699,11 +603,8 @@ pub(super) async fn handle_client(
         })
     };
 
-    // Do not drain global bus traffic until the client has completed its first
-    // subscribe. Under heavy swarm file-activity load, ignored bus frames can
-    // otherwise monopolize the select loop before the initial subscribe/read.
+    // Subscribe first so noisy global bus traffic cannot starve attachment.
     let mut client_subscribed = false;
-    // Session and payload of the last todo snapshot sent on this connection.
     let mut last_pushed_todos: Option<(String, String)> = None;
     let mut provisional_session = true;
     let mut pending_request = Some(initial_request);
@@ -932,6 +833,7 @@ pub(super) async fn handle_client(
             );
             continue;
         }
+        super::account_startup::attachment_request(&request, client_subscribed, &startup_accounts, &cli_accounts);
         let request_decoded_at = Instant::now();
         // Direct input wins the biased select above. A client may already have
         // observed Done/Error while this actor still holds the finished turn's
@@ -1244,7 +1146,7 @@ server_resumes: false,
                     | Request::RunSubagent { .. }
             )
         {
-            agent.lock().await.activate_concurrency_tracking();
+            crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async { agent.lock().await.activate_concurrency_tracking(); }).await;
             provisional_session = false;
         }
 
@@ -1576,7 +1478,8 @@ server_resumes: false,
                         &client_connection_id,
                         &agent,
                         &provider,
-                        &registry,
+                        &mut registry,
+                        &mcp_pool,
                         &sessions,
                         &shutdown_signals,
                         &soft_interrupt_queues,
@@ -1778,9 +1681,7 @@ server_resumes: false,
                 ) {
                     agent.lock().await.set_system_prompt(prompt);
                 }
-                // Every Subscribe carries an authoritative snapshot. An empty
-                // snapshot must clear terminal vars inherited by the daemon
-                // rather than retaining a prior pane's values.
+                // Empty Subscribe snapshots clear terminal variables inherited from a prior pane.
                 continue_on_disconnect = requested_continuation;
                 supports_pdf_panels = requested_pdf_panels;
                 supports_session_accounts.store(
@@ -1792,9 +1693,7 @@ server_resumes: false,
                 supports_ask_user.store(requested_ask_user, std::sync::atomic::Ordering::Relaxed);
                 supports_server_failover = requested_server_failover;
                 active_terminal_env = terminal_env;
-                // Record the client's session MCP servers before the resume or
-                // subscribe below builds this session's MCP manager. A target
-                // that does not exist yet becomes a new session under this id.
+                // Register MCP servers before either attachment path constructs its manager.
                 let mcp_session_id = match target_session_id.as_deref() {
                     Some(target)
                         if crate::session::session_exists(target)
@@ -1842,7 +1741,7 @@ server_resumes: false,
                                 &client_connection_id,
                                 &agent,
                                 &provider,
-                                &registry,
+                                &mut registry,
                                 &sessions,
                                 &shutdown_signals,
                                 &soft_interrupt_queues,
@@ -1919,7 +1818,7 @@ server_resumes: false,
                         }
                     } else {
                         if provisional_session {
-                            agent.lock().await.activate_concurrency_tracking();
+                            crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async { agent.lock().await.activate_concurrency_tracking(); }).await;
                         }
                         crate::hooks::with_client_terminal_env(
                             active_terminal_env.clone(),
@@ -1954,7 +1853,7 @@ server_resumes: false,
                     }
                 } else {
                     if provisional_session {
-                        agent.lock().await.activate_concurrency_tracking();
+                        crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async { agent.lock().await.activate_concurrency_tracking(); }).await;
                     }
                     crate::hooks::with_client_terminal_env(
                         active_terminal_env.clone(),
@@ -1986,16 +1885,10 @@ server_resumes: false,
                         ),
                     )
                     .await;
-                    // No catalog dedup baseline here. A fresh subscribe sends
-                    // no catalog to the client (History does, and GetHistory
-                    // records the baseline right after). Building the snapshot
-                    // here cost ~200ms on a cold server and sat directly in
-                    // front of the client's GetHistory, delaying first paint.
+                    // GetHistory establishes the catalog baseline; building it here would delay first paint.
                     last_available_models_snapshot = None;
                 }
-                // `--account` pins apply to the session this connection now
-                // drives (new or resumed). An explicit request overrides a
-                // resumed session's stored pin.
+                // Explicit Subscribe pins override the attached session's stored pins.
                 apply_subscribe_account_pins(&agent, &requested_account_pins, &client_event_tx).await;
                 send_pending_account_notices(&agent, &client_event_tx);
                 refresh_session(&sessions, &client_connections, &client_session_id).await;
@@ -2008,6 +1901,7 @@ server_resumes: false,
                         crate::config::config().features.auto_poke,
                     )?;
                 }
+                super::account_startup::registered(&mut startup_accounts, &client_session_id, sessions.turn_observer(&client_session_id));
                 client_subscribed = true;
                 provisional_session = false;
             }
@@ -2035,11 +1929,7 @@ server_resumes: false,
                 {
                     break;
                 }
-                // Follow the History payload with the current swarm plan: a
-                // session-changing History clears the client's plan snapshot
-                // (and the inline plan graph), so re-send it afterwards
-                // instead of leaving the graph blank until the next plan
-                // mutation broadcast.
+                // History clears the client's plan graph, so resend the current plan afterward.
                 send_swarm_plan_to_session(&client_session_id, &swarm_members, &swarm_plans).await;
                 if let Some(snapshot) = try_available_models_snapshot(&agent).await {
                     last_available_models_snapshot = Some(snapshot);
@@ -2153,7 +2043,7 @@ server_resumes: false,
                         &client_connection_id,
                         &agent,
                         &provider,
-                        &registry,
+                        &mut registry,
                         &sessions,
                         &shutdown_signals,
                         &soft_interrupt_queues,
@@ -2307,12 +2197,12 @@ server_resumes: false,
                 if let Some(target_agent) = target_agent {
                     handle_set_context_cap(id, session_id, max_context_tokens, &target_agent, &client_event_tx).await;
                 } else {
-                    let _ = client_event_tx.send(ServerEvent::Error {
+                    if client_event_tx.send(ServerEvent::Error {
 server_resumes: false,
                         id,
                         message: "target session not found".to_string(),
                         retry_after_secs: None,
-                    });
+                    }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
                 }
             }
 
@@ -2327,12 +2217,12 @@ server_resumes: false,
                         handle_set_reasoning_effort(id, effort, &target_agent, &client_event_tx)
                             .await;
                     } else {
-                        let _ = client_event_tx.send(ServerEvent::ReasoningEffortChanged {
+                        if client_event_tx.send(ServerEvent::ReasoningEffortChanged {
                             id,
                             effort: None,
                             model: None,
                             error: Some(format!("target session not found: {target_session_id}")),
-                        });
+                        }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
                     }
                 } else {
                     handle_set_reasoning_effort(id, effort, &agent, &client_event_tx).await;
@@ -2356,10 +2246,10 @@ server_resumes: false,
                     Ok(_) => Err(anyhow::anyhow!("Planning mode requires the current attached session")),
                     Err(_) => Err(anyhow::anyhow!("Session is busy. Cancel the active turn before changing planning mode")),
                 };
-                let _ = client_event_tx.send(match result {
+                if client_event_tx.send(match result {
                     Ok(()) => ServerEvent::Done { id },
                     Err(error) => ServerEvent::Error { id, message: error.to_string(), retry_after_secs: None, server_resumes: false },
-                });
+                }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
 
             Request::SetCompactionMode { id, mode } => {
@@ -2368,7 +2258,7 @@ server_resumes: false,
 
             Request::SetSessionEnv { id, env } => {
                 let result = super::set_live_session_env(&sessions, &client_session_id, env).await;
-                let _ = client_event_tx.send(match result {
+                if client_event_tx.send(match result {
                     Ok(()) => ServerEvent::Done { id },
                     Err(_) => ServerEvent::Error {
 server_resumes: false,
@@ -2376,7 +2266,7 @@ server_resumes: false,
                         message: "Invalid session environment".to_string(),
                         retry_after_secs: None,
                     },
-                });
+                }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
 
             Request::SetSessionSaved { id, saved, label } => {
@@ -2406,7 +2296,7 @@ server_resumes: false,
                 // Wait for the lock instead of rejecting: this runs at an idle
                 // turn boundary and must not fail spuriously.
                 let result = agent.lock().await.persist_session_now();
-                let _ = client_event_tx.send(match result {
+                if client_event_tx.send(match result {
                     Ok(()) => ServerEvent::Done { id },
                     Err(error) => ServerEvent::Error {
 server_resumes: false,
@@ -2414,7 +2304,7 @@ server_resumes: false,
                         message: crate::util::format_error_chain(&error),
                         retry_after_secs: None,
                     },
-                });
+                }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
 
             Request::RenameSession { id, title } => {
@@ -2732,6 +2622,13 @@ server_resumes: false,
                 let _ = client_event_tx.send(ServerEvent::Done { id });
             }
 
+            request @ Request::RuntimeCommand { .. } if super::account_startup::handle_attached(&request, &startup_accounts, &mut cli_accounts, &sessions, &agent, &client_connection_id, current_client_instance_id.as_deref(), &client_session_id, &client_event_tx) => {}
+
+            Request::RuntimeCommand { id, command, args } if command == "mcp" => {
+                super::runtime_mcp::spawn_control(id, args, &client_session_id, &client_connection_id,
+                    &agent, &registry, &sessions, &client_connections, &swarm_members, &client_event_tx,
+                    active_terminal_env.clone(), &mcp_control_slots, _request_activity);
+            }
             Request::RuntimeCommand { id, command, args } => {
                 let result: anyhow::Result<(serde_json::Value, String)> = async {
                     if session_metadata::handles(&command) {
@@ -2844,13 +2741,6 @@ server_resumes: false,
                         } else { serde_json::json!({"signed_in": false, "status": "not_signed_in"}) };
                         return Ok((data.clone(), serde_json::to_string_pretty(&data)?));
                     }
-                    if parsed == jcode_harness_api::RuntimeCommand::Mcp {
-                        // Prefer the live agent's registry (it can change on resume); a busy
-                        // agent shares the client registry it was built with.
-                        let registry = agent.try_lock().map(|guard| guard.registry()).unwrap_or_else(|_| registry.clone());
-                        let working_dir = agent.try_lock().ok().and_then(|guard| guard.working_dir().map(std::path::PathBuf::from));
-                        return super::runtime_commands::mcp(&registry, &client_session_id, working_dir.as_deref(), &args).await;
-                    }
                     let mut guard = agent.try_lock().map_err(|_| anyhow::anyhow!("Session is busy. Retry this runtime command after the current turn."))?;
                     super::runtime_commands::execute(&mut guard, parsed, &args, swarm_enabled, serde_json::Value::Null).await
                 }.await;
@@ -2871,7 +2761,7 @@ server_resumes: false,
                             // processing state, task ownership, fanout, cancel,
                             // failover, completion and disconnected continuation.
                             if provisional_session {
-                                agent.lock().await.activate_concurrency_tracking();
+                                crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async { agent.lock().await.activate_concurrency_tracking(); }).await;
                                 provisional_session = false;
                             }
                             if !client_is_processing {
@@ -3742,6 +3632,8 @@ server_resumes: false,
     Ok(())
     }.await;
 
+    super::account_startup::disconnected(&startup_accounts);
+    super::account_startup::disconnected(&cli_accounts);
     drop(_sdk_connection_guard);
     disconnect_response(
         &sessions,
@@ -3912,20 +3804,6 @@ server_resumes: false,
     connection_result
 }
 
-/// One request line. Unlike `read_line`, this survives losing a `select!`:
-/// the bytes of a long line read so far stay in `frame` for the next call.
-async fn read_request_line(
-    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
-    frame: &mut Vec<u8>,
-) -> std::io::Result<Option<String>> {
-    if reader.read_until(b'\n', frame).await? == 0 {
-        return Ok(None);
-    }
-    String::from_utf8(std::mem::take(frame))
-        .map(Some)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-}
-
 #[path = "model_catalog_retry.rs"]
 mod model_catalog_retry;
 use model_catalog_retry::ModelCatalogRetry;
@@ -3946,101 +3824,14 @@ use client_processing::{
     start_processing_message_with_lease, try_available_models_snapshot,
 };
 
-/// Process a message and stream events (mpsc channel - per-client)
+#[path = "client_turn_execution.rs"]
+mod turn_execution;
 #[cfg(test)]
-pub(super) async fn process_message_streaming_mpsc(
-    agent: Arc<Mutex<Agent>>,
-    content: &str,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    event_tx: tokio::sync::mpsc::UnboundedSender<ServerEvent>,
-) -> Result<()> {
-    let mut agent = agent.lock().await;
-    process_locked_message_streaming_mpsc(&mut agent, content, images, system_reminder, event_tx)
-        .await
-}
-
-/// Same as [`process_message_streaming_mpsc`] for a caller that already holds
-/// the agent lock (e.g. a wake turn that reserved the idle agent up front, see
-/// #1152).
-#[cfg(test)]
-pub(super) async fn process_locked_message_streaming_mpsc(
-    agent: &mut Agent,
-    content: &str,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    event_tx: tokio::sync::mpsc::UnboundedSender<ServerEvent>,
-) -> Result<()> {
-    let lease = agent.claim_server_turn()?;
-    process_reserved_message_streaming_mpsc(
-        agent,
-        &lease,
-        content,
-        images,
-        system_reminder,
-        event_tx,
-    )
-    .await
-}
-
-/// Execute only with this runtime's non-cloneable turn reservation.
-pub(super) async fn process_reserved_message_streaming_mpsc(
-    agent: &mut Agent,
-    lease: &crate::agent::TurnLease,
-    content: &str,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> Result<()> {
-    process_reserved_message_with_role(
-        agent,
-        lease,
-        content,
-        images,
-        system_reminder,
-        event_tx,
-        None,
-    )
-    .await
-}
-
-pub(super) async fn process_reserved_message_with_role(
-    agent: &mut Agent,
-    lease: &crate::agent::TurnLease,
-    content: &str,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-    display_role: Option<crate::session::StoredDisplayRole>,
-) -> Result<()> {
-    agent.validate_server_turn(lease)?;
-    let session_id = agent.session_id().to_string();
-    let result = agent
-        .run_reserved_streaming_mpsc(
-            lease,
-            content,
-            images,
-            system_reminder,
-            event_tx,
-            display_role,
-        )
-        .await;
-    if result.is_ok() {
-        crate::runtime_memory_log::emit_event(
-            crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                "turn_completed",
-                "message_turn_finished",
-            )
-            .with_session_id(session_id)
-            .force_attribution(),
-        );
-        crate::process_memory::release_retained_heap_debounced(
-            "server_turn_completed",
-            std::time::Duration::from_secs(30),
-        );
-    }
-    result
-}
+pub(super) use turn_execution::process_message_streaming_mpsc;
+use turn_execution::read_request_line;
+pub(super) use turn_execution::{
+    process_reserved_message_streaming_mpsc, process_reserved_message_with_role,
+};
 
 #[cfg(test)]
 #[path = "client_lifecycle_tests.rs"]

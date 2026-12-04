@@ -15,7 +15,7 @@
 //! ├── crates/jcode-base/src/config/config_preference_tests.rs
 //! └── crates/jcode-base/src/config/role_transaction_tests.rs
 use super::{Config, transaction::RawConfigUpdate};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use toml_edit::{Document, Item, Value};
 
 impl Config {
@@ -73,7 +73,7 @@ fn migrate_once(
         if changed {
             update.save(&document.to_string())?;
         }
-        std::fs::create_dir_all(marker.parent().unwrap())?;
+        std::fs::create_dir_all(marker.parent().context("Migration marker has no parent")?)?;
         std::fs::write(marker, format!("{key} migration: {description}\n"))?;
         Ok(changed)
     })();

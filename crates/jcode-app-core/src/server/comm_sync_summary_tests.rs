@@ -1,5 +1,8 @@
 //! Public-handler regressions using only disposable sessions and persistence.
-#![allow(clippy::await_holding_lock)]
+#![expect(
+    clippy::await_holding_lock,
+    reason = "serializes disposable home overrides across async handler checks"
+)]
 
 use super::*;
 use crate::agent::Agent;
@@ -385,8 +388,9 @@ async fn busy_host_errors_instead_of_serving_saved_summary() {
     let agent = hosted(saved).await;
     let _busy = agent.lock().await;
     let event = request(&sessions(Some(agent.clone())), &members(), None).await;
-    assert!(matches!(event, ServerEvent::Error {
-server_resumes: false, id: 71, retry_after_secs: Some(1), message, .. } if message.contains("busy")));
+    assert!(
+        matches!(event, ServerEvent::Error { id: 71, retry_after_secs: Some(1), message, .. } if message.contains("busy"))
+    );
 }
 
 #[tokio::test]
@@ -399,8 +403,9 @@ async fn saved_summary_requires_same_swarm_access() {
     let members = members();
     members.write().await.get_mut("requester").unwrap().swarm_id = Some("other-swarm".into());
     let event = request(&sessions(None), &members, None).await;
-    assert!(matches!(event, ServerEvent::Error {
-server_resumes: false, message, retry_after_secs: None, .. } if message.contains("not in the same swarm")));
+    assert!(
+        matches!(event, ServerEvent::Error { message, retry_after_secs: None, .. } if message.contains("not in the same swarm"))
+    );
 }
 
 #[tokio::test]
@@ -433,9 +438,10 @@ async fn missing_or_corrupt_saved_only_summary_errors_without_context() {
             std::fs::write(&path, "private-corrupt-fixture").expect("corrupt disposable snapshot");
         }
         let event = request(&sessions, &members, None).await;
-        assert!(matches!(event, ServerEvent::Error {
-server_resumes: false, id: 71, message, retry_after_secs: None, .. }
-            if message == "Session 'summary-fixture' summary is unavailable"));
+        assert!(
+            matches!(event, ServerEvent::Error { id: 71, message, retry_after_secs: None, .. }
+            if message == "Session 'summary-fixture' summary is unavailable")
+        );
     }
 }
 
@@ -448,6 +454,18 @@ async fn idle_live_summary_survives_missing_or_corrupt_persistence() {
     let sessions = sessions(Some(hosted(live).await));
     let members = members();
     let path = crate::session::session_path("summary-fixture").expect("fixture path");
+    for saved in [
+        &path,
+        &crate::session::session_journal_path("summary-fixture").unwrap(),
+    ] {
+        if saved.exists() {
+            std::fs::remove_file(saved).expect("remove constructor-persisted fixture history");
+        }
+    }
+    assert!(
+        Session::load("summary-fixture").is_err(),
+        "missing case must have no readable durable history"
+    );
     for corrupt in [false, true] {
         if corrupt {
             std::fs::create_dir_all(path.parent().unwrap()).expect("session directory");
@@ -456,5 +474,98 @@ async fn idle_live_summary_survives_missing_or_corrupt_persistence() {
         let result = calls(request(&sessions, &members, None).await);
         assert_eq!(result.len(), 1);
         assert!(result[0].brief_output.contains("live-only.txt"));
+    }
+}
+
+#[tokio::test]
+async fn snapshot_identity_cannot_bypass_same_swarm_access() {
+    let _lock = crate::storage::lock_test_env();
+    for live in [false, true] {
+        let _home = TestHome::new();
+        let agent = if live {
+            let mut session = session();
+            read_completed(&mut session, "live-only.txt");
+            Some(hosted(session).await)
+        } else {
+            None
+        };
+        let mut wrong = session();
+        wrong.id = "outside-swarm".into();
+        wrong.updated_at += chrono::Duration::days(1);
+        read_completed(&mut wrong, "private-outside-swarm.txt");
+        let path = crate::session::session_path("summary-fixture").unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&wrong).unwrap()).unwrap();
+        assert_eq!(
+            Session::load("summary-fixture").unwrap().id,
+            "outside-swarm"
+        );
+        let response = request(&sessions(agent), &members(), None).await;
+        if live {
+            let result = calls(response);
+            assert_eq!(result.len(), 1);
+            assert!(result[0].brief_output.contains("live-only.txt"));
+        } else {
+            assert!(matches!(response, ServerEvent::Error { message, .. }
+                if message == "Session 'summary-fixture' summary is unavailable"));
+        }
+    }
+}
+
+#[test]
+fn summary_rechecks_busy_host_after_io_and_releases_the_session_registry() {
+    use std::future::Future;
+    let _lock = crate::storage::lock_test_env();
+    let _home = TestHome::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    for initially_loaded in [false, true] {
+        runtime.block_on(async {
+        let mut saved = session();
+        read_completed(&mut saved, "saved.txt");
+        saved.save().unwrap();
+        let agent = hosted(saved).await;
+        let extra = hosted(Session::create_with_id("other-host".into(), None, None)).await;
+        let sessions = sessions(initially_loaded.then(|| agent.clone()));
+        let members = members();
+        let (unblock, blocked) = std::sync::mpsc::channel::<()>();
+        let (entered, ready) = tokio::sync::oneshot::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            entered.send(()).unwrap();
+            let _ = blocked.recv();
+        });
+        ready.await.unwrap();
+        let (queued, acknowledged) = tokio::sync::oneshot::channel();
+        let task = {
+            let sessions = sessions.clone(); let members = members.clone();
+            tokio::spawn(async move {
+                let response = request(&sessions, &members, None);
+                tokio::pin!(response);
+                // Earlier awaits only read uncontended maps; the disk worker is queued.
+                std::future::poll_fn(|cx| {
+                    assert!(response.as_mut().poll(cx).is_pending());
+                    std::task::Poll::Ready(())
+                }).await;
+                queued.send(()).unwrap();
+                response.await
+            })
+        };
+        acknowledged.await.unwrap();
+        let registration = tokio::time::timeout(Duration::from_secs(1), sessions.register_new("other-host".into(), extra)).await;
+        if !initially_loaded {
+            sessions.register_new("summary-fixture".into(), agent.clone()).await.unwrap();
+        }
+            let busy = agent.lock().await;
+        unblock.send(()).unwrap();
+        blocker.await.unwrap();
+        let response = task.await.unwrap();
+        drop(busy);
+        assert!(registration.is_ok(), "summary kept the registry read lock during disk I/O");
+        assert!(registration.unwrap().is_ok());
+        assert!(matches!(response, ServerEvent::Error { message, retry_after_secs: Some(1), .. } if message.contains("busy")));
+    });
     }
 }

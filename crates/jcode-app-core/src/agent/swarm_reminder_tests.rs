@@ -279,6 +279,7 @@ async fn jarvis_workspace_script_uses_session_directory_and_respects_disabled_ba
             .contains("disabled")
     );
     assert!(!result.exists());
+    crate::tool::sdk::remove_session(&id);
 }
 
 #[tokio::test]

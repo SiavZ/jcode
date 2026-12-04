@@ -73,6 +73,7 @@ pub(super) fn extract_input_shell_command(input: &str) -> Option<&str> {
     input.trim().strip_prefix('!').map(str::trim)
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct PreparedInput {
     pub raw_input: String,
     // Expanded transport text excludes only explicitly owned image markers.
@@ -415,6 +416,9 @@ where
 
     app.remember_input_undo_state();
     app.input.clear();
+    app.pending_images.clear();
+    app.input_image_markers = Default::default();
+    app.pasted_contents.clear();
     app.cursor_pos = 0;
     app.reset_tab_completion();
     app.sync_model_picker_preview_from_input();
@@ -425,7 +429,10 @@ where
 pub(in crate::tui::app) mod newline;
 mod paste_dispatch;
 mod paste_guard;
-pub(super) use paste_dispatch::handle_paste;
+pub(super) use paste_dispatch::{
+    expand_paste_for_edit, expand_paste_for_literal_insert, expand_paste_spans, handle_paste,
+    handle_text_paste, paste_placeholder_spans,
+};
 #[cfg(test)]
 pub(in crate::tui::app) use paste_guard::expire_for_test as paste_guard_expire_for_test;
 use paste_guard::load_dropped_image;
@@ -537,69 +544,6 @@ pub(super) fn parse_dropped_paths(text: &str) -> Option<Vec<PathBuf>> {
         .collect()
 }
 
-pub(super) fn handle_text_paste(app: &mut App, text: String) {
-    crate::logging::info(&format!(
-        "Text paste: {} chars, {} lines",
-        text.len(),
-        text.lines().count()
-    ));
-
-    let line_count = text.lines().count().max(1);
-    if line_count < 5 {
-        insert_input_text(app, &text);
-        return;
-    }
-    // Pasting over a selection replaces it (in `insert_input_text` below).
-    // Re-pasting identical text normally expands its earlier placeholder, but
-    // that edits text elsewhere in the draft and would leave the selection
-    // live, so a selection always takes the plain placeholder path.
-    if app.input_selection().is_none() && expand_matching_paste(app, &text) {
-        return;
-    }
-
-    let placeholder = paste_placeholder(&text);
-    app.pasted_contents.push(text);
-    insert_input_text(app, &placeholder);
-}
-
-fn expand_matching_paste(app: &mut App, text: &str) -> bool {
-    let Some(content_index) = app
-        .pasted_contents
-        .iter()
-        .rposition(|content| content == text)
-    else {
-        return false;
-    };
-
-    let placeholder = paste_placeholder(text);
-    // Placeholders only encode a line count. Skip placeholders belonging to
-    // newer stored pastes with the same shape so equal-length, different text
-    // cannot cause the wrong placeholder to expand.
-    let newer_same_placeholder_count = app.pasted_contents[content_index + 1..]
-        .iter()
-        .filter(|content| paste_placeholder(content) == placeholder)
-        .count();
-    let Some(placeholder_start) = app
-        .input
-        .rmatch_indices(placeholder.as_str())
-        .map(|(position, _)| position)
-        .nth(newer_same_placeholder_count)
-    else {
-        return false;
-    };
-
-    app.follow_chat_bottom_for_typing();
-    app.remember_input_undo_state();
-    app.remove_input_range(placeholder_start, placeholder_start + placeholder.len());
-    app.input.insert_str(placeholder_start, text);
-    app.input_images_inserted(placeholder_start, text.len(), None);
-    app.cursor_pos = placeholder_start + text.len();
-    app.pasted_contents.remove(content_index);
-    app.reset_tab_completion();
-    app.sync_model_picker_preview_from_input();
-    true
-}
-
 impl App {
     pub(in crate::tui::app) fn handle_clipboard_paste_completed(
         &mut self,
@@ -658,10 +602,15 @@ impl App {
 pub(super) use terminal_reports::strip_terminal_control_sequences;
 
 pub(super) fn insert_input_text(app: &mut App, text: &str) {
-    insert_input_text_with_undo(app, text, false);
+    insert_input_text_with_undo(app, text, false, None);
 }
 
-fn insert_input_text_with_undo(app: &mut App, text: &str, typed: bool) {
+fn insert_input_text_with_undo(
+    app: &mut App,
+    text: &str,
+    typed: bool,
+    pasted_content: Option<String>,
+) {
     if text.is_empty() {
         return;
     }
@@ -711,6 +660,29 @@ fn insert_input_text_with_undo(app: &mut App, text: &str, typed: bool) {
         app.remember_input_undo_state();
     }
 
+    expand_paste_for_edit(app);
+    if pasted_content.is_none() {
+        expand_paste_for_literal_insert(app, text);
+    }
+    // A newer collapsed paste maps to the last matching label. If that would
+    // claim existing text after the caret, keep the new paste expanded instead.
+    let full_paste = pasted_content
+        .as_deref()
+        .filter(|_| app.input[app.cursor_pos..].contains(text));
+    let collapsed = full_paste.is_none();
+    let text = if let Some(content) = full_paste {
+        let spans = paste_placeholder_spans(&app.pasted_contents, &app.input);
+        if spans
+            .iter()
+            .any(|&(start, end, _)| content.contains(&app.input[start..end]))
+        {
+            expand_paste_spans(app, &spans, app.cursor_pos);
+        }
+        content
+    } else {
+        text
+    };
+
     // After a picker command is fully typed (or completed without a trailing
     // space), the next printable character starts its filter. Insert the
     // separator instead of extending the command token and closing the picker.
@@ -741,6 +713,9 @@ fn insert_input_text_with_undo(app: &mut App, text: &str, typed: bool) {
 
     app.reset_tab_completion();
     app.sync_model_picker_preview_from_input();
+    if collapsed && let Some(content) = pasted_content {
+        app.pasted_contents.push(content);
+    }
 }
 
 pub(super) fn handle_text_input(app: &mut App, text: &str) -> bool {
@@ -753,7 +728,7 @@ pub(super) fn handle_text_input(app: &mut App, text: &str) -> bool {
 
     if app.terminal_reply_filter.is_pending() || text.contains(['\x1b', '\u{9d}']) {
         // Terminal digits must not activate empty-composer suggestion hotkeys.
-        insert_input_text_with_undo(app, text, true);
+        insert_input_text_with_undo(app, text, true, None);
         return true;
     }
     let onboarding_suggestions = matches!(
@@ -784,7 +759,7 @@ pub(super) fn handle_text_input(app: &mut App, text: &str) -> bool {
         }
     }
 
-    insert_input_text_with_undo(app, text, true);
+    insert_input_text_with_undo(app, text, true, None);
     // A key stream may still be receiving the rest of a multi-file drop. Do not
     // strip quoting from a verified non-image prefix until submission, otherwise
     // later paths make its now-unquoted spaces ambiguous.
@@ -1149,11 +1124,8 @@ pub(super) fn restore_composer_draft(app: &mut App, draft: ComposerDraft) {
 
 pub(super) fn expand_paste_placeholders_with(pasted_contents: &[String], input: &str) -> String {
     let mut result = input.to_string();
-    for content in pasted_contents.iter().rev() {
-        let placeholder = paste_placeholder(content);
-        if let Some(pos) = result.rfind(&placeholder) {
-            result.replace_range(pos..pos + placeholder.len(), content);
-        }
+    for (start, end, index) in paste_placeholder_spans(pasted_contents, input) {
+        result.replace_range(start..end, &pasted_contents[index]);
     }
     result
 }
@@ -1183,7 +1155,12 @@ pub(super) fn retrieve_pending_message_for_edit(app: &mut App) -> bool {
     let mut had_pending = false;
 
     if !app.pending_soft_interrupts.is_empty() {
-        parts.extend(std::mem::take(&mut app.pending_soft_interrupts));
+        while !app.pending_soft_interrupts.is_empty() {
+            let text = app.remove_pending_soft_interrupt(0);
+            let images = app.take_pending_soft_interrupt_images(&text);
+            app.pending_images.extend(images);
+            parts.push(text);
+        }
         app.pending_soft_interrupt_requests.clear();
         had_pending = true;
     }
@@ -2446,7 +2423,13 @@ pub(super) fn handle_pre_control_shortcuts(
         app.handle_new_terminal_hotkey();
         return true;
     }
+    if app.handle_swarm_return_shortcut(code, modifiers) {
+        return true;
+    }
     if app.open_resume_key_matches(code, modifiers) {
+        if app.wait_for_prompt_history_switch() {
+            return true;
+        }
         app.record_keybinding_fast(super::shortcut_hints::LearnableAction::Resume);
         app.open_session_picker();
         return true;
@@ -2756,6 +2739,7 @@ pub(super) fn clear_draft_or_request_quit(app: &mut App) {
             .push((depth, std::mem::take(&mut app.pending_images)));
     }
     app.input.clear();
+    app.pasted_contents.clear();
     app.input_image_markers = Default::default();
     app.cursor_pos = 0;
     app.reset_tab_completion();
@@ -3780,9 +3764,9 @@ impl App {
         // Check for skill invocation.
         if let Some(invocation) = skill_invocation {
             let skill_name = invocation.name.to_string();
-            let trailing_prompt = initial_snapshot
-                .resolve_invocation(&input)
-                .and_then(|invocation| invocation.prompt)
+            let trailing_prompt = invocation
+                .prompt_from_input(&input)
+                .filter(|prompt| !prompt.is_empty())
                 .map(str::to_string);
             let mut skill = initial_snapshot.get(&skill_name).cloned();
 

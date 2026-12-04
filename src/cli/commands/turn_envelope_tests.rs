@@ -8,6 +8,7 @@ fn envelope(event: ServerEvent) -> ServerEvent {
             turn_id: 7,
         },
         event: Box::new(event),
+        usage_recovery: None,
     }
 }
 

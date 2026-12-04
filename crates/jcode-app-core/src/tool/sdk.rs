@@ -56,6 +56,7 @@ impl Drop for ConnectionGuard {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn remove_session(session: &str) {
     crate::screen_context::remove_session(session);
     let mut state = STATE.write().unwrap_or_else(|e| e.into_inner());
@@ -356,6 +357,7 @@ mod tests {
 
     #[tokio::test]
     async fn disconnect_removes_temporary_speech_but_preserves_other_overlays() {
+        let _lock = crate::storage::lock_test_env();
         let owner = "speech-disconnect-owner";
         let (tx, _rx) = mpsc::unbounded_channel();
         let cases = [
@@ -456,6 +458,7 @@ mod tests {
 
     #[tokio::test]
     async fn speak_callback_roundtrip_requires_matching_owner_and_session() {
+        let _lock = crate::storage::lock_test_env();
         let session = "sdk-speak-roundtrip-test";
         let owner = "speak-roundtrip-owner";
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -502,6 +505,7 @@ mod tests {
 
     #[test]
     fn disconnect_removes_only_temporary_cloud_overlay() {
+        let _lock = crate::storage::lock_test_env();
         let (tx, _) = mpsc::unbounded_channel();
         configure(
             "sdk-cloud-disconnect-test",
@@ -534,6 +538,7 @@ mod tests {
     }
     #[tokio::test]
     async fn owner_clear_cancels_pending_callbacks() {
+        let _lock = crate::storage::lock_test_env();
         let session = "sdk-clear-busy-test";
         let (tx, mut rx) = mpsc::unbounded_channel();
         configure(
@@ -561,6 +566,7 @@ mod tests {
     }
     #[test]
     fn empty_config_only_clears_same_owner() {
+        let _lock = crate::storage::lock_test_env();
         let session = "sdk-clear-owner-test";
         let (tx, _) = mpsc::unbounded_channel();
         configure(
@@ -582,6 +588,7 @@ mod tests {
     }
     #[tokio::test]
     async fn sdk_callback_timeout_removes_pending() {
+        let _lock = crate::storage::lock_test_env();
         let session = "sdk-timeout-test";
         let (tx, mut rx) = mpsc::unbounded_channel();
         configure(

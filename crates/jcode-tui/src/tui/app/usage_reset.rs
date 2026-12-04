@@ -133,6 +133,7 @@ pub(super) struct ResetState<P = Pending> {
     redeem_account: Option<String>,
     pub(super) refresh_usage: bool,
     pub(super) limit_wait: Option<(std::time::Instant, i64)>,
+    pub(super) remote_limit_wait: Option<super::usage_remote_recovery::RemoteUsageHold>,
     pub(super) limit_probe_at: Option<std::time::Instant>,
     /// A request rejection outranks a usage endpoint still reporting headroom.
     pub(super) openai_quota_rejected: bool,
@@ -153,6 +154,7 @@ impl<P> Default for ResetState<P> {
             redeem_account: None,
             refresh_usage: false,
             limit_wait: None,
+            remote_limit_wait: None,
             limit_probe_at: None,
             openai_quota_rejected: false,
             quota_refresh: None,

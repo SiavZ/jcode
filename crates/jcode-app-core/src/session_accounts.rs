@@ -599,6 +599,7 @@ mod metadata_tests {
             openai_accounts: ["otter", "fox", "panda"]
                 .into_iter()
                 .map(|name| crate::auth::codex::OpenAiAccount {
+                    record_id: None,
                     label: format!("openai-{name}"),
                     access_token: format!("access-{name}"),
                     refresh_token: format!("refresh-{name}"),

@@ -36,14 +36,17 @@ pub fn inherit_client_terminal_env<F: std::future::Future>(
     }
 }
 pub fn current_client_terminal_var(key: &str) -> Option<String> {
-    CLIENT_TERMINAL_ENV
+    match CLIENT_TERMINAL_ENV
         .try_with(|env| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
-        .ok()
-        .flatten()
+    {
+        Ok(value) => value,
+        Err(_) => None, // This task has no client terminal context.
+    }
 }
 pub fn apply_current_client_terminal_env(cmd: &mut std::process::Command) {
-    let _ = CLIENT_TERMINAL_ENV
-        .try_with(|env| crate::terminal_launch::apply_client_terminal_env(cmd, env));
+    if let Ok(env) = CLIENT_TERMINAL_ENV.try_with(Clone::clone) {
+        crate::terminal_launch::apply_client_terminal_env(cmd, &env);
+    }
 }
 pub(super) fn hooks_suppressed() -> bool {
     std::env::var_os("JCODE_HOOKS_DISABLED").is_some()

@@ -57,10 +57,12 @@ pub(in crate::tui::app) async fn handle_remote_compact_command(
             remote.compact(focus).await?;
         }
         Ok(CompactIntent::ModeStatus) => {
-            let mode = app.remote_compaction_mode.clone().unwrap_or_default();
-            app.push_display_message(DisplayMessage::system(compact_mode_status_text(
-                mode.as_str(),
-            )));
+            let mode = app
+                .remote_compaction_mode
+                .as_ref()
+                .map(|mode| mode.as_str())
+                .unwrap_or("unknown");
+            app.push_display_message(DisplayMessage::system(compact_mode_status_text(mode)));
         }
         Ok(CompactIntent::SetMode(mode)) => remote.set_compaction_mode(mode).await?,
         // No server stores a per-session threshold; say so without a round trip.
@@ -111,7 +113,7 @@ fn show_outcome(app: &mut App, outcome: CommandOutcome) {
         CommandOutcome::Completed {
             data, display_key, ..
         } => {
-            let mode = data["mode"].as_str().unwrap_or_default();
+            let mode = data["mode"].as_str().unwrap_or("unknown");
             match display_key.as_str() {
                 "command.session.compact.mode" => {
                     app.push_display_message(DisplayMessage::system(compact_mode_status_text(
@@ -143,7 +145,9 @@ fn show_outcome(app: &mut App, outcome: CommandOutcome) {
             Some(detail) => app.push_display_message(DisplayMessage::system(format!(
                 "{}\n\n⚠ Cannot compact: {}\nTry /fix for emergency recovery.",
                 status(&detail["budget"]),
-                detail["reason"].as_str().unwrap_or_default()
+                detail["reason"]
+                    .as_str()
+                    .unwrap_or("No reason supplied by the compaction service")
             ))),
             None if error.message_key.ends_with(".provider_unsupported")
                 || error.message_key.ends_with(".threshold_unwired")

@@ -124,6 +124,7 @@ pub struct ChildHandle {
     pending: StdMutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     stderr_tail: Arc<StdMutex<String>>,
     pub launch: LaunchConfig,
+    pub(crate) account_pin: Option<jcode_provider_core::AccountPin>,
     pub(crate) account_token: Mutex<Option<String>>,
     pub init: StdMutex<InitInfo>,
     exited: Arc<std::sync::atomic::AtomicBool>,
@@ -376,8 +377,16 @@ impl ChildHandle {
                 return;
             }
         }
-        let _ = child.start_kill();
-        let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
+        if let Err(error) = child.start_kill() {
+            jcode_base::logging::debug(&format!("Claude Code child kill failed: {error}"));
+        }
+        match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                jcode_base::logging::warn(&format!("Claude Code child reap failed: {error}"))
+            }
+            Err(_) => jcode_base::logging::warn("Claude Code child did not exit after kill"),
+        }
         guard.take();
     }
 }
@@ -391,6 +400,21 @@ fn now_millis() -> u128 {
 
 /// Spawn a child, start its reader tasks and run the `initialize` handshake.
 pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc<ChildHandle>> {
+    let account_pin = launch
+        .instance
+        .jcode_account
+        .as_deref()
+        .map(jcode_base::auth::claude::pin_for_label)
+        .transpose()?;
+    if let Some(pin) = &account_pin {
+        let (credentials, _) = jcode_base::auth::claude::load_credentials_scoped(
+            jcode_base::auth::AccountScope::Pinned(pin),
+        )?;
+        anyhow::ensure!(
+            launch.instance.env.get(settings::OAUTH_TOKEN_ENV) == Some(&credentials.access_token),
+            "Saved Claude login changed before its child started"
+        );
+    }
     let argv = settings::build_argv(&launch.spec);
     let mut command = Command::new(&launch.binary);
     command
@@ -454,6 +478,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let model = launch.spec.model.clone();
     let handle = Arc::new(ChildHandle {
+        account_pin,
         account_token: Mutex::new(launch.instance.env.get(settings::OAUTH_TOKEN_ENV).cloned()),
         stdin: Mutex::new(Some(stdin)),
         child: Mutex::new(Some(child)),

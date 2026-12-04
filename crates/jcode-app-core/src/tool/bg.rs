@@ -162,40 +162,9 @@ fn status_label(status: &BackgroundTaskStatus) -> &'static str {
     }
 }
 
-/// A `bg wait` delivery hold. Dropped without [`Self::release`] (the wait was
-/// abandoned), it hands a completion that arrived meanwhile back to the model.
-struct DeliveryHold(Option<String>);
-
-impl DeliveryHold {
-    fn release(mut self) -> Option<String> {
-        self.0.take()
-    }
-}
-
-impl Drop for DeliveryHold {
-    fn drop(&mut self) {
-        if let Some(task_id) = self.0.take()
-            && let Ok(runtime) = tokio::runtime::Handle::try_current()
-        {
-            runtime.spawn(async move {
-                background::global().release_delivery(&task_id, true).await;
-            });
-        }
-    }
-}
-
-fn is_terminal(status: &BackgroundTaskStatus) -> bool {
-    !matches!(status, BackgroundTaskStatus::Running)
-}
-
-fn is_success(status: &BackgroundTaskStatus, exit_code: Option<i32>) -> Option<bool> {
-    match status {
-        BackgroundTaskStatus::Running => None,
-        BackgroundTaskStatus::Completed => Some(exit_code.unwrap_or(0) == 0),
-        BackgroundTaskStatus::Superseded => Some(true),
-        BackgroundTaskStatus::Failed => Some(false),
-    }
-}
+#[path = "bg_delivery.rs"]
+mod delivery;
+use delivery::{DeliveryHold, finish_wait_result, is_success, is_terminal};
 
 fn parse_status_filter(value: Option<&Value>) -> HashSet<&'static str> {
     let mut set = HashSet::new();
@@ -911,32 +880,12 @@ impl Tool for BgTool {
                     _ = user_input, if blocking => {
                         drop(wait_guard);
                         // The task keeps running; its completion must still reach the model.
-                        if let Some(held) = hold.release() {
-                            manager.release_delivery(&held, true).await;
-                        }
+                        drop(hold);
                         return Ok(user_input_wait_output(manager, &task_id).await);
                     }
                 };
                 drop(wait_guard);
-                if let Some(held) = hold.release()
-                    && let Some(released) = manager.release_delivery(&held, false).await
-                    && is_terminal(&released.status)
-                    && wait_result
-                        .as_ref()
-                        .is_none_or(|result| !is_terminal(&result.task.status))
-                {
-                    // It finished after the wait returned (or the wait lost
-                    // it): its completion went out without waking the model,
-                    // so this reply delivers it.
-                    let result = wait_result.get_or_insert(background::BackgroundTaskWaitResult {
-                        reason: background::BackgroundTaskWaitReason::Finished,
-                        task: released.clone(),
-                        progress_event: None,
-                        event_record: None,
-                    });
-                    result.reason = background::BackgroundTaskWaitReason::Finished;
-                    result.task = released;
-                }
+                wait_result = finish_wait_result(wait_result, hold.completion());
                 match wait_result {
                     Some(wait_result) => {
                         let task = wait_result.task;
@@ -1001,7 +950,8 @@ impl Tool for BgTool {
                             });
                         }
 
-                        Ok(ToolOutput::new(output)
+                        let terminal = is_terminal(&task.status);
+                        let reply = ToolOutput::new(output)
                             .with_title(format!("bg wait {}", task_id))
                             .with_metadata(json!({
                                 "task_id": task.task_id,
@@ -1017,7 +967,11 @@ impl Tool for BgTool {
                                 "progress_event": wait_result.progress_event,
                                 "event_record": wait_result.event_record,
                                 "output_preview": preview_meta,
-                            })))
+                            }));
+                        if terminal {
+                            drop(hold.release().await);
+                        }
+                        Ok(reply)
                     }
                     None => Err(anyhow::anyhow!("Task not found: {}", task_id)),
                 }
@@ -1235,3 +1189,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "bg_delivery_tests.rs"]
+mod delivery_tests;

@@ -6,6 +6,15 @@ pub(crate) enum PendingLogin {
     Remote,
     /// Choose Jcode's OAuth flow or Claude Code's CLI-managed sign-in.
     ClaudeMethodChoice,
+    ClaudeCli {
+        flow: std::sync::Arc<crate::auth::claude_cli_completion::LoginFlow>,
+        cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        activation: super::claude_cli::Activation,
+        expected_override: Option<String>,
+        expected_route: super::claude_cli::Route,
+        captured_session: Option<String>,
+        launched: bool,
+    },
     /// Waiting for user to paste Claude OAuth code for a specific stored account
     ClaudeAccount {
         verifier: String,
@@ -140,6 +149,7 @@ impl PendingLogin {
             Self::Exchanging { provider } => Some((provider.clone(), "oauth".to_string())),
             Self::Remote => None,
             Self::ClaudeMethodChoice => None,
+            Self::ClaudeCli { .. } => Some(("claude".into(), "claude_code_cli".into())),
             Self::ClaudeAccount { .. } => Some(("claude".to_string(), "oauth".to_string())),
             Self::OpenAiAccount { .. } => Some(("openai".to_string(), "oauth".to_string())),
             Self::Gemini { .. } => Some(("gemini".to_string(), "oauth".to_string())),

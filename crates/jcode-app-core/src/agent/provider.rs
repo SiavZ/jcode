@@ -196,9 +196,8 @@ impl Agent {
             ("openai" | "claude", _, _) => return,
             (single, _, _) => (single, None),
         };
-        if crate::provider::provider_unavailability_detail_for_account_label(key, label).is_none() {
-            crate::provider::record_provider_unavailable_for_account_label(key, label, error);
-        }
+        // Each rejection fences probes, including a rejection during an existing cooldown.
+        crate::provider::record_provider_unavailable_for_account_label(key, label, error);
     }
 
     pub(super) fn record_model_turn_usage(&mut self, turn_id: &str) {
@@ -234,6 +233,10 @@ impl Agent {
         self.registry.clone()
     }
 
+    pub(crate) fn registry_weak(&self) -> crate::tool::WeakRegistry {
+        self.registry.downgrade()
+    }
+
     pub async fn compaction_mode(&self) -> crate::config::CompactionMode {
         self.registry.compaction().read().await.mode()
     }
@@ -249,7 +252,7 @@ impl Agent {
     pub async fn effective_context_budget(&self) -> usize {
         let compaction = self.registry.compaction();
         let mut manager = compaction.write().await;
-        manager.set_budget_for_provider(self.provider.context_window(), self.provider.name());
+        manager.set_budget_for_provider(self.provider.input_token_limit(), self.provider.name());
         manager.token_budget()
     }
 
@@ -265,11 +268,11 @@ impl Agent {
             return Err(error);
         }
         manager.set_context_cap_override(cap);
-        manager.set_budget_for_provider(self.provider.context_window(), self.provider.name());
+        manager.set_budget_for_provider(self.provider.input_token_limit(), self.provider.name());
         Ok(manager.token_budget())
     }
 
-    fn refresh_compaction_budget(&self) {
+    pub(super) fn refresh_compaction_budget(&self) {
         let compaction = self.registry.compaction();
         match compaction.try_write() {
             Ok(mut manager) => manager
@@ -340,6 +343,7 @@ impl Agent {
         self.provider_runtime_state.apply(event);
         self.refresh_compaction_budget();
         if source == crate::provider::ProviderModelSelectionSource::User {
+            self.turn_ownership.observer().record_user_choice();
             self.persist_user_choice_best_effort("route selection");
         } else {
             self.persist_session_best_effort("route selection");
@@ -389,6 +393,7 @@ impl Agent {
         self.provider_runtime_state.apply(event);
         self.refresh_compaction_budget();
         if source == crate::provider::ProviderModelSelectionSource::User {
+            self.turn_ownership.observer().record_user_choice();
             self.persist_user_choice_best_effort("model selection");
         } else {
             self.persist_session_best_effort("model selection");
@@ -467,7 +472,8 @@ impl Agent {
             match session_pin {
                 Some(pin) => match crate::session_accounts::resolve_pin(kind, &pin) {
                     Some(label) => {
-                        let pin = crate::provider::AccountPin::new(label, pin.identity.clone());
+                        let mut pin = pin;
+                        pin.label = label;
                         if let Err(e) = self.provider.set_account_pin(kind, Some(pin.clone())) {
                             logging::warn(&format!(
                                 "Failed to restore {key} account pin '{}': {e}",
@@ -476,6 +482,14 @@ impl Agent {
                         } else {
                             self.session.account_pins.insert(key.to_string(), pin);
                         }
+                    }
+                    None if pin.record_id.is_some() => {
+                        if let Err(error) = self.provider.set_account_pin(kind, Some(pin.clone())) {
+                            logging::warn(&format!("Cannot restore {key} saved record: {error}"));
+                        }
+                        self.pending_account_notices.push((kind, format!(
+                            "Saved account '{}' was removed or replaced; select an account again", pin.label
+                        )));
                     }
                     None => {
                         let reason = crate::session_accounts::dropped_pin_reason(kind, &pin);
@@ -553,7 +567,7 @@ impl Agent {
 
     /// Remember what the provider reports now, so the next post-stream sync
     /// only reacts to moves the provider made on its own.
-    fn record_observed_account_pins(&mut self) {
+    pub(super) fn record_observed_account_pins(&mut self) {
         for kind in crate::provider::AccountProviderKind::ALL {
             self.observed_account_pins
                 .insert(kind, self.provider.account_pin(kind));
@@ -580,6 +594,7 @@ impl Agent {
             });
         self.record_observed_account_pins();
         self.sync_bound_account_route();
+        self.turn_ownership.observer().record_user_choice();
         self.log_env_snapshot("set_account_pin");
         self.session.save_prepared()?;
         Ok(())
@@ -618,6 +633,7 @@ impl Agent {
     pub fn set_account_failover(&mut self, enabled: Option<bool>) -> Result<()> {
         self.provider.set_account_failover(enabled);
         self.session.account_failover = enabled;
+        self.turn_ownership.observer().record_user_choice();
         self.log_env_snapshot("set_account_failover");
         self.session.save()?;
         Ok(())

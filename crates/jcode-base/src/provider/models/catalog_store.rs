@@ -31,6 +31,23 @@ pub(super) fn model_catalog_cache_path(file_name: &str) -> anyhow::Result<PathBu
 pub(super) fn load_persisted_model_catalog_store(
     file_name: &str,
 ) -> Option<PersistedModelCatalogStore> {
-    let path = model_catalog_cache_path(file_name).ok()?;
-    crate::storage::read_json(&path).ok()
+    let path = match model_catalog_cache_path(file_name) {
+        Ok(path) => path,
+        Err(error) => {
+            crate::logging::warn(&format!("Could not locate model catalog: {error:#}"));
+            return None;
+        }
+    };
+    match crate::storage::read_json(&path) {
+        Ok(store) => Some(store),
+        Err(error) => {
+            if path.exists() {
+                crate::logging::warn(&format!(
+                    "Could not read model catalog {}: {error:#}",
+                    path.display()
+                ));
+            }
+            None
+        }
+    }
 }

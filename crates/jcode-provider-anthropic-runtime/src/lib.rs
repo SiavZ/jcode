@@ -1159,11 +1159,14 @@ impl AnthropicProvider {
                 .unwrap_or(endpoint);
             jcode_base::provider::anthropic_catalog_scope_for_endpoint(true, &label, &endpoint)
         } else {
-            jcode_base::provider::anthropic_catalog_scope_for_endpoint(
-                false,
-                &self.direct_api_key().unwrap_or_default(),
-                &self.direct_transport.api_url,
-            )
+            match self.direct_api_key() {
+                Ok(key) => jcode_base::provider::anthropic_catalog_scope_for_endpoint(
+                    false,
+                    &key,
+                    &self.direct_transport.api_url,
+                ),
+                Err(_) => "api-key::unavailable".to_string(),
+            }
         }
     }
 
@@ -1525,32 +1528,34 @@ impl Provider for AnthropicProvider {
 
         // Spawn task to handle streaming with retry logic.
         // This includes forced OAuth refresh on auth failures.
-        tokio::spawn(async move {
-            if tx
-                .send(Ok(StreamEvent::ConnectionType {
-                    connection: "https/sse".to_string(),
-                }))
-                .await
-                .is_err()
-            {
-                return;
-            }
-            run_stream_with_retries(
-                client,
-                token,
-                is_oauth,
-                request,
-                tx,
-                credentials,
-                account_pin,
-                model,
-                oauth_session_id,
-                model_state,
-                direct_transport,
-                retry_settings,
-            )
-            .await;
-        });
+        tokio::spawn(auth::claude_cli_completion::inherit_validation_refreshes(
+            async move {
+                if tx
+                    .send(Ok(StreamEvent::ConnectionType {
+                        connection: "https/sse".to_string(),
+                    }))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                run_stream_with_retries(
+                    client,
+                    token,
+                    is_oauth,
+                    request,
+                    tx,
+                    credentials,
+                    account_pin,
+                    model,
+                    oauth_session_id,
+                    model_state,
+                    direct_transport,
+                    retry_settings,
+                )
+                .await;
+            },
+        ));
 
         Ok(Box::pin(ReceiverStream::new(rx)))
     }
@@ -1585,14 +1590,7 @@ impl Provider for AnthropicProvider {
     /// same per-window pin `/accounts switch` and failover use.
     fn set_oauth_account(&self, label: Option<&str>) -> Result<()> {
         let pin = match label {
-            Some(label) => {
-                auth::claude::load_credentials_for_account(label)?;
-                let identity = auth::claude::list_accounts()?
-                    .iter()
-                    .find(|account| account.label == label)
-                    .and_then(auth::claude::account_identity);
-                Some(AccountPin::new(label, identity))
-            }
+            Some(label) => Some(auth::claude::pin_for_label(label)?),
             None => None,
         };
         self.set_account_pin(AccountProviderKind::Claude, pin)?;
@@ -1991,32 +1989,34 @@ impl Provider for AnthropicProvider {
         let retry_settings = reasoning_request::RetrySettings::from_provider(self);
 
         // Spawn task to handle streaming with retry logic
-        tokio::spawn(async move {
-            if tx
-                .send(Ok(StreamEvent::ConnectionType {
-                    connection: "https/sse".to_string(),
-                }))
-                .await
-                .is_err()
-            {
-                return;
-            }
-            run_stream_with_retries(
-                client,
-                token,
-                is_oauth,
-                request,
-                tx,
-                credentials,
-                account_pin,
-                model,
-                oauth_session_id,
-                model_state,
-                direct_transport,
-                retry_settings,
-            )
-            .await;
-        });
+        tokio::spawn(auth::claude_cli_completion::inherit_validation_refreshes(
+            async move {
+                if tx
+                    .send(Ok(StreamEvent::ConnectionType {
+                        connection: "https/sse".to_string(),
+                    }))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                run_stream_with_retries(
+                    client,
+                    token,
+                    is_oauth,
+                    request,
+                    tx,
+                    credentials,
+                    account_pin,
+                    model,
+                    oauth_session_id,
+                    model_state,
+                    direct_transport,
+                    retry_settings,
+                )
+                .await;
+            },
+        ));
 
         Ok(Box::pin(ReceiverStream::new(rx)))
     }
@@ -2026,245 +2026,9 @@ impl Provider for AnthropicProvider {
 mod stream_retries;
 use stream_retries::*;
 
-/// Resolve the Claude OAuth access token for a request.
-///
-/// The stored credential is re-read on every call (a few small local file
-/// reads, no network). The in-memory cache is only reused while it was
-/// derived from the credential that is stored right now, so a same-label
-/// relogin, `/accounts switch`, or an external Claude Code relogin reaches
-/// every live session, fork, and retry without a restart.
-async fn resolve_oauth_access_token(
-    credentials: &Arc<RwLock<Option<CachedCredentials>>>,
-    account_pin: &AccountPinSlot,
-) -> Result<(String, bool)> {
-    let (fresh_creds, refresh_label) = load_scoped_claude_credentials(account_pin)?;
-    let source = (
-        fresh_creds.access_token.clone(),
-        fresh_creds.refresh_token.clone(),
-    );
-    {
-        let cached = credentials.read().await;
-        if let Some(ref creds) = *cached {
-            let now = chrono::Utc::now().timestamp_millis();
-            // Reuse the cached token (e.g. one we refreshed ourselves) only
-            // while it still belongs to the stored credential and is not
-            // about to expire.
-            if creds.source == source && creds.expires_at > now + 300_000 {
-                return Ok((creds.access_token.clone(), true));
-            }
-            if creds.source != source {
-                // The stored login changed under this cache (relogin, account
-                // switch, external Claude Code login). Wake retry loops that
-                // are still waiting on the previous account.
-                auth::credential_signal::bump();
-            }
-        }
-    }
-
-    if !fresh_creds.scopes.is_empty() && !oauth::claude_scopes_have_inference(&fresh_creds.scopes) {
-        anyhow::bail!(
-            "Claude OAuth credentials are missing the required user:inference scope (scopes: {}). Run `jcode login --provider claude` to mint a fresh Claude.ai OAuth token, or import/use a fresh Claude Code login.",
-            fresh_creds.scopes.join(" ")
-        );
-    }
-
-    let now = chrono::Utc::now().timestamp_millis();
-
-    // A refresh token the provider already rejected as unrecoverable cannot
-    // start working again. Retrying it added a doomed network round-trip to
-    // the critical path of every single turn, so fail straight through to the
-    // caller's API-key fallback instead. Rejection blocks refresh, not a
-    // still-live access token, which falls through to be cached and used.
-    let rejected = !fresh_creds.refresh_token.is_empty()
-        && auth::refresh_state::refresh_token_is_known_rejected(
-            "claude",
-            &fresh_creds.refresh_token,
-        );
-    if rejected && fresh_creds.expires_at <= now {
-        anyhow::bail!(
-            "Claude OAuth refresh token was previously rejected by Anthropic and cannot be refreshed. Run `jcode login --provider claude` to mint a fresh token."
-        );
-    }
-
-    // Check if token needs refresh (expired or expiring within 5 minutes)
-    if !rejected && fresh_creds.expires_at < now + 300_000 && !fresh_creds.refresh_token.is_empty()
-    {
-        jcode_base::logging::info("OAuth token expired or expiring soon, attempting refresh...");
-
-        match oauth::refresh_claude_tokens_for_account(&fresh_creds.refresh_token, &refresh_label)
-            .await
-        {
-            Ok(refreshed) => {
-                jcode_base::logging::info("OAuth token refreshed successfully");
-                return Ok((
-                    commit_claude_refresh(credentials, account_pin, source, refreshed).await,
-                    true,
-                ));
-            }
-            Err(e) => {
-                jcode_base::logging::error(&format!("OAuth token refresh failed: {}", e));
-                // A still-unexpired token may remain usable until its
-                // actual expiry even when a proactive refresh fails. Once
-                // expired, however, returning it only guarantees a 401 and
-                // prevents Auto mode from trying its API-key fallback.
-                if fresh_creds.expires_at <= now {
-                    anyhow::bail!("Claude OAuth token is expired and refresh failed: {e:#}");
-                }
-            }
-        }
-    }
-
-    if fresh_creds.expires_at <= now {
-        anyhow::bail!(
-            "Claude OAuth token is expired and no usable refresh token is available. Run `jcode login --provider claude` to refresh OAuth credentials"
-        );
-    }
-
-    // Cache and return the still-usable loaded credentials.
-    let mut cached = credentials.write().await;
-    *cached = Some(CachedCredentials {
-        access_token: fresh_creds.access_token.clone(),
-        refresh_token: fresh_creds.refresh_token,
-        expires_at: fresh_creds.expires_at,
-        source,
-    });
-
-    Ok((fresh_creds.access_token, true))
-}
-async fn force_refresh_oauth_token(
-    credentials: Arc<RwLock<Option<CachedCredentials>>>,
-    account_pin: AccountPinSlot,
-) -> Result<String> {
-    // Always start from the stored credential: after a relogin or account
-    // switch the cache still holds the previous account's refresh token, and
-    // refreshing that would mint a token for the wrong account.
-    let (loaded, refresh_label) = load_scoped_claude_credentials(&account_pin)
-        .context("Failed to load Claude credentials for forced refresh")?;
-    let source = (loaded.access_token.clone(), loaded.refresh_token.clone());
-    // Another request (or session) already rotated this login since the
-    // cache was filled: join that refresh instead of spending the new
-    // refresh token on a second one.
-    {
-        let mut cached = credentials.write().await;
-        let now = chrono::Utc::now().timestamp_millis();
-        if cached.as_ref().is_some_and(|c| c.source != source)
-            && !loaded.access_token.is_empty()
-            && loaded.expires_at > now + 300_000
-        {
-            *cached = Some(CachedCredentials {
-                access_token: loaded.access_token.clone(),
-                refresh_token: loaded.refresh_token.clone(),
-                expires_at: loaded.expires_at,
-                source,
-            });
-            return Ok(loaded.access_token);
-        }
-    }
-    // A token we refreshed ourselves (e.g. from an external source that is not
-    // rewritten on refresh) rotates the refresh token, so prefer the cached one
-    // only while it still derives from the stored credential.
-    let refresh_from_cache = {
-        let cached = credentials.read().await;
-        cached
-            .as_ref()
-            .filter(|c| c.source == source)
-            .map(|c| c.refresh_token.clone())
-            .filter(|t| !t.is_empty())
-    };
-    let refresh_token = match refresh_from_cache {
-        Some(token) => token,
-        None if loaded.refresh_token.is_empty() => {
-            anyhow::bail!("No refresh token available in Claude credentials");
-        }
-        None => loaded.refresh_token,
-    };
-
-    let refreshed =
-        match oauth::refresh_claude_tokens_for_account(&refresh_token, &refresh_label).await {
-            Ok(refreshed) => refreshed,
-            Err(err) => {
-                anyhow::bail!("OAuth refresh endpoint rejected the refresh token: {err:#}");
-            }
-        };
-
-    Ok(commit_claude_refresh(&credentials, &account_pin, source, refreshed).await)
-}
-
-/// Load the Claude credential this provider instance should use right now:
-/// the pinned jcode account when pinned, otherwise the default resolution
-/// (identical to [`auth::claude::load_credentials`]). Returns the label a
-/// refresh must persist to, and records the resolved label on the slot.
-///
-/// A pin whose account no longer exists is dropped (the session follows the
-/// default again) so the next request still works. The caller that persists
-/// session pins notices the change and tells the user.
-fn load_scoped_claude_credentials(
-    account_pin: &AccountPinSlot,
-) -> Result<(auth::claude::ClaudeCredentials, String)> {
-    if let Some(pin) = account_pin.get() {
-        match auth::claude::load_credentials_scoped(AccountScope::Pinned(&pin)) {
-            Ok((creds, Some(label))) => {
-                account_pin.set_resolved_label(Some(label.clone()));
-                return Ok((creds, label));
-            }
-            Ok((_, None)) => unreachable!("pinned scope always resolves a label"),
-            Err(err)
-                if err
-                    .downcast_ref::<auth::account_store::PinnedAccountMissing>()
-                    .is_some() =>
-            {
-                jcode_base::logging::warn(&format!(
-                    "{err}; this session falls back to the default Claude account"
-                ));
-                account_pin.set(None);
-            }
-            Err(err) => return Err(err.context("Failed to load pinned Claude credentials")),
-        }
-    }
-    let (creds, label) = auth::claude::load_credentials_scoped(AccountScope::Default)
-        .context("Failed to load Claude credentials")?;
-    account_pin.set_resolved_label(label.or_else(auth::claude::default_account_label));
-    // Default scope keeps the legacy refresh target (active label, which a
-    // one-shot CLI `--account` override may still set).
-    let refresh_label =
-        auth::claude::active_account_label().unwrap_or_else(auth::claude::primary_account_label);
-    Ok((creds, refresh_label))
-}
-
-/// Write a finished Claude refresh into the session cache and return the
-/// bearer the caller should use.
-///
-/// The login can change while the refresh awaits the OAuth response. The
-/// result is only cached while the stored credential is still the one the
-/// refresh started from (an external login that is not rewritten on refresh)
-/// or the refreshed tokens themselves (a stored account whose refresh was
-/// persisted). Otherwise another login is active now: leave the cache alone
-/// and return that login's token instead of the old account's bearer.
-async fn commit_claude_refresh(
-    credentials: &Arc<RwLock<Option<CachedCredentials>>>,
-    account_pin: &AccountPinSlot,
-    source: (String, String),
-    refreshed: oauth::OAuthTokens,
-) -> String {
-    let mut cached = credentials.write().await;
-    if let Ok((stored, _)) = load_scoped_claude_credentials(account_pin) {
-        let still_source = stored.access_token == source.0 && stored.refresh_token == source.1;
-        let persisted_refresh = stored.access_token == refreshed.access_token;
-        if !still_source && !persisted_refresh && !stored.access_token.is_empty() {
-            jcode_base::logging::info(
-                "Claude credentials changed while a token refresh was in flight; using the new login",
-            );
-            return stored.access_token;
-        }
-    }
-    *cached = Some(CachedCredentials {
-        access_token: refreshed.access_token.clone(),
-        refresh_token: refreshed.refresh_token,
-        expires_at: refreshed.expires_at,
-        source,
-    });
-    refreshed.access_token
-}
+#[path = "oauth_credentials.rs"]
+mod oauth_credentials;
+use oauth_credentials::*;
 
 /// Stream the response from Anthropic API
 #[expect(
@@ -2280,6 +2044,7 @@ async fn stream_response(
     model_name: &str,
     oauth_session_id: &str,
     direct_transport: &DirectTransportConfig,
+    compression_mode: jcode_provider_core::request_compression::CompressionMode,
     response_accepted: &mut bool,
     usage_label: Option<&str>,
 ) -> Result<()> {
@@ -2377,18 +2142,14 @@ async fn stream_response(
         req = req.header("anthropic-beta", beta_header);
     }
 
-    let req = jcode_provider_core::request_compression::json_body(
-        req,
-        &url,
-        request,
-        jcode_base::provider::request_compression_mode(),
-    )?;
+    let req =
+        jcode_provider_core::request_compression::json_body(req, &url, request, compression_mode)?;
     let response = jcode_provider_core::transport::send_with_initial_response_timeout(
         req,
         stream_idle_timeout,
     )
     .await
-    .context("Failed to send request to Anthropic API")?;
+    .context(stream_retries::AnthropicSendFailure)?;
 
     let connect_ms = connect_start.elapsed().as_millis();
     jcode_base::logging::info(&format!(

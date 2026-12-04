@@ -2,12 +2,22 @@
 
 use super::*;
 
+/// Causal order within one daemon lifetime, independent of host clocks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageRecoveryCursor {
+    pub daemon: String,
+    pub sequence: u64,
+}
+
 /// A live usage probe that confirmed headroom for one account.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountUsageRecovery {
     pub provider: String,
     pub account_label: String,
+    #[serde(default)]
     pub checked_at_unix_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<UsageRecoveryCursor>,
 }
 
 /// A provider-reported account limit beyond the two legacy quota slots.
@@ -78,6 +88,9 @@ pub enum ServerEvent {
     TurnEvent {
         identity: TurnIdentity,
         event: Box<ServerEvent>,
+        /// Recovery fence for a failed turn. Older daemons omit it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage_recovery: Option<UsageRecoveryCursor>,
     },
     /// Serialized todo card snapshot containing todos, plan, and goals.
     #[serde(rename = "todos")]

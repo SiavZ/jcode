@@ -16,9 +16,27 @@ impl Provider for MetadataProvider {
     fn name(&self) -> &str {
         "mock"
     }
+    fn context_window(&self) -> usize {
+        200_000
+    }
+    fn input_token_limit(&self) -> usize {
+        64_000
+    }
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self)
     }
+}
+
+#[tokio::test]
+async fn context_cap_controls_keep_the_provider_input_budget() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = Agent::new(Arc::new(MetadataProvider), Registry::empty());
+    assert_eq!(agent.set_context_cap(Some(100_000)).await.unwrap(), 64_000);
+    assert_eq!(agent.effective_context_budget().await, 64_000);
+    assert_eq!(agent.set_context_cap(Some(32_000)).await.unwrap(), 32_000);
+    assert_eq!(agent.effective_context_budget().await, 32_000);
+    agent.set_context_cap(None).await.unwrap();
+    assert_eq!(agent.effective_context_budget().await, 64_000);
 }
 #[test]
 fn agent_metadata_failure_restores_fields_and_environment_then_retry_succeeds() {

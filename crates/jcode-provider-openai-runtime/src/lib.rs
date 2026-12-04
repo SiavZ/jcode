@@ -288,30 +288,8 @@ impl OpenAITransport {
     }
 }
 
-fn log_openai_stream_lifecycle(
-    level: jcode_base::logging::LogLevel,
-    phase: &str,
-    fields: Vec<(&str, String)>,
-) {
-    let mut owned = vec![
-        ("phase".to_string(), phase.to_string()),
-        ("provider".to_string(), "openai".to_string()),
-    ];
-    owned.extend(
-        fields
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), value)),
-    );
-    jcode_base::logging::event(level, "PROVIDER_STREAM_LIFECYCLE", owned);
-}
-
-fn openai_request_model(request: &Value) -> String {
-    request
-        .get("model")
-        .and_then(|model| model.as_str())
-        .unwrap_or("unknown")
-        .to_string()
-}
+mod stream_status;
+use stream_status::{log_openai_stream_lifecycle, openai_request_model};
 
 /// Persistent WebSocket connection state for incremental continuation.
 /// Keeps the connection alive across turns so we can use `previous_response_id`
@@ -949,97 +927,91 @@ impl OpenAIProvider {
     }
 
     pub(crate) fn reload_credentials_now(&self) {
-        let mode = self
-            .credential_mode
-            .try_read()
-            .map(|mode| *mode)
-            .unwrap_or(OpenAICredentialMode::Auto);
-        if let Ok(credentials) = load_credentials_for_mode(mode, &self.account_pin) {
-            match self.credentials.try_write() {
-                Ok(mut guard) => {
-                    *guard = credentials;
+        use openai_stream_runtime::{reload_capabilities, scoped_catalog_scope, sync_locked};
+        match (
+            self.credential_mode.try_read(),
+            self.credentials.try_write(),
+        ) {
+            (Ok(mode), Ok(mut cached)) => {
+                if let Err(error) = sync_locked(*mode, &self.account_pin, &mut cached) {
+                    jcode_base::logging::debug(&format!(
+                        "Cannot reload selected OpenAI login: {error}"
+                    ));
+                } else {
                     self.browser_only.store(false, AtomicOrdering::Release);
-                    drop(guard);
-                    self.reload_cached_reasoning_efforts();
                 }
-                Err(_) => {
-                    // A request holds the lock right now. Apply the new
-                    // credentials as soon as it is released instead of
-                    // silently keeping the previous account's token.
-                    jcode_base::logging::info(
-                        "OpenAI credentials were updated on disk while the in-memory credential lock was busy; applying once it is free",
-                    );
-                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                        let slot = Arc::clone(&self.credentials);
-                        let browser_only = Arc::clone(&self.browser_only);
-                        handle.spawn(async move {
-                            *slot.write().await = credentials;
-                            browser_only.store(false, AtomicOrdering::Release);
-                        });
-                    }
+                drop(cached);
+                self.reload_cached_reasoning_efforts();
+            }
+            _ => {
+                if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                    let slot = Arc::clone(&self.credentials);
+                    let mode = Arc::clone(&self.credential_mode);
+                    let pin = self.account_pin.clone();
+                    let endpoint = self.api_base.clone();
+                    let browser_only = Arc::clone(&self.browser_only);
+                    let model = Arc::clone(&self.model);
+                    let efforts = Arc::clone(&self.model_reasoning_efforts);
+                    let tiers = Arc::clone(&self.model_service_tiers);
+                    let selected_effort = Arc::clone(&self.reasoning_effort);
+                    handle.spawn(async move {
+                        let mode = mode.read().await;
+                        let mut cached = slot.write().await;
+                        match sync_locked(*mode, &pin, &mut cached) {
+                            Ok(()) => {
+                                let scope = scoped_catalog_scope(&cached, &pin, &endpoint);
+                                drop(cached);
+                                reload_capabilities(
+                                    &scope,
+                                    &model.read().await,
+                                    &efforts,
+                                    &tiers,
+                                    &selected_effort,
+                                );
+                                browser_only.store(false, AtomicOrdering::Release);
+                            }
+                            Err(error) => jcode_base::logging::debug(&format!(
+                                "Cannot reload selected OpenAI login: {error}"
+                            )),
+                        }
+                    });
                 }
             }
         }
-
         self.clear_persistent_ws_try("credentials reloaded");
     }
 
     pub(crate) fn set_credential_mode(&self, mode: OpenAICredentialMode) -> Result<()> {
+        let mut selected = self.credential_mode.try_write().map_err(|_| {
+            anyhow::anyhow!("Cannot change OpenAI credential mode while a request is in progress")
+        })?;
+        let mut cached = self.credentials.try_write().map_err(|_| {
+            anyhow::anyhow!("Cannot change OpenAI credential mode while a request is in progress")
+        })?;
         let credentials = load_credentials_for_mode(mode, &self.account_pin)?;
-        match self.credentials.try_write() {
-            Ok(mut guard) => {
-                *guard = credentials;
-                self.browser_only.store(false, AtomicOrdering::Release);
-                drop(guard);
-                self.reload_cached_reasoning_efforts();
-            }
-            Err(_) => {
-                anyhow::bail!(
-                    "Cannot change OpenAI credential mode while a request is in progress"
-                );
-            }
-        }
-        match self.credential_mode.try_write() {
-            Ok(mut guard) => {
-                *guard = mode;
-            }
-            Err(_) => {
-                anyhow::bail!(
-                    "Cannot change OpenAI credential mode while a request is in progress"
-                );
-            }
-        }
+        openai_stream_runtime::adopt_stored(&mut cached, credentials);
+        *selected = mode;
+        self.browser_only.store(false, AtomicOrdering::Release);
+        drop(cached);
+        drop(selected);
+        self.reload_cached_reasoning_efforts();
         self.clear_persistent_ws_try("OpenAI credential mode changed");
-        // Keep the runtime provider identity in sync with the explicit credential
-        // choice so UI surfaces report the auth method requests will actually use.
-        // `Auto` leaves the existing identity untouched.
         if let Some(route) = mode.auth_route(jcode_provider_core::DualAuthProvider::OpenAI) {
             jcode_base::env::set_var("JCODE_RUNTIME_PROVIDER", route.runtime_provider_key());
         }
-        // Drop any cached auth snapshot so surfaces that still consult the cheap
-        // cached probe (auto-mode resolution, usage availability, account labels)
-        // re-derive from the new credential choice on their next read instead of
-        // lingering on a snapshot taken before the switch.
         jcode_base::auth::AuthStatus::invalidate_cached_status();
         Ok(())
     }
 
     fn reload_cached_reasoning_efforts(&self) {
-        let tiers =
-            jcode_base::provider::cached_openai_service_tiers_for_scope(&self.catalog_scope())
-                .unwrap_or_default();
-        *self
-            .model_service_tiers
-            .write()
-            .unwrap_or_else(|p| p.into_inner()) = tiers;
+        openai_stream_runtime::reload_capabilities(
+            &self.catalog_scope(),
+            &self.model(),
+            &self.model_reasoning_efforts,
+            &self.model_service_tiers,
+            &self.reasoning_effort,
+        );
         self.warn_unsupported_service_tier();
-        let cached =
-            jcode_base::provider::cached_openai_reasoning_efforts_for_scope(&self.catalog_scope())
-                .unwrap_or_default();
-        match self.model_reasoning_efforts.write() {
-            Ok(mut efforts) => *efforts = cached,
-            Err(poisoned) => *poisoned.into_inner() = cached,
-        }
         self.revalidate_reasoning_effort();
     }
 
@@ -1116,6 +1088,7 @@ impl OpenAIProvider {
     /// Access token the next request from this session would send.
     #[cfg(test)]
     async fn resolve_access_token(&self) -> Result<String> {
+        self.sync_credentials().await?;
         openai_access_token(&self.credentials, &self.account_pin).await
     }
 
@@ -1154,19 +1127,7 @@ impl OpenAIProvider {
     }
 
     fn selected_catalog_scope_for(&self, credentials: &CodexCredentials) -> String {
-        if Self::is_chatgpt_mode(credentials)
-            && let Some(label) = self.oauth_account_label()
-        {
-            jcode_base::provider::openai_catalog_scope_for_endpoint(true, &label, CHATGPT_API_BASE)
-        } else if !Self::is_chatgpt_mode(credentials) {
-            jcode_base::provider::openai_catalog_scope_for_endpoint(
-                false,
-                &credentials.access_token,
-                &self.api_base,
-            )
-        } else {
-            Self::catalog_scope_for(credentials)
-        }
+        openai_stream_runtime::scoped_catalog_scope(credentials, &self.account_pin, &self.api_base)
     }
 
     pub(crate) fn catalog_scope(&self) -> String {

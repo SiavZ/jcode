@@ -31,14 +31,14 @@ pub struct MetadataAuthorityContext<'a> {
 /// Covers the actual metadata touched by these commands, including bookmark/title
 /// coupling. It intentionally offers neither a monotonic revision nor ABA detection.
 pub fn metadata_revision(session: &Session) -> String {
-    let bytes = serde_json::to_vec(&(
+    let bytes = serde_json::json!([
         "session.metadata.v1",
         &session.id,
         session.saved,
         &session.save_label,
         &session.custom_title,
-    ))
-    .expect("metadata tuple contains only serializable primitives");
+    ])
+    .to_string();
     format!("metadata-v1:{:x}", Sha256::digest(bytes))
 }
 

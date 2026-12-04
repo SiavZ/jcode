@@ -29,8 +29,11 @@ use std::sync::OnceLock;
 /// Required when the session has access roots or the daemon runs with
 /// `JCODE_SANDBOX=required`.
 pub(crate) fn required(session: &str) -> bool {
-    env_requires(std::env::var("JCODE_SANDBOX").ok().as_deref())
-        || roots::roots_revision(session) > 0
+    env_requires(
+        std::env::var_os("JCODE_SANDBOX")
+            .as_deref()
+            .map(|value| value.to_str().unwrap_or("required")),
+    ) || roots::roots_revision(session) > 0
 }
 
 /// Unset, empty or `off` is Off. Any other value, including a typo, is Required.
@@ -70,7 +73,15 @@ pub(crate) fn write_contained(session: &str, working_dir: Option<&Path>, path: &
         return false;
     };
     working_dir
-        .and_then(|wd| wd.canonicalize().ok())
+        .and_then(|wd| match wd.canonicalize() {
+            Ok(path) => Some(path),
+            Err(error) => {
+                crate::logging::debug(&format!(
+                    "Cannot resolve sandbox working directory: {error}"
+                ));
+                None
+            }
+        })
         .is_some_and(|wd| target.starts_with(wd))
         || roots::roots_allow(session, &target, true) == Some(true)
 }
@@ -79,7 +90,13 @@ pub(crate) fn write_contained(session: &str, working_dir: Option<&Path>, path: &
 // A `..` that does not resolve is refused.
 fn canonical_target(path: &Path) -> Option<PathBuf> {
     if path.components().any(|c| c == Component::ParentDir) {
-        return path.canonicalize().ok();
+        return match path.canonicalize() {
+            Ok(path) => Some(path),
+            Err(error) => {
+                crate::logging::debug(&format!("Cannot resolve sandbox write target: {error}"));
+                None
+            }
+        };
     }
     let mut base = path;
     let mut rest = Vec::new();
@@ -127,7 +144,13 @@ pub(crate) fn prepare(
         .flatten()
         .chain(write_roots)
         .chain(platform_writable())
-        .filter_map(|dir| dir.canonicalize().ok())
+        .filter_map(|dir| match dir.canonicalize() {
+            Ok(path) => Some(path),
+            Err(error) => {
+                crate::logging::debug(&format!("Sandbox write directory omitted: {error}"));
+                None
+            }
+        })
         .collect();
     writable.sort();
     writable.dedup();
@@ -166,7 +189,9 @@ pub(crate) fn shell_command(plan: Option<&SandboxPlan>) -> Command {
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         // prepare() never returns a plan here; refuse rather than run bare.
-        let _ = plan;
+        if plan.is_some() {
+            crate::logging::error("Sandbox plan cannot run on this platform");
+        }
         Command::new("/nonexistent/jcode-sandbox-unavailable")
     }
 }

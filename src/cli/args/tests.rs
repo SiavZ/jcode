@@ -1323,6 +1323,7 @@ fn account_flag_is_repeatable_for_tui_and_run() {
 fn store_cli_accounts() -> (String, String) {
     let expires = chrono::Utc::now().timestamp_millis() + 3_600_000;
     let claude = crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: String::new(),
         access: "access-c".to_string(),
         refresh: "refresh-c".to_string(),
@@ -1333,6 +1334,7 @@ fn store_cli_accounts() -> (String, String) {
     })
     .unwrap();
     let openai = crate::auth::codex::upsert_account(crate::auth::codex::OpenAiAccount {
+        record_id: None,
         label: String::new(),
         access_token: "acc".to_string(),
         refresh_token: "ref".to_string(),
@@ -1577,60 +1579,8 @@ fn agent_profile_is_supported_for_remote_creation() {
     assert_eq!(args.agent_profile_name.as_deref(), Some("reviewer"));
 }
 
-#[test]
-fn agent_profile_rejects_subcommands_instead_of_being_ignored() {
-    let args = Args::try_parse_from(["jcode", "--agent", "reviewer", "run", "hello"]).unwrap();
-    assert!(args.validate_agent_profile_selection().is_err());
-    let args = Args::try_parse_from(["jcode", "--agent", "reviewer"]).unwrap();
-    assert!(args.validate_agent_profile_selection().is_ok());
-}
-
-#[test]
-fn cloud_move_selection_defaults_to_swarm_and_independent_sessions_are_explicit() {
-    let args = Args::try_parse_from(["jcode", "cloud", "move"]).unwrap();
-    assert!(
-        matches!(args.command, Some(Command::Cloud(CloudCommand::Move {
-        include_sessions, session_only: false, ..
-    })) if include_sessions.is_empty())
-    );
-
-    let args = Args::try_parse_from([
-        "jcode",
-        "cloud",
-        "move",
-        "--include-session",
-        "first",
-        "--include-session",
-        "second",
-        "--dry-run",
-    ])
-    .unwrap();
-    assert!(
-        matches!(args.command, Some(Command::Cloud(CloudCommand::Move {
-        include_sessions, session_only: false, dry_run: true, ..
-    })) if include_sessions == ["first", "second"])
-    );
-
-    let args = Args::try_parse_from(["jcode", "cloud", "move", "--session-only"]).unwrap();
-    assert!(matches!(
-        args.command,
-        Some(Command::Cloud(CloudCommand::Move {
-            session_only: true,
-            ..
-        }))
-    ));
-    assert!(
-        Args::try_parse_from([
-            "jcode",
-            "cloud",
-            "move",
-            "--session-only",
-            "--include-session",
-            "other"
-        ])
-        .is_err()
-    );
-}
-
 #[path = "tests_additional_tests.rs"]
 mod additional_cloud_lifecycle_commands_parse_their_contracts;
+
+#[path = "startup_cases_1_tests.rs"]
+mod startup_cases_1;

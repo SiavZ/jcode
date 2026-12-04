@@ -45,7 +45,7 @@ async fn planning_denies_write_before_parent_creation_and_preserves_normal() {
         .register("write".into(), Arc::new(WriteTool::new()))
         .await;
     let session = "policy-entry-write";
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     let args =
         serde_json::json!({"file_path":"missing/target", "content":"blocked", "intent":"test"});
     let error = registry
@@ -54,7 +54,7 @@ async fn planning_denies_write_before_parent_creation_and_preserves_normal() {
         .unwrap_err();
     assert!(error.to_string().contains("planning_policy_denied"));
     assert!(!root.path().join("missing").exists());
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
     registry
         .execute("write", args, context(session, root.path()))
         .await
@@ -126,7 +126,7 @@ fn stale_agent_drop_cannot_remove_successor_restrictions_or_planning() {
         Some(HashSet::from(["read".into()])),
         HashSet::from(["write".into()]),
     );
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     drop(old);
     assert_eq!(
         crate::tool::session_tool_policy_allows_tool_for_test(session, "write"),
@@ -137,7 +137,7 @@ fn stale_agent_drop_cannot_remove_successor_restrictions_or_planning() {
         session_execution_mode(session).mode,
         SessionExecutionMode::Planning
     );
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[test]
@@ -146,13 +146,13 @@ fn native_provider_rejects_restrictions_but_preserves_unconfigured_mode() {
     assert!(ensure_provider_execution_supported(session, true, false).is_ok());
     let owner = crate::tool::register_session_tool_policy(session, None, HashSet::new());
     assert!(ensure_provider_execution_supported(session, true, false).is_ok());
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     assert!(ensure_provider_execution_supported(session, true, false).is_err());
     assert!(ensure_provider_execution_supported(session, false, false).is_ok());
     // A provider that gates its own tools in planning (Claude Code) may run.
     assert!(ensure_provider_execution_supported(session, true, true).is_ok());
     drop(owner);
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[tokio::test]
@@ -217,4 +217,25 @@ async fn child_grant_can_only_attenuate_and_registry_enforces_the_ceiling() {
     assert!(!root.path().join("missing").exists());
     drop(narrowed);
     clear_session_tool_policy(session);
+}
+
+#[test]
+fn exhausted_mode_revision_rejects_transition_without_changing_policy() {
+    let session = "exhausted-mode-revision";
+    MODES.write().unwrap().insert(
+        session.into(),
+        ModeRevision {
+            mode: SessionExecutionMode::Planning,
+            revision: u64::MAX,
+        },
+    );
+    assert!(set_session_execution_mode(session, SessionExecutionMode::Normal).is_err());
+    assert_eq!(
+        session_execution_mode(session),
+        ModeRevision {
+            mode: SessionExecutionMode::Planning,
+            revision: u64::MAX,
+        }
+    );
+    MODES.write().unwrap().remove(session);
 }

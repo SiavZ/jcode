@@ -80,24 +80,36 @@ impl ClaudeCodeProvider {
             {
                 Ok(child) => child,
                 Err(err) => {
-                    let _ = out
+                    if out
                         .send(Ok(StreamEvent::Error {
                             message: format!("{err:#}"),
                             retry_after_secs: None,
                         }))
-                        .await;
+                        .await
+                        .is_err()
+                    {
+                        jcode_base::logging::debug("Claude Code error receiver closed");
+                    }
                     return;
                 }
             };
             if attempt == 0 {
-                let _ = out
+                if out
                     .send(Ok(StreamEvent::ConnectionType {
                         connection: "claude code cli (stream-json)".into(),
                     }))
-                    .await;
-                let _ = out
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                if out
                     .send(Ok(StreamEvent::SessionId(child.session_id().to_string())))
-                    .await;
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
             }
 
             // Split only the unseen suffix. Consecutive user messages from a
@@ -121,11 +133,15 @@ impl ClaudeCodeProvider {
             if !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
                 // A prompt or a live wake still runs; the resumed session has
                 // the lost follow-up.
-                let _ = out
+                if out
                     .send(Ok(StreamEvent::StatusDetail {
                         detail: LOST_FOLLOW_UP.into(),
                     }))
-                    .await;
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
             }
             if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
                 // The child holding the follow-up was replaced before it was

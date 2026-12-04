@@ -397,7 +397,7 @@ async fn start_processing_turn(
         system_reminder = None;
     }
     if !agent_guard.set_remote_active_skill(active_skill.clone()) {
-        let skill_name = active_skill.as_deref().unwrap_or_default();
+        let skill_name = active_skill.as_deref().unwrap_or("");
         let _ = client_event_tx.send(ServerEvent::Error {
             id,
             message: format!("Skill '{skill_name}' is not installed on the server"),
@@ -729,6 +729,8 @@ pub(super) async fn cancel_processing_message(
     let scoped = |event| match &identity {
         Some(identity) => ServerEvent::TurnEvent {
             identity: identity.clone(),
+            usage_recovery: matches!(&event, ServerEvent::Error { .. })
+                .then(crate::usage::usage_recovery_cursor),
             event: Box::new(event),
         },
         None => event,
@@ -1039,10 +1041,20 @@ pub(super) fn queue_soft_interrupt(
     if queued {
         crate::wait_registry::notify_user_input(&session_control.session_id);
     }
-    let ack_queued = client_event_tx.send(ServerEvent::Ack { id }).is_ok();
+    let response = if queued {
+        ServerEvent::Ack { id }
+    } else {
+        ServerEvent::Error {
+            id,
+            message: "Soft interrupt queue is unavailable".into(),
+            retry_after_secs: None,
+            server_resumes: false,
+        }
+    };
+    let response_queued = client_event_tx.send(response).is_ok();
     crate::logging::info(&format!(
-        "SERVER_SOFT_INTERRUPT_QUEUE_RESULT id={} session={} queued={} ack_queued={}",
-        id, session_control.session_id, queued, ack_queued
+        "SERVER_SOFT_INTERRUPT_QUEUE_RESULT id={} session={} queued={} response_queued={}",
+        id, session_control.session_id, queued, response_queued
     ));
 }
 
@@ -1053,27 +1065,22 @@ pub(super) fn cancel_soft_interrupts_by_id(
     session_control: &SessionControlHandle,
     client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
 ) {
-    let (mut cancelled, mut not_queued) = session_control.cancel_soft_interrupts_by_id(client_ids);
-    // An interrupt sent while no live queue was reachable is parked on disk
-    // until the session restores it. It is just as cancellable.
-    if !not_queued.is_empty() {
-        match crate::soft_interrupt_store::remove_by_client_ids(session_id, &not_queued) {
-            Ok(removed) if !removed.is_empty() => {
-                not_queued.retain(|id| !removed.contains(id));
-                cancelled.extend(removed);
-            }
-            Ok(_) => {}
-            Err(err) => crate::logging::warn(&format!(
-                "SERVER_SOFT_INTERRUPT_CANCEL_BY_ID_PERSISTED_FAILED id={} session={} error={}",
-                id, session_id, err
-            )),
-        }
+    let event = match session_control.cancel_soft_interrupts_by_id(client_ids) {
+        Ok((cancelled, not_queued)) => ServerEvent::SoftInterruptsCancelled {
+            id,
+            cancelled,
+            not_queued,
+        },
+        Err(error) => ServerEvent::Error {
+            id,
+            message: format!("Could not cancel soft interrupts for {session_id}: {error}"),
+            retry_after_secs: None,
+            server_resumes: false,
+        },
+    };
+    if client_event_tx.send(event).is_err() {
+        crate::logging::debug("Soft interrupt control response receiver closed");
     }
-    let _ = client_event_tx.send(ServerEvent::SoftInterruptsCancelled {
-        id,
-        cancelled,
-        not_queued,
-    });
 }
 
 pub(super) fn clear_soft_interrupts(
@@ -1086,22 +1093,18 @@ pub(super) fn clear_soft_interrupts(
         "SERVER_SOFT_INTERRUPT_CLEAR_REQUEST id={} session={} control_session={}",
         id, session_id, session_control.session_id
     ));
-    session_control.clear_soft_interrupts();
-    let persisted_clear = match crate::soft_interrupt_store::clear(session_id) {
-        Ok(()) => true,
-        Err(err) => {
-            crate::logging::warn(&format!(
-                "SERVER_SOFT_INTERRUPT_CLEAR_PERSISTED_FAILED id={} session={} error={}",
-                id, session_id, err
-            ));
-            false
-        }
+    let event = match session_control.clear_soft_interrupts() {
+        Ok(()) => ServerEvent::Ack { id },
+        Err(error) => ServerEvent::Error {
+            id,
+            message: format!("Could not clear soft interrupts for {session_id}: {error}"),
+            retry_after_secs: None,
+            server_resumes: false,
+        },
     };
-    let ack_queued = client_event_tx.send(ServerEvent::Ack { id }).is_ok();
-    crate::logging::info(&format!(
-        "SERVER_SOFT_INTERRUPT_CLEAR_RESULT id={} session={} persisted_clear={} ack_queued={}",
-        id, session_id, persisted_clear, ack_queued
-    ));
+    if client_event_tx.send(event).is_err() {
+        crate::logging::debug("Soft interrupt control response receiver closed");
+    }
 }
 
 pub(super) fn move_tool_to_background(

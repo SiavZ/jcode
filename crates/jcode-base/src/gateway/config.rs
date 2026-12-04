@@ -30,7 +30,13 @@ impl Default for GatewayConfig {
     }
 }
 pub fn parse_tailscale_dns_name(status_json: &[u8]) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_slice(status_json).ok()?;
+    let value: serde_json::Value = match serde_json::from_slice(status_json) {
+        Ok(value) => value,
+        Err(error) => {
+            logging::debug(&format!("gateway: invalid Tailscale status: {error}"));
+            return None;
+        }
+    };
     let name = value
         .get("Self")?
         .get("DNSName")?
@@ -41,10 +47,16 @@ pub fn parse_tailscale_dns_name(status_json: &[u8]) -> Option<String> {
     if name.is_empty() { None } else { Some(name) }
 }
 pub fn detect_tailscale_dns_name() -> Option<String> {
-    let output = std::process::Command::new("tailscale")
+    let output = match std::process::Command::new("tailscale")
         .args(["status", "--json"])
         .output()
-        .ok()?;
+    {
+        Ok(output) => output,
+        Err(error) => {
+            logging::debug(&format!("gateway: Tailscale status unavailable: {error}"));
+            return None;
+        }
+    };
     if output.status.success() {
         parse_tailscale_dns_name(&output.stdout)
     } else {
@@ -55,8 +67,8 @@ pub fn resolve_connect_host(bind_addr: &str) -> String {
     if bind_addr != "0.0.0.0" && bind_addr != "::" {
         return bind_addr.to_string();
     }
-    std::env::var("JCODE_GATEWAY_HOST")
-        .ok()
+    std::env::var_os("JCODE_GATEWAY_HOST")
+        .and_then(|value| value.to_str().map(str::to_owned))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(detect_tailscale_dns_name)
@@ -64,8 +76,8 @@ pub fn resolve_connect_host(bind_addr: &str) -> String {
         .unwrap_or_else(|| UNKNOWN_CONNECT_HOST.to_string())
 }
 fn system_hostname() -> Option<String> {
-    if let Some(host) = std::env::var("HOSTNAME")
-        .ok()
+    if let Some(host) = std::env::var_os("HOSTNAME")
+        .and_then(|value| value.to_str().map(str::to_owned))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     {
@@ -84,7 +96,15 @@ fn system_hostname() -> Option<String> {
 }
 pub(super) fn default_client_working_dir() -> String {
     std::env::current_dir()
-        .ok()
+        .map_or_else(
+            |error| {
+                logging::debug(&format!(
+                    "gateway: client working directory unavailable: {error}"
+                ));
+                None
+            },
+            Some,
+        )
         .filter(|p| p.is_absolute())
         .or_else(dirs::home_dir)
         .map(|p| p.to_string_lossy().to_string())

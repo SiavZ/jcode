@@ -37,7 +37,7 @@ impl App {
                     .or_else(|| text_input_for_key(code, modifiers))
             {
                 // Consume response characters before modal/suggestion routing.
-                insert_input_text_with_undo(self, &text, true);
+                insert_input_text_with_undo(self, &text, true, None);
                 return true;
             }
         }

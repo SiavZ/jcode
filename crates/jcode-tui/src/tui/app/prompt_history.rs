@@ -10,13 +10,17 @@
 
 use super::App;
 use crossterm::event::{KeyCode, KeyModifiers};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+#[cfg(test)]
+#[path = "prompt_history_cache_tests.rs"]
+mod cache_tests;
 
 /// Hard cap on persisted history entries (after dedupe, newest kept).
 pub(crate) const MAX_PERSISTED_PROMPTS: usize = 1000;
-/// Compact (dedupe + cap + rewrite) the append-only file once it exceeds this
-/// many lines.
-const COMPACT_THRESHOLD_LINES: usize = MAX_PERSISTED_PROMPTS * 2;
+/// Bound journal reads and retained recall while keeping full submitted prompts.
+const MAX_PERSISTED_BYTES: usize = 32 * 1024 * 1024;
+const MAX_CACHED_SESSIONS: usize = 8;
 /// Cap on search matches kept in the overlay state.
 const MAX_SEARCH_MATCHES: usize = 50;
 
@@ -33,9 +37,7 @@ pub(crate) struct PromptHistorySearchState {
     pub(crate) matches: Vec<String>,
     /// Input-line draft captured when the search opened, restored on cancel
     /// (Esc) or when the query stops matching anything.
-    pub(crate) original_input: String,
-    /// Cursor position matching `original_input`.
-    pub(crate) original_cursor: usize,
+    pub(super) original_draft: super::input_images::InputUndoSnapshot,
 }
 
 /// Ownership is separate from the transcript because SessionId can arrive
@@ -45,195 +47,65 @@ pub(super) struct PromptHistoryScope {
     session_id: Option<String>,
     display_session_id: Option<String>,
     display_is_backfill: bool,
-    sessions: std::collections::HashMap<String, Vec<String>>,
-    switch_pending: bool,
+    sessions: std::collections::HashMap<String, (Vec<String>, u64)>,
+    loaded_revision: u64,
+    pub(super) switch_pending: bool,
+    pub(super) switch_request: Option<u64>,
+    pub(super) switch_target: Option<String>,
+    pub(super) switch_had_history: bool,
+    pub(super) history_identity_after: Option<u64>,
+    pending_submissions: Vec<String>,
+    writer: PromptHistoryWriter,
+    #[cfg(test)]
+    pub(super) persistence_test_path: Option<PathBuf>,
 }
 
-pub(crate) fn history_file_path(session_id: &str) -> Option<PathBuf> {
-    if crate::tui::is_ssh_remote() {
-        // Keep recall in-memory for this attachment, not mixed with local hosts.
-        return None;
-    }
-    crate::storage::jcode_dir()
-        .ok()
-        // Encode the id instead of trusting it as a path component.
-        .map(|dir| {
-            dir.join("prompt-history")
-                .join(format!("{}.jsonl", hex::encode(session_id)))
-        })
-}
+#[path = "prompt_history_switch.rs"]
+mod switch;
 
-/// Load persisted prompts (oldest → newest), deduped keeping the most recent
-/// occurrence, capped to [`MAX_PERSISTED_PROMPTS`].
-pub(crate) fn load_from_path(path: &Path) -> Vec<String> {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let entries: Vec<String> = content
-        .lines()
-        .filter_map(|line| serde_json::from_str::<String>(line).ok())
-        .filter(|entry| !entry.trim().is_empty())
-        .collect();
-    let mut deduped = dedupe_keep_last(entries);
-    if deduped.len() > MAX_PERSISTED_PROMPTS {
-        let overflow = deduped.len() - MAX_PERSISTED_PROMPTS;
-        deduped.drain(..overflow);
-    }
-    deduped
-}
+#[path = "prompt_history_writer.rs"]
+mod writer;
+use writer::{PromptHistoryWrite, PromptHistoryWriter};
 
-/// Append one prompt to the history file, compacting when the append-only
-/// file grows past [`COMPACT_THRESHOLD_LINES`]. Appends (rather than
-/// rewriting) so concurrent jcode processes do not clobber each other;
-/// dedupe happens at load and compaction time.
-pub(crate) fn append_to_path(path: &Path, text: &str) {
-    append_prompts_to_path(path, std::iter::once(text));
-}
-
-/// Re-emit an ordered snapshot after historical backfill. Loading dedupes by
-/// last occurrence, so disk order matches memory without overwriting another
-/// client's appended prompts.
-pub(super) fn append_snapshot_to_path(path: &Path, entries: &[String]) {
-    append_prompts_to_path(path, entries.iter().map(String::as_str));
-}
-
-fn append_prompts_to_path<'a>(path: &Path, entries: impl IntoIterator<Item = &'a str>) {
-    let mut entries = entries
-        .into_iter()
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
-    let Some(first) = entries.next() else {
-        return;
-    };
-    if let Some(parent) = path.parent()
-        && let Err(error) = std::fs::create_dir_all(parent)
-    {
-        crate::logging::warn(&format!(
-            "prompt history: failed to create {}: {}",
-            parent.display(),
-            error
-        ));
-        return;
-    }
-    use std::io::Write;
-    match std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        Ok(mut file) => {
-            for text in std::iter::once(first).chain(entries) {
-                let Ok(line) = serde_json::to_string(text) else {
-                    continue;
-                };
-                if let Err(error) = writeln!(file, "{}", line) {
-                    crate::logging::warn(&format!("prompt history: append failed: {}", error));
-                    return;
-                }
-            }
-        }
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "prompt history: cannot open {}: {}",
-                path.display(),
-                error
-            ));
-            return;
-        }
-    }
-    maybe_compact(path);
-}
-
-fn maybe_compact(path: &Path) {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return;
-    };
-    if content.lines().count() <= COMPACT_THRESHOLD_LINES {
-        return;
-    }
-    let entries = load_from_path(path);
-    let mut out = String::new();
-    for entry in &entries {
-        if let Ok(line) = serde_json::to_string(entry) {
-            out.push_str(&line);
-            out.push('\n');
-        }
-    }
-    let tmp = path.with_extension("jsonl.tmp");
-    if let Err(error) = std::fs::write(&tmp, out) {
-        crate::logging::warn(&format!("prompt history: compact write failed: {}", error));
-        return;
-    }
-    if let Err(error) = std::fs::rename(&tmp, path) {
-        crate::logging::warn(&format!("prompt history: compact rename failed: {}", error));
-    }
-}
-
-/// Dedupe keeping the last occurrence of each entry, preserving order.
-fn dedupe_keep_last(entries: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut reversed: Vec<String> = Vec::with_capacity(entries.len());
-    for entry in entries.into_iter().rev() {
-        if seen.insert(entry.clone()) {
-            reversed.push(entry);
-        }
-    }
-    reversed.reverse();
-    reversed
-}
-
-/// Seed a restored transcript without treating reconstructed historical text
-/// as newly submitted. Known journal entries keep their submission recency;
-/// unknown runs are placed beside their chronological transcript anchors.
-fn backfill_history(history: &[String], transcript: Vec<String>) -> Vec<String> {
-    let positions: std::collections::HashMap<&str, usize> = history
-        .iter()
-        .enumerate()
-        .map(|(index, prompt)| (prompt.as_str(), index))
-        .collect();
-    let mut insertions = vec![Vec::new(); history.len() + 1];
-    let mut pending = Vec::new();
-    let mut previous = None;
-    for prompt in dedupe_keep_last(transcript) {
-        if let Some(&index) = positions.get(prompt.as_str()) {
-            insertions[index].append(&mut pending);
-            previous = Some(index);
-        } else {
-            pending.push(prompt);
-        }
-    }
-    // A shortened rewind snapshot may have no known anchor at all. Its
-    // unknown text predates, rather than supersedes, submitted journal entries.
-    insertions[previous.map_or(0, |index| index + 1)].append(&mut pending);
-    let mut merged = Vec::new();
-    for (index, entries) in insertions.into_iter().enumerate() {
-        merged.extend(entries);
-        if let Some(prompt) = history.get(index) {
-            merged.push(prompt.clone());
-        }
-    }
-    if merged.len() > MAX_PERSISTED_PROMPTS {
-        merged.drain(..merged.len() - MAX_PERSISTED_PROMPTS);
-    }
-    merged
-}
-
-/// Collapse a prompt to a single display line for the search overlay.
-fn single_line_preview(text: &str) -> String {
-    let mut line: String = text
-        .split('\n')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ⏎ ");
-    if line.chars().count() > 160 {
-        line = line.chars().take(159).collect();
-        line.push('…');
-    }
-    line
-}
+#[path = "prompt_history_storage.rs"]
+mod storage;
+use storage::{
+    append_snapshot_locked, append_submission_locked, backfill_history, cap_history, read_history,
+    single_line_preview,
+};
+#[cfg(test)]
+pub(super) use storage::{append_snapshot_to_path, append_to_path};
+pub(crate) use storage::{history_file_path, load_from_path};
 
 impl App {
+    fn recordable_prompt<'a>(&self, text: &'a str) -> Option<&'a str> {
+        if self.pending_login.is_some()
+            || self.pending_account_input.is_some()
+            || self.pending_ssh_remote_name.is_some()
+        {
+            return None;
+        }
+        let text = text.trim();
+        (!text.is_empty() && !text.starts_with('/') && !text.starts_with('!')).then_some(text)
+    }
+
+    fn refresh_prompt_history(&mut self, session_id: &str) {
+        if let Some(path) = self.prompt_history_path(session_id)
+            && let Some((latest, covered)) = self.prompt_history_scope.writer.take_saved(&path)
+            && let Some(retained) = self.persisted_prompt_history.take()
+        {
+            self.persisted_prompt_history = Some(backfill_history(&latest, retained));
+            self.prompt_history_scope.loaded_revision = covered;
+        }
+    }
+
+    fn prompt_history_path(&self, _session_id: &str) -> Option<PathBuf> {
+        #[cfg(test)]
+        return self.prompt_history_scope.persistence_test_path.clone();
+        #[cfg(not(test))]
+        history_file_path(_session_id)
+    }
+
     fn prompt_history_session_id(&self) -> String {
         if self.is_remote {
             self.remote_session_id
@@ -249,12 +121,39 @@ impl App {
     /// Bind recall before changing the remote session id. The displayed
     /// transcript remains owned by the previous session until replaced.
     pub(super) fn activate_prompt_history(&mut self, session_id: &str) {
+        let path = self.prompt_history_path(session_id);
+        self.prompt_history_scope.writer.bind(path.clone());
+        let revision = self.prompt_history_scope.writer.revision();
         if self.prompt_history_scope.session_id.as_deref() == Some(session_id) {
+            self.refresh_prompt_history(session_id);
             return;
         }
+        // Take the requested journal before evicting cold sessions.
+        let cached = self.prompt_history_scope.sessions.remove(session_id);
         if let Some(previous) = self.prompt_history_scope.session_id.take() {
             if let Some(history) = self.persisted_prompt_history.take() {
-                self.prompt_history_scope.sessions.insert(previous, history);
+                let bytes = |history: &Vec<String>| {
+                    history.capacity() * std::mem::size_of::<String>()
+                        + history.iter().map(String::capacity).sum::<usize>()
+                };
+                let retained = bytes(&history);
+                if self.prompt_history_scope.sessions.len() >= MAX_CACHED_SESSIONS
+                    || self
+                        .prompt_history_scope
+                        .sessions
+                        .values()
+                        .map(|(history, _)| bytes(history))
+                        .sum::<usize>()
+                        > MAX_PERSISTED_BYTES.saturating_sub(retained)
+                {
+                    self.prompt_history_scope.sessions.clear();
+                }
+                if retained <= MAX_PERSISTED_BYTES {
+                    self.prompt_history_scope.sessions.insert(
+                        previous,
+                        (history, self.prompt_history_scope.loaded_revision),
+                    );
+                }
             }
             // A search preview or saved history draft must never cross sessions.
             self.cancel_prompt_history_search();
@@ -263,22 +162,33 @@ impl App {
             // The first binding owns the initial transcript and any test fixture.
             self.prompt_history_scope.display_session_id = Some(session_id.to_string());
         }
-        let history = self
-            .prompt_history_scope
-            .sessions
-            .remove(session_id)
-            .or_else(|| self.persisted_prompt_history.take())
+        let (history, loaded_revision) = cached
+            .or_else(|| {
+                self.persisted_prompt_history
+                    .take()
+                    .map(|history| (history, self.prompt_history_scope.loaded_revision))
+            })
             .unwrap_or_else(|| {
-                if cfg!(test) {
-                    Vec::new()
+                if let Some(path) = &path {
+                    self.prompt_history_scope.writer.load(path)
                 } else {
-                    history_file_path(session_id)
-                        .map(|path| load_from_path(&path))
-                        .unwrap_or_default()
+                    (Vec::new(), revision)
                 }
             });
+        let (history, loaded_revision) = if loaded_revision < revision {
+            if let Some(path) = &path {
+                let (latest, covered) = self.prompt_history_scope.writer.load(path);
+                (backfill_history(&latest, history), covered)
+            } else {
+                (history, loaded_revision)
+            }
+        } else {
+            (history, loaded_revision)
+        };
         self.persisted_prompt_history = Some(history);
         self.prompt_history_scope.session_id = Some(session_id.to_string());
+        self.prompt_history_scope.loaded_revision = loaded_revision;
+        self.refresh_prompt_history(session_id);
     }
 
     fn ensure_persisted_prompt_history_loaded(&mut self) {
@@ -286,49 +196,18 @@ impl App {
         self.activate_prompt_history(&session_id);
     }
 
-    /// The first server id names the provisional startup session. Subsequent
-    /// ids are real switches, even when the old transcript is still on screen.
-    pub(super) fn set_remote_prompt_history_session(&mut self, session_id: &str) {
-        self.capture_visible_prompt_history();
-        let adopting_startup = self.remote_session_id.is_none() && self.resume_session_id.is_none();
-        let startup_prompts = if adopting_startup {
-            self.persisted_prompt_history.clone().unwrap_or_default()
-        } else {
-            Default::default()
-        };
-        self.activate_prompt_history(session_id);
-        self.remote_session_id = Some(session_id.to_string());
-        self.prompt_history_scope.switch_pending = false;
-        if adopting_startup {
-            self.prompt_history_scope.display_session_id = Some(session_id.to_string());
-            for prompt in startup_prompts {
-                self.record_prompt_history(&prompt);
-            }
-        }
-    }
-
-    /// A requested switch has not received SessionId/History yet. Do not let
-    /// Up or Ctrl+R reveal the source session during that gap.
-    pub(super) fn suspend_prompt_history_for_switch(&mut self) {
-        self.capture_visible_prompt_history();
-        self.cancel_prompt_history_search();
-        self.history_draft = None;
-        self.prompt_history_scope.switch_pending = true;
-    }
-
-    pub(super) fn cancel_prompt_history_switch(&mut self) {
-        self.prompt_history_scope.switch_pending = false;
-    }
-
     /// Import restored/remote prompts once, without replaying older transcript
     /// entries over the journal's more recent (possibly rewound) submissions.
     pub(super) fn capture_visible_prompt_history(&mut self) {
+        if self.prompt_history_scope.switch_pending {
+            return;
+        }
         self.ensure_persisted_prompt_history_loaded();
         if self.prompt_history_scope.display_session_id != self.prompt_history_scope.session_id {
             return;
         }
         if self.prompt_history_scope.display_is_backfill {
-            self.backfill_visible_prompt_history();
+            self.backfill_visible_prompt_history(usize::MAX);
             return;
         }
         let prompts: Vec<String> = self
@@ -337,14 +216,28 @@ impl App {
             .filter(|message| message.role == "user")
             .map(|message| message.content.clone())
             .collect();
-        for prompt in prompts {
-            self.import_prompt_history(&prompt);
+        let fresh_start = prompts
+            .iter()
+            .rposition(|prompt| {
+                self.persisted_prompt_history
+                    .as_ref()
+                    .is_some_and(|history| history.iter().any(|entry| entry == prompt.trim()))
+            })
+            .map_or(0, |index| index + 1);
+        if fresh_start > 0 {
+            self.backfill_visible_prompt_history(fresh_start);
+        }
+        for prompt in prompts.into_iter().skip(fresh_start) {
+            self.store_prompt_history(&prompt);
         }
     }
 
     /// Re-rendering retained messages (notably local checkpoint restore) is
     /// not a resubmission and must not move them ahead of removed prompts.
     pub(super) fn import_prompt_history(&mut self, text: &str) {
+        if self.prompt_history_scope.switch_pending {
+            return;
+        }
         self.ensure_persisted_prompt_history_loaded();
         if !self
             .persisted_prompt_history
@@ -360,13 +253,14 @@ impl App {
         self.ensure_persisted_prompt_history_loaded();
         self.prompt_history_scope.display_session_id = self.prompt_history_scope.session_id.clone();
         self.prompt_history_scope.display_is_backfill = true;
-        self.backfill_visible_prompt_history();
+        self.backfill_visible_prompt_history(usize::MAX);
     }
 
     /// Replacement/restoration is historical seeding, unlike a live user row
     /// passed through push_display_message or an explicit submitted prompt.
-    fn backfill_visible_prompt_history(&mut self) {
-        if self.pending_login.is_some()
+    fn backfill_visible_prompt_history(&mut self, visible_user_rows: usize) {
+        if self.prompt_history_scope.switch_pending
+            || self.pending_login.is_some()
             || self.pending_account_input.is_some()
             || self.pending_ssh_remote_name.is_some()
             || self.prompt_history_scope.display_session_id != self.prompt_history_scope.session_id
@@ -377,23 +271,23 @@ impl App {
             .display_messages
             .iter()
             .filter(|message| message.role == "user")
+            .take(visible_user_rows)
             .map(|message| message.content.trim().to_string())
             .filter(|text| !text.is_empty() && !text.starts_with('/') && !text.starts_with('!'))
             .collect();
-        let history = self.persisted_prompt_history.as_deref().unwrap_or_default();
+        let Some(history) = self.persisted_prompt_history.as_deref() else {
+            return;
+        };
         let merged = backfill_history(history, transcript);
         if merged == history {
             return;
         }
-        self.persisted_prompt_history = Some(merged);
-        if !cfg!(test)
-            && let Some(path) = history_file_path(&self.prompt_history_session_id())
-        {
-            append_snapshot_to_path(
-                &path,
-                self.persisted_prompt_history.as_deref().unwrap_or_default(),
-            );
+        if let Some(path) = self.prompt_history_path(&self.prompt_history_session_id()) {
+            self.prompt_history_scope
+                .writer
+                .enqueue(PromptHistoryWrite::Backfill(path, merged.clone()));
         }
+        self.persisted_prompt_history = Some(merged);
     }
 
     /// Recall is independent of transcript truncation and strictly session-local.
@@ -415,27 +309,22 @@ impl App {
         // after it was inserted. Seed that older text before this submission,
         // not later during rewind when it would incorrectly become newest.
         self.capture_visible_prompt_history();
-        self.store_prompt_history(text);
+        if self.prompt_history_scope.switch_pending {
+            if let Some(text) = self.recordable_prompt(text) {
+                let pending = &mut self.prompt_history_scope.pending_submissions;
+                pending.push(text.to_string());
+                cap_history(pending);
+            }
+        } else {
+            self.store_prompt_history(text);
+        }
     }
 
     /// Low-level recording for imports. Must not scan the transcript again.
     fn store_prompt_history(&mut self, text: &str) {
-        if self.pending_login.is_some()
-            || self.pending_account_input.is_some()
-            || self.pending_ssh_remote_name.is_some()
-        {
+        let Some(trimmed) = self.recordable_prompt(text) else {
             return;
-        }
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            return;
-        }
-        // Slash commands and input-line shell commands are not conversational
-        // prompts; keep them out so Up-arrow recall semantics stay unchanged
-        // (session recall only ever showed user display messages).
-        if trimmed.starts_with('/') || trimmed.starts_with('!') {
-            return;
-        }
+        };
         self.ensure_persisted_prompt_history_loaded();
         let Some(history) = self.persisted_prompt_history.as_mut() else {
             return;
@@ -443,17 +332,15 @@ impl App {
         let already_most_recent = history.last().is_some_and(|last| last == trimmed);
         history.retain(|prompt| prompt != trimmed);
         history.push(trimmed.to_string());
-        if history.len() > MAX_PERSISTED_PROMPTS {
-            let overflow = history.len() - MAX_PERSISTED_PROMPTS;
-            history.drain(..overflow);
-        }
+        cap_history(history);
         // Disk writes are skipped in unit tests (shared JCODE_HOME) and when
         // the prompt is already the newest entry (no state change to persist).
         if !already_most_recent
-            && !cfg!(test)
-            && let Some(path) = history_file_path(&self.prompt_history_session_id())
+            && let Some(path) = self.prompt_history_path(&self.prompt_history_session_id())
         {
-            append_to_path(&path, trimmed);
+            self.prompt_history_scope
+                .writer
+                .enqueue(PromptHistoryWrite::Submission(path, trimmed.to_string()));
         }
     }
 
@@ -462,9 +349,9 @@ impl App {
     /// Esc can restore it after the live preview overwrites the input.
     pub(super) fn open_prompt_history_search(&mut self) {
         self.capture_visible_prompt_history();
+        let original_draft = self.take_input_draft();
         self.prompt_history_search = Some(PromptHistorySearchState {
-            original_input: self.input.clone(),
-            original_cursor: self.cursor_pos,
+            original_draft,
             ..PromptHistorySearchState::default()
         });
     }
@@ -512,18 +399,17 @@ impl App {
                 self.cursor_pos = self.input.len();
             }
             None => {
-                self.input = state.original_input.clone();
-                self.cursor_pos = state.original_cursor;
+                self.input = state.original_draft.0.clone();
+                self.cursor_pos = state.original_draft.1;
             }
         }
     }
 
     /// Close the search overlay and restore the input-line draft that was
     /// active when it opened.
-    fn cancel_prompt_history_search(&mut self) {
+    pub(super) fn cancel_prompt_history_search(&mut self) {
         if let Some(state) = self.prompt_history_search.take() {
-            self.input = state.original_input;
-            self.cursor_pos = state.original_cursor;
+            self.restore_input_draft(state.original_draft);
         }
     }
 
@@ -547,12 +433,14 @@ impl App {
                     .prompt_history_search
                     .as_ref()
                     .and_then(|state| state.matches.get(state.selected).cloned());
-                self.prompt_history_search = None;
                 if let Some(prompt) = selected {
+                    self.prompt_history_search = None;
                     self.input = prompt;
                     self.cursor_pos = self.input.len();
                     self.reset_tab_completion();
                     self.sync_model_picker_preview_from_input();
+                } else {
+                    self.cancel_prompt_history_search();
                 }
             }
             // Up (or Ctrl+R again, readline-style) steps to an older match.
@@ -603,3 +491,10 @@ impl App {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "prompt_history_order_tests.rs"]
+mod order_tests;
+#[cfg(test)]
+#[path = "prompt_history_saved_tests.rs"]
+mod saved_tests;

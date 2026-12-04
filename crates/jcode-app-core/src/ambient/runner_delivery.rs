@@ -86,7 +86,7 @@ impl AmbientRunnerHandle {
                 !agent.session_lease_blocked(),
                 "session {session_id} is leased elsewhere"
             );
-            let _ = agent
+            agent
                 .run_once_capture_with_display_role(
                     &reminder,
                     Some(crate::session::StoredDisplayRole::System),
@@ -103,7 +103,7 @@ impl AmbientRunnerHandle {
         let mut agent = Agent::new(cycle_provider, registry);
         agent.set_debug(session.is_debug);
         agent.restore_session(session_id)?;
-        let _ = agent
+        agent
             .run_once_capture_with_display_role(
                 &reminder,
                 Some(crate::session::StoredDisplayRole::System),
@@ -169,7 +169,7 @@ impl AmbientRunnerHandle {
             agent.set_working_dir_for_pending_context(item.working_dir.clone());
         }
         let reminder = ambient::format_scheduled_session_message(item);
-        let _ = agent
+        agent
             .run_once_capture_with_display_role(
                 &reminder,
                 Some(crate::session::StoredDisplayRole::System),
@@ -309,8 +309,12 @@ impl AmbientRunnerHandle {
             }
         }
         let mirror = slot.as_mut()?;
-        call(mirror)
-            .map_err(|error| logging::warn(&format!("Ambient workflow record: {error:#}")))
-            .ok()
+        match call(mirror) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                logging::warn(&format!("Ambient workflow record: {error:#}"));
+                None
+            }
+        }
     }
 }

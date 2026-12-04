@@ -1,4 +1,28 @@
 use super::*;
+use jcode_provider_core::request_compression::CompressionMode;
+
+#[derive(Debug)]
+pub(super) struct AnthropicSendFailure;
+
+impl std::fmt::Display for AnthropicSendFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Failed to send request to Anthropic API")
+    }
+}
+
+fn needs_http1_retry(error: &anyhow::Error) -> bool {
+    error.is::<AnthropicSendFailure>()
+        && format!("{error:#}").contains("http2 error: keep-alive timed out")
+}
+
+// A stalled upload is better evidence for this request than the shared uplink
+// estimate. Always still enforces the endpoint and minimum-size checks.
+fn attempt_compression(mode: CompressionMode, retry_http1: bool) -> CompressionMode {
+    match (mode, retry_http1) {
+        (CompressionMode::Auto, true) => CompressionMode::Always,
+        _ => mode,
+    }
+}
 
 #[expect(
     clippy::too_many_arguments,
@@ -35,6 +59,7 @@ pub(super) async fn run_stream_with_retries(
     // displayed maximum grows only once one has actually been seen.
     let mut retry_max = MAX_RETRIES;
     let mut first_failure_at: Option<std::time::Instant> = None;
+    let mut retry_http1 = false;
 
     for attempt in 0..TRANSPORT_MAX_RETRIES {
         if attempt > 0 {
@@ -94,6 +119,22 @@ pub(super) async fn run_stream_with_retries(
         // guarantees a brand-new TCP+TLS connection.
         let attempt_client = if attempt == 0 {
             client.clone()
+        } else if retry_http1 {
+            match jcode_provider_core::fresh_http1_transport_client() {
+                Ok(client) => client,
+                Err(error) => {
+                    if let Err(error) = tx
+                        .send(Err(anyhow::Error::new(error)
+                            .context("Building Anthropic HTTP/1.1 retry client")))
+                        .await
+                    {
+                        jcode_base::logging::debug(&format!(
+                            "Could not report Anthropic HTTP/1.1 retry client error: {error}"
+                        ));
+                    }
+                    return;
+                }
+            }
         } else {
             jcode_provider_core::fresh_transport_client()
         };
@@ -108,6 +149,10 @@ pub(super) async fn run_stream_with_retries(
             &model_name,
             &oauth_session_id,
             &direct_transport,
+            attempt_compression(
+                jcode_base::provider::request_compression_mode(),
+                retry_http1,
+            ),
             &mut response_accepted,
             usage_label.as_deref(),
         )
@@ -371,6 +416,12 @@ pub(super) async fn run_stream_with_retries(
                 let is_transport_fault =
                     jcode_provider_core::is_transient_transport_error(&error_str);
                 if should_retry_transient(&error_str, attempt, since_first_failure) {
+                    if !retry_http1 && needs_http1_retry(&e) {
+                        retry_http1 = true;
+                        jcode_base::logging::info(
+                            "Anthropic HTTP/2 keepalive timed out before headers, retrying this request over HTTP/1.1",
+                        );
+                    }
                     if is_transport_fault {
                         retry_max = TRANSPORT_MAX_RETRIES;
                     }
@@ -435,3 +486,7 @@ pub(super) async fn run_stream_with_retries(
             .await;
     }
 }
+
+#[cfg(test)]
+#[path = "transport_retry_tests.rs"]
+mod transport_retry_tests;

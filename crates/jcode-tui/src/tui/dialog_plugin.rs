@@ -166,10 +166,37 @@ fn operation(label: &str, args: Vec<String>, busy: bool, confirm: bool) -> Item 
 }
 
 impl Dialog {
-    pub(super) fn handle_plugin_key(&mut self, code: KeyCode) -> bool {
-        let Some(view) = self.stack.last() else {
+    pub(crate) fn paste_plugin_source(&mut self, text: &str) -> bool {
+        let Some(view) = self
+            .stack
+            .last_mut()
+            .filter(|view| view.route == Route::PluginAddMarketplace)
+        else {
             return false;
         };
+        view.filter.push_str(&tasks::single_line(text));
+        true
+    }
+
+    pub(super) fn handle_plugin_key(&mut self, code: KeyCode) -> bool {
+        let Some(view) = self.stack.last_mut() else {
+            return false;
+        };
+        if matches!(&view.route, Route::Plugin(tab) if tab == "errors") {
+            let next = match code {
+                KeyCode::Up | KeyCode::BackTab => Some(view.body_scroll.saturating_sub(1)),
+                KeyCode::Down | KeyCode::Tab => Some(view.body_scroll.saturating_add(1)),
+                KeyCode::PageUp => Some(view.body_scroll.saturating_sub(10)),
+                KeyCode::PageDown => Some(view.body_scroll.saturating_add(10)),
+                KeyCode::Home => Some(0),
+                KeyCode::End => Some(view.body.len()),
+                _ => None,
+            };
+            if let Some(next) = next {
+                view.body_scroll = next.min(view.body.len().saturating_sub(1));
+                return true;
+            }
+        }
         if let Route::Plugin(tab) = &view.route
             && matches!(code, KeyCode::Left | KeyCode::Right)
         {
@@ -232,6 +259,7 @@ impl Dialog {
         let old = self.stack.last()?;
         let mut fresh = self.plugin_view(&old.route);
         fresh.filter = old.filter.clone();
+        fresh.body_scroll = old.body_scroll.min(fresh.body.len().saturating_sub(1));
         if old.route == Route::PluginAddMarketplace {
             fresh.body.push(format!("Source: {}", old.filter));
         }

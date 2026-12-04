@@ -39,6 +39,7 @@ pub(super) fn take_prepared_input(app: &mut App) -> super::input::PreparedInput 
 }
 
 pub(super) fn attach_image(app: &mut App, media_type: String, base64_data: String) {
+    app.cancel_prompt_history_search();
     app.rewind_ui.last_empty_escape = None;
     let size_kb = base64_data.len() / 1024;
     app.ensure_input_image_markers();
@@ -166,7 +167,7 @@ impl App {
         self.terminal_reply_filter.reset();
         let (text, cursor, images, markers, pasted_contents) = draft;
         self.input = text;
-        self.cursor_pos = cursor.min(self.input.len());
+        self.cursor_pos = super::input::floor_char_boundary(&self.input, cursor);
         self.pending_images = Arc::unwrap_or_clone(images);
         self.input_image_markers = markers;
         self.pasted_contents = Arc::unwrap_or_clone(pasted_contents);
@@ -261,6 +262,44 @@ impl App {
                 end = end.max(marker_end);
             }
         }
+        let spans = super::input::paste_placeholder_spans(&self.pasted_contents, &self.input);
+        let mut retained = vec![false; self.pasted_contents.len()];
+        for &(at, label_end, index) in &spans {
+            retained[index] = at >= end || label_end <= start;
+        }
+        let surviving: Vec<_> = spans
+            .into_iter()
+            .filter(|&(_, _, index)| retained[index])
+            .collect();
+        if !surviving.is_empty() {
+            let mut proposed = self.input.clone();
+            proposed.replace_range(start..end, "");
+            let shifted = |at| if at >= end { at - (end - start) } else { at };
+            let collision = surviving.iter().any(|&(at, label_end, _)| {
+                proposed[shifted(at)..]
+                    .match_indices(&self.input[at..label_end])
+                    .any(|(offset, _)| {
+                        !surviving
+                            .iter()
+                            .any(|&(owner, _, _)| shifted(owner) == shifted(at) + offset)
+                    })
+            });
+            if collision {
+                for &(at, label_end, index) in &surviving {
+                    if end >= label_end {
+                        end = end - (label_end - at) + self.pasted_contents[index].len();
+                    }
+                }
+                super::input::expand_paste_spans(self, &surviving, start);
+                start = self.cursor_pos;
+            }
+        }
+        let mut index = 0;
+        self.pasted_contents.retain(|_| {
+            let keep = retained[index];
+            index += 1;
+            keep
+        });
         self.input_image_markers
             .spans
             .retain_mut(|(at, marker_end, _)| {
@@ -387,5 +426,19 @@ impl App {
         });
         self.session.add_message(Role::User, blocks);
         self.bind_local_rewind_checkpoint(rewind_checkpoint_id);
+    }
+}
+
+impl super::input::PreparedInput {
+    pub(super) fn expanded_raw_input(&self) -> String {
+        let mut text = self.raw_input.clone();
+        if self.image_markers.text == text {
+            for &(start, end, _) in self.image_markers.spans.iter().rev() {
+                if text.get(start..end).is_some() {
+                    text.replace_range(start..end, "");
+                }
+            }
+        }
+        super::input::expand_paste_placeholders_with(&self.pasted_contents, &text)
     }
 }

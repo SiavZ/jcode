@@ -1,29 +1,6 @@
 use super::{AnthropicAccount, JcodeAuthFile, account_identity, load_auth_file, save_auth_file};
 use anyhow::Result;
 
-/// Stored tokens for the refresh coordinator's current account snapshot.
-pub(in crate::auth) fn stored_claude_tokens(
-    label: &str,
-) -> Option<crate::auth::oauth::OAuthTokens> {
-    let accounts = match super::list_accounts() {
-        Ok(accounts) => accounts,
-        Err(error) => {
-            crate::logging::debug(&format!("Cannot reload stored Claude accounts: {error}"));
-            return None;
-        }
-    };
-    let account = accounts
-        .into_iter()
-        .find(|account| account.label == label)?;
-    Some(crate::auth::oauth::OAuthTokens {
-        access_token: account.access,
-        refresh_token: account.refresh,
-        expires_at: account.expires,
-        id_token: None,
-        scopes: account.scopes,
-    })
-}
-
 /// Replace exactly one existing saved login, without adding a label or moving defaults.
 pub fn replace_account_if_unchanged(
     label: &str,
@@ -35,137 +12,6 @@ pub fn replace_account_if_unchanged(
     let mut auth = load_auth_file()?;
     replace_saved_login(&mut auth, label, expected_identity, replacement)?;
     save_auth_file(&auth)
-}
-
-/// `None` means no login is saved under `label` and an approved external
-/// source (Claude Code, OpenCode) holds the token, so it may still refresh.
-/// A saved login removed while its refresh was pending is rejected instead.
-pub(in crate::auth) fn capture_refresh_account(
-    label: &str,
-    refresh_token: &str,
-) -> Result<Option<AnthropicAccount>> {
-    let account = load_auth_file()?
-        .anthropic_accounts
-        .into_iter()
-        .find(|account| account.label == label);
-    anyhow::ensure!(
-        !refresh_token.is_empty()
-            && account.as_ref().map_or_else(
-                || approved_external_source_holds(refresh_token),
-                |account| account.refresh == refresh_token
-            ),
-        "Claude login changed before token refresh; retry with the current login"
-    );
-    Ok(account)
-}
-
-/// Same consent rules as `load_credentials`, uncached so revocation applies.
-fn approved_external_source_holds(refresh_token: &str) -> bool {
-    use crate::config::Config;
-    let holds = |creds: super::ClaudeCredentials| creds.refresh_token == refresh_token;
-    let claude_code = super::claude_code_path().is_ok_and(|path| {
-        Config::external_auth_source_allowed_for_path(super::CLAUDE_CODE_AUTH_SOURCE_ID, &path)
-    }) && super::load_claude_code_credentials().is_ok_and(holds);
-    let native = super::native_source_allowed()
-        && super::load_claude_code_env_credentials().is_some_and(holds);
-    let opencode = super::opencode_path().is_ok_and(|path| {
-        Config::external_auth_source_allowed_for_path(super::OPENCODE_AUTH_SOURCE_ID, &path)
-            || Config::external_auth_source_allowed_for_path(
-                crate::auth::external::OPENCODE_AUTH_JSON_SOURCE_ID,
-                &path,
-            )
-    }) && super::load_opencode_credentials().is_ok_and(holds);
-    claude_code || native || opencode
-}
-
-/// Commit tokens refreshed after [`capture_refresh_account`], retaining the original token.
-pub(in crate::auth) fn commit_captured_refresh(
-    label: &str,
-    expected: Option<&AnthropicAccount>,
-    refresh_token: &str,
-    tokens: &crate::auth::oauth::OAuthTokens,
-) -> Result<()> {
-    match expected {
-        Some(expected) => commit_refresh_account(expected, tokens),
-        None => commit_external_refresh(label, refresh_token, tokens),
-    }
-}
-
-/// Anthropic rotates refresh tokens, so an external login's old token is spent
-/// once refreshed. Keep the new tokens, unless a login took the label meanwhile.
-pub(super) fn commit_external_refresh(
-    label: &str,
-    refresh_token: &str,
-    tokens: &crate::auth::oauth::OAuthTokens,
-) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
-    let mut auth = load_auth_file()?;
-    anyhow::ensure!(
-        !auth
-            .anthropic_accounts
-            .iter()
-            .any(|account| account.label == label),
-        "Claude login changed while token refresh was pending; refreshed tokens were not saved"
-    );
-    anyhow::ensure!(
-        !refresh_token.is_empty() && approved_external_source_holds(refresh_token),
-        "Claude external login approval changed while token refresh was pending; refreshed tokens were not saved"
-    );
-    crate::auth::account_store::upsert_account(
-        super::ACCOUNT_LABEL_PREFIX,
-        &mut auth.anthropic_accounts,
-        &mut auth.active_anthropic_account,
-        AnthropicAccount {
-            label: label.to_string(),
-            access: tokens.access_token.clone(),
-            refresh: tokens.refresh_token.clone(),
-            expires: tokens.expires_at,
-            email: None,
-            subscription_type: None,
-            scopes: tokens.scopes.clone(),
-        },
-        |account| account.label.as_str(),
-        |account, label| account.label = label,
-    );
-    save_auth_file(&auth)
-}
-
-pub(super) fn commit_refresh_account(
-    expected: &AnthropicAccount,
-    tokens: &crate::auth::oauth::OAuthTokens,
-) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
-    let mut auth = load_auth_file()?;
-    let mut matches = auth.anthropic_accounts.iter_mut().filter(|account| {
-        account.refresh == expected.refresh
-            && account_identity(account) == account_identity(expected)
-    });
-    let account = matches.next().ok_or_else(|| {
-        anyhow::anyhow!(
-            "Claude login changed while token refresh was pending; refreshed tokens were not saved"
-        )
-    })?;
-    anyhow::ensure!(
-        matches.next().is_none(),
-        "Claude refresh login is ambiguous; refreshed tokens were not saved"
-    );
-    let label = account.label.clone();
-    let previous_access = account.access.clone();
-    account.access = tokens.access_token.clone();
-    account.refresh = tokens.refresh_token.clone();
-    account.expires = tokens.expires_at;
-    if !tokens.scopes.is_empty() {
-        account.scopes = tokens.scopes.clone();
-    }
-    save_auth_file(&auth)?;
-    crate::usage::carry_anthropic_usage_across_token_refresh(
-        &label,
-        &previous_access,
-        &tokens.access_token,
-    );
-    Ok(())
 }
 
 pub(super) fn replace_saved_login(
@@ -207,6 +53,7 @@ pub(super) fn replace_saved_login(
         );
     }
     replacement.label = label.to_string();
+    replacement.record_id = Some(uuid::Uuid::new_v4().to_string());
     auth.anthropic_accounts[index] = replacement;
     Ok(())
 }
@@ -270,4 +117,36 @@ pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Add or update an account. Returns the label used.
+pub fn upsert_account(mut account: AnthropicAccount) -> Result<String> {
+    let _store_lock =
+        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let mut auth = load_auth_file()?;
+    account.record_id = auth
+        .anthropic_accounts
+        .iter()
+        .find(|stored| {
+            stored.label == account.label
+                && ((!account.refresh.is_empty() && stored.refresh == account.refresh)
+                    || (account.refresh.is_empty()
+                        && !account.access.is_empty()
+                        && stored.access == account.access))
+        })
+        .and_then(|stored| stored.record_id.clone())
+        .or_else(|| Some(uuid::Uuid::new_v4().to_string()));
+    if let Some(id) = &account.record_id {
+        auth.retired_grants.insert(id.clone());
+    }
+    let label = crate::auth::account_store::upsert_account(
+        super::ACCOUNT_LABEL_PREFIX,
+        &mut auth.anthropic_accounts,
+        &mut auth.active_anthropic_account,
+        account,
+        |account| account.label.as_str(),
+        |account, label| account.label = label,
+    );
+    save_auth_file(&auth)?;
+    Ok(label)
 }

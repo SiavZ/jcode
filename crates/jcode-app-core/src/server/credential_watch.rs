@@ -469,6 +469,7 @@ mod tests {
         let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().expect("sandbox");
         let _ = &sandbox;
         let account = |access: &str, email: &str| crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: "claude-otter".to_string(),
             access: access.to_string(),
             refresh: format!("refresh-{access}"),
@@ -503,6 +504,7 @@ mod tests {
         let _ = &sandbox;
         let account =
             |label: &str, access: &str, email: &str| crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.to_string(),
                 access: access.to_string(),
                 refresh: format!("refresh-{access}"),

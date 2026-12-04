@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod agent_models;
 #[path = "inline_interactive/helpers.rs"]
 mod helpers;
 #[path = "inline_interactive/openers.rs"]
@@ -384,31 +385,7 @@ fn picker_is_runtime_model_picker(picker: &InlineInteractiveState) -> bool {
             .any(|entry| matches!(entry.action, PickerAction::Model))
 }
 
-/// Which `/agents` view is open, if any.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AgentModelsPickerView {
-    /// The role list (swarm, review, judge, memory, ambient).
-    Targets,
-    /// The model list for one role.
-    Models(crate::tui::AgentModelTarget),
-}
-
-pub(crate) fn agent_models_picker_view(
-    picker: &InlineInteractiveState,
-) -> Option<AgentModelsPickerView> {
-    if picker.kind != PickerKind::Model || picker.effort_step.is_some() {
-        return None;
-    }
-    if picker.is_agent_target_picker() {
-        return Some(AgentModelsPickerView::Targets);
-    }
-    picker.entries.iter().find_map(|entry| match entry.action {
-        PickerAction::AgentModelChoice { target, .. } => {
-            Some(AgentModelsPickerView::Models(target))
-        }
-        _ => None,
-    })
-}
+pub(crate) use agent_models::{AgentModelsPickerView, agent_models_picker_view};
 
 /// Reasoning levels the route's runtime can apply to `model`, in ladder
 /// order. Uses the route's own vocabulary: native OpenAI has a real `max`,
@@ -567,7 +544,10 @@ pub(crate) fn split_model_picker_filter(filter: &str) -> (Vec<String>, String) {
 /// cycling. OpenRouter routes name their upstream (e.g. `Fireworks`), but the
 /// user reaches them through OpenRouter.
 pub(super) fn model_route_provider_group(option: &crate::tui::PickerOption) -> String {
-    if crate::provider::ModelRouteApiMethod::parse(&option.api_method).is_openrouter() {
+    // Azure preserves its own service identity while reusing this legacy transport.
+    if crate::provider::ModelRouteApiMethod::parse(&option.api_method).is_openrouter()
+        && crate::provider::normalize_model_route_provider_label(&option.provider) != "azureopenai"
+    {
         "OpenRouter".to_string()
     } else {
         option.provider.clone()
@@ -582,13 +562,14 @@ pub(super) fn model_route_matches_scopes(
     option: &crate::tui::PickerOption,
     scopes: &[String],
 ) -> bool {
-    use crate::provider::normalize_model_route_provider_label as normalize;
-    let group = normalize(&model_route_provider_group(option));
-    let via_openrouter =
-        crate::provider::ModelRouteApiMethod::parse(&option.api_method).is_openrouter();
-    let method = normalize(&option.api_method);
+    let group = model_route_provider_group(option);
+    let profile = helpers::openai_compatible_profile_id_for_route(option)
+        .map(|id| crate::provider::normalize_model_route_provider_label(&id));
     scopes.iter().all(|scope| {
-        group.contains(scope.as_str()) || (!via_openrouter && method.contains(scope.as_str()))
+        crate::provider::model_route_provider_labels_match(&group, scope)
+            || (crate::provider::normalize_model_route_provider_label(&group) == "azureopenai"
+                && scope == "azure")
+            || profile.as_ref() == Some(scope)
     })
 }
 
@@ -670,13 +651,13 @@ pub(super) fn cycle_model_picker_provider(picker: &mut InlineInteractiveState, f
     if groups.is_empty() {
         return;
     }
-    let (scopes, search) = split_model_picker_filter(&picker.filter);
-    let current = match scopes.as_slice() {
-        [scope] => groups.iter().position(|group| {
-            crate::provider::normalize_model_route_provider_label(group) == *scope
-        }),
-        _ => None,
-    };
+    let (_, search) = split_model_picker_filter(&picker.filter);
+    let current = model_picker_active_provider(picker).and_then(|active| {
+        groups.iter().position(|group| {
+            crate::provider::normalize_model_route_provider_label(group)
+                == crate::provider::normalize_model_route_provider_label(&active)
+        })
+    });
     // Positions 0..len are providers, len is "all providers".
     let slots = groups.len() + 1;
     let at = current.unwrap_or(groups.len());
@@ -701,9 +682,12 @@ pub(crate) fn model_picker_active_provider(picker: &InlineInteractiveState) -> O
         return (!scopes.is_empty()).then(|| scopes.join(", "));
     };
     Some(
-        model_picker_provider_groups(picker)
-            .into_iter()
-            .find(|group| crate::provider::normalize_model_route_provider_label(group) == *scope)
+        picker
+            .entries
+            .iter()
+            .flat_map(|entry| &entry.options)
+            .find(|route| model_route_matches_scopes(route, &scopes))
+            .map(model_route_provider_group)
             .unwrap_or_else(|| scope.clone()),
     )
 }
@@ -1229,6 +1213,16 @@ impl App {
     /// user closed and reopened it. Reopen in place instead, preserving the
     /// typed filter.
     pub(super) fn refresh_open_model_picker_after_catalog_update(&mut self) {
+        if !self.auth_catalog_refresh_pending && self.refresh_open_agent_model_picker() {
+            return;
+        }
+        if let Some(step) = self
+            .inline_interactive_state
+            .as_mut()
+            .and_then(|picker| picker.effort_step.as_mut())
+        {
+            step.parent_needs_refresh = true;
+        }
         let picker_open = self
             .inline_interactive_state
             .as_ref()
@@ -1245,7 +1239,13 @@ impl App {
         let picker_open = self
             .inline_interactive_state
             .as_ref()
-            .is_some_and(picker_is_runtime_model_picker);
+            .is_some_and(|picker| {
+                picker_is_runtime_model_picker(picker)
+                    || matches!(
+                        agent_models_picker_view(picker),
+                        Some(AgentModelsPickerView::Models(_))
+                    )
+            });
         if !picker_open || !self.remote_model_routes_stale {
             return false;
         }
@@ -1261,12 +1261,8 @@ impl App {
         let was_pending = self.auth_catalog_refresh_pending;
         self.auth_catalog_refresh_pending = false;
         self.invalidate_model_picker_cache();
-        let picker_open = self
-            .inline_interactive_state
-            .as_ref()
-            .is_some_and(picker_is_runtime_model_picker);
-        if was_pending && picker_open {
-            self.open_model_picker_preserving_input();
+        if was_pending {
+            self.refresh_open_model_picker_after_catalog_update();
         }
     }
 
@@ -1372,11 +1368,12 @@ impl App {
     pub(super) fn poll_model_picker_load(&mut self) -> bool {
         // Rebuilding the list now would drop the open level step. The load
         // stays pending and lands once the user is back in the list.
-        if self
+        if let Some(step) = self
             .inline_interactive_state
-            .as_ref()
-            .is_some_and(|picker| picker.effort_step.is_some())
+            .as_mut()
+            .and_then(|picker| picker.effort_step.as_mut())
         {
+            step.parent_needs_refresh |= self.pending_model_picker_load.is_some();
             return false;
         }
         let Some(pending) = self.pending_model_picker_load.as_ref() else {
@@ -1445,10 +1442,20 @@ impl App {
 
         match received {
             Ok(result) => {
+                let agent_view = self
+                    .inline_interactive_state
+                    .as_ref()
+                    .and_then(agent_models_picker_view);
                 let picker_open = self
                     .inline_interactive_state
                     .as_ref()
-                    .is_some_and(|picker| picker.kind == PickerKind::Model);
+                    .is_some_and(|picker| {
+                        picker_is_runtime_model_picker(picker)
+                            || matches!(
+                                agent_models_picker_view(picker),
+                                Some(AgentModelsPickerView::Models(_))
+                            )
+                    });
                 let routes = if picker_open {
                     self.apply_built_model_picker(pending.signature, result.outcome, true, true)
                 } else {
@@ -1473,6 +1480,9 @@ impl App {
                         ModelPickerBuildOutcome::Empty => Vec::new(),
                     }
                 };
+                if let Some(AgentModelsPickerView::Models(target)) = agent_view {
+                    self.configure_agent_model_picker(target);
+                }
                 if pending.store_remote_routes && !routes.is_empty() {
                     // Keep the normalized routes so the signature (which
                     // samples remote_model_options) stays stable, then
@@ -2962,8 +2972,7 @@ impl App {
                 name
             )));
         }
-        self.suspend_prompt_history_for_switch();
-        self.workspace_client.queue_resume_session(session_id);
+        self.queue_prompt_history_resume(session_id);
         self.session_picker_overlay = None;
         self.session_picker_mode = SessionPickerMode::Resume;
         self.set_status_notice(format!("Switching → {}", name));
@@ -3002,8 +3011,7 @@ impl App {
         self.push_display_message(DisplayMessage::system(format!(
             "Claude Code exited and its transcript was prepared as {session_id}."
         )));
-        self.suspend_prompt_history_for_switch();
-        self.workspace_client.queue_resume_session(session_id);
+        self.queue_prompt_history_resume(session_id);
         self.session_picker_overlay = None;
         self.session_picker_mode = SessionPickerMode::Resume;
         self.set_status_notice(format!("Taking over Claude → {display_id}"));
@@ -3519,7 +3527,13 @@ impl App {
                                 e
                             )));
                         }
-                        None => effort_suffix.clear(),
+                        None => {
+                            effort_suffix.clear();
+                            self.push_display_message(DisplayMessage::system(format!(
+                                "Saved default model, but reasoning defaults are not supported for {}.",
+                                provider_key.as_deref().unwrap_or("this provider")
+                            )));
+                        }
                     }
                 }
                 self.invalidate_model_picker_cache();
@@ -3633,6 +3647,7 @@ impl App {
                 model,
                 parent,
                 save_default,
+                parent_needs_refresh: false,
             })),
         });
     }
@@ -3643,9 +3658,11 @@ impl App {
             return;
         };
         let last = picker.filtered.len().saturating_sub(1);
+        let mut refresh_parent = false;
         match code {
             KeyCode::Esc => {
                 if let Some(step) = picker.effort_step.take() {
+                    refresh_parent = step.parent_needs_refresh;
                     self.inline_interactive_state = Some(step.parent);
                 }
             }
@@ -3672,7 +3689,9 @@ impl App {
                     model,
                     parent,
                     save_default,
+                    parent_needs_refresh,
                 } = *step;
+                refresh_parent = parent_needs_refresh;
                 let parent_index = parent.selected_entry_index();
                 // Back to the list first: a failed switch or a saved default
                 // leaves the user in the model list, not in the step.
@@ -3686,6 +3705,9 @@ impl App {
                 }
             }
             _ => {}
+        }
+        if refresh_parent {
+            self.refresh_open_model_picker_after_catalog_update();
         }
     }
 

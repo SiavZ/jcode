@@ -68,7 +68,7 @@ pub(super) async fn refresh_recovery(label: &str) {
     let Some(instance) = crate::auth::claude_code::instance(label) else {
         return;
     };
-    let started = Instant::now();
+    let started = super::recovery::begin_probe();
     {
         let mut attempts = ATTEMPTS.get_or_init(Default::default).lock().await;
         if attempts
@@ -77,7 +77,7 @@ pub(super) async fn refresh_recovery(label: &str) {
         {
             return;
         }
-        attempts.insert(label.to_string(), started);
+        attempts.insert(label.to_string(), started.0);
     }
     if let Ok(Ok(usage)) = tokio::time::timeout(Duration::from_secs(20), probe(instance)).await
         && !usage.limits_unavailable
@@ -156,6 +156,7 @@ pub(super) fn report_from_probe(
     report
 }
 
+#[cfg(test)]
 fn account_email(report: &ProviderUsage) -> Option<String> {
     report
         .extra_info
@@ -165,12 +166,14 @@ fn account_email(report: &ProviderUsage) -> Option<String> {
         .filter(|email| !email.is_empty())
 }
 
+#[cfg(test)]
 fn is_claude_code_report(report: &ProviderUsage) -> bool {
     report.provider_name == "Claude Code" || report.provider_name.starts_with("Claude Code (")
 }
 
 /// Drop Claude Code reports whose account (same email, case-insensitive) is
 /// already listed by an earlier Claude Code report. Other reports are kept.
+#[cfg(test)]
 pub(super) fn dedupe_claude_code_by_email(reports: &mut Vec<ProviderUsage>) {
     let mut seen: Vec<String> = Vec::new();
     reports.retain(|report| {

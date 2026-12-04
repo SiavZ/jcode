@@ -8,7 +8,6 @@ use crate::session::Session;
 use anyhow::Result;
 use futures::future::try_join_all;
 use jcode_swarm_core::{completion_notification_with_lane_plan, normalize_completion_report};
-use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1685,23 +1684,6 @@ pub(super) async fn notify_owner_of_unrestored_idle_workers(
     count
 }
 
-/// One-line preview of user or agent text for swarm status, plan progress and
-/// event history.
-///
-/// These previews are echoed to other agents (`swarm status`, `swarm list`),
-/// persisted with swarm state and rendered in every attached client, so a
-/// credential at the start of a user request must not be copied into them.
-pub(super) fn truncate_detail(text: &str, max_len: usize) -> String {
-    // Bound the redaction scan: only the head of the text can reach the
-    // preview, and prompts with pasted content can be very large.
-    let scan_chars = max_len.saturating_mul(4).saturating_add(64);
-    let head = match text.char_indices().nth(scan_chars) {
-        Some((end, _)) => &text[..end],
-        None => text,
-    };
-    jcode_swarm_core::truncate_detail(&crate::message::redact_preview_secrets(head), max_len)
-}
-
 /// Set a member's stable task label, derived from its spawn prompt or task
 /// assignment. Unlike `detail` (transient status text), the label survives
 /// status churn so UIs can always answer "what was this agent for?". A later
@@ -2306,28 +2288,10 @@ No extra text.\n\nRequest:\n{message}"
     Ok(final_output)
 }
 
-#[derive(Debug, Deserialize)]
-struct SwarmTaskSpec {
-    description: String,
-    prompt: String,
-    #[serde(default)]
-    subagent_type: Option<String>,
-}
-
-fn parse_swarm_tasks(text: &str) -> Vec<SwarmTaskSpec> {
-    if let Ok(tasks) = serde_json::from_str::<Vec<SwarmTaskSpec>>(text) {
-        return tasks;
-    }
-
-    if let (Some(start), Some(end)) = (text.find('['), text.rfind(']'))
-        && start < end
-        && let Ok(tasks) = serde_json::from_str::<Vec<SwarmTaskSpec>>(&text[start..=end])
-    {
-        return tasks;
-    }
-
-    Vec::new()
-}
+#[path = "swarm_text.rs"]
+mod text;
+pub(super) use text::truncate_detail;
+use text::{SwarmTaskSpec, parse_swarm_tasks};
 
 #[cfg(test)]
 #[path = "swarm_tests.rs"]

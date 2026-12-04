@@ -58,8 +58,13 @@ impl DaemonSession {
     }
 
     pub(super) fn skills(&self) -> crate::skill::SkillRegistry {
-        crate::skill::SkillRegistry::load_for_working_dir(self.working_dir.as_deref())
-            .unwrap_or_default()
+        match crate::skill::SkillRegistry::load_for_working_dir(self.working_dir.as_deref()) {
+            Ok(skills) => skills,
+            Err(error) => {
+                crate::logging::warn(&format!("ACP skills could not be loaded: {error:#}"));
+                crate::skill::SkillRegistry::default()
+            }
+        }
     }
 
     #[cfg(test)]

@@ -336,17 +336,15 @@ mod bridge_tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::os::unix::net::UnixListener;
-    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+    use std::time::Instant;
 
-    fn unique_socket_path(label: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos();
-        std::env::temp_dir().join(format!(
-            "jcode-handterm-{label}-{}-{nonce:x}.sock",
-            std::process::id()
-        ))
+    fn unique_socket_path(label: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix("jht")
+            .tempdir_in("/tmp")
+            .expect("short private socket directory");
+        let path = dir.path().join(format!("{label}.sock"));
+        (dir, path)
     }
 
     fn accept_with_timeout(listener: &UnixListener) -> UnixStream {
@@ -397,7 +395,7 @@ mod bridge_tests {
 
     #[test]
     fn bridge_reconnects_and_replays_latest_snapshot() {
-        let socket_path = unique_socket_path("reconnect");
+        let (_directory, socket_path) = unique_socket_path("reconnect");
         let listener = UnixListener::bind(&socket_path).expect("test socket should bind");
         listener
             .set_nonblocking(true)
@@ -427,7 +425,7 @@ mod bridge_tests {
 
     #[test]
     fn bridge_coalesces_updates_while_waiting_for_host() {
-        let socket_path = unique_socket_path("coalesce");
+        let (_directory, socket_path) = unique_socket_path("coalesce");
         let (updates_tx, updates_rx) = mpsc::channel();
         let (commands_tx, _commands_rx) = unbounded_channel();
         let stop = Arc::new(AtomicBool::new(false));

@@ -188,3 +188,33 @@ pub(super) fn extra_native_messaging_dirs(value: Option<&std::ffi::OsStr>) -> Ve
         .filter(|p| !p.as_os_str().is_empty())
         .collect()
 }
+
+/// Normalize ambiguous extension reports only against the unchanged native owner.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn accept_attested_browser_ping(
+    info: &mut serde_json::Value,
+    kind: BrowserKind,
+    before: Option<&NativeHostEndpoint>,
+    after: Option<&NativeHostEndpoint>,
+) -> bool {
+    let Some(endpoint) = before else {
+        return false;
+    };
+    let ambiguous = match kind {
+        BrowserKind::Firefox => info.get("browser").is_none(),
+        BrowserKind::Chromium => info["browser"].as_str() == Some("chrome"),
+        _ => false,
+    };
+    if !ambiguous
+        || info["pong"].as_bool() != Some(true)
+        || after != Some(endpoint)
+        || !macos_process_is_exact_browser(&endpoint.parent_executable, kind)
+    {
+        return false;
+    }
+    info["browser"] = serde_json::json!(kind.id());
+    info["identity_evidence"] = serde_json::json!("native_host_process");
+    info["attested_port"] = serde_json::json!(endpoint.entry.port);
+    info["attested_host_pid"] = serde_json::json!(endpoint.entry.pid);
+    true
+}

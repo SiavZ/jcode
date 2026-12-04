@@ -72,6 +72,7 @@ async fn interleaved_account_renames_preserve_live_agent_lease() {
         let actual = match kind {
             AccountProviderKind::Claude => {
                 crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                    record_id: None,
                     label: "work".into(),
                     access: "synthetic-access".into(),
                     refresh: "synthetic-refresh".into(),
@@ -143,6 +144,7 @@ async fn interleaved_account_renames_preserve_live_agent_lease() {
         let replacement = match kind {
             AccountProviderKind::Claude => {
                 crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                    record_id: None,
                     label: "work".into(),
                     access: "replacement-access".into(),
                     refresh: "replacement-refresh".into(),

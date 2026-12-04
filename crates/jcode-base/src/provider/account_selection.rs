@@ -228,7 +228,12 @@ impl MultiProvider {
         kind: AccountProviderKind,
         pin: &Option<AccountPin>,
     ) -> Option<Result<()>> {
-        if kind != AccountProviderKind::Claude || self.active_provider() != ActiveProvider::Claude {
+        if kind != AccountProviderKind::Claude
+            || self.active_provider() != ActiveProvider::Claude
+            || self
+                .anthropic_provider()
+                .is_some_and(|runtime| runtime.credential_mode() == CredentialMode::ApiKey)
+        {
             return None;
         }
         let label = crate::auth::claude::resolve_pin(pin.as_ref()?)?;

@@ -178,7 +178,7 @@ fn expired_claude_code_file_does_not_shadow_fresh_native_login() {
     )
     .unwrap();
 
-    assert!(reuse_claude_code_native(&file).unwrap());
+    assert!(reuse_claude_code_native(&file).unwrap().is_some());
     assert_eq!(
         auth::claude::load_credentials().unwrap().access_token,
         "native-token"
@@ -207,6 +207,7 @@ fn shadowed_claude_code_file_login_does_not_keep_new_trust() {
     std::fs::write(&file, r#"{"claudeAiOauth":{"accessToken":"file-token","refreshToken":"file-refresh","expiresAt":1}}"#).unwrap();
     auth::claude::set_active_account_override(None);
     auth::claude::upsert_account(auth::claude::AnthropicAccount {
+        record_id: None,
         label: "saved".to_string(),
         access: "saved-token".to_string(),
         refresh: "saved-refresh".to_string(),
@@ -264,9 +265,11 @@ fn unusable_claude_code_file_falls_back_to_native_snapshot() {
     .unwrap();
 
     assert!(
-        !reuse_claude_code_file(auth::claude::ExternalClaudeAuthSource::ClaudeCode, &file).unwrap()
+        reuse_claude_code_file(auth::claude::ExternalClaudeAuthSource::ClaudeCode, &file)
+            .unwrap()
+            .is_none()
     );
-    assert!(reuse_claude_code_native(&file).unwrap());
+    assert!(reuse_claude_code_native(&file).unwrap().is_some());
     crate::env::remove_var("CLAUDE_CODE_OAUTH_TOKEN");
     auth::claude::set_active_account_override(None);
     assert_eq!(
@@ -1156,70 +1159,5 @@ async fn muse_device_login_slow_down_accumulates_delay_challenge_loop() {
     set_or_clear_env(auth::muse::EXPERIMENTAL_ENV_VAR, prev_opt_in);
 }
 
-#[test]
-fn obtain_api_key_prefers_flag_then_env_var() {
-    let options = LoginOptions {
-        openai_compatible_api_key: Some("  sk-flag  ".into()),
-        openai_compatible_api_key_env: Some("JCODE_TEST_UNUSED_KEY".into()),
-        ..Default::default()
-    };
-    assert_eq!(obtain_api_key(&options, "Test").unwrap(), "sk-flag");
-
-    let var = "JCODE_TEST_LOGIN_KEY_FROM_ENV";
-    // SAFETY: unique variable name only read by this test.
-    unsafe { std::env::set_var(var, " sk-env ") };
-    let options = LoginOptions {
-        openai_compatible_api_key_env: Some(var.into()),
-        ..Default::default()
-    };
-    assert_eq!(obtain_api_key(&options, "Test").unwrap(), "sk-env");
-    unsafe { std::env::remove_var(var) };
-    assert!(obtain_api_key(&options, "Test").is_err());
-
-    let options = LoginOptions {
-        openai_compatible_api_key_env: Some("BAD NAME".into()),
-        ..Default::default()
-    };
-    assert!(obtain_api_key(&options, "Test").is_err());
-}
-
-#[tokio::test]
-async fn antigravity_scriptable_login_is_explicitly_unsupported() {
-    let provider = crate::provider_catalog::resolve_login_provider("antigravity").unwrap();
-    let options = LoginOptions::default();
-    let begin = start_scriptable_login(provider, None, &options)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(begin.contains("does not support --print-auth-url"));
-    assert!(begin.contains("agy acp --login"));
-    let complete = complete_scriptable_login(provider, None, &options, None)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(complete.contains("does not support scriptable"));
-    assert!(complete.contains("agy acp --login"));
-}
-
-#[test]
-fn every_api_key_provider_accepts_api_key_flag_and_oauth_ones_do_not() {
-    for id in [
-        "anthropic-api",
-        "openai-api",
-        "openrouter",
-        "bedrock",
-        "azure",
-        "cursor",
-        "gemini",
-        "openai-compatible",
-    ] {
-        let provider = crate::provider_catalog::resolve_login_provider(id)
-            .unwrap_or_else(|| panic!("resolve {id}"));
-        assert!(target_accepts_api_key(provider.target), "{id}");
-    }
-    for id in ["claude", "openai", "copilot", "antigravity"] {
-        let provider = crate::provider_catalog::resolve_login_provider(id)
-            .unwrap_or_else(|| panic!("resolve {id}"));
-        assert!(!target_accepts_api_key(provider.target), "{id}");
-    }
-}
+#[path = "reuse_cases_1_tests.rs"]
+mod reuse_cases_1;

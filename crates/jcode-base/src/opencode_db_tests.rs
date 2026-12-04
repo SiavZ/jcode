@@ -5,6 +5,160 @@ fn fixture_path(dir: &tempfile::TempDir) -> PathBuf {
 }
 
 #[test]
+fn opencode_db_bounded_preview_filters_damage_before_limits() {
+    for large in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fixture_path(&dir);
+        let db = fixture::standard(&path);
+        for n in 0..45 {
+            let id = format!("preview_{n:02}");
+            let text = if large {
+                format!("healthy-{n:02} {}", "界".repeat(10_000))
+            } else {
+                format!("healthy-{n:02} λ")
+            };
+            db.message("ses_main", &id, "user", 1000 + n).text(
+                "ses_main",
+                &id,
+                &format!("part_{n:02}"),
+                &text,
+            );
+        }
+        for n in 0..41 {
+            let id = format!("broken_{n:02}");
+            db.message("ses_main", &id, "user", 10_000 + n);
+            db.0.execute("UPDATE message SET data = '{' WHERE id = ?1", [&id])
+                .unwrap();
+        }
+        db.text("ses_main", "preview_44", "aaa_broken", "unused");
+        db.0.execute("UPDATE part SET data = '{' WHERE id = 'aaa_broken'", [])
+            .unwrap();
+        db.text(
+            "ses_old",
+            "preview_44",
+            "aaa_foreign",
+            &"FOREIGN ".repeat(6000),
+        );
+        drop(db);
+        let before = std::fs::read(&path).unwrap();
+        let preview = load_preview_messages(&path, "ses_main")
+            .expect("damaged newer rows must not hide the healthy preview tail");
+        assert_eq!(preview.last().unwrap().id, "preview_44");
+        assert!(preview.iter().all(|message| {
+            message.text.starts_with("healthy-")
+                && !message.text.contains("FOREIGN")
+                && message.text.len() <= 16 * 1024
+        }));
+        assert!(
+            preview
+                .iter()
+                .map(|message| message.text.len())
+                .sum::<usize>()
+                <= 128 * 1024
+        );
+        if large {
+            assert!(!preview.is_empty() && preview.len() < 40);
+        } else {
+            assert_eq!(preview.len(), 40);
+            assert_eq!(preview[0].id, "preview_05");
+            assert_eq!(preview.last().unwrap().text, "healthy-44 λ");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+}
+
+#[test]
+fn opencode_db_metadata_fallback_skips_invalid_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::standard(&path);
+    for (id, data) in [
+        ("bad", "{"),
+        ("missing", r#"{"role":"user"}"#),
+        (
+            "null",
+            r#"{"role":"assistant","providerID":null,"modelID":null}"#,
+        ),
+    ] {
+        db.message("ses_main", id, "user", 0);
+        db.0.execute("UPDATE message SET data = ?1 WHERE id = ?2", [data, id])
+            .unwrap();
+    }
+    for model in [None, Some("{"), Some(r#"{"providerID":null,"id":null}"#)] {
+        db.0.execute(
+            "UPDATE session SET model = ?1 WHERE id = 'ses_main'",
+            [model],
+        )
+        .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let sessions = list_sessions(&path, 10).expect("damaged metadata must not hide sessions");
+        assert_eq!(sessions.len(), 2);
+        let session = load_session(&path, "ses_main").unwrap().unwrap();
+        assert_eq!(session.provider_id.as_deref(), Some("p"));
+        assert_eq!(session.model_id.as_deref(), Some("m"));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+}
+
+#[test]
+fn opencode_db_retention_skips_malformed_json_before_caps() {
+    for broken_message in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fixture_path(&dir);
+        let db = fixture::standard(&path);
+        if broken_message {
+            db.message("ses_main", "bad", "user", 300).text(
+                "ses_main",
+                "bad",
+                "bad_part",
+                "not a valid turn",
+            );
+            db.0.execute("UPDATE message SET data = '{' WHERE id = 'bad'", [])
+                .unwrap();
+        } else {
+            db.text("ses_main", "msg_b", "bad_part", "unused");
+            db.0.execute("UPDATE part SET data = '{' WHERE id = 'bad_part'", [])
+                .unwrap();
+        }
+        drop(db);
+        let before = std::fs::read(&path).unwrap();
+        let retained = load_import_messages(&path, "ses_main", 1, 1024, 256)
+            .expect("damaged JSON must not discard the retained tail");
+        assert_eq!(retained.messages.len(), 1);
+        assert_eq!(retained.messages[0].text, "hi from assistant");
+        assert_eq!(retained.omitted, 1);
+        let preview = load_messages(&path, "ses_main", Some(1)).unwrap();
+        assert_eq!(preview.len(), 1);
+        assert_eq!(preview[0].text, "hi from assistant");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+}
+
+#[test]
+fn opencode_db_part_ownership_precedes_history_and_import_caps() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::standard(&path);
+    db.text("ses_old", "msg_b", "aaa_foreign", &"FOREIGN ".repeat(1000));
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    for include_tools in [false, true] {
+        let messages = load_search_messages(&path, "ses_main", include_tools).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert!(
+            messages
+                .iter()
+                .all(|message| !message.text.contains("FOREIGN"))
+        );
+    }
+    let retained = load_import_messages(&path, "ses_main", 1, 1024, 256).unwrap();
+    assert_eq!(retained.messages.len(), 1);
+    assert_eq!(retained.messages[0].text, "hi from assistant");
+    assert_eq!(retained.omitted, 1);
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
 fn opencode_db_prefilter_preserves_unicode_case_matches() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = fixture_path(&dir);
@@ -311,4 +465,280 @@ fn opencode_db_live_snapshot() {
         session.messages.len(),
         with_text
     );
+}
+
+#[test]
+fn large_part_scan_uses_constant_sql_work_and_borrows_the_full_payload() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::Fixture::create(&path);
+    db.session("scale", None, "Scale", "/fixture", "p", "m", 1, None)
+        .message("scale", "message", "user", 1);
+    for (id, bytes) in [("small", 1024 * 1024), ("large", 4 * 1024 * 1024)] {
+        db.text("scale", "message", id, &"x".repeat(bytes));
+    }
+    let mut statement =
+        db.0.prepare("SELECT CAST(json_extract(data, '$.text') AS BLOB) FROM part WHERE id = ?1")
+            .unwrap();
+    let mut work = Vec::new();
+    for (id, expected) in [("small", 1024 * 1024), ("large", 4 * 1024 * 1024)] {
+        let before = statement.get_status(rusqlite::StatementStatus::VmStep);
+        let mut visits = 0;
+        scan_import_part(&mut statement, id, |text| {
+            visits += 1;
+            assert_eq!(text.len(), expected);
+            assert!(text.bytes().all(|byte| byte == b'x'));
+        })
+        .unwrap();
+        assert_eq!(
+            visits, 1,
+            "one extraction per scan, independent of part size"
+        );
+        work.push(statement.get_status(rusqlite::StatementStatus::VmStep) - before);
+    }
+    assert!(
+        work[1] <= work[0] + 10,
+        "SQL steps grew with payload: {work:?}"
+    );
+}
+
+#[test]
+fn opencode_stream_is_session_scoped_filters_synthetic_and_stops_early() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let f = fixture::Fixture::create(&path);
+    for id in ["one", "two"] {
+        f.session(
+            id,
+            None,
+            "Conversation",
+            "/tmp/sqlite",
+            "p",
+            "m",
+            3000,
+            None,
+        );
+        f.message(id, id, "user", 100);
+    }
+    f.text("one", "one", "a_text", "owned-text")
+     .part("one", "one", "b_reasoning", serde_json::json!({"type":"reasoning", "text":"owned-reasoning"}))
+     .part("one", "one", "c_tool", serde_json::json!({"type":"tool", "state":{"input":{"q":"owned-input"},"output":"owned-output"}}))
+     .text("two", "two", "d_foreign", "foreign-text")
+     .text("two", "one", "e_mismatched", "misowned-text")
+     .part("one", "one", "f_synthetic", serde_json::json!({"type":"text", "text":"synthetic-text", "synthetic":true}));
+    f.0.execute("INSERT INTO part (id,message_id,session_id,time_created,time_updated,data) VALUES ('g_malformed','one','one',0,0,'broken-json')", []).unwrap();
+    let mut kinds = Vec::new();
+    visit_search_parts(
+        &path,
+        "one",
+        || false,
+        |role, kind, json| {
+            assert_eq!(role, "user");
+            assert!(
+                !json.contains("foreign-text")
+                    && !json.contains("misowned-text")
+                    && !json.contains("synthetic-text")
+            );
+            kinds.push(kind.to_owned());
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(kinds, ["text", "reasoning", "tool"]);
+    // Malformed parts are recoverable; retain the failure control with an unreadable schema.
+    f.0.execute("ALTER TABLE part RENAME COLUMN id TO unreadable_id", [])
+        .unwrap();
+    assert!(load_preview_messages(&path, "one").is_err());
+    f.0.execute("ALTER TABLE part RENAME COLUMN unreadable_id TO id", [])
+        .unwrap();
+    f.0.execute("DELETE FROM part WHERE id='g_malformed'", [])
+        .unwrap();
+    let preview = load_preview_messages(&path, "one").unwrap();
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].text, "owned-text");
+
+    let mut calls = 0;
+    visit_search_parts(
+        &path,
+        "one",
+        || false,
+        |_, _, _| {
+            calls += 1;
+            false
+        },
+    )
+    .unwrap();
+    assert_eq!(calls, 1);
+    let cancelled = std::cell::Cell::new(false);
+    calls = 0;
+    visit_search_parts(
+        &path,
+        "one",
+        || cancelled.get(),
+        |_, _, _| {
+            calls += 1;
+            cancelled.set(true);
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(calls, 1);
+    let absent = dir.path().join("absent.db");
+    visit_search_parts(
+        &absent,
+        "one",
+        || true,
+        |_, _, _| panic!("cancelled scan visited a row"),
+    )
+    .unwrap();
+    assert!(!absent.exists());
+}
+
+#[test]
+fn opencode_db_prefilter_skips_malformed_parts_without_hiding_other_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::Fixture::create(&path);
+    for (id, text) in [
+        ("healthy", "needle"),
+        ("mixed", "needle"),
+        ("damaged", "unused"),
+        ("missing", "unused"),
+        ("null_text", "unused"),
+        ("unrelated", "ordinary text"),
+    ] {
+        db.session(id, None, "Chat", "/fixture", "p", "m", 3_000_000, None)
+            .message(id, id, "user", 100)
+            .text(id, id, id, text);
+    }
+    db.text("mixed", "mixed", "mixed_bad", "unused");
+    for (id, data) in [
+        ("damaged", "not-json needle"),
+        ("mixed_bad", "not-json needle"),
+        ("missing", r#"{"type":"text"}"#),
+        ("null_text", r#"{"type":"text","text":null}"#),
+    ] {
+        db.0.execute("UPDATE part SET data = ?1 WHERE id = ?2", [data, id])
+            .unwrap();
+    }
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    let ids = [
+        "healthy",
+        "mixed",
+        "damaged",
+        "missing",
+        "null_text",
+        "unrelated",
+    ]
+    .map(str::to_string);
+    for include_tools in [false, true] {
+        let matched = sessions_matching_terms(&path, &ids, &["needle".into()], 1, include_tools)
+            .expect("damaged JSON must not discard the rest of the batch");
+        assert_eq!(
+            matched,
+            std::collections::HashSet::from(["healthy".to_string(), "mixed".to_string()])
+        );
+        for id in matched {
+            let messages = load_search_messages(&path, &id, include_tools)
+                .expect("a malformed neighboring part must not hide valid messages");
+            assert_eq!(messages.len(), 1);
+            assert_eq!(messages[0].text, "needle");
+        }
+    }
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn opencode_db_preview_skips_malformed_messages_before_applying_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::standard(&path);
+    db.message("ses_main", "msg_bad", "user", 300).text(
+        "ses_main",
+        "msg_bad",
+        "prt_bad",
+        "invalid message",
+    );
+    db.0.execute(
+        "UPDATE message SET data = 'not-json' WHERE id = 'msg_bad'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    let messages = load_messages(&path, "ses_main", Some(1))
+        .expect("malformed message metadata must not discard the valid preview");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].id, "msg_b");
+    assert_eq!(messages[0].text, "hi from assistant");
+    for include_tools in [false, true] {
+        let messages = load_search_messages(&path, "ses_main", include_tools).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].text, "hello opencode");
+        assert!(messages[1].text.contains("hi from assistant"));
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn opencode_db_optional_metadata_requires_strings_without_losing_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::standard(&path);
+    db.0.execute(
+        "UPDATE session SET model = ?1 WHERE id = 'ses_main'",
+        [r#"{"id":17,"providerID":{}}"#],
+    )
+    .unwrap();
+    db.0.execute(
+        "UPDATE message SET data = ?1 WHERE id = 'msg_a'",
+        [r#"{"role":"user","providerID":false,"modelID":["invalid"]}"#],
+    )
+    .unwrap();
+    drop(db);
+    let session = load_session(&path, "ses_main").unwrap().unwrap();
+    assert_eq!(session.provider_id.as_deref(), Some("p"));
+    assert_eq!(session.model_id.as_deref(), Some("m"));
+    assert_eq!(list_sessions(&path, 50).unwrap().len(), 2);
+    for messages in [
+        load_messages(&path, "ses_main", None).unwrap(),
+        load_preview_messages(&path, "ses_main").unwrap(),
+        load_search_messages(&path, "ses_main", true).unwrap(),
+        load_import_messages(&path, "ses_main", 40, 128 * 1024, 16 * 1024)
+            .unwrap()
+            .messages,
+    ] {
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].text, "hello opencode");
+        assert_eq!(messages[0].provider_id, None);
+        assert_eq!(messages[0].model_id, None);
+    }
+}
+
+#[test]
+fn opencode_db_prefilter_keeps_decoded_json_escapes_for_tool_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_path(&dir);
+    let db = fixture::Fixture::create(&path);
+    db.session("one", None, "Chat", "/fixture", "p", "m", 3_000_000, None)
+        .message("one", "one", "assistant", 100)
+        .part(
+            "one",
+            "one",
+            "one",
+            serde_json::json!({
+                "type":"tool", "state":{"output":"C:\\repo\nnext\t\"quoted\""}
+            }),
+        );
+    drop(db);
+    let messages = load_search_messages(&path, "one", true).unwrap();
+    for term in [r"C:\repo", "repo\nnext", "next\t\"quoted\""] {
+        assert!(messages[0].text.contains(term));
+        assert!(
+            sessions_matching_terms(&path, &["one".into()], &[term.into()], 1, true)
+                .unwrap()
+                .contains("one")
+        );
+    }
 }

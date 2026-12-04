@@ -381,6 +381,7 @@ fn store_claude_accounts() {
         ("claude-panda", "panda@example.com"),
     ] {
         crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: label.to_string(),
             access: format!("access-{label}"),
             refresh: format!("refresh-{label}"),
@@ -648,6 +649,7 @@ fn restore_claude_accounts_as(accounts: &[(&str, &str)]) {
     auth.anthropic_accounts = accounts
         .iter()
         .map(|(label, email)| crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: label.to_string(),
             access: format!("access-{email}"),
             refresh: format!("refresh-{email}"),
@@ -742,6 +744,7 @@ async fn restore_rejects_reused_label_and_follows_identity() {
 async fn weak_identity_pin_still_accepts_label_match() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().expect("sandbox");
     crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: "claude-otter".to_string(),
         access: "access".to_string(),
         refresh: "refresh-now".to_string(),

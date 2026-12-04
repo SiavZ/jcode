@@ -173,6 +173,13 @@ impl Drop for LaunchedInstance {
 /// Start an isolated daemon and API bridge and return once its socket accepts.
 /// The instance runs the launching binary and never auto-updates, so it stays on that jcode version.
 pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
+    let user_home = std::path::absolute(user_jcode_home()).map_err(launch_io)?;
+    let global_home = std::path::absolute(
+        std::env::var_os("JCODE_GLOBAL_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| user_home.clone()),
+    )
+    .map_err(launch_io)?;
     let ephemeral = options.jcode_home.is_none();
     let jcode_home = match &options.jcode_home {
         Some(path) => {
@@ -206,7 +213,7 @@ pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
         }
     };
     if options.inherit_logins
-        && let Err(error) = inherit_credentials(&user_jcode_home(), &jcode_home)
+        && let Err(error) = inherit_credentials(&user_home, &jcode_home)
     {
         cleanup_on_error();
         return Err(error);
@@ -250,7 +257,7 @@ pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
         .envs(options.env.iter())
         // Global agent defaults belong to the user's home even when callers
         // provide other per-instance environment overrides.
-        .env("JCODE_GLOBAL_HOME", user_jcode_home())
+        .env("JCODE_GLOBAL_HOME", global_home)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(if options.inherit_stderr {
@@ -773,7 +780,16 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(captured).expect("captured model"),
-            format!("inherit|{}", user_jcode_home().display())
+            format!(
+                "inherit|{}",
+                std::path::absolute(
+                    std::env::var_os("JCODE_GLOBAL_HOME")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(user_jcode_home)
+                )
+                .unwrap()
+                .display()
+            )
         );
     }
 

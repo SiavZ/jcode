@@ -247,50 +247,11 @@ pub struct AccountModelAvailability {
     pub observed_at: Option<SystemTime>,
 }
 
-fn format_elapsed_duration_short(elapsed: Duration) -> String {
-    if elapsed.as_secs() < 60 {
-        format!("{}s", elapsed.as_secs())
-    } else if elapsed.as_secs() < 3600 {
-        format!("{}m", elapsed.as_secs() / 60)
-    } else if elapsed.as_secs() < 86_400 {
-        format!("{}h", elapsed.as_secs() / 3600)
-    } else {
-        format!("{}d", elapsed.as_secs() / 86_400)
-    }
-}
-
-pub fn format_account_model_availability_detail(
-    availability: &AccountModelAvailability,
-) -> Option<String> {
-    let base = match availability.state {
-        AccountModelAvailabilityState::Available => return None,
-        AccountModelAvailabilityState::Unavailable | AccountModelAvailabilityState::Unknown => {
-            availability
-                .reason
-                .clone()
-                .unwrap_or_else(|| "availability unknown".to_string())
-        }
-    };
-
-    let mut meta_parts = vec![availability.source.to_string()];
-    if let Some(observed_at) = availability.observed_at
-        && let Ok(elapsed) = SystemTime::now().duration_since(observed_at)
-    {
-        meta_parts.push(format!("{} ago", format_elapsed_duration_short(elapsed)));
-    }
-
-    if meta_parts.is_empty() {
-        Some(base)
-    } else {
-        Some(format!("{} ({})", base, meta_parts.join(", ")))
-    }
-}
-
 #[path = "models/catalog_metadata.rs"]
 mod catalog_metadata;
 pub use catalog_metadata::{
     cached_context_limit_for_scope, context_limit_for_model_in_scope,
-    populate_context_limits_for_scope,
+    format_account_model_availability_detail, populate_context_limits_for_scope,
 };
 #[path = "models/catalog_scope.rs"]
 mod catalog_scope;
@@ -304,11 +265,9 @@ use catalog_scope::{
 };
 #[path = "models/model_catalog_state.rs"]
 mod model_catalog_state;
-pub(crate) use model_catalog_state::normalize_model_id;
 pub(crate) use model_catalog_state::openai_route_context_limit_resolver;
 use model_catalog_state::{
     anthropic_static_model_ids, current_provider_runtime_scope_key, openai_static_model_ids,
-    provider_runtime_scope_key,
 };
 pub use model_catalog_state::{
     cached_anthropic_model_ids, cached_anthropic_model_ids_for_scope,
@@ -331,6 +290,7 @@ use model_catalog_state::{
     hydrate_catalog_cache_from_disk, model_ids_with_context_aliases, observed_at_unix_secs,
     persist_scoped_model_catalog, save_persisted_model_catalog_store, system_time_from_unix_secs,
 };
+pub(crate) use model_catalog_state::{normalize_model_id, provider_runtime_scope_key};
 /// Test-only: clear the process-global in-memory model catalogs. The catalog
 /// services are statics shared by every test in the process; a test that
 /// hydrates a scope (directly or via `persist_*` + `cached_*`) otherwise leaks
@@ -691,8 +651,13 @@ pub fn context_limit_for_model_with_provider(
         return Some(tokens);
     }
     context_limit_for_model_with_provider_and_cache(model, provider_hint, |id| {
-        catalog_metadata::current_native_context_limit(id, provider_hint)
-            .or_else(|| CONTEXT_LIMIT_CACHE.read().ok()?.get(id).copied())
+        catalog_metadata::current_native_context_limit(id, provider_hint).or_else(|| {
+            CONTEXT_LIMIT_CACHE
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get(id)
+                .copied()
+        })
     })
 }
 

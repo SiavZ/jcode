@@ -54,6 +54,7 @@ impl Agent {
         let restore_cpu_start = crate::server::thread_cpu_ms();
         let load_start = Instant::now();
         let mut session = Session::load_for_resume(session_id)?;
+        let restores_default_model = session.model.is_none();
         if let Some(working_dir) = working_dir {
             session.working_dir = Some(working_dir.to_string());
             session.refresh_initial_session_context_message();
@@ -107,7 +108,7 @@ impl Agent {
                 self.disabled_tools.clone(),
             )),
         );
-        self.restore_execution_policy();
+        self.restore_execution_policy()?;
         let policy_ms = lap.elapsed().as_millis();
         let assign_ms = assign_start.elapsed().as_millis();
         if assign_ms >= 50 {
@@ -127,6 +128,7 @@ impl Agent {
         self.restore_session_model_from_session();
         self.restore_reasoning_effort_from_session();
         self.restore_account_pins_from_session();
+        self.restored_default_model = restores_default_model.then(|| self.provider.model());
         let model_ms = model_start.elapsed().as_millis();
 
         let mark_active_start = Instant::now();

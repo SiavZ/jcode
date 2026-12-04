@@ -1,8 +1,6 @@
 #[path = "ui_tools/previews.rs"]
 mod previews;
-pub(super) use previews::{
-    codemode_preview, render_batch_subcall_line, summarize_batch_running_tools_compact,
-};
+pub(super) use previews::{render_batch_subcall_line, summarize_batch_running_tools_compact};
 
 use crate::message::ToolCall;
 #[path = "ui_tools_browser_summary.rs"]

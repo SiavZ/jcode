@@ -224,7 +224,7 @@ fn referenced_versions(versions_dir: &Path) -> Result<BTreeMap<String, BTreeSet<
     for version in ghe_backup_versions(versions_dir)? {
         protect(Some(version), "GHE rollback");
     }
-    let manifest = BuildManifest::load()?;
+    let manifest = BuildManifest::load_for_pruning()?;
     protect(manifest.stable, "manifest");
     protect(manifest.canary, "manifest");
     if let Some(pending) = manifest.pending_activation {
@@ -622,7 +622,8 @@ mod tests {
             install("new", 10);
             let manifest = crate::manifest_path().unwrap();
             std::fs::write(&manifest, "{ not json").unwrap();
-            std::fs::write(manifest.with_extension("bak"), "{ not json").unwrap();
+            std::fs::write(manifest.with_extension("bak"), "{}").unwrap();
+            assert!(BuildManifest::load().is_ok());
 
             assert!(prune_versions(0, false, &HashSet::new(), None).is_err());
             assert_eq!(remaining(), vec!["new", "old"]);

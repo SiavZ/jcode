@@ -39,7 +39,7 @@ chmod +x "$TEST_REPO/target/release/jcode"
 EOF
 chmod +x "$fake_bin/git" "$fake_bin/cargo"
 run_install() {
-  HOME="$tmp/home" JCODE_HOME="$tmp/home/.jcode" PATH="$fake_bin:/usr/bin:/bin" \
+  HOME="$tmp/home" JCODE_HOME="${TEST_JCODE_HOME:-$tmp/home/.jcode}" PATH="$fake_bin:/usr/bin:/bin" \
     TEST_REPO="$fixture" JCODE_RELEASE_PROFILE=release \
     JCODE_INSTALL_DIR="$tmp/launcher" JCODE_SKIP_SERVER_RELOAD=1 JCODE_SKIP_TARGET_SWEEP=1 \
     JCODE_KEEP_BUILDS=0 "$fixture/scripts/install_release.sh"
@@ -63,4 +63,10 @@ if TEST_BINARY_HASH=stale999 TEST_DIRTY=0 run_install >"$tmp/out" 2>"$tmp/err"; 
 fi
 grep -Fq 'does not report expected git identity: (abc123def)' "$tmp/err"
 test ! -e "$tmp/home/.jcode/builds/current-version"
+(
+  cd "$tmp"
+  CDPATH="$tmp" TEST_DIRTY=1 TEST_JCODE_HOME='./relative home' run_install >/dev/null
+  "$tmp/launcher/jcode" --version | grep -Fq 'jcode v0.0.0-dev (abc123def, dirty)'
+  test -x "$tmp/relative home/builds/current/jcode"
+)
 echo "install_release metadata regression test passed"

@@ -71,7 +71,9 @@ fn inline_account_search_accepts_navigation_and_default_letters() {
 fn account_help_matches_window_default_and_removal_safety() {
     let app = create_test_app();
     for topic in ["account", "accounts", "/accounts"] {
-        let help = app.command_help(topic).expect("public account command help");
+        let help = app
+            .command_help(topic)
+            .expect("public account command help");
         assert!(help.contains("THIS window only"));
         assert!(help.contains("In the picker press Ctrl+D"));
         assert!(help.contains("Typing searches without changing the default"));
@@ -214,6 +216,7 @@ fn local_account_failover_toggle_reaches_provider() {
 fn local_resume_applies_account_failover_and_pin() {
     with_temp_jcode_home(|| {
         crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: String::new(),
             access: "access-a".to_string(),
             refresh: "refresh-a".to_string(),
@@ -224,6 +227,7 @@ fn local_resume_applies_account_failover_and_pin() {
         })
         .unwrap();
         let second = crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+            record_id: None,
             label: String::new(),
             access: "access-b".to_string(),
             refresh: "refresh-b".to_string(),
@@ -272,6 +276,7 @@ fn claude_window(label: &str, pinned: bool) -> crate::protocol::SessionAccountIn
 
 pub(super) fn store_two_claude_accounts() -> (String, String) {
     let account = |n: &str| crate::auth::claude::AnthropicAccount {
+        record_id: None,
         label: String::new(),
         access: format!("access-{n}"),
         refresh: format!("refresh-{n}"),
@@ -298,8 +303,7 @@ fn remote_account_request_rejection_keeps_old_display() {
         app.is_remote = true;
         app.replace_window_accounts(vec![claude_window(&first, false)]);
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
-        let window_label =
-            |app: &App| app.window_account("claude").and_then(|w| w.label);
+        let window_label = |app: &App| app.window_account("claude").and_then(|w| w.label);
 
         // Switch rejected by the server (e.g. the daemon's store differs).
         let switch_id = remote.next_request_id_for_test();
@@ -311,11 +315,15 @@ fn remote_account_request_rejection_keeps_old_display() {
             &mut remote,
         ))
         .unwrap();
-        assert_eq!(window_label(&app), Some(first.clone()), "not before the reply");
+        assert_eq!(
+            window_label(&app),
+            Some(first.clone()),
+            "not before the reply"
+        );
         assert!(
-            !app.display_messages()
-                .iter()
-                .any(|m| m.content.contains(&format!("This window now uses {second}"))),
+            !app.display_messages().iter().any(|m| m
+                .content
+                .contains(&format!("This window now uses {second}"))),
             "no success announcement on send"
         );
         app.handle_server_event(
@@ -327,16 +335,22 @@ fn remote_account_request_rejection_keeps_old_display() {
             },
             &mut remote,
         );
-        assert_eq!(window_label(&app), Some(first.clone()), "rejected: unchanged");
+        assert_eq!(
+            window_label(&app),
+            Some(first.clone()),
+            "rejected: unchanged"
+        );
         let last = app.display_messages().last().unwrap().content.clone();
         assert!(
-            last.contains(&format!("Could not switch this window to {second}: pin refused")),
+            last.contains(&format!(
+                "Could not switch this window to {second}: pin refused"
+            )),
             "{last}"
         );
         assert!(
-            !app.display_messages()
-                .iter()
-                .any(|m| m.content.contains(&format!("This window now uses {second}"))),
+            !app.display_messages().iter().any(|m| m
+                .content
+                .contains(&format!("This window now uses {second}"))),
             "a rejected switch must not be announced"
         );
 
@@ -358,12 +372,13 @@ fn remote_account_request_rejection_keeps_old_display() {
             &mut remote,
         );
         assert_eq!(app.window_account_failover, None, "rejected: unchanged");
-        assert!(app
-            .display_messages()
-            .last()
-            .unwrap()
-            .content
-            .contains("Could not change account failover: session busy"));
+        assert!(
+            app.display_messages()
+                .last()
+                .unwrap()
+                .content
+                .contains("Could not change account failover: session busy")
+        );
         let failover_id = remote.next_request_id_for_test();
         rt.block_on(app.execute_window_account_command_remote(
             super::auth::AccountCommand::Failover(super::auth::AccountFailoverMode::Off),
@@ -402,12 +417,15 @@ fn remote_account_request_rejection_keeps_old_display() {
                 .any(|m| m.content.contains(&format!("now use {second}"))),
             "a rejected default must not be announced"
         );
-        assert!(app
-            .display_messages()
-            .last()
-            .unwrap()
-            .content
-            .contains(&format!("Could not make {second} the default account: store locked")));
+        assert!(
+            app.display_messages()
+                .last()
+                .unwrap()
+                .content
+                .contains(&format!(
+                    "Could not make {second} the default account: store locked"
+                ))
+        );
     });
 }
 
@@ -496,7 +514,10 @@ fn stale_account_done_does_not_regress_display() {
             "stale Done regressed the badge"
         );
         let last = app.display_messages().last().unwrap().content.clone();
-        assert!(!last.contains("now uses claude-fox"), "stale Done announced: {last}");
+        assert!(
+            !last.contains("now uses claude-fox"),
+            "stale Done announced: {last}"
+        );
     });
 }
 
@@ -556,7 +577,10 @@ fn local_turn_saves_failover_move() {
             app.local_account_turn_end(observed);
         });
         assert_eq!(
-            app.session.account_pins.get("claude").map(|p| p.label.as_str()),
+            app.session
+                .account_pins
+                .get("claude")
+                .map(|p| p.label.as_str()),
             Some("claude-otter"),
             "local failover move was not saved to the session"
         );
@@ -571,7 +595,10 @@ fn local_turn_saves_failover_move() {
                 .any(|m| m.content.contains("moved from claude-owl to claude-otter")),
             "local failover move was not announced"
         );
-        assert_eq!(app.window_account_label("claude").as_deref(), Some("claude-otter"));
+        assert_eq!(
+            app.window_account_label("claude").as_deref(),
+            Some("claude-otter")
+        );
     });
 }
 
@@ -586,7 +613,9 @@ fn local_manual_choice_clears_provider_failover_home() {
         let kind = jcode_provider_core::AccountProviderKind::Claude;
         let owl = jcode_provider_core::AccountPin::new("claude-owl", None);
         provider.pins.lock().unwrap().insert(kind, owl.clone());
-        app.session.account_pins.insert("claude".to_string(), owl.clone());
+        app.session
+            .account_pins
+            .insert("claude".to_string(), owl.clone());
         app.replace_window_accounts(vec![claude_window("claude-owl", true)]);
         app.session.save_prepared().unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -600,18 +629,21 @@ fn local_manual_choice_clears_provider_failover_home() {
             provider.homes.lock().unwrap().insert(kind, owl.clone());
             app.local_account_turn_end(observed);
             // The user picks fox by hand.
-            app.execute_window_account_command_local(
-                super::auth::AccountCommand::UseInWindow {
-                    provider_id: "claude".to_string(),
-                    label: fox.clone(),
-                },
-            );
+            app.execute_window_account_command_local(super::auth::AccountCommand::UseInWindow {
+                provider_id: "claude".to_string(),
+                label: fox.clone(),
+            });
             // owl resets; next local turn.
             let observed = app.local_account_turn_start();
             app.local_account_turn_end(observed);
         });
         assert_eq!(
-            provider.pins.lock().unwrap().get(&kind).map(|p| p.label.clone()),
+            provider
+                .pins
+                .lock()
+                .unwrap()
+                .get(&kind)
+                .map(|p| p.label.clone()),
             Some(fox.clone()),
             "manual choice undone: provider returned home to owl"
         );
@@ -649,7 +681,10 @@ fn rejected_switch_does_not_hide_older_confirmation() {
         );
         app.handle_server_event(account_changed("claude-fox", None), &mut remote);
         app.handle_server_event(crate::protocol::ServerEvent::Done { id: 1 }, &mut remote);
-        assert_eq!(app.window_account_label("claude").as_deref(), Some("claude-fox"));
+        assert_eq!(
+            app.window_account_label("claude").as_deref(),
+            Some("claude-fox")
+        );
         let messages: Vec<String> = app
             .display_messages()
             .iter()
@@ -660,7 +695,9 @@ fn rejected_switch_does_not_hide_older_confirmation() {
             .position(|m| m.contains("Could not switch this window to claude-bogus"))
             .expect("failure shown");
         assert!(
-            messages[failed + 1..].iter().any(|m| m.contains("claude-fox")),
+            messages[failed + 1..]
+                .iter()
+                .any(|m| m.contains("claude-fox")),
             "older switch success hidden after rejected newer switch: {messages:?}"
         );
     });
@@ -688,7 +725,10 @@ fn independent_move_beats_late_older_confirmation() {
             },
             &mut remote,
         );
-        app.handle_server_event(account_changed("claude-otter", Some("failover")), &mut remote);
+        app.handle_server_event(
+            account_changed("claude-otter", Some("failover")),
+            &mut remote,
+        );
         app.handle_server_event(crate::protocol::ServerEvent::Done { id: 1 }, &mut remote);
         assert_eq!(
             app.window_account_label("claude").as_deref(),
@@ -696,7 +736,10 @@ fn independent_move_beats_late_older_confirmation() {
             "late Done overwrote the server's move"
         );
         let last = app.display_messages().last().unwrap().content.clone();
-        assert!(!last.contains("now uses claude-fox"), "late Done announced fox: {last}");
+        assert!(
+            !last.contains("now uses claude-fox"),
+            "late Done announced fox: {last}"
+        );
     });
 }
 
@@ -712,10 +755,16 @@ fn queued_switch_after_failover_still_confirms() {
         app.replace_window_accounts(vec![claude_window("claude-owl", true)]);
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         pending_use(&mut app, 1, "claude-fox");
-        app.handle_server_event(account_changed("claude-otter", Some("failover")), &mut remote);
+        app.handle_server_event(
+            account_changed("claude-otter", Some("failover")),
+            &mut remote,
+        );
         app.handle_server_event(account_changed("claude-fox", None), &mut remote);
         app.handle_server_event(crate::protocol::ServerEvent::Done { id: 1 }, &mut remote);
-        assert_eq!(app.window_account_label("claude").as_deref(), Some("claude-fox"));
+        assert_eq!(
+            app.window_account_label("claude").as_deref(),
+            Some("claude-fox")
+        );
         let last = app.display_messages().last().unwrap().content.clone();
         assert!(
             last.contains("now uses claude-fox") && !last.contains('⚡'),
@@ -734,7 +783,10 @@ fn automatic_move_onto_overtaken_request_is_explained() {
         app.replace_window_accounts(vec![claude_window("claude-owl", true)]);
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         pending_use(&mut app, 1, "claude-fox");
-        app.handle_server_event(account_changed("claude-otter", Some("failover")), &mut remote);
+        app.handle_server_event(
+            account_changed("claude-otter", Some("failover")),
+            &mut remote,
+        );
         app.handle_server_event(
             account_changed("claude-fox", Some("claude-otter is out of usage")),
             &mut remote,
@@ -745,9 +797,15 @@ fn automatic_move_onto_overtaken_request_is_explained() {
             "automatic move to fox not explained: {last}"
         );
         app.handle_server_event(crate::protocol::ServerEvent::Done { id: 1 }, &mut remote);
-        assert_eq!(app.window_account_label("claude").as_deref(), Some("claude-fox"));
+        assert_eq!(
+            app.window_account_label("claude").as_deref(),
+            Some("claude-fox")
+        );
         let last = app.display_messages().last().unwrap().content.clone();
-        assert!(!last.contains("otter") || last.contains("out of usage"), "contradicts badge: {last}");
+        assert!(
+            !last.contains("otter") || last.contains("out of usage"),
+            "contradicts badge: {last}"
+        );
     });
 }
 #[test]
@@ -761,9 +819,12 @@ fn standalone_account_metadata_uses_persisted_pin_without_runtime_report() {
             crate::provider::AccountPin {
                 label: "openai-fox".to_string(),
                 identity: None,
+                record_id: None,
             },
         );
-        let info = app.window_account("openai").expect("persisted pin metadata");
+        let info = app
+            .window_account("openai")
+            .expect("persisted pin metadata");
         assert_eq!(info.label.as_deref(), Some("openai-fox"));
         assert!(info.pinned);
     });
@@ -771,11 +832,21 @@ fn standalone_account_metadata_uses_persisted_pin_without_runtime_report() {
 
 #[test]
 fn compatible_api_does_not_claim_native_openai_account_family() {
-    for provider in ["openai-compatible", "OpenAI Compatible", "openai_compatible"] {
+    for provider in [
+        "openai-compatible",
+        "OpenAI Compatible",
+        "openai_compatible",
+    ] {
         assert_eq!(super::window_account::account_family(provider), None);
     }
-    assert_eq!(super::window_account::account_family("OpenAI"), Some("openai"));
-    assert_eq!(super::window_account::account_family("openai-api"), Some("openai"));
+    assert_eq!(
+        super::window_account::account_family("OpenAI"),
+        Some("openai")
+    );
+    assert_eq!(
+        super::window_account::account_family("openai-api"),
+        Some("openai")
+    );
 }
 
 #[test]
@@ -785,13 +856,22 @@ fn empty_account_preview_enter_preserves_search() {
             let mut app = create_test_app();
             let input = "/accounts openai zzz-not-found";
             type_into(&mut app, input);
-            assert!(app.inline_interactive_state.as_ref().unwrap().filtered.is_empty());
+            assert!(
+                app.inline_interactive_state
+                    .as_ref()
+                    .unwrap()
+                    .filtered
+                    .is_empty()
+            );
             if direct_activation {
                 assert!(app.activate_picker_from_preview());
             } else {
                 press(&mut app, KeyCode::Enter);
             }
-            let picker = app.inline_interactive_state.as_ref().expect("empty account preview stays open");
+            let picker = app
+                .inline_interactive_state
+                .as_ref()
+                .expect("empty account preview stays open");
             assert!(picker.preview);
             assert!(picker.filtered.is_empty());
             assert_eq!(picker.filter, "zzz-not-found");
@@ -811,7 +891,10 @@ fn account_preview_ctrl_d_sets_default_without_changing_window_pin() {
                 "claude".to_string(),
                 crate::provider::AccountPin::new(&first, None),
             );
-            type_into(&mut app, &format!("/accounts claude {}", second.trim_start_matches("claude-")));
+            type_into(
+                &mut app,
+                &format!("/accounts claude {}", second.trim_start_matches("claude-")),
+            );
             assert!(app.inline_interactive_state.as_ref().unwrap().preview);
             assert!(matches!(
                 &app.inline_interactive_state.as_ref().unwrap().selected_entry().unwrap().action,
@@ -834,13 +917,26 @@ fn account_preview_ctrl_d_sets_default_without_changing_window_pin() {
                     Some(crate::tui::AccountPickerAction::SetDefault { provider_id, label })
                         if provider_id == "claude" && label == &second
                 ));
-                assert_eq!(crate::auth::claude::default_account_label(), Some(first.clone()));
+                assert_eq!(
+                    crate::auth::claude::default_account_label(),
+                    Some(first.clone())
+                );
             } else {
-                app.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL).unwrap();
-                assert_eq!(crate::auth::claude::default_account_label(), Some(second.clone()));
+                app.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL)
+                    .unwrap();
+                assert_eq!(
+                    crate::auth::claude::default_account_label(),
+                    Some(second.clone())
+                );
             }
-            assert!(app.inline_interactive_state.is_none(), "default action closes the picker");
-            assert!(app.input().is_empty(), "handled shortcut consumes the command preview");
+            assert!(
+                app.inline_interactive_state.is_none(),
+                "default action closes the picker"
+            );
+            assert!(
+                app.input().is_empty(),
+                "handled shortcut consumes the command preview"
+            );
             assert_eq!(app.session.account_pins["claude"].label, first);
             assert!(app.quit_pending.is_none());
         }
@@ -852,13 +948,19 @@ fn account_preview_ctrl_d_without_saved_account_preserves_query() {
     with_temp_jcode_home(|| {
         let actions = [
             None,
-            Some(crate::tui::AccountPickerAction::Add { provider_id: "claude".to_string() }),
-            Some(crate::tui::AccountPickerAction::Replace {
-                provider_id: "claude".to_string(), label: "claude-otter".to_string(),
+            Some(crate::tui::AccountPickerAction::Add {
+                provider_id: "claude".to_string(),
             }),
-            Some(crate::tui::AccountPickerAction::OpenCenter { provider_filter: None }),
+            Some(crate::tui::AccountPickerAction::Replace {
+                provider_id: "claude".to_string(),
+                label: "claude-otter".to_string(),
+            }),
+            Some(crate::tui::AccountPickerAction::OpenCenter {
+                provider_filter: None,
+            }),
             Some(crate::tui::AccountPickerAction::Switch {
-                provider_id: "claude-code".to_string(), label: "work".to_string(),
+                provider_id: "claude-code".to_string(),
+                label: "work".to_string(),
             }),
         ];
         for remote_mode in [false, true] {
@@ -872,7 +974,8 @@ fn account_preview_ctrl_d_without_saved_account_preserves_query() {
                     picker.entries.truncate(1);
                     picker.filtered = vec![0];
                     if let Some(action) = action {
-                        picker.entries[0].action = crate::tui::PickerAction::Account(action.clone());
+                        picker.entries[0].action =
+                            crate::tui::PickerAction::Account(action.clone());
                     } else {
                         picker.filtered.clear();
                     }
@@ -885,15 +988,26 @@ fn account_preview_ctrl_d_without_saved_account_preserves_query() {
                         let _guard = rt.enter();
                         let mut remote = crate::tui::backend::RemoteConnection::dummy();
                         rt.block_on(app.handle_remote_key(
-                            KeyCode::Char('D'), KeyModifiers::CONTROL | KeyModifiers::SHIFT, &mut remote,
-                        )).unwrap();
+                            KeyCode::Char('D'),
+                            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+                            &mut remote,
+                        ))
+                        .unwrap();
                     } else {
-                        app.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL).unwrap();
+                        app.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL)
+                            .unwrap();
                     }
-                    assert_eq!(app.input(), input, "picker shortcut must not forward-delete the query");
+                    assert_eq!(
+                        app.input(),
+                        input,
+                        "picker shortcut must not forward-delete the query"
+                    );
                     let picker = app.inline_interactive_state.as_ref().unwrap();
                     assert_eq!(picker.preview, preview);
-                    assert_eq!(picker.filter, "new account", "invalid shortcut must not append a search letter");
+                    assert_eq!(
+                        picker.filter, "new account",
+                        "invalid shortcut must not append a search letter"
+                    );
                     assert!(app.pending_account_picker_action.is_none());
                     assert!(app.quit_pending.is_none());
                 }

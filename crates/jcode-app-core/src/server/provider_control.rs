@@ -88,11 +88,12 @@ use catalog_activity::format_auth_catalog_refresh_complete;
 
 #[path = "provider_control/deferred_operations.rs"]
 mod deferred_operations;
+pub(super) use deferred_operations::spawn_deferred_agent_mutation;
 use deferred_operations::{
     apply_auth_route_to_agent, apply_auth_runtime_model_to_agent, auth_refresh_targets,
     begin_auth_refresh, log_provider_control_completed, log_provider_control_deferred,
-    log_provider_control_lock_acquired, spawn_deferred_agent_mutation,
-    spawn_deferred_auth_refreshes, spawn_deferred_provider_operation,
+    log_provider_control_lock_acquired, spawn_deferred_auth_refreshes,
+    spawn_deferred_provider_operation,
 };
 
 pub(super) async fn handle_notify_auth_changed_process_wide(

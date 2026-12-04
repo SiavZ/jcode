@@ -19,6 +19,7 @@ use std::sync::{
 use std::time::Duration;
 use std::time::Instant;
 
+mod opencode;
 mod text_cache;
 mod word_scores;
 use word_scores::WordScores;
@@ -498,6 +499,9 @@ pub(super) fn prefetch_recent<'a>(sessions: impl Iterator<Item = &'a SessionInfo
 }
 
 fn transcript_paths(session: &SessionInfo) -> Vec<PathBuf> {
+    if opencode::target(session).is_some() {
+        return Vec::new();
+    }
     match &session.resume_target {
         ResumeTarget::JcodeSession { session_id } => {
             // IDs must remain filename stems, not arbitrary paths.

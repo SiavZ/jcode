@@ -85,13 +85,6 @@ impl App {
         self.cursor_pos = self.input.len();
     }
 
-    /// Typo-resistant fuzzy score. Higher is better; `None` means no match.
-    /// Delegates to the shared [`crate::tui::fuzzy`] matcher so slash-command
-    /// ranking and highlight positions stay in sync.
-    pub(super) fn fuzzy_score(needle: &str, haystack: &str) -> Option<i32> {
-        crate::tui::fuzzy::fuzzy_score(needle, haystack)
-    }
-
     /// Get command suggestions based on current input (or base input for cycling)
     pub(super) fn get_suggestions_for(&self, input: &str) -> Vec<(String, &'static str)> {
         let cursor = if input == self.input {

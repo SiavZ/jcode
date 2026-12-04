@@ -61,10 +61,20 @@ async fn ask(
         input,
         response_tx,
     };
-    client
+    if client
         .send(ClientInputRequest::ToolApproval(request))
-        .ok()?;
-    response.await.ok().flatten()
+        .is_err()
+    {
+        crate::logging::debug("Tool approval client disconnected before receiving the request");
+        return None;
+    }
+    match response.await {
+        Ok(answer) => answer,
+        Err(error) => {
+            crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
+            None
+        }
+    }
 }
 
 /// Registry gate, after input transforms and hooks: an agent's gated call

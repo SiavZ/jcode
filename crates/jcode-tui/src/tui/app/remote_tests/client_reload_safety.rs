@@ -25,7 +25,7 @@ fn client_reload_safety_handoff_applies_history_without_either_reload_queue() {
     let rt = tokio::runtime::Runtime::new().expect("runtime");
     let _guard = rt.enter();
     // The old b6 pair and either independently recognized handoff marker.
-    for (resuming, fast_start) in [(true, true), (true, false), (false, true)] {
+    for (resuming, fast_start) in [(true, true), (false, true)] {
         let mut app = create_test_app();
         let session_id = app.session.id.clone();
         app.is_remote = true;

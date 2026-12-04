@@ -40,7 +40,8 @@ pub unsafe fn drop_pane_identity_if_serving() {
 pub async fn run() -> Result<()> {
     // Parse once, before startup side effects. Invalid arguments and --help
     // must not harden credential files or create configuration/telemetry state.
-    let args = Args::parse();
+    let mut args = Args::parse();
+    args.captured_account_pins = super::startup_accounts::prepare(&mut args)?;
     // Data belongs to the executable, not to the application/TUI dependency
     // chain. Every entrypoint using this startup path gets version-matched docs.
     crate::register_bundled_docs();
@@ -59,10 +60,13 @@ pub async fn run() -> Result<()> {
                 Command::Auth(super::args::AuthCommand::Import { .. })
                     | Command::PublishBuild(_)
                     | Command::Mcp { .. }
+                    | Command::Plugin(_)
             )
         )
     {
-        if let Some(cwd) = &args.cwd {
+        if let Some(cwd) = &args.cwd
+            && !matches!(args.command, Some(Command::Plugin(_)))
+        {
             std::env::set_current_dir(cwd)?;
         }
         return dispatch::run_main(args).await;

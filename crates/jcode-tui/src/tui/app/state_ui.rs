@@ -479,9 +479,11 @@ impl App {
                 .unwrap_or(false);
             let cursor = cursor.min(input.len());
             return Some(RestoredReloadInput {
+                last_submitted_draft: Self::decode_retained_draft(&value),
                 input,
                 cursor,
                 pending_images,
+                pasted_contents: Self::decode_reload_pastes(&value),
                 image_markers: super::input_images::InputImageMarkers::from_saved(&value),
                 submit_on_restore,
                 queued_messages,
@@ -526,9 +528,11 @@ impl App {
         let cursor = cursor_str.parse::<usize>().unwrap_or(0);
         let cursor = cursor.min(input.len());
         Some(RestoredReloadInput {
+            last_submitted_draft: None,
             input: input.to_string(),
             cursor,
             pending_images: Vec::new(),
+            pasted_contents: Vec::new(),
             image_markers: Default::default(),
             submit_on_restore: false,
             queued_messages: Vec::new(),

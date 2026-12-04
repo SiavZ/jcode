@@ -266,6 +266,7 @@ mod tests {
         crate::env::set_var("JCODE_CLAUDE_CODE_BIN", std::env::current_exe().unwrap());
         for label in ["claude-otter", "claude-fox"] {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: label.into(),
                 access: "access".into(),
                 refresh: format!("refresh-{label}"),

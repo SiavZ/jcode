@@ -69,6 +69,13 @@ impl MultiProvider {
     }
 
     pub(super) fn new_with_auth_status(auth_status: auth::AuthStatus) -> Self {
+        Self::new_with_startup_pins(auth_status, &std::collections::BTreeMap::new())
+    }
+
+    pub(super) fn new_with_startup_pins(
+        auth_status: auth::AuthStatus,
+        pins: &std::collections::BTreeMap<String, AccountPin>,
+    ) -> Self {
         let provider_init_start = std::time::Instant::now();
         // A restarted/reexec'd daemon has no usage RAM yet. Restore dated,
         // account-scoped last-good limits before choosing or binding a route.
@@ -105,9 +112,11 @@ impl MultiProvider {
         }
 
         let creds_start = std::time::Instant::now();
-        let has_claude_creds =
-            auth::claude::load_credentials().is_ok() || anthropic::has_anthropic_api_key();
-        let has_openai_creds = auth::codex::load_credentials().is_ok();
+        let has_claude_creds = pins.contains_key("claude")
+            || auth::claude::load_credentials().is_ok()
+            || anthropic::has_anthropic_api_key();
+        let has_openai_creds =
+            pins.contains_key("openai") || auth::codex::load_credentials().is_ok();
         let has_copilot_api = provider_state.auth_status().copilot_has_api_token;
         let has_antigravity_creds = auth::antigravity::official_cli_available();
         let has_gemini_creds = auth::gemini::load_tokens().is_ok() || auth::gemini::has_api_key();
@@ -130,8 +139,11 @@ impl MultiProvider {
         }
 
         let anthropic = if has_claude_creds {
-            let provider =
-                external::instantiate_expected_external_provider(external::ANTHROPIC_RUNTIME);
+            let provider = Self::startup_account_runtime(
+                external::ANTHROPIC_RUNTIME,
+                pins.get("claude"),
+                AccountProviderKind::Claude,
+            );
             let active_profile_is_anthropic = std::env::var("JCODE_NAMED_PROVIDER_PROFILE")
                 .ok()
                 .and_then(|name| cfg.providers.get(&name))
@@ -150,7 +162,11 @@ impl MultiProvider {
         };
 
         let openai = if has_openai_creds {
-            external::instantiate_expected_external_provider(external::OPENAI_RUNTIME)
+            Self::startup_account_runtime(
+                external::OPENAI_RUNTIME,
+                pins.get("openai"),
+                AccountProviderKind::OpenAi,
+            )
         } else {
             None
         };
@@ -193,7 +209,11 @@ impl MultiProvider {
         };
 
         let claude_code_provider = if has_claude_code_binary {
-            external::instantiate_external_provider(external::CLAUDE_CODE_RUNTIME)
+            Self::startup_account_runtime(
+                external::CLAUDE_CODE_RUNTIME,
+                pins.get("claude-code"),
+                AccountProviderKind::ClaudeCode,
+            )
         } else {
             None
         };
@@ -358,12 +378,22 @@ impl MultiProvider {
             }
         }
 
+        for (family, pin) in pins {
+            if let Some(kind) = AccountProviderKind::from_key(family)
+                && result.account_pin(kind).as_ref() != Some(pin)
+                && let Err(error) = result.set_account_pin(kind, Some(pin.clone()))
+            {
+                crate::logging::warn(&format!(
+                    "Could not bind startup {family} account: {error:#}"
+                ));
+            }
+        }
         result.spawn_anthropic_catalog_refresh_if_needed();
         crate::auth::oauth::prefetch_missing_claude_subscription_metadata();
         let runtimes_ms = runtimes_start.elapsed().as_millis();
         let route_start = std::time::Instant::now();
         result.spawn_openai_catalog_refresh_if_needed();
-        if !preserve_config_default {
+        if !preserve_config_default && pins.is_empty() {
             result.select_fresh_session_pool_route();
         }
         let route_ms = route_start.elapsed().as_millis();
@@ -696,35 +726,6 @@ impl MultiProvider {
 
     pub fn from_auth_status(auth_status: auth::AuthStatus) -> Self {
         Self::new_with_auth_status(auth_status)
-    }
-
-    /// Create with explicit initial provider preference
-    pub fn with_preference(prefer_openai: bool) -> Self {
-        let provider = Self::new();
-        if provider.initial_provider.is_none()
-            && prefer_openai
-            && provider.openai_provider().is_some()
-        {
-            *provider
-                .active
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = ActiveProvider::OpenAI;
-        }
-        provider
-    }
-
-    pub fn with_preference_fast(prefer_openai: bool) -> Self {
-        let provider = Self::new_fast();
-        if provider.initial_provider.is_none()
-            && prefer_openai
-            && provider.openai_provider().is_some()
-        {
-            *provider
-                .active
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = ActiveProvider::OpenAI;
-        }
-        provider
     }
 
     pub(super) fn active_provider(&self) -> ActiveProvider {

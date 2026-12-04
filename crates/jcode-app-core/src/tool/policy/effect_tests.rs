@@ -72,7 +72,7 @@ async fn transformed_inspection_cannot_become_memory_mutation() {
         )
         .await;
     let session = "policy-transformed-memory";
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     let error = registry
         .execute(
             "memory",
@@ -85,7 +85,7 @@ async fn transformed_inspection_cannot_become_memory_mutation() {
         error.to_string().contains("planning_policy_denied"),
         "{error:#}"
     );
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[cfg(unix)]
@@ -116,7 +116,7 @@ async fn revocation_while_real_pre_tool_hook_is_awaited_prevents_parent_creation
         })
         .await
         .unwrap();
-        set_session_execution_mode(session, SessionExecutionMode::Planning);
+        set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
         std::fs::write(root.path().join("release"), "").unwrap();
     };
     let (result, ()) = tokio::join!(call, revoke);
@@ -127,7 +127,7 @@ async fn revocation_while_real_pre_tool_hook_is_awaited_prevents_parent_creation
             .contains("planning_policy_denied")
     );
     assert!(!root.path().join("missing").exists());
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[tokio::test]
@@ -146,7 +146,7 @@ async fn batch_children_reenter_policy_and_nested_batches_never_write() {
         )
         .await;
     let session = "policy-batch-effect";
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     for child in [
         serde_json::json!({"tool":"functions.write","file_path":"missing/target","content":"blocked"}),
         serde_json::json!({"tool":"batch","tool_calls":[{"tool":"write","file_path":"missing/target","content":"blocked"}]}),
@@ -164,7 +164,7 @@ async fn batch_children_reenter_policy_and_nested_batches_never_write() {
         }
         assert!(!root.path().join("missing").exists());
     }
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 #[derive(Default)]
 struct TurnState {
     latest: u64,
+    user_choice_revision: u64,
     active: Option<TurnIdentity>,
     /// Resolves once the gate's holder (a turn or a mutation) releases it.
     active_released: Option<tokio::sync::watch::Receiver<()>>,
@@ -23,6 +24,22 @@ impl TurnObserver {
         &self.generation
     }
 
+    pub(crate) fn user_choice_revision(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .user_choice_revision
+    }
+
+    pub(super) fn record_user_choice(&self) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Startup receipts reject MAX, so exhaustion cannot make an old choice current again.
+        state.user_choice_revision = state.user_choice_revision.saturating_add(1);
+    }
+
     /// Resolves once the gate's holder now (a turn or a runtime mutation), if
     /// any, releases it. Unlike [`TurnReleaseSignal`], it never takes the
     /// gate, so it cannot hand the gate to this waiter ahead of a claimant.
@@ -37,7 +54,9 @@ impl TurnObserver {
             .clone()?;
         Some(async move {
             // Errs once the sender is dropped with the reservation.
-            let _ = released.changed().await;
+            match released.changed().await {
+                Ok(()) | Err(_) => (),
+            }
         })
     }
 
@@ -178,7 +197,9 @@ impl TurnLease {
         let mut released = self.reservation.released.subscribe();
         async move {
             // Errs once the sender is dropped with the reservation.
-            let _ = released.changed().await;
+            match released.changed().await {
+                Ok(()) | Err(_) => (),
+            }
         }
     }
 
@@ -266,6 +287,22 @@ fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_choice_stamp_is_runtime_local_and_never_wraps() {
+        let runtime = TurnOwnership::default();
+        let observer = runtime.observer();
+        let other = TurnOwnership::default();
+        assert_eq!(observer.user_choice_revision(), 0);
+        observer.record_user_choice();
+        observer.record_user_choice();
+        assert_eq!(observer.user_choice_revision(), 2);
+        assert_eq!(other.observer().user_choice_revision(), 0);
+        observer.state.lock().unwrap().user_choice_revision = u64::MAX - 1;
+        observer.record_user_choice();
+        observer.record_user_choice();
+        assert_eq!(observer.user_choice_revision(), u64::MAX);
+    }
 
     #[test]
     fn ownership_is_exclusive_runtime_local_and_released_on_drop() {

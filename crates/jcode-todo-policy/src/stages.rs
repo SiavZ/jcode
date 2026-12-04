@@ -71,7 +71,7 @@ pub fn lane_id(todo: &TodoItem) -> String {
     match lane_group(todo) {
         Some(group) => format!(
             "{LANE_ID_PREFIX}{}:{group}",
-            todo.stage.map(|n| n.to_string()).unwrap_or_default()
+            todo.stage.map_or_else(String::new, |n| n.to_string())
         ),
         None => format!("{LANE_ID_PREFIX}todo:{}", todo.id),
     }
@@ -405,14 +405,21 @@ pub fn merge_native_todo_write(
             .iter()
             .find(|todo| is_native_mirror(todo) && todo.content == content)
             .cloned()
-            .unwrap_or_else(|| TodoItem {
-                id: (1..)
-                    .map(|n| format!("{NATIVE_TODO_ID_PREFIX}{n}"))
-                    .find(|id| !current.iter().chain(&merged).any(|todo| &todo.id == id))
-                    .unwrap_or_default(),
-                content: content.to_string(),
-                priority: "medium".to_string(),
-                ..Default::default()
+            .unwrap_or_else(|| {
+                let mut n = 1usize;
+                while current
+                    .iter()
+                    .chain(&merged)
+                    .any(|todo| todo.id == format!("{NATIVE_TODO_ID_PREFIX}{n}"))
+                {
+                    n += 1;
+                }
+                TodoItem {
+                    id: format!("{NATIVE_TODO_ID_PREFIX}{n}"),
+                    content: content.to_string(),
+                    priority: "medium".to_string(),
+                    ..Default::default()
+                }
             });
         todo.status = status.to_string();
         merged.push(todo);

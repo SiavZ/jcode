@@ -1,7 +1,6 @@
 use super::helpers::{
     agent_model_default_summary, agent_model_target_config_path, agent_model_target_label,
-    agent_model_target_slug, load_agent_model_override, model_entry_base_name,
-    model_entry_saved_spec,
+    agent_model_target_slug, load_agent_model_override,
 };
 use super::*;
 use crate::tui::{
@@ -28,7 +27,14 @@ impl App {
         .into_iter()
         .map(|target| {
             let configured = if crate::tui::is_ssh_remote() {
-                None
+                if self.agent_models_global_scope {
+                    None
+                } else {
+                    self.session
+                        .agent_model_overrides
+                        .get(agent_model_target_slug(target))
+                        .cloned()
+                }
             } else if self.agent_models_global_scope {
                 load_agent_model_override(target)
             } else {
@@ -348,170 +354,5 @@ impl App {
         self.inline_interactive_state = Some(picker);
         self.input.clear();
         self.cursor_pos = 0;
-    }
-
-    pub(crate) fn open_agent_model_picker(&mut self, target: AgentModelTarget) {
-        if crate::tui::app::commands_dispatch::ssh_local_action_blocked(
-            self,
-            "Agent model configuration",
-        ) {
-            return;
-        }
-        let global_scope = self.agent_models_global_scope;
-        let configured = if global_scope {
-            load_agent_model_override(target)
-        } else {
-            self.session
-                .effective_agent_model(agent_model_target_slug(target), None)
-        };
-        let inherit_summary = agent_model_default_summary(target, self);
-        self.open_model_picker();
-        let load_started = std::time::Instant::now();
-        while self.pending_model_picker_load.is_some()
-            && load_started.elapsed() < std::time::Duration::from_secs(2)
-        {
-            if self.poll_model_picker_load() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-
-        if let Some(ref mut picker) = self.inline_interactive_state {
-            if target == AgentModelTarget::Memory {
-                picker.entries.retain(|entry| {
-                    matches!(
-                        crate::provider::provider_for_model(&model_entry_base_name(entry)),
-                        Some("openai" | "claude")
-                    )
-                });
-            }
-
-            for entry in &mut picker.entries {
-                let matches_saved = configured.as_deref().map(|saved| {
-                    let base = model_entry_base_name(entry);
-                    model_entry_saved_spec(entry) == saved || base == saved
-                }) == Some(true);
-                entry.action = PickerAction::AgentModelChoice {
-                    target,
-                    clear_override: false,
-                };
-                entry.is_current = matches_saved;
-                entry.is_default = false;
-            }
-
-            if let Some(saved) = configured.as_deref() {
-                let already_present = picker.entries.iter().any(|entry| {
-                    model_entry_saved_spec(entry) == saved || model_entry_base_name(entry) == saved
-                });
-                if !already_present {
-                    picker.entries.insert(
-                        0,
-                        PickerEntry {
-                            name: saved.to_string(),
-                            options: vec![PickerOption {
-                                provider: "saved override".to_string(),
-                                api_method: agent_model_target_config_path(target).to_string(),
-                                available: true,
-                                detail: "not in current picker catalog".to_string(),
-                                estimated_reference_cost_micros: None,
-                            }],
-                            action: PickerAction::AgentModelChoice {
-                                target,
-                                clear_override: false,
-                            },
-                            selected_option: 0,
-                            is_current: true,
-                            is_default: false,
-                            is_favorite: false,
-                            recommended: false,
-                            recommendation_rank: usize::MAX,
-                            usage_score: 0,
-                            old: false,
-                            created_date: None,
-                            effort: None,
-                        },
-                    );
-                }
-            }
-
-            picker.entries.insert(
-                0,
-                PickerEntry {
-                    name: if global_scope {
-                        format!("use global fallback ({})", inherit_summary)
-                    } else {
-                        "use global default [session]".to_string()
-                    },
-                    options: vec![PickerOption {
-                        provider: "default".to_string(),
-                        api_method: agent_model_target_config_path(target).to_string(),
-                        available: true,
-                        detail: if global_scope {
-                            "clear global default".to_string()
-                        } else {
-                            format!("clear only this session override · {}", inherit_summary)
-                        },
-                        estimated_reference_cost_micros: None,
-                    }],
-                    action: PickerAction::AgentModelChoice {
-                        target,
-                        clear_override: true,
-                    },
-                    selected_option: 0,
-                    is_current: configured.is_none(),
-                    is_default: false,
-                    is_favorite: false,
-                    recommended: false,
-                    recommendation_rank: usize::MAX,
-                    usage_score: 0,
-                    old: false,
-                    created_date: None,
-                    effort: None,
-                },
-            );
-
-            let mut inherit = picker.entries[0].clone();
-            inherit.name = "inherit coordinator".to_string();
-            inherit.options[0].provider = "inherit".to_string();
-            inherit.options[0].detail = if global_scope {
-                "global default: inherit coordinator"
-            } else {
-                "session: bypass global default"
-            }
-            .to_string();
-            inherit.action = PickerAction::AgentModelChoice {
-                target,
-                clear_override: false,
-            };
-            inherit.is_current = configured.as_deref() == Some("inherit");
-            picker.entries.insert(1, inherit);
-            for entry in &mut picker.entries {
-                for option in &mut entry.options {
-                    option.detail = format!(
-                        "[{}] {}",
-                        if global_scope { "global" } else { "session" },
-                        option.detail
-                    );
-                }
-            }
-
-            if target == AgentModelTarget::Memory {
-                for entry in &mut picker.entries {
-                    for option in &mut entry.options {
-                        option.detail =
-                            format!("Extraction only; recall uses Jev. {}", option.detail);
-                    }
-                }
-            }
-
-            picker.filtered = (0..picker.entries.len()).collect();
-            picker.selected = picker
-                .entries
-                .iter()
-                .position(|entry| entry.is_current)
-                .unwrap_or(0);
-            picker.column = 0;
-            picker.filter.clear();
-        }
     }
 }

@@ -14,6 +14,10 @@ use poll_policy::{
 mod debug_events;
 #[path = "backend_screen.rs"]
 mod screen;
+mod settings;
+mod startup_accounts;
+mod startup_connection;
+pub use startup_accounts::StartupAccounts;
 mod soft_interrupts;
 mod ssh_sessions;
 pub(crate) use soft_interrupts::soft_interrupt_client_id;
@@ -265,26 +269,25 @@ pub(crate) struct ReplayRemoteState {
     call_output_tokens_seen: u64,
 }
 
-/// `--account` pins for this TUI's first Subscribe, as (provider, label).
-static STARTUP_ACCOUNT_PINS: std::sync::Mutex<Vec<(String, String)>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// Record `jcode --account` pins. They are sent once, with the first
-/// Subscribe, so a reconnect does not undo a later `/accounts switch`.
-pub fn set_startup_account_pins(pins: Vec<(String, String)>) {
-    *STARTUP_ACCOUNT_PINS
+static STARTUP_ACCOUNTS: std::sync::Mutex<Option<Arc<StartupAccounts>>> =
+    std::sync::Mutex::new(None);
+pub fn set_startup_accounts(selectors: Vec<String>, model: Option<String>) {
+    *STARTUP_ACCOUNTS
         .lock()
-        .unwrap_or_else(|e| e.into_inner()) = pins;
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        (!selectors.is_empty()).then(|| Arc::new(StartupAccounts::new(selectors, model)));
 }
-
-/// Subscribe's `account_pins` (taken once) and `supports_session_accounts`.
+pub fn set_startup_account_pins(pins: Vec<(String, String)>) {
+    set_startup_accounts(pins.into_iter().map(|(_, label)| label).collect(), None);
+}
+pub fn take_startup_accounts() -> Option<Arc<StartupAccounts>> {
+    STARTUP_ACCOUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
 pub(crate) fn take_subscribe_account_fields() -> (Vec<(String, String)>, bool) {
-    let pins = std::mem::take(
-        &mut *STARTUP_ACCOUNT_PINS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()),
-    );
-    (pins, true)
+    (Vec::new(), true)
 }
 #[path = "backend_auth.rs"]
 mod auth;
@@ -367,168 +370,17 @@ impl RemoteConnection {
         remote_working_dir: Option<&str>,
         agent_profile_name: Option<&str>,
     ) -> Result<Self> {
-        if resume_session.is_some() && agent_profile_name.is_some() {
-            anyhow::bail!("--agent cannot be used when resuming or attaching to a session");
-        }
-        let mut timing = super::cloud_latency::Span::new("connect");
-        timing.operation("socket_connect");
-        let connect_start = Instant::now();
-        let socket_connect_start = Instant::now();
-        let socket_path = server::socket_path();
-        let stream = Stream::connect(&socket_path).await?;
-        let socket_connect_ms = socket_connect_start.elapsed().as_millis();
-        let (reader, writer) = stream.into_split();
-        let quota_setup_start = Instant::now();
-        // Quotas for headed clients belong to this daemon connection. Clear
-        // previous/local snapshots before any startup account rows are drawn.
-        let usage_generation = crate::usage::clear_remote_account_usage();
-        if !super::is_ssh_remote() {
-            Self::spawn_usage_hydration(move || {
-                crate::usage::hydrate_remote_account_usage_for_generation(
-                    &socket_path,
-                    usage_generation,
-                )
-            });
-        }
-
-        let quota_setup_ms = quota_setup_start.elapsed().as_millis();
-        let connection_setup_start = Instant::now();
-        let mut conn = Self {
-            reader: BufReader::new(reader),
-            writer: Arc::new(Mutex::new(writer)),
-            outbound: std::sync::Mutex::new(None),
-            outbound_pending: Default::default(),
-            _dummy_peer: None,
-            session_id: None,
-            cloud_authority: None,
-            screen_feed: None,
-            jarvis_tools_configured: false,
-            local_tools_request: None,
-            cloud_callbacks: Vec::new(),
-            client_instance_id: client_instance_id.map(str::to_string),
-            // Keep reattached turn Done distinct from bootstrap acknowledgments.
-            next_request_id: (rand::random::<u64>() & ((1_u64 << 62) - 1)) | (1_u64 << 62),
-            pending_runtime_commands: Default::default(),
-            control_done_ids: Default::default(),
-            deferred_events: Default::default(),
-            request_timings: Default::default(),
-            tool_diff: RemoteDiffTracker::default(),
-            read_buffer: Vec::new(),
-            read_buffer_scan_start: 0,
-            #[cfg(test)]
-            protocol_bytes_scanned: 0,
-            has_loaded_history: false,
-            server_accepts_focus: false,
-            server_accepts_compact_focus: false,
-            reported_focus: None,
-            last_account_usage_poll: None,
-            call_output_tokens_seen: 0,
-        };
-
-        let connection_setup_ms = connection_setup_start.elapsed().as_millis();
-        timing.operation("ssh_ready");
-        let ssh_ready_start = Instant::now();
-        // The local SSH adapter accepts before OpenSSH authenticates. A Unix
-        // connect/write alone must not reset reconnect backoff or show success.
-        if super::is_ssh_remote() {
-            conn.verify_ssh_ready(Duration::from_secs(35)).await?;
-        }
-
-        let ssh_ready_ms = ssh_ready_start.elapsed().as_millis();
-        // Subscribe to events
-        timing.operation("subscribe");
-        let subscribe_start = Instant::now();
-        let (working_dir, selfdev) = super::subscribe_metadata(remote_working_dir);
-        let resume_target = resume_session
-            .filter(|session_id| {
-                super::is_ssh_remote()
-                    || crate::session::session_exists(session_id)
-                    || crate::session::has_reload_handoff(session_id)
-            })
-            .map(|session_id| session_id.to_string());
-        let (account_pins, supports_session_accounts) = take_subscribe_account_fields();
-        conn.send_request(Request::Subscribe {
-            agent_profile_name: agent_profile_name.map(str::to_owned),
-            system_prompt: None,
-            supports_pdf_panels: false,
-            supports_user_response: false,
-            supports_ask_user: true,
-            supports_server_failover: false,
-            supports_turn_identity: true,
-            id: conn.next_request_id,
-            working_dir,
-            selfdev,
-            target_session_id: resume_target.clone(),
-            client_instance_id: conn.client_instance_id.clone(),
-            client_has_local_history: client_has_local_history && !super::is_ssh_remote(),
-            history_base: subscribe_history_base(history_base, super::is_ssh_remote()),
+        Self::connect_with_startup_profile(
+            resume_session,
+            client_instance_id,
+            client_has_local_history,
+            history_base,
             allow_session_takeover,
-            crash_on_disconnect: false,
-            continue_on_disconnect: super::is_ssh_remote(),
-            terminal_env: if super::is_ssh_remote() {
-                Vec::new()
-            } else {
-                crate::terminal_launch::snapshot_client_terminal_env()
-            },
-            // Filled once from `--account`; the TUI handles
-            // `session_account_changed`.
-            account_pins,
-            supports_session_accounts,
-            client_name: None,
-            mcp_servers: Default::default(),
-        })
-        .await?;
-        let subscribe_ms = subscribe_start.elapsed().as_millis();
-        conn.next_request_id += 1;
-
-        // If resuming a session, the target-aware Subscribe attaches directly to
-        // that session and returns History, so avoid a second bootstrap request.
-        timing.operation("bootstrap_request");
-        let bootstrap_request_start = Instant::now();
-        let mut bootstrap_request = "get_history";
-        if resume_target.is_none() {
-            conn.send_request(Request::GetHistory {
-                id: conn.next_request_id,
-            })
-            .await?;
-            conn.next_request_id += 1;
-        } else {
-            bootstrap_request = "subscribe_resume";
-        }
-        // Avoid a reconnect/reload thundering herd: every headed client used to
-        // request the full expanded model catalog immediately after attach. On
-        // large OpenRouter catalogs this is ~800KB per client and can make many
-        // TUI processes parse/render at once, which showed up as multi-second
-        // draw stalls during scrolling. The TUI hydrates the persisted remote
-        // catalog cache for normal `/model` use; explicit refresh paths still
-        // request fresh catalog data when needed.
-        if std::env::var_os("JCODE_REMOTE_BOOTSTRAP_MODEL_CATALOG").is_some() {
-            conn.send_request(Request::GetModelCatalog {
-                subscribe_usage_updates: true,
-                id: conn.next_request_id,
-            })
-            .await?;
-            conn.next_request_id += 1;
-        }
-
-        let bootstrap_request_ms = bootstrap_request_start.elapsed().as_millis();
-
-        crate::logging::info(&format!(
-            "[TIMING] remote connect: socket={}ms, quota_setup={}ms, connection_setup={}ms, ssh_ready={}ms, subscribe={}ms, bootstrap_request={}ms, total={}ms, resumed={}, request={}",
-            socket_connect_ms,
-            quota_setup_ms,
-            connection_setup_ms,
-            ssh_ready_ms,
-            subscribe_ms,
-            bootstrap_request_ms,
-            connect_start.elapsed().as_millis(),
-            resume_session.is_some(),
-            bootstrap_request,
-        ));
-
-        timing.operation("complete");
-        timing.finish("ok");
-        Ok(conn)
+            remote_working_dir,
+            agent_profile_name,
+            None,
+        )
+        .await
     }
 
     /// Advisory disk snapshots must not delay Subscribe/History or block the
@@ -688,7 +540,7 @@ impl RemoteConnection {
 
     /// Stop a spawned agent with the swarm tool's request. The reply is
     /// settled like a runtime command so it never ends a turn.
-    pub async fn stop_swarm_member(&mut self, target_session: String) -> Result<()> {
+    pub async fn stop_swarm_member(&mut self, target_session: String) -> Result<u64> {
         let session_id = self
             .session_id()
             .ok_or_else(|| anyhow::anyhow!("no session yet"))?
@@ -703,7 +555,7 @@ impl RemoteConnection {
         })
         .await?;
         self.pending_runtime_commands.insert(id);
-        Ok(())
+        Ok(id)
     }
 
     /// Runtime failures share the Error wire variant with chat failures. Keep
@@ -944,7 +796,7 @@ impl RemoteConnection {
     }
 
     /// Resume a specific session by ID
-    pub async fn resume_session(&mut self, session_id: &str) -> Result<()> {
+    pub async fn resume_session(&mut self, session_id: &str) -> Result<u64> {
         if self.session_id.as_deref() != Some(session_id) {
             let had_cloud_authority = self.cloud_authority.is_some()
                 || self.jarvis_tools_configured
@@ -954,8 +806,9 @@ impl RemoteConnection {
                 self.clear_local_tools().await?;
             }
         }
+        let id = self.next_request_id;
         let request = Request::ResumeSession {
-            id: self.next_request_id,
+            id,
             session_id: session_id.to_string(),
             client_instance_id: self.client_instance_id.clone(),
             client_has_local_history: false,
@@ -973,7 +826,7 @@ impl RemoteConnection {
         // History application replaces the display vector, so repeated payloads
         // remain idempotent rather than appending duplicate messages.
         self.has_loaded_history = false;
-        Ok(())
+        Ok(id)
     }
 
     /// Request a wider compacted-history window for the active session.
@@ -1169,25 +1022,8 @@ impl RemoteConnection {
     }
 
     /// Set reasoning effort on the server (for OpenAI models)
-    pub async fn set_reasoning_effort(&mut self, effort: &str) -> Result<()> {
-        let request = Request::SetReasoningEffort {
-            id: self.next_request_id,
-            effort: effort.to_string(),
-            target_session_id: None,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
 
     /// Set service tier on the server (for OpenAI models)
-    pub async fn set_service_tier(&mut self, service_tier: &str) -> Result<()> {
-        let request = Request::SetServiceTier {
-            id: self.next_request_id,
-            service_tier: service_tier.to_string(),
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
 
     /// Set connection transport on the server (for OpenAI models).
     pub async fn set_transport(&mut self, transport: &str) -> Result<()> {

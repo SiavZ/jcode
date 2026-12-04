@@ -65,12 +65,11 @@ impl TurnUsage {
             .saturating_add(self.cached_read_tokens.unwrap_or(0))
             .saturating_add(self.cached_write_tokens.unwrap_or(0));
         let mut value = json!({"totalTokens":total,"inputTokens":self.input_tokens,"outputTokens":self.output_tokens});
-        let object = value.as_object_mut().unwrap();
         if let Some(v) = self.cached_read_tokens {
-            object.insert("cachedReadTokens".into(), json!(v));
+            value["cachedReadTokens"] = json!(v);
         }
         if let Some(v) = self.cached_write_tokens {
-            object.insert("cachedWriteTokens".into(), json!(v));
+            value["cachedWriteTokens"] = json!(v);
         }
         Some(value)
     }
@@ -95,7 +94,7 @@ impl TurnOutcome {
                 provider_stop_reason,
             } => match reason {
                 crate::protocol::TurnStopReason::LimitReached => {
-                    let raw = provider_stop_reason.as_deref().unwrap_or_default();
+                    let raw = provider_stop_reason.as_deref().unwrap_or("");
                     let lower = message.to_ascii_lowercase();
                     self.terminal = Some(
                         if raw.contains("turn_requests")
@@ -148,7 +147,7 @@ fn is_refusal(reason: &str) -> bool {
 pub(super) fn prompt_response(stop: &str, usage: &TurnUsage) -> Value {
     let mut value = json!({"stopReason":stop});
     if let Some(usage) = usage.to_acp() {
-        value.as_object_mut().unwrap().insert("usage".into(), usage);
+        value["usage"] = usage;
     }
     value
 }

@@ -406,6 +406,7 @@ fn candidate_priority_prefers_opening_then_intent_and_preserves_ties() {
             working_dir: None,
             server_name: None,
             cloud: false,
+            opencode_db: None,
         }),
         missing_tokens: Vec::new(),
         exact_field: false,
@@ -793,6 +794,7 @@ fn native_picker_finds_middle_omitted_from_real_list_index() {
     let info = sessions.into_iter().find(|info| info.id == id).unwrap();
     assert!(!info.search_index.contains("nativesearchmiddleplatypus"));
     let mut picker = SessionPicker::new(vec![info]);
+    picker.show_test_sessions = true;
     picker.search_query = "NATIVESEARCHMIDDLEPLATYPUS".into();
     picker.rebuild_items();
     assert!(picker.search_selection.holding());

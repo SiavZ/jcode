@@ -16,6 +16,7 @@ use crate::auth::test_sandbox::AuthTestSandbox;
 
 fn claude_account(label: &str, token: &str) -> AnthropicAccount {
     AnthropicAccount {
+        record_id: None,
         label: label.into(),
         access: format!("fixture-access-{token}"),
         refresh: format!("fixture-refresh-{token}"),
@@ -28,6 +29,7 @@ fn claude_account(label: &str, token: &str) -> AnthropicAccount {
 
 fn openai_account(label: &str) -> OpenAiAccount {
     OpenAiAccount {
+        record_id: None,
         label: label.into(),
         access_token: "fixture-openai-access".into(),
         refresh_token: "fixture-openai-refresh".into(),

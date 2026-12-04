@@ -13,12 +13,10 @@ use crate::memory_types::{
     StepStatus,
     ranking::{top_k_by_ord, top_k_by_score},
 };
-use crate::sidecar::Sidecar;
 use crate::storage;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -56,15 +54,18 @@ pub use pending::{
 #[cfg(test)]
 use pending::{backdate_injected_memory_for_test, insert_pending_memory_for_test};
 use pending::{begin_memory_check, finish_memory_check};
-pub(crate) use prompt_support::format_context_for_extraction;
 pub use prompt_support::{
     focus_query_text, format_context_for_relevance, format_focused_query_for_relevance,
+};
+pub(crate) use prompt_support::{
+    format_context_for_extraction, format_full_context_for_extraction,
 };
 
 const LEGACY_NOTE_CATEGORY: &str = "note";
 const MEMORY_RELEVANCE_MAX_CANDIDATES: usize = 30;
 const MEMORY_RELEVANCE_MAX_RESULTS: usize = 10;
-static TRANSCRIPT_EXTRACTION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+#[path = "memory/extraction.rs"]
+mod extraction;
 
 /// Producer of synthetic [`MemoryEntry`] values contributed by a higher layer.
 ///
@@ -959,55 +960,6 @@ impl MemoryManager {
     }
 
     // === Sidecar Integration ===
-
-    /// Extract memories from a session transcript using the Haiku sidecar
-    pub async fn extract_from_transcript(
-        &self,
-        transcript: &str,
-        session_id: &str,
-    ) -> Result<Vec<String>> {
-        if !memory_llm_judge_available() {
-            crate::logging::info("Memory transcript extraction skipped: LLM judge unavailable");
-            return Ok(Vec::new());
-        }
-
-        // Final and periodic triggers must share the successful extraction checkpoint.
-        let _extraction_guard = TRANSCRIPT_EXTRACTION_LOCK.lock().await;
-        let scope = serde_json::to_vec(&(session_id, &self.project_dir))?;
-        let checkpoint = storage::jcode_dir()?
-            .join("memory/extraction-checkpoints")
-            .join(format!("{:x}.json", Sha256::digest(scope)));
-        let transcript_hash = format!("{:x}", Sha256::digest(transcript.as_bytes()));
-        if storage::read_json::<String>(&checkpoint).ok().as_ref() == Some(&transcript_hash) {
-            return Ok(Vec::new());
-        }
-
-        let sidecar = crate::session::Session::load_startup_stub(session_id)
-            .map(|session| Sidecar::for_session(&session))
-            .unwrap_or_else(|_| Sidecar::new());
-        let extracted = sidecar.extract_memories(transcript).await?;
-
-        let mut ids = Vec::new();
-        for memory in extracted {
-            let category: MemoryCategory = memory.category.parse().unwrap_or(MemoryCategory::Fact);
-            let trust = match memory.trust.as_str() {
-                "high" => TrustLevel::High,
-                "medium" => TrustLevel::Medium,
-                _ => TrustLevel::Low,
-            };
-
-            let entry = MemoryEntry::new(category, memory.content)
-                .with_source(session_id)
-                .with_trust(trust);
-
-            // Store in project scope by default
-            let id = self.remember_project(entry)?;
-            ids.push(id);
-        }
-
-        storage::write_json(&checkpoint, &transcript_hash)?;
-        Ok(ids)
-    }
 
     /// Recall directly through Jev. The legacy `max_candidates` argument now
     /// limits output, not the input pool: old memories must remain discoverable.

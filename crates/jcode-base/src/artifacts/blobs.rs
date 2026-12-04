@@ -58,11 +58,9 @@ pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-pub(crate) fn sync_directory(path: &Path) -> Result<()> {
+pub(crate) fn sync_directory(_path: &Path) -> Result<()> {
     #[cfg(unix)]
-    File::open(path)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = path;
+    File::open(_path)?.sync_all()?;
     Ok(())
 }
 

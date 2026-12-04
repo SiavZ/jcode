@@ -19,6 +19,7 @@ fn start(app: &mut App, remote: &mut RemoteConnection, generation: &str, turn_id
 }
 fn scoped(generation: &str, turn_id: u64, event: ServerEvent) -> ServerEvent {
     ServerEvent::TurnEvent {
+        usage_recovery: None,
         identity: identity(generation, turn_id),
         event: Box::new(event),
     }

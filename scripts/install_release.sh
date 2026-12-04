@@ -84,6 +84,10 @@ fi
 
 # Install versioned binary into ~/.jcode/builds/versions/<hash>/
 builds_dir="${JCODE_HOME:-$HOME/.jcode}/builds"
+mkdir -p "$builds_dir"
+builds_dir="$(CDPATH='' cd -P -- "$builds_dir" && printf '%s/' "$PWD")"
+builds_dir=${builds_dir%/}
+export JCODE_HOME="${builds_dir%/builds}"
 version_dir="$builds_dir/versions/$hash"
 stable_dir="$builds_dir/stable"
 current_dir="$builds_dir/current"

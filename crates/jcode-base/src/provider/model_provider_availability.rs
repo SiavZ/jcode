@@ -68,6 +68,7 @@ pub(super) fn record_provider_unavailable_for_key(key: String, reason: &str) {
     }
 
     if let Ok(mut unavailable) = ACCOUNT_RUNTIME_UNAVAILABLE_PROVIDERS.write() {
+        crate::usage::record_usage_denial(&key);
         let generation = if key.starts_with("openai::") {
             crate::usage::note_openai_unavailability_observed()
         } else {
@@ -314,7 +315,7 @@ pub(super) fn format_provider_unavailability_detail(
     if let Ok(elapsed) = SystemTime::now().duration_since(entry.observed_at) {
         detail.push_str(&format!(
             " (runtime-error, {} ago)",
-            format_elapsed_duration_short(elapsed)
+            catalog_metadata::format_elapsed_duration_short(elapsed)
         ));
     }
 

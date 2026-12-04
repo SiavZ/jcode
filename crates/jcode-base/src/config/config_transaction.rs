@@ -189,7 +189,10 @@ fn apply_table_diff(
                         .iter()
                         .all(|value| value.as_table().and_then(|t| t.get("id")).is_some()) =>
             {
-                let previous = table.get(key).and_then(Item::as_array_of_tables).unwrap();
+                let previous = table
+                    .get(key)
+                    .and_then(Item::as_array_of_tables)
+                    .context("Missing raw model tables")?;
                 let mut replacement = toml_edit::ArrayOfTables::new();
                 for value in new {
                     let next = value.as_table().context("Invalid model table")?;
@@ -202,7 +205,13 @@ fn apply_table_diff(
                             .get(index)
                             .context("Missing raw model table")?
                             .clone();
-                        apply_table_diff(&mut entry, old[index].as_table().unwrap(), next)?;
+                        apply_table_diff(
+                            &mut entry,
+                            old[index]
+                                .as_table()
+                                .context("Invalid previous model table")?,
+                            next,
+                        )?;
                         replacement.push(entry);
                     } else {
                         let mut entry = Table::new();
@@ -210,7 +219,7 @@ fn apply_table_diff(
                         replacement.push(entry);
                     }
                 }
-                *table.get_mut(key).unwrap() = Item::ArrayOfTables(replacement);
+                table.insert(key, Item::ArrayOfTables(replacement));
             }
             (Some(toml::Value::Table(old)), Some(toml::Value::Table(new))) => {
                 if table.get(key).is_none() {

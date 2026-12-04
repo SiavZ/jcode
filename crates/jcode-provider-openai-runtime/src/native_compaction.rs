@@ -39,6 +39,7 @@ impl OpenAIProvider {
             );
         }
 
+        self.sync_credentials().await?;
         let access_token = openai_access_token(&self.credentials, &self.account_pin).await?;
         let creds = self.credentials.read().await;
         let is_chatgpt_mode = Self::is_chatgpt_mode(&creds);

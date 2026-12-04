@@ -360,22 +360,37 @@ pub fn account_identity(
 /// removed. The label is used only when the pin has no identity, or when the
 /// account at that label has no identity to compare against. A pin whose
 /// identity no longer matches any account resolves to `None`.
-pub fn resolve_pin<T, FLabel, FIdentity>(
+pub fn resolve_pin<T, FLabel, FIdentity, FRecord>(
     pin: &crate::auth::AccountPin,
     accounts: &[T],
     label_of: FLabel,
     identity_of: FIdentity,
+    record_of: FRecord,
 ) -> Option<String>
 where
     FLabel: Fn(&T) -> &str + Copy,
     FIdentity: Fn(&T) -> Option<String> + Copy,
+    FRecord: Fn(&T) -> Option<&str>,
 {
-    if let Some(identity) = pin.identity.as_deref() {
-        if let Some(account) = accounts
+    if let Some(record_id) = pin.record_id.as_deref() {
+        let mut matches = accounts
             .iter()
-            .find(|account| identity_of(account).as_deref() == Some(identity))
-        {
-            return Some(label_of(account).to_string());
+            .filter(|account| record_of(account) == Some(record_id));
+        let account = matches.next()?;
+        return matches
+            .next()
+            .is_none()
+            .then(|| label_of(account).to_string());
+    }
+    if let Some(identity) = pin.identity.as_deref() {
+        let mut matches = accounts
+            .iter()
+            .filter(|account| identity_of(account).as_deref() == Some(identity));
+        if let Some(account) = matches.next() {
+            return matches
+                .next()
+                .is_none()
+                .then(|| label_of(account).to_string());
         }
         // An account at the pinned label without a stable identity cannot be
         // told apart, so accept it. Refresh-token fingerprints (`rt:`) rotate
@@ -400,22 +415,28 @@ where
 }
 
 /// Build a pin for the stored account at `label`, capturing its identity.
-pub fn pin_for_label<T, FLabel, FIdentity>(
+pub fn pin_for_label<T, FLabel, FIdentity, FRecord>(
     label: &str,
     accounts: &[T],
     label_of: FLabel,
     identity_of: FIdentity,
+    record_of: FRecord,
     missing_message: &str,
 ) -> Result<crate::auth::AccountPin>
 where
     FLabel: Fn(&T) -> &str + Copy,
     FIdentity: Fn(&T) -> Option<String> + Copy,
+    FRecord: Fn(&T) -> Option<&str>,
 {
     let account = accounts
         .iter()
         .find(|account| label_of(account) == label)
         .ok_or_else(|| anyhow::anyhow!(missing_message.replace("{}", label)))?;
-    Ok(crate::auth::AccountPin::new(label, identity_of(account)))
+    Ok(crate::auth::AccountPin {
+        label: label.to_string(),
+        identity: identity_of(account),
+        record_id: record_of(account).map(str::to_string),
+    })
 }
 
 /// A pinned account that no longer exists (removed or re-logged into another
@@ -833,22 +854,42 @@ mod tests {
 
         // Identity moved to another label after relabel.
         assert_eq!(
-            resolve_pin(&pin("claude-fox", Some("fox@x")), &accounts, label, id).as_deref(),
+            resolve_pin(
+                &pin("claude-fox", Some("fox@x")),
+                &accounts,
+                label,
+                id,
+                |_| None
+            )
+            .as_deref(),
             Some("claude-otter")
         );
         // Identity gone and label now belongs to someone else.
         assert_eq!(
-            resolve_pin(&pin("claude-fox", Some("gone@x")), &accounts, label, id),
+            resolve_pin(
+                &pin("claude-fox", Some("gone@x")),
+                &accounts,
+                label,
+                id,
+                |_| None
+            ),
             None
         );
         // Label holder has no identity: accepted.
         assert_eq!(
-            resolve_pin(&pin("claude-panda", Some("gone@x")), &accounts, label, id).as_deref(),
+            resolve_pin(
+                &pin("claude-panda", Some("gone@x")),
+                &accounts,
+                label,
+                id,
+                |_| None
+            )
+            .as_deref(),
             Some("claude-panda")
         );
         // Label-only pins resolve by label.
         assert_eq!(
-            resolve_pin(&pin("claude-fox", None), &accounts, label, id).as_deref(),
+            resolve_pin(&pin("claude-fox", None), &accounts, label, id, |_| None).as_deref(),
             Some("claude-fox")
         );
     }

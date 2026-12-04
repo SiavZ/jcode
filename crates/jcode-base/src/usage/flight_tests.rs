@@ -289,6 +289,7 @@ fn successful_fingerprinted_probe_clears_only_its_current_accounts_quota() {
         for replaced in [false, true] {
             let token = format!("fixture-quota-token-{replaced}");
             let label = claude::upsert_account(claude::AnthropicAccount {
+                record_id: None,
                 label: format!("quota-probe-{replaced}"), access: token.clone(),
                 refresh: format!("fixture-refresh-{replaced}"),
                 expires: chrono::Utc::now().timestamp_millis() + 3_600_000,

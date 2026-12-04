@@ -6,6 +6,12 @@ pub(in super::super) async fn process_remote_followups(
     app: &mut App,
     remote: &mut RemoteConnection,
 ) {
+    if let Err(error) = app.send_pending_claude_cli_controls(remote).await {
+        app.fail_claude_cli_control(error.to_string());
+    }
+    if app.claude_cli_activation_pending() {
+        return;
+    }
     if app
         .remote_queue_retry_not_before
         .is_some_and(|deadline| Instant::now() < deadline)
@@ -47,7 +53,7 @@ pub(in super::super) async fn process_remote_followups(
     // Both directions can carry large image payloads: awaiting a prompt write
     // here would prevent this event loop from reading History while the server
     // is still writing it, deadlocking both peers on socket backpressure.
-    if !remote.has_loaded_history() {
+    if !remote.has_loaded_history() || app.prompt_history_scope.switch_pending {
         note_startup_submit_deferred(app, "remote history not loaded yet");
         return;
     }
@@ -179,6 +185,9 @@ pub(in super::super) async fn process_remote_followups(
     }
 
     if app.submit_input_on_startup && !app.is_processing {
+        if !app.restore_remote_replay_skill() {
+            return;
+        }
         app.submit_input_on_startup = false;
         app.startup_submit_deferred_reason = None;
         if !app.input.is_empty() || !app.pending_images.is_empty() {
@@ -187,7 +196,13 @@ pub(in super::super) async fn process_remote_followups(
                 app.input.chars().count(),
                 app.pending_images.len(),
             ));
-            let prepared = input::take_prepared_input(app);
+            let mut prepared = input::take_prepared_input(app);
+            if let Some((_, original)) = app.last_submitted_draft.take()
+                && original.raw_input == prepared.raw_input
+                && original.images == prepared.images
+            {
+                prepared = original;
+            }
             if let Err(error) = submit_prepared_remote_input(app, remote, prepared).await {
                 crate::logging::warn(&format!("Startup auto-submit failed: {error}"));
                 app.push_display_message(DisplayMessage::error(format!(

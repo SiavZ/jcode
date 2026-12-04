@@ -137,6 +137,7 @@ fn test_accounts_four_anthropic_accounts_have_separate_scoped_actions() {
         store_two_claude_accounts();
         for n in 3..=4 {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
                 label: format!("work {n}"),
                 access: format!("access-{n}"),
                 refresh: format!("refresh-{n}"),
@@ -172,6 +173,7 @@ fn test_accounts_typing_does_not_choose_first_login_on_enter() {
     with_temp_jcode_home(|| {
         let (first, _) = store_two_claude_accounts();
         let openai = crate::auth::codex::upsert_account(crate::auth::codex::OpenAiAccount {
+            record_id: None,
             label: String::new(),
             access_token: "synthetic-access".into(),
             refresh_token: "synthetic-refresh".into(),

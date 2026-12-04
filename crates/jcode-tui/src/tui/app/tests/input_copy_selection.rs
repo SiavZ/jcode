@@ -178,7 +178,6 @@ fn test_input_composer_held_edge_autoscrolls_both_directions() {
                     .join("\n")
             };
             app.cursor_pos = if upward { app.input.len() } else { 0 };
-            let caret = app.cursor_pos;
             let chat_scroll = app.scroll_offset();
             let mut terminal =
                 ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 24)).unwrap();
@@ -232,8 +231,9 @@ fn test_input_composer_held_edge_autoscrolls_both_directions() {
                 "held pointer must extend past the old viewport"
             );
             assert_eq!(
-                app.cursor_pos, caret,
-                "selection must not move the editing caret"
+                app.cursor_pos,
+                crate::tui::ui::input_byte_offset_for_copy_point(&app.input, endpoint).unwrap(),
+                "held drag must extend the editable selection"
             );
             assert_eq!(app.scroll_offset(), chat_scroll);
             let visible = input_pane_screen_points(40, 24);
@@ -354,10 +354,11 @@ fn test_input_composer_drag_leaves_edge_reverses_and_cancels() {
         app.input_selection_scroll.unwrap() < before,
         "reversal must scroll upward"
     );
+    let caret = app.cursor_pos;
     app.exit_copy_selection_mode();
     assert_eq!(app.input_selection_scroll, None);
     assert!(!app.progress_copy_selection_edge_autoscroll());
-    assert_eq!(app.cursor_pos, 0);
+    assert_eq!(app.cursor_pos, caret);
 }
 
 fn drag_copy(app: &mut App, start: (u16, u16), end: (u16, u16)) -> String {

@@ -11,7 +11,7 @@
 //! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 use crate::tui::app::App;
 impl App {
-    pub(super) fn session_argument_suggestions(
+    pub(in crate::tui::app) fn session_argument_suggestions(
         &self,
         input: &str,
         prefix: &str,
@@ -22,8 +22,14 @@ impl App {
                     .working_dir
                     .as_deref()
                     .map(std::path::Path::new),
-            )
-            .unwrap_or_default();
+            );
+            let relevant_goals = match relevant_goals {
+                Ok(goals) => goals,
+                Err(_) => {
+                    crate::logging::warn("Goal completions unavailable");
+                    Vec::new()
+                }
+            };
             return Some(
                 self.rank_suggestions(
                     input,
@@ -59,8 +65,8 @@ impl App {
                 ],
             ));
         }
-        if prefix.starts_with("/rewind ") {
-            let arg = prefix.strip_prefix("/rewind ").unwrap_or_default().trim();
+        if let Some(arg) = prefix.strip_prefix("/rewind ") {
+            let arg = arg.trim();
             let visible_count = self.session.rewind_target_count();
             if !arg.is_empty() && arg.chars().all(|c| c.is_ascii_digit()) {
                 if let Ok(n) = arg.parse::<usize>()

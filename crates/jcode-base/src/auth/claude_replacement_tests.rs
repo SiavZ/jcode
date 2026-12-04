@@ -1,4 +1,4 @@
-use super::replacement::{commit_external_refresh, commit_refresh_account};
+use super::refresh_cas::{commit_external_refresh, commit_refresh_account};
 use super::*;
 
 struct TestHome(Option<std::ffi::OsString>);
@@ -82,6 +82,7 @@ fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_d
 
 fn account(label: &str, email: Option<&str>) -> AnthropicAccount {
     AnthropicAccount {
+        record_id: None,
         label: label.into(),
         access: format!("access-{label}"),
         refresh: format!("refresh-{label}"),
@@ -100,6 +101,7 @@ fn fixture() -> JcodeAuthFile {
         ],
         active_anthropic_account: Some("personal".into()),
         anthropic: None,
+        ..Default::default()
     }
 }
 

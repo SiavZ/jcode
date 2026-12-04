@@ -34,19 +34,15 @@ fn is_subagent_tool(name: &str) -> bool {
 /// Announce the extension under `agentCapabilities._meta.jcode`, next to any
 /// profile metadata already there.
 pub(super) fn announce(capabilities: &mut Value, profile: AcpProfile) {
-    let meta = capabilities
-        .as_object_mut()
-        .unwrap()
-        .entry("_meta")
-        .or_insert_with(|| json!({}));
-    let jcode = meta
-        .as_object_mut()
-        .unwrap()
-        .entry("jcode")
-        .or_insert_with(|| json!({"profile": profile.as_str()}));
-    let jcode = jcode.as_object_mut().unwrap();
-    jcode.insert("extensionVersion".into(), json!(VERSION));
-    let list = jcode.entry("extensions").or_insert_with(|| json!([]));
+    let jcode = &mut capabilities["_meta"]["jcode"];
+    if jcode.is_null() {
+        *jcode = json!({"profile": profile.as_str()});
+    }
+    jcode["extensionVersion"] = json!(VERSION);
+    if jcode.get("extensions").is_none() {
+        jcode["extensions"] = json!([]);
+    }
+    let list = &mut jcode["extensions"];
     if let Some(list) = list.as_array_mut() {
         list.extend(EXTENSIONS.iter().map(|name| json!(name)));
     }
@@ -229,7 +225,7 @@ impl SessionExt {
                     return vec![];
                 };
                 let mut notes = Vec::new();
-                let status = task["status"].as_str().unwrap_or_default();
+                let status = task["status"].as_str().unwrap_or("");
                 if matches!(status, "completed" | "failed")
                     && let Some((call, name)) = task["taskId"]
                         .as_str()
@@ -405,14 +401,21 @@ fn background_task(session_id: &str, message: &str) -> Option<Value> {
         s if s.contains("running") => "running",
         _ => "completed",
     };
-    let exit_code = task
-        .exit_label
-        .strip_prefix("exit ")
-        .and_then(|code| code.parse::<i64>().ok());
+    let exit_code =
+        task.exit_label
+            .strip_prefix("exit ")
+            .and_then(|code| match code.parse::<i64>() {
+                Ok(code) => Some(code),
+                Err(_) => None, // Human-readable task labels need not contain an exit code.
+            });
+    let duration = match task.duration.trim_end_matches('s').parse::<f64>() {
+        Ok(duration) => Some(duration),
+        Err(_) => None,
+    };
     Some(
         json!({"sessionId":session_id,"taskId":task.task_id,"status":status,
         "kind":task_kind(&task.tool_name),"label":label,
-        "toolName":task.tool_name,"durationSecs":task.duration.trim_end_matches('s').parse::<f64>().ok(),
+        "toolName":task.tool_name,"durationSecs":duration,
         "exitCode":exit_code,"failureSummary":task.failure_summary,"outputPreview":task.preview}),
     )
 }
@@ -451,11 +454,7 @@ pub(super) fn account_usage(event: &ServerEvent) -> Option<Value> {
         .map(|(provider, a)| usage_account(provider, a))
         .collect();
     // Provider CLIs' own logins (Claude Code), already in the account shape.
-    accounts.extend(
-        cli_accounts
-            .iter()
-            .filter_map(|a| serde_json::to_value(a).ok()),
-    );
+    accounts.extend(cli_accounts.iter().map(|account| json!(account)));
     let checked_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     Some(json!({"checkedAt": checked_at, "accounts": accounts}))
 }
@@ -674,9 +673,14 @@ impl AcpRuntime {
             match fetch_account_usage().await {
                 Ok(mut usage) => {
                     usage["sessionId"] = json!(session_id);
-                    let _ = runtime
+                    if let Err(error) = runtime
                         .write_notification("_jcode/account_usage", usage)
-                        .await;
+                        .await
+                    {
+                        crate::logging::debug(&format!(
+                            "ACP account usage notification: {error:#}"
+                        ));
+                    }
                 }
                 Err(error) => crate::logging::warn(&format!("ACP account usage: {error:#}")),
             }
@@ -929,12 +933,16 @@ impl AcpRuntime {
         if pending.is_empty() {
             return Ok(());
         }
-        let _ = session
+        if let Err(error) = session
             .send(&Request::CancelSoftInterrupts {
                 id: session.next_id(),
                 client_ids: Some(pending.iter().map(|s| s.client_id.clone()).collect()),
             })
-            .await;
+            .await
+        {
+            state.pending = pending;
+            return Err(error);
+        }
         for steer in &pending {
             self.write_steer_update(session, steer, "cancelled", None)
                 .await?;

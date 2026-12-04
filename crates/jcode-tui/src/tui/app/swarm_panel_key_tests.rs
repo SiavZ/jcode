@@ -400,7 +400,9 @@ fn entering_selected_agent_queues_resume_and_return_queues_parent() {
     let mut app = crate::tui::app::tests::create_test_app();
     app.set_swarm_panel_focus(true);
     app.debug_force_inline_gallery = true;
+    app.is_remote = true;
     app.remote_session_id = Some("parent-session".to_string());
+    app.observe_swarm_navigation_session("parent-session");
     app.remote_swarm_members = vec![crate::protocol::SwarmMemberStatus {
         session_id: "worker-session".to_string(),
         friendly_name: Some("worker-fox".to_string()),
@@ -425,12 +427,9 @@ fn entering_selected_agent_queues_resume_and_return_queues_parent() {
             .as_deref(),
         Some("worker-session")
     );
-    assert_eq!(
-        app.swarm_parent_session_id.as_deref(),
-        Some("parent-session")
-    );
     assert!(!app.swarm_panel_focused);
 
+    app.set_remote_prompt_history_session("worker-session");
     app.return_to_swarm_parent();
     assert_eq!(
         app.workspace_client
@@ -438,5 +437,6 @@ fn entering_selected_agent_queues_resume_and_return_queues_parent() {
             .as_deref(),
         Some("parent-session")
     );
-    assert_eq!(app.swarm_parent_session_id, None);
+    app.set_remote_prompt_history_session("parent-session");
+    assert!(!app.handle_swarm_return_shortcut(KeyCode::Char('b'), KeyModifiers::ALT));
 }

@@ -88,11 +88,23 @@ pub(super) fn current_claude_account_scope() -> String {
 }
 
 pub(super) fn anthropic_direct_endpoint() -> String {
-    let base = std::env::var("JCODE_ANTHROPIC_API_BASE")
-        .ok()
-        .or_else(|| std::env::var("ANTHROPIC_BASE_URL").ok())
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty());
+    let base = match std::env::var("JCODE_ANTHROPIC_API_BASE") {
+        Ok(base) => Some(base),
+        Err(std::env::VarError::NotPresent) => match std::env::var("ANTHROPIC_BASE_URL") {
+            Ok(base) => Some(base),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(_) => {
+                crate::logging::warn("Ignoring non-Unicode ANTHROPIC_BASE_URL");
+                None
+            }
+        },
+        Err(_) => {
+            crate::logging::warn("Ignoring non-Unicode JCODE_ANTHROPIC_API_BASE");
+            None
+        }
+    }
+    .map(|value| value.trim().trim_end_matches('/').to_string())
+    .filter(|value| !value.is_empty());
     match base {
         Some(base) if base.ends_with("/messages") => base,
         Some(base) => format!("{base}/messages"),
@@ -123,11 +135,12 @@ pub fn anthropic_catalog_scope_for_route(oauth: bool) -> String {
             "https://api.anthropic.com/v1/messages?beta=true",
         )
     } else {
-        anthropic_catalog_scope_for_endpoint(
-            false,
-            &super::super::anthropic::load_anthropic_api_key().unwrap_or_default(),
-            &anthropic_direct_endpoint(),
-        )
+        match super::super::anthropic::load_anthropic_api_key() {
+            Ok(key) => {
+                anthropic_catalog_scope_for_endpoint(false, &key, &anthropic_direct_endpoint())
+            }
+            Err(_) => "api-key::unavailable".to_string(),
+        }
     }
 }
 

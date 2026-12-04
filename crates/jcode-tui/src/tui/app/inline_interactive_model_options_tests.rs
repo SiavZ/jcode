@@ -129,7 +129,7 @@ fn external_model_changed_preserves_queued_prompts_until_the_local_ack() {
         app.remote_model_switch_in_flight = true;
         app.remote_available_service_tiers = Some(Vec::new());
         app.usage_reset.openai_quota_rejected = true;
-        app.remote_reasoning_effort_before_request = Some(Some("medium".into()));
+        app.remote_effort_state.requested = Some((1, "medium".into()));
         app.pending_automatic_failover_request_id = request;
         app.pending_prompt_after_model_switch = Some(crate::tui::app::input::PreparedInput {
             image_markers: Default::default(),
@@ -162,10 +162,7 @@ fn external_model_changed_preserves_queued_prompts_until_the_local_ack() {
         assert!(app.model_catalog_after_history);
         assert!(app.remote_available_service_tiers.is_none());
         assert!(!app.usage_reset.openai_quota_rejected);
-        assert_eq!(
-            app.remote_reasoning_effort_before_request,
-            Some(Some("high".into()))
-        );
+        assert_eq!(app.remote_reasoning_effort.as_deref(), Some("high"));
         assert_eq!(app.pending_automatic_failover_request_id, request);
         assert_eq!(
             app.pending_prompt_after_model_switch

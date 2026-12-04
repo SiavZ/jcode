@@ -80,6 +80,7 @@ fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_d
 
 fn account(label: &str, id: Option<&str>, email: Option<&str>) -> OpenAiAccount {
     OpenAiAccount {
+        record_id: None,
         label: label.into(),
         access_token: format!("access-{label}"),
         refresh_token: format!("refresh-{label}"),

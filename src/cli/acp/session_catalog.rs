@@ -134,16 +134,30 @@ impl AcpRuntime {
             return dir;
         }
         let source_id = source_id.to_owned();
-        tokio::task::spawn_blocking(move || {
-            crate::session::Session::load_startup_stub(&source_id)
-                .ok()
-                .and_then(|saved| saved.working_dir)
+        let saved = match tokio::task::spawn_blocking(move || {
+            match crate::session::Session::load_startup_stub(&source_id) {
+                Ok(saved) => saved.working_dir,
+                Err(error) => {
+                    crate::logging::debug(&format!(
+                        "ACP saved working directory was unavailable: {error:#}"
+                    ));
+                    None
+                }
+            }
         })
         .await
-        .ok()
-        .flatten()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+        {
+            Ok(saved) => saved,
+            Err(error) => {
+                crate::logging::warn(&format!(
+                    "ACP saved working directory lookup failed: {error}"
+                ));
+                None
+            }
+        };
+        saved
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
     }
 }
 

@@ -16,7 +16,9 @@ pub(crate) fn is_coding_agent_api_base(api_base: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(api_base) else {
         return false;
     };
-    let host = url.host_str().unwrap_or_default();
+    let Some(host) = url.host_str() else {
+        return false;
+    };
     let path = url.path().trim_end_matches('/');
     is_kimi_coding_api_base(api_base)
         || host == "coding.dashscope.aliyuncs.com"

@@ -18,12 +18,19 @@ use super::terminal::{
 
 pub(crate) use crate::session_launch::resumed_window_title;
 
-pub async fn run_client() -> Result<()> {
-    let mut client = server::Client::connect().await?;
-
-    if !client.ping().await? {
-        anyhow::bail!("Failed to ping server");
-    }
+pub async fn run_client(resume_session: Option<&str>) -> Result<()> {
+    let client_instance_id = crate::id::new_id("client");
+    let mut client = crate::tui::backend::RemoteConnection::connect_with_startup_profile(
+        resume_session,
+        Some(&client_instance_id),
+        false,
+        None,
+        false,
+        None,
+        None,
+        crate::tui::backend::take_startup_accounts(),
+    )
+    .await?;
 
     println!("Connected to J-Code server");
     println!("Type your message, or 'quit' to exit.\n");
@@ -44,16 +51,16 @@ pub async fn run_client() -> Result<()> {
             break;
         }
 
-        match client.send_message(input).await {
+        match client.send_message(input.to_owned()).await {
             Ok(msg_id) => loop {
-                match client.read_event().await {
-                    Ok(event) => {
+                match client.next_event().await {
+                    crate::tui::backend::RemoteRead::Event(event) => {
                         if emit_terminal_client_event(&mut io::stdout(), event, msg_id)? {
                             break;
                         }
                     }
-                    Err(e) => {
-                        eprintln!("Event error: {}", e);
+                    crate::tui::backend::RemoteRead::Disconnected(e) => {
+                        eprintln!("Event error: {e:?}");
                         break;
                     }
                 }
@@ -102,6 +109,7 @@ mod turn_envelope_tests {
                 turn_id: 7,
             },
             event: Box::new(event),
+            usage_recovery: None,
         }
     }
 

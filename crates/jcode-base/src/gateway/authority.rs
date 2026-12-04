@@ -57,7 +57,19 @@ impl Authority {
 
     fn publish(&self, registry: DeviceRegistry) {
         self.revision.send_if_modified(|current| {
-            if serde_json::to_vec(current.as_ref()).ok() == serde_json::to_vec(&registry).ok() {
+            let unchanged = match (
+                serde_json::to_vec(current.as_ref()),
+                serde_json::to_vec(&registry),
+            ) {
+                (Ok(current), Ok(next)) => current == next,
+                (Err(error), _) | (_, Err(error)) => {
+                    crate::logging::warn(&format!(
+                        "gateway: cannot compare registry snapshots: {error}"
+                    ));
+                    false
+                }
+            };
+            if unchanged {
                 false
             } else {
                 *current = Arc::new(registry);

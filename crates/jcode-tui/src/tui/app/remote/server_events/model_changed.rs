@@ -36,10 +36,7 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         app.remote_resolved_credential = resolved_credential;
         app.remote_provider_oauth_email = provider_oauth_email;
         app.remote_provider_oauth_account_label = provider_oauth_account_label;
-        if let Some(confirmed) = &mut app.remote_reasoning_effort_before_request {
-            *confirmed = reasoning_effort.clone();
-        }
-        app.remote_reasoning_effort = reasoning_effort;
+        app.observe_remote_effort(reasoning_effort, None);
         app.invalidate_model_picker_cache();
         app.persist_remote_header_hint();
         crate::tui::ui::prepare::invalidate_header_prep_cache();
@@ -193,8 +190,7 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         // Always replace: the server reports the effort the new model
         // runs with (`None` = cleared), so the chip must not keep the
         // previous model's level.
-        app.remote_reasoning_effort_before_request = None;
-        app.remote_reasoning_effort = reasoning_effort;
+        app.observe_remote_effort(reasoning_effort, Some(id));
         app.invalidate_model_picker_cache();
         app.persist_remote_header_hint();
         if model_actually_changed && !app.auth_catalog_refresh_pending {

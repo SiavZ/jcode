@@ -4,60 +4,117 @@
 
 use super::*;
 use crate::tui::TuiState;
-use crate::tui::backend::RemoteConnection;
-use crate::tui::dialog::{
-    Dialog, ShellTask, TAIL_LINES, TaskTarget, TasksSnapshot, read_output_tail, task_pill,
-};
+use crate::tui::dialog::{Dialog, ShellTask, TAIL_LINES, TasksSnapshot, task_pill};
+
+fn plain_task_id(id: &str) -> bool {
+    std::path::Path::new(id)
+        .file_name()
+        .and_then(|name| name.to_str())
+        == Some(id)
+}
+
+fn read_owned_status(
+    manager: &crate::background::BackgroundTaskManager,
+    task_id: &str,
+    session_id: &str,
+) -> Option<crate::background::TaskStatusFile> {
+    use std::io::Read;
+    const STATUS_BYTES: u64 = 64 * 1024;
+    let path = manager.status_path_for(task_id);
+    let file = match crate::tui::dialog::open_task_file(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            crate::logging::debug(&format!("Task status unavailable: {error}"));
+            return None;
+        }
+    };
+    let mut bytes = Vec::new();
+    if let Err(error) = file.take(STATUS_BYTES + 1).read_to_end(&mut bytes) {
+        crate::logging::debug(&format!("Task status read failed: {error}"));
+        return None;
+    }
+    if bytes.len() > STATUS_BYTES as usize {
+        crate::logging::debug("Task status exceeds the dialog metadata limit");
+        return None;
+    }
+    match serde_json::from_slice::<crate::background::TaskStatusFile>(&bytes) {
+        Ok(status) if status.task_id == task_id && status.session_id == session_id => Some(status),
+        Ok(_) => None,
+        Err(error) => {
+            crate::logging::debug(&format!("Task status is invalid: {error}"));
+            None
+        }
+    }
+}
+
+fn shell_snapshot(
+    row: &crate::tui::BackgroundTaskRow,
+    session_id: &str,
+    manager: Option<&crate::background::BackgroundTaskManager>,
+) -> ShellTask {
+    use crate::bus::BackgroundTaskStatus;
+    use crate::tui::BackgroundTaskRowStatus;
+    let status = manager
+        .filter(|_| plain_task_id(&row.task_id))
+        .and_then(|manager| read_owned_status(manager, &row.task_id, session_id));
+    let state = match (row.status, status.as_ref().map(|status| &status.status)) {
+        (BackgroundTaskRowStatus::Running, Some(BackgroundTaskStatus::Completed)) => {
+            BackgroundTaskRowStatus::Completed
+        }
+        (BackgroundTaskRowStatus::Running, Some(BackgroundTaskStatus::Failed)) => {
+            BackgroundTaskRowStatus::Failed
+        }
+        _ => row.status,
+    };
+    let runtime_secs = status.as_ref().and_then(|status| {
+        if state != BackgroundTaskRowStatus::Running {
+            return status.duration_secs.map(|seconds| seconds as u64);
+        }
+        match chrono::DateTime::parse_from_rfc3339(&status.started_at) {
+            Ok(started) => Some(
+                (chrono::Utc::now() - started.with_timezone(&chrono::Utc))
+                    .num_seconds()
+                    .max(0) as u64,
+            ),
+            Err(_) => None,
+        }
+    });
+    let output = match (manager, &status) {
+        (Some(manager), Some(_)) => {
+            crate::tui::dialog::read_output_tail(&manager.output_path_for(&row.task_id), TAIL_LINES)
+        }
+        _ => None,
+    };
+    ShellTask {
+        task_id: row.task_id.clone(),
+        label: row.label.clone(),
+        status: state,
+        runtime_secs,
+        exit_code: status.as_ref().and_then(|status| status.exit_code),
+        error: status.and_then(|status| status.error),
+        output,
+    }
+}
 
 impl App {
     /// Shell rows come from this session's task events; runtime and output
     /// come from the task's status and output files, which the daemon writes
     /// on this machine.
     fn tasks_snapshot(&self) -> TasksSnapshot {
-        let manager = crate::background::global();
-        let shells = self
-            .background_task_rows
-            .iter()
-            .map(|row| {
-                // Task IDs arrive from the server; never let one name a path.
-                let plain_id = std::path::Path::new(&row.task_id)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    == Some(row.task_id.as_str());
-                let status: Option<crate::background::TaskStatusFile> = plain_id
-                    .then(|| std::fs::read(manager.status_path_for(&row.task_id)).ok())
-                    .flatten()
-                    .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-                let running = row.status == crate::tui::BackgroundTaskRowStatus::Running;
-                let runtime_secs = status
-                    .as_ref()
-                    .and_then(|status| match status.duration_secs {
-                        Some(secs) if !running => Some(secs as u64),
-                        _ => chrono::DateTime::parse_from_rfc3339(&status.started_at)
-                            .ok()
-                            .map(|start| {
-                                (chrono::Utc::now() - start.with_timezone(&chrono::Utc))
-                                    .num_seconds()
-                                    .max(0) as u64
-                            }),
-                    });
-                ShellTask {
-                    task_id: row.task_id.clone(),
-                    label: row.label.clone(),
-                    status: row.status,
-                    runtime_secs,
-                    exit_code: status.as_ref().and_then(|status| status.exit_code),
-                    error: status.and_then(|status| status.error),
-                    output: plain_id
-                        .then(|| {
-                            read_output_tail(&manager.output_path_for(&row.task_id), TAIL_LINES)
-                        })
-                        .flatten(),
-                }
-            })
-            .collect();
+        // SSH task IDs name files on the host, never files on this computer.
+        let manager = if crate::tui::is_ssh_remote() {
+            None
+        } else {
+            Some(crate::background::global())
+        };
+        let owner = super::commands::active_session_id(self);
         TasksSnapshot {
-            shells,
+            shells: self
+                .background_task_rows
+                .iter()
+                .map(|row| shell_snapshot(row, &owner, manager))
+                .collect(),
             agents: self.inline_swarm_members(),
             taken_at: Some(Instant::now()),
         }
@@ -70,8 +127,9 @@ impl App {
 
     /// Called on every tick; re-reads task state once a second while open.
     pub(super) fn refresh_tasks_dialog(&mut self) -> bool {
+        let stop_changed = self.poll_local_task_stop();
         if !self.dialog.as_ref().is_some_and(Dialog::tasks_refresh_due) {
-            return false;
+            return stop_changed;
         }
         let snapshot = self.tasks_snapshot();
         if let Some(dialog) = self.dialog.as_mut() {
@@ -128,48 +186,6 @@ impl App {
             }
             None => self.set_status_notice("That agent is no longer in this swarm"),
         }
-    }
-
-    /// Without a daemon only local-mode shells can be stopped: they run in
-    /// this process.
-    pub(super) fn stop_task_offline(&mut self, target: TaskTarget) {
-        match target {
-            TaskTarget::Shell(task_id) if !self.is_remote => {
-                tokio::spawn(async move {
-                    if let Err(error) = crate::background::global().cancel(&task_id).await {
-                        crate::logging::warn(&format!(
-                            "Failed to stop background task {task_id}: {error}"
-                        ));
-                    }
-                });
-            }
-            _ => {
-                if let Some(dialog) = self.dialog.as_mut() {
-                    dialog.set_status(Some("Not connected to the jcode server".to_string()));
-                }
-            }
-        }
-    }
-}
-
-/// Shells are cancelled by the daemon's background manager, agents through
-/// the swarm stop request the `swarm` tool uses.
-pub(super) async fn stop_task_remote(
-    app: &mut App,
-    remote: &mut RemoteConnection,
-    target: TaskTarget,
-) {
-    let sent = match target {
-        TaskTarget::Shell(task_id) => remote
-            .runtime_command("background_cancel", vec![task_id])
-            .await
-            .map(|_| ()),
-        TaskTarget::Agent(session_id) => remote.stop_swarm_member(session_id).await,
-    };
-    if let Err(error) = sent
-        && let Some(dialog) = app.dialog.as_mut()
-    {
-        dialog.set_status(Some(format!("Could not stop: {error}")));
     }
 }
 
@@ -254,5 +270,91 @@ mod tests {
         assert!(!crate::tui::TuiState::task_pill_selected(&app));
         assert!(!app.handle_task_pill_key(KeyCode::Enter, none));
         assert!(app.dialog.is_none());
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    fn status(id: &str, owner: &str) -> serde_json::Value {
+        serde_json::json!({"task_id":id,"tool_name":"bash","session_id":owner,"status":"completed",
+        "exit_code":0,"error":null,"started_at":"2026-01-01T00:00:00Z","completed_at":null,"duration_secs":12.0})
+    }
+
+    fn row(id: &str) -> crate::tui::BackgroundTaskRow {
+        crate::tui::BackgroundTaskRow {
+            task_id: id.into(),
+            label: "command".into(),
+            percent: None,
+            status: crate::tui::BackgroundTaskRowStatus::Running,
+            completed_at: None,
+        }
+    }
+
+    #[test]
+    fn tasks_dialog_status_requires_matching_owner_and_valid_bounded_metadata() {
+        let home = tempfile::tempdir().unwrap();
+        let manager =
+            crate::background::BackgroundTaskManager::with_output_dir(home.path().to_path_buf());
+        let item = row("read-task");
+        let path = manager.status_path_for(&item.task_id);
+        std::fs::write(manager.output_path_for(&item.task_id), "owned output").unwrap();
+        for value in [
+            status("other-id", "owner"),
+            status("read-task", "other-owner"),
+        ] {
+            std::fs::write(&path, value.to_string()).unwrap();
+            let snapshot = shell_snapshot(&item, "owner", Some(&manager));
+            assert!(snapshot.output.is_none());
+            assert_eq!(
+                snapshot.status,
+                crate::tui::BackgroundTaskRowStatus::Running
+            );
+        }
+        std::fs::write(&path, status("read-task", "owner").to_string()).unwrap();
+        let snapshot = shell_snapshot(&item, "owner", Some(&manager));
+        assert_eq!(snapshot.output.unwrap(), ["owned output"]);
+        assert_eq!(snapshot.runtime_secs, Some(12));
+        assert_eq!(snapshot.exit_code, Some(0));
+        assert_eq!(
+            snapshot.status,
+            crate::tui::BackgroundTaskRowStatus::Completed
+        );
+        for bytes in [
+            "{broken".into(),
+            format!("{}{}", " ".repeat(64 * 1024), status("read-task", "owner")),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(
+                shell_snapshot(&item, "owner", Some(&manager))
+                    .output
+                    .is_none()
+            );
+        }
+        assert!(!plain_task_id("../read-task"));
+        assert!(!plain_task_id("/read-task"));
+        assert!(!plain_task_id("."));
+        assert!(
+            shell_snapshot(&row("../read-task"), "owner", Some(&manager))
+                .output
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn tasks_dialog_terminal_row_never_regresses_from_old_status_file() {
+        let home = tempfile::tempdir().unwrap();
+        let manager =
+            crate::background::BackgroundTaskManager::with_output_dir(home.path().to_path_buf());
+        let mut item = row("old-status");
+        item.status = crate::tui::BackgroundTaskRowStatus::Failed;
+        let mut value = status(&item.task_id, "owner");
+        value["status"] = "running".into();
+        std::fs::write(manager.status_path_for(&item.task_id), value.to_string()).unwrap();
+        assert_eq!(
+            shell_snapshot(&item, "owner", Some(&manager)).status,
+            crate::tui::BackgroundTaskRowStatus::Failed
+        );
     }
 }

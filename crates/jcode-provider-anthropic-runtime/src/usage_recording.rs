@@ -167,6 +167,7 @@ mod tests {
 
     fn account(label: &str, token: &str) -> auth::claude::AnthropicAccount {
         auth::claude::AnthropicAccount {
+            record_id: None,
             label: label.into(),
             access: token.into(),
             refresh: String::new(),
@@ -209,6 +210,7 @@ mod tests {
             let saved_label = label.map(|name| {
                 let saved = jcode_base::auth::claude::upsert_account(
                     jcode_base::auth::claude::AnthropicAccount {
+                        record_id: None,
                         label: name.into(),
                         access: token.clone(),
                         refresh: format!("refresh-{name}"),
@@ -310,6 +312,7 @@ mod tests {
                     "unpriced-requested-alias",
                     "test-session",
                     &transport,
+                    jcode_base::provider::request_compression_mode(),
                     &mut false,
                     label,
                 )

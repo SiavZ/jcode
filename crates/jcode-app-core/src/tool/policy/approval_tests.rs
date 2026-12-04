@@ -119,7 +119,7 @@ fn old_plan_card_cannot_approve_new_plan() {
     );
     assert!(matches!(ok.unwrap(), ApprovalOutcome::Approved { .. }));
     finish(session).unwrap();
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[test]
@@ -166,8 +166,8 @@ fn policy_change_invalidates_pending_approval() {
 
     // A mode revision change also invalidates, and a stale expected revision is refused.
     let card = propose(session, "plan", session_execution_mode(session).revision).unwrap();
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
-    set_session_execution_mode(session, SessionExecutionMode::Planning);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
+    set_session_execution_mode(session, SessionExecutionMode::Planning).unwrap();
     let outcome = approve(
         session,
         card.version,
@@ -181,7 +181,7 @@ fn policy_change_invalidates_pending_approval() {
     assert!(live_grants().is_empty());
 
     clear_session_tool_policy(session);
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
 }
 
 #[test]
@@ -289,5 +289,24 @@ fn cancel_revokes_plan_grants() {
     );
     clear_session_tool_policy(session);
     finish(session).unwrap();
-    set_session_execution_mode(session, SessionExecutionMode::Normal);
+    set_session_execution_mode(session, SessionExecutionMode::Normal).unwrap();
+}
+
+#[test]
+fn exhausted_plan_version_rejects_without_changing_session_mode() {
+    let _lock = crate::storage::lock_test_env();
+    let session = "approval-version-exhausted";
+    states().insert(
+        session.into(),
+        State {
+            version: u64::MAX,
+            ..State::default()
+        },
+    );
+    let original = session_execution_mode(session);
+    let error = propose(session, "unpublishable plan", original.revision).unwrap_err();
+    assert!(error.to_string().contains("plan version exhausted"));
+    assert_eq!(session_execution_mode(session), original);
+    let state = states().remove(session).unwrap();
+    assert!(state.pending.is_none());
 }

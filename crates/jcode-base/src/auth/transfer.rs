@@ -292,6 +292,10 @@ pub fn export_account_at(
         }
         TransferProvider::Claude => {
             // Read legacy accounts without invoking the mutating migration loader.
+            let value: serde_json::Value =
+                serde_json::from_slice(&bytes).map_err(|_| TransferError::InvalidStore)?;
+            super::claude::validate_private_field(&value)
+                .map_err(|_| TransferError::InvalidStore)?;
             #[derive(Deserialize)]
             struct Store {
                 #[serde(default)]
@@ -427,6 +431,7 @@ pub fn import_at(
             )?;
             serde_json::to_vec(&super::codex::JcodeOpenAiAuthFile {
                 openai_accounts: vec![super::codex::OpenAiAccount {
+                    record_id: None,
                     label: "openai-otter".into(),
                     access_token: credential.access_token,
                     refresh_token: credential.refresh_token,
@@ -453,6 +458,7 @@ pub fn import_at(
             }
             serde_json::to_vec(&Store {
                 anthropic_accounts: vec![super::claude::AnthropicAccount {
+                    record_id: None,
                     label: "claude-otter".into(),
                     access: credential.access,
                     refresh: credential.refresh,
@@ -770,6 +776,9 @@ fn cloud_store(
     if !value.is_object() {
         return Err(TransferError::InvalidStore);
     }
+    if provider == TransferProvider::Claude {
+        super::claude::validate_private_field(&value).map_err(|_| TransferError::InvalidStore)?;
+    }
     let (accounts, active, _, _) = cloud_keys(provider);
     if let Some(selection) = value.get(active)
         && !selection.is_null()
@@ -965,53 +974,9 @@ pub fn import_cloud_local(
     import_cloud_at(&home, provider, expected_label, bytes)
 }
 
-fn identity_hints_match(
-    provider: TransferProvider,
-    old: &serde_json::Value,
-    new: &serde_json::Value,
-) -> bool {
-    let fields: &[&str] = match provider {
-        TransferProvider::OpenAi => &["account_id", "email"],
-        TransferProvider::Claude => &["email"],
-    };
-    let present = |value: &serde_json::Value| value.as_str().is_some_and(|s| !s.trim().is_empty());
-    // A hint missing on either side is not evidence of a different account:
-    // older refreshes dropped `email` when the grant omitted id_token. Any hint
-    // present on both sides must still match exactly, and at least one hint
-    // must be shared so an identity-less entry cannot absorb another account.
-    let mut shared = false;
-    for key in fields {
-        let (a, b) = (&old[*key], &new[*key]);
-        if present(a) && present(b) {
-            if a != b {
-                return false;
-            }
-            shared = true;
-        }
-    }
-    shared || fields.iter().all(|key| old[*key] == new[*key])
-}
-
-fn identity_hints_present(provider: TransferProvider, account: &serde_json::Value) -> bool {
-    let fields: &[&str] = match provider {
-        TransferProvider::OpenAi => &["account_id", "email"],
-        TransferProvider::Claude => &["email"],
-    };
-    fields
-        .iter()
-        .any(|key| account[*key].as_str().is_some_and(|s| !s.trim().is_empty()))
-}
-
-fn cloud_expiry(provider: TransferProvider, account: &serde_json::Value) -> Option<i64> {
-    match provider {
-        TransferProvider::Claude => account["expires"].as_i64(),
-        TransferProvider::OpenAi => account["expires_at"].as_i64().or_else(|| {
-            account["access_token"]
-                .as_str()
-                .and_then(super::codex::expires_at_from_access_token)
-        }),
-    }
-}
+#[path = "transfer/cloud_identity.rs"]
+mod cloud_identity;
+use cloud_identity::*;
 
 fn import_cloud_inner(
     home: &Path,
@@ -1057,6 +1022,7 @@ fn import_cloud_inner(
         {
             return Err(TransferError::InvalidStore);
         }
+        let mut claude_transition = None;
         let entries = store
             .as_object_mut()
             .ok_or(TransferError::InvalidStore)?
@@ -1102,6 +1068,16 @@ fn import_cloud_inner(
                     }
                 }
             }
+            if provider == TransferProvider::Claude {
+                claude_transition = Some((
+                    old.clone(),
+                    envelope.credential["refresh"]
+                        .as_str()
+                        .ok_or(TransferError::InvalidPayload)?
+                        .to_owned(),
+                    baseline.is_some(),
+                ));
+            }
             // Preserve unknown per-account fields too, updating only known fields.
             let object = existing
                 .as_object_mut()
@@ -1125,6 +1101,10 @@ fn import_cloud_inner(
                 return Err(TransferError::ConcurrentUpdate);
             }
             entries.push(envelope.credential);
+        }
+        if let Some((previous, refresh, verified)) = claude_transition {
+            super::claude::transfer_lineage(home, &mut store, &previous, &refresh, verified)
+                .map_err(|_| TransferError::ConcurrentUpdate)?;
         }
         if store.get(active).is_none() {
             // Only a new provider account set receives a default active account.

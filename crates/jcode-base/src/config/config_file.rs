@@ -54,14 +54,16 @@ impl Config {
 
     pub fn load() -> Self {
         let mut config = Self::load_from_file().unwrap_or_default();
-        Self::apply_global_agent_defaults(&mut config);
+        if let Err(error) = Self::apply_global_agent_defaults(&mut config) {
+            crate::logging::error(&format!("Failed to load shared agent defaults: {error}"));
+        }
         config.apply_env_overrides();
         config
     }
 
     pub fn load_strict() -> anyhow::Result<Self> {
         let mut config = Self::load_from_file_strict()?.unwrap_or_default();
-        Self::apply_global_agent_defaults(&mut config);
+        Self::apply_global_agent_defaults(&mut config)?;
         config.apply_env_overrides();
         Ok(config)
     }
@@ -132,19 +134,27 @@ impl Config {
             .or_else(Self::path)
     }
 
-    fn apply_global_agent_defaults(config: &mut Self) {
+    fn apply_global_agent_defaults(config: &mut Self) -> anyhow::Result<()> {
         let Some(home) = std::env::var_os("JCODE_GLOBAL_HOME") else {
-            return;
+            return Ok(());
         };
-        let Ok(Some(global)) = Self::load_from_path(&PathBuf::from(home).join("config.toml"))
-        else {
-            return;
-        };
-        config.agents.swarm_model = global.agents.swarm_model;
-        config.agents.memory_model = global.agents.memory_model;
-        config.autoreview.model = global.autoreview.model;
-        config.autojudge.model = global.autojudge.model;
-        config.ambient.model = global.ambient.model;
+        let global = Self::load_from_path(&PathBuf::from(home).join("config.toml"))?;
+        config.agents.swarm_model = global
+            .as_ref()
+            .and_then(|global| global.agents.swarm_model.clone());
+        config.agents.memory_model = global
+            .as_ref()
+            .and_then(|global| global.agents.memory_model.clone());
+        config.autoreview.model = global
+            .as_ref()
+            .and_then(|global| global.autoreview.model.clone());
+        config.autojudge.model = global
+            .as_ref()
+            .and_then(|global| global.autojudge.model.clone());
+        config.ambient.model = global
+            .as_ref()
+            .and_then(|global| global.ambient.model.clone());
+        Ok(())
     }
 
     fn load_from_path(path: &std::path::Path) -> anyhow::Result<Option<Self>> {

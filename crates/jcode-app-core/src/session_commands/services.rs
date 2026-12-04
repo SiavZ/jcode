@@ -222,10 +222,21 @@ pub fn execute_lookup(
             },
             RetryGuidance::AfterRefresh,
         ),
-        Ok(found) => CommandOutcome::Completed {
-            data: serde_json::to_value(found).expect("lookup outcome serializes"),
-            receipts: vec![],
-            display_key: "command.session.lookup.result".into(),
+        Ok(found) => match serde_json::to_value(found) {
+            Ok(data) => CommandOutcome::Completed {
+                data,
+                receipts: vec![],
+                display_key: "command.session.lookup.result".into(),
+            },
+            Err(_) => CommandOutcome::Failed {
+                error: error(
+                    ErrorCode::Internal,
+                    "command.session.lookup.unavailable",
+                    RetryGuidance::AfterRefresh,
+                    &target,
+                    trusted.request_scope,
+                ),
+            },
         },
     }
 }

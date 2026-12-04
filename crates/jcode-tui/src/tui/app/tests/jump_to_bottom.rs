@@ -10,7 +10,10 @@ fn jump_to_bottom_scrolled_up_app() -> (
     let (mut app, mut terminal) = create_scroll_test_app(100, 30, 0, 60);
     render_and_snap(&app, &mut terminal);
     app.scroll_up(20);
-    assert!(app.auto_scroll_paused, "scrolling up should pause auto-follow");
+    assert!(
+        app.auto_scroll_paused,
+        "scrolling up should pause auto-follow"
+    );
     let screen = render_and_snap(&app, &mut terminal);
     (app, terminal, screen)
 }
@@ -75,7 +78,10 @@ fn scroll_to_bottom_key_follows_chat_bottom_and_clears_bookmark() {
     app.handle_key(KeyCode::End, KeyModifiers::CONTROL).unwrap();
 
     assert_eq!(app.scroll_offset, 0, "Ctrl+End should jump to the bottom");
-    assert!(!app.auto_scroll_paused, "Ctrl+End should resume auto-follow");
+    assert!(
+        !app.auto_scroll_paused,
+        "Ctrl+End should resume auto-follow"
+    );
     assert_eq!(app.scroll_bookmark, None, "Ctrl+End clears the bookmark");
 }
 
@@ -107,6 +113,8 @@ fn clicking_jump_to_bottom_pill_jumps_to_bottom() {
     let (col, row) = find_on_screen(&screen, "Jump to bottom")
         .unwrap_or_else(|| panic!("pill not rendered:\n{screen}"));
 
+    app.mouse_scroll_target = Some(MouseScrollTarget::Chat);
+    app.mouse_scroll_queue = -9;
     app.handle_mouse_event(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: col + 3,
@@ -120,6 +128,20 @@ fn clicking_jump_to_bottom_pill_jumps_to_bottom() {
         app.copy_selection_anchor.is_none(),
         "a click on the pill must not start a text selection"
     );
+    assert_eq!(app.mouse_scroll_queue, 0);
+    for kind in [
+        MouseEventKind::Drag(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        app.handle_mouse_event(MouseEvent {
+            kind,
+            column: col,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+    }
+    assert!(!app.copy_selection_dragging);
+    assert!(app.copy_selection_pending_anchor.is_none());
 }
 
 #[test]
@@ -171,10 +193,7 @@ fn scroll_to_bottom_keybinding_is_read_from_config() {
     crate::config::Config::invalidate_cache();
 
     assert!(keys.is_to_bottom(KeyCode::Char('z'), KeyModifiers::ALT));
-    assert!(keys.is_to_bottom(
-        KeyCode::End,
-        KeyModifiers::CONTROL | KeyModifiers::SHIFT
-    ));
+    assert!(keys.is_to_bottom(KeyCode::End, KeyModifiers::CONTROL | KeyModifiers::SHIFT));
     assert!(
         !keys.is_to_bottom(KeyCode::End, KeyModifiers::CONTROL),
         "configured bindings replace the default"

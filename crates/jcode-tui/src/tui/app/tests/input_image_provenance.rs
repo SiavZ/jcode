@@ -23,12 +23,23 @@ fn image_provenance_prepared_context_command_keeps_pre_normalization_routing() {
     let prepared = super::input::take_prepared_input(&mut app);
     assert_eq!(prepared.routing_input(), "/context");
     assert_eq!(prepared.raw_input, "/context [image 1]");
-    assert_eq!(prepared.images, vec![("image/png".to_string(), png.clone())]);
+    assert_eq!(
+        prepared.images,
+        vec![("image/png".to_string(), png.clone())]
+    );
     app.is_remote = true;
     app.runtime_mode = super::AppRuntimeMode::RemoteClient;
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    rt.block_on(super::remote::submit_remote_slash_input(&mut app, &mut remote, prepared)).unwrap();
-    assert_eq!(app.display_messages().last().unwrap().title.as_deref(), Some("Context"));
+    rt.block_on(super::remote::submit_remote_slash_input(
+        &mut app,
+        &mut remote,
+        prepared,
+    ))
+    .unwrap();
+    assert_eq!(
+        app.display_messages().last().unwrap().title.as_deref(),
+        Some("Context")
+    );
     assert_eq!(app.pending_images, vec![("image/png".to_string(), png)]);
     assert!(!app.pending_turn);
     assert!(app.rate_limit_pending_message.is_none());
@@ -42,7 +53,11 @@ fn image_provenance_image_only_skill_sends_png_on_its_own_turn() {
     let mut app = create_test_app();
     app.session.working_dir = Some(temp.path().to_string_lossy().to_string());
     app.refresh_skills_snapshot();
-    assert!(app.current_skills_snapshot().get("provenance-skill").is_some());
+    assert!(
+        app.current_skills_snapshot()
+            .get("provenance-skill")
+            .is_some()
+    );
     super::input::insert_input_text(&mut app, "/provenance-skill ");
     let png = paste_selection_test_png(&mut app, 94);
     let before = app.session.messages.iter().filter(|message| !message.content.iter().any(|block| matches!(block, crate::message::ContentBlock::Text { text, .. } if text.trim_start().starts_with("<system-reminder>")))).count();
@@ -60,8 +75,15 @@ fn image_provenance_image_only_skill_sends_png_on_its_own_turn() {
     super::input::insert_input_text(&mut app, "later unrelated prompt");
     app.submit_input();
     assert_eq!(app.session.messages.iter().filter(|message| !message.content.iter().any(|block| matches!(block, crate::message::ContentBlock::Text { text, .. } if text.trim_start().starts_with("<system-reminder>")))).count(), before + 2);
-    assert!(app.session.messages.last().unwrap().content.iter().all(|block|
-        !matches!(block, crate::message::ContentBlock::Image { .. })));
+    assert!(
+        app.session
+            .messages
+            .last()
+            .unwrap()
+            .content
+            .iter()
+            .all(|block| !matches!(block, crate::message::ContentBlock::Image { .. }))
+    );
     app.is_processing = false;
     app.pending_turn = false;
     let before_bare = app.session.messages.iter().filter(|message| !message.content.iter().any(|block| matches!(block, crate::message::ContentBlock::Text { text, .. } if text.trim_start().starts_with("<system-reminder>")))).count();
@@ -74,34 +96,52 @@ fn image_provenance_image_only_skill_sends_png_on_its_own_turn() {
 #[test]
 fn image_provenance_repeated_multiline_paste_rebases_owned_marker() {
     for image_before in [false, true] {
-    for text in ["one\ntwo\nthree\nfour\nfive", "a\nb\nc\nd\ne", "é\nβ\n图\n🌈\n[image 1]"] {
-        let mut app = create_test_app();
-        let png = if image_before {
-            let png = paste_selection_test_png(&mut app, 95);
+        for text in [
+            "one\ntwo\nthree\nfour\nfive",
+            "a\nb\nc\nd\ne",
+            "é\nβ\n图\n🌈\n[image 1]",
+        ] {
+            let mut app = create_test_app();
+            let png = if image_before {
+                let png = paste_selection_test_png(&mut app, 95);
+                super::input::handle_text_paste(&mut app, text.to_string());
+                png
+            } else {
+                super::input::handle_text_paste(&mut app, text.to_string());
+                paste_selection_test_png(&mut app, 95)
+            };
             super::input::handle_text_paste(&mut app, text.to_string());
-            png
-        } else {
-            super::input::handle_text_paste(&mut app, text.to_string());
-            paste_selection_test_png(&mut app, 95)
-        };
-        super::input::handle_text_paste(&mut app, text.to_string());
-        let raw = if image_before { format!("[image 1]{text}") } else { format!("{text}[image 1]") };
-        assert_eq!(app.input, raw);
-        let prepared = super::input::take_prepared_input(&mut app);
-        assert_eq!(prepared.raw_input, raw);
-        assert_eq!(prepared.expanded, text, "owned marker leaked after paste expansion");
-        assert_eq!(prepared.images, vec![("image/png".to_string(), png.clone())]);
-        super::remote::restore_prepared_remote_input(&mut app, prepared);
-        app.submit_input();
-        let message = app.session.messages.last().unwrap();
-        let sent: String = message.content.iter().filter_map(|block| match block {
-            crate::message::ContentBlock::Text { text, .. } => Some(text.as_str()),
-            _ => None,
-        }).collect();
-        assert_eq!(sent, text);
-        assert!(message.content.iter().any(|block| matches!(block,
+            let raw = if image_before {
+                format!("[image 1]{text}")
+            } else {
+                format!("{text}[image 1]")
+            };
+            assert_eq!(app.input, raw);
+            let prepared = super::input::take_prepared_input(&mut app);
+            assert_eq!(prepared.raw_input, raw);
+            assert_eq!(
+                prepared.expanded, text,
+                "owned marker leaked after paste expansion"
+            );
+            assert_eq!(
+                prepared.images,
+                vec![("image/png".to_string(), png.clone())]
+            );
+            super::remote::restore_prepared_remote_input(&mut app, prepared);
+            app.submit_input();
+            let message = app.session.messages.last().unwrap();
+            let sent: String = message
+                .content
+                .iter()
+                .filter_map(|block| match block {
+                    crate::message::ContentBlock::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(sent, text);
+            assert!(message.content.iter().any(|block| matches!(block,
             crate::message::ContentBlock::Image { data, .. } if data == &png)));
-    }
+        }
     }
 }
 #[test]
@@ -118,9 +158,17 @@ fn image_provenance_collapsed_paste_fallback_retains_command_and_png() {
         app.runtime_mode = super::AppRuntimeMode::RemoteClient;
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         remote.mark_history_loaded();
-        rt.block_on(super::remote::submit_remote_slash_input(&mut app, &mut remote, prepared)).unwrap();
+        rt.block_on(super::remote::submit_remote_slash_input(
+            &mut app,
+            &mut remote,
+            prepared,
+        ))
+        .unwrap();
         assert_eq!(app.display_messages().last().unwrap().role, "error");
-        assert!(app.queued_messages.is_empty(), "collapsed command became a model prompt");
+        assert!(
+            app.queued_messages.is_empty(),
+            "collapsed command became a model prompt"
+        );
         assert_eq!(app.pending_images, vec![("image/png".into(), png)]);
     }
 }
@@ -132,19 +180,32 @@ fn image_provenance_remote_owned_prefix_does_not_activate_commands() {
     let skill_dir = temp.path().join(".jcode/skills/provenance-skill");
     std::fs::create_dir_all(&skill_dir).unwrap();
     std::fs::write(skill_dir.join("SKILL.md"), "---\nname: provenance-skill\ndescription: Marker routing fixture\n---\nKeep prompt text.\n").unwrap();
-    for text in ["!echo must-remain-prompt", "/help", "/model", "/provenance-skill prompt"] {
+    for text in [
+        "!echo must-remain-prompt",
+        "/help",
+        "/model",
+        "/provenance-skill prompt",
+    ] {
         let mut app = create_test_app();
         let png = paste_selection_test_png(&mut app, 85);
         app.session.working_dir = Some(temp.path().to_string_lossy().to_string());
         app.refresh_skills_snapshot();
-        assert!(app.current_skills_snapshot().get("provenance-skill").is_some());
+        assert!(
+            app.current_skills_snapshot()
+                .get("provenance-skill")
+                .is_some()
+        );
         app.is_remote = true;
         app.runtime_mode = super::AppRuntimeMode::RemoteClient;
         super::input::insert_input_text(&mut app, text);
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         remote.mark_history_loaded();
-        rt.block_on(app.handle_remote_key(KeyCode::Enter, KeyModifiers::empty(), &mut remote)).unwrap();
-        let pending = app.rate_limit_pending_message.as_ref().expect("must send a prompt, not run a command");
+        rt.block_on(app.handle_remote_key(KeyCode::Enter, KeyModifiers::empty(), &mut remote))
+            .unwrap();
+        let pending = app
+            .rate_limit_pending_message
+            .as_ref()
+            .expect("must send a prompt, not run a command");
         assert_eq!(pending.content, text);
         assert_eq!(pending.images, vec![("image/png".into(), png)]);
         assert!(app.help_scroll.is_none());
@@ -382,4 +443,141 @@ fn image_provenance_legacy_restore_does_not_claim_literal_marker() {
     next.handle_key(KeyCode::Delete, KeyModifiers::empty())
         .unwrap();
     assert_eq!(next.pending_images, vec![("image/png".into(), png)]);
+}
+
+#[test]
+fn retained_search_reload_and_incoming_image_keep_the_complete_draft() {
+    with_temp_jcode_home(|| {
+        let mut app = create_test_app();
+        app.record_prompt_history("old recalled prompt");
+        super::input::handle_text_paste(&mut app, "first\none\ntwo\nthree\nfour".into());
+        super::input_images::attach_image(&mut app, "image/png".into(), "original".into());
+        let original = app.input_draft_snapshot();
+        app.open_prompt_history_search();
+        app.handle_prompt_history_search_key(KeyCode::Char('o'), KeyModifiers::NONE);
+        assert!(app.pending_images.is_empty());
+        app.save_input_for_reload("retained-search-draft");
+        let restored = App::restore_input_for_reload("retained-search-draft").unwrap();
+        let mut next = create_test_app();
+        next.apply_restored_reload_input(restored);
+        assert_eq!(next.input_draft_snapshot(), original);
+        super::input_images::attach_image(&mut app, "image/png".into(), "incoming".into());
+        assert!(app.prompt_history_search.is_none());
+        assert_eq!(app.pending_images.len(), 2);
+        assert_eq!(app.pending_images[0].1, "original");
+        assert!(app.input.contains("[image 2]"));
+        assert_eq!(app.pasted_contents.as_slice(), original.4.as_slice());
+    });
+}
+
+#[test]
+fn retained_literal_paste_labels_never_capture_a_saved_payload() {
+    let mut app = create_test_app();
+    let body = "first\none\ntwo\nthree\nfour";
+    super::input::handle_text_paste(&mut app, body.into());
+    let label = app.input.clone();
+    super::input::insert_input_text(&mut app, &label);
+    assert_eq!(
+        super::input::expand_paste_placeholders(&app, &app.input),
+        format!("{body}{label}")
+    );
+    assert!(app.pasted_contents.is_empty());
+    app.undo_input_change();
+    assert_eq!(
+        super::input::expand_paste_placeholders(&app, &app.input),
+        body
+    );
+}
+
+#[test]
+fn retained_clipboard_cut_and_quit_clear_release_the_complete_draft() {
+    let mut app = create_test_app();
+    super::input::handle_text_paste(&mut app, "one\ntwo\nthree\nfour\nfive".into());
+    super::input_images::attach_image(&mut app, "image/png".into(), "payload".into());
+    let original = app.input_draft_snapshot();
+    assert!(super::input::cut_input_line_to_clipboard_with(
+        &mut app,
+        |_| true
+    ));
+    assert!(
+        app.input.is_empty() && app.pending_images.is_empty() && app.pasted_contents.is_empty()
+    );
+    app.undo_input_change();
+    assert_eq!(app.input_draft_snapshot(), original);
+    super::input::clear_draft_or_request_quit(&mut app);
+    assert!(
+        app.input.is_empty() && app.pending_images.is_empty() && app.pasted_contents.is_empty()
+    );
+    app.undo_input_change();
+    assert_eq!(app.input_draft_snapshot(), original);
+}
+
+#[test]
+fn test_remote_quota_window_reset_reaches_the_countdown() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let now = chrono::Utc::now();
+    for (reset, expected_wait) in [
+        (
+            Some((now + chrono::Duration::hours(1)).to_rfc3339()),
+            Some(3615),
+        ),
+        (
+            Some((now + chrono::Duration::days(1)).to_rfc3339()),
+            Some(86400),
+        ),
+        (Some((now + chrono::Duration::days(2)).to_rfc3339()), None),
+        (Some("tomorrow".to_string()), None),
+        (None, None),
+    ] {
+        let mut app = create_test_app();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.rate_limit_pending_message = Some(PendingRemoteMessage {
+            jarvis_voice: false,
+            content: "held prompt".to_string(),
+            images: vec![],
+            is_system: false,
+            system_reminder: None,
+            auto_retry: false,
+            retry_attempts: 0,
+            retry_at: None,
+            overload_attempts: 0,
+        });
+        app.is_processing = true;
+        app.status = ProcessingStatus::Streaming;
+        app.current_message_id = Some(9);
+        let body = serde_json::json!({
+            "error": "Request limit exceeded (1500 per 5 hours)",
+            "type": "insufficient_quota",
+            "resets_at": reset,
+        });
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                id: 9,
+                message: format!("status: 402 Payment Required response: {body}"),
+                // A short hint must not turn a permanent billing failure into a hold.
+                retry_after_secs: Some(3),
+                server_resumes: false,
+            },
+            &mut remote,
+        );
+        assert!(!app.is_processing);
+        match expected_wait {
+            Some(seconds) => {
+                let wait = app
+                    .rate_limit_reset
+                    .expect("window quota should start a countdown")
+                    .saturating_duration_since(Instant::now())
+                    .as_secs();
+                assert!((seconds - 5..=seconds).contains(&wait), "{reset:?}: {wait}");
+                let pending = app
+                    .rate_limit_pending_message
+                    .as_ref()
+                    .expect("held prompt");
+                assert_eq!(pending.content, "held prompt");
+                assert_eq!(pending.retry_attempts, 1);
+            }
+            None => assert!(app.rate_limit_reset.is_none(), "{reset:?}"),
+        }
+    }
 }

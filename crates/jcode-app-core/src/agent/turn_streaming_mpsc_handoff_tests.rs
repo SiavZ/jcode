@@ -291,11 +291,12 @@ async fn handoff_keeps_the_calls_own_delivery_flags() {
     assert!(status.notify);
     assert!(!status.wake, "explicit wake:false survives the handoff");
     assert_eq!(
-        handoff_delivery("bash", &serde_json::json!({})),
+        handoff_delivery("handoff-test", "bash", &serde_json::json!({})),
         (true, true)
     );
     assert_eq!(
         handoff_delivery(
+            "handoff-test",
             "remote_exec",
             &serde_json::json!({"notify": false, "wake": null})
         ),
@@ -304,6 +305,7 @@ async fn handoff_keeps_the_calls_own_delivery_flags() {
     // communicate's `wake` targets another agent, not this task's delivery.
     assert_eq!(
         handoff_delivery(
+            "handoff-test",
             "communicate",
             &serde_json::json!({"notify": false, "wake": false})
         ),
@@ -377,3 +379,7 @@ async fn handed_off_shell_alias_records_a_nonzero_exit_as_failed() {
         assert_eq!(finished.task.exit_code, Some(7), "{alias}");
     }
 }
+
+#[cfg(unix)]
+#[path = "tool_handoff_contract_tests.rs"]
+mod contracts;

@@ -152,7 +152,12 @@ impl CapturedSkillPreparation {
         let bytes = serde_json::to_vec(&(&self.descriptor, &supported_capabilities))
             .map_err(|_| "cannot encode skill snapshot")?;
         let hash = Sha256::digest(bytes);
-        let revision = u64::from_be_bytes(hash[..8].try_into().expect("SHA256 prefix")).max(1);
+        let revision = u64::from_be_bytes(
+            hash[..8]
+                .try_into()
+                .map_err(|_| "invalid skill snapshot hash")?,
+        )
+        .max(1);
         let snapshot = ExtensionSnapshot {
             revision,
             contributions: vec![self.descriptor.clone()],

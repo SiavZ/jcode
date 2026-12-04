@@ -31,6 +31,8 @@ mod ask_tests;
 mod mcp;
 #[path = "dialog_plugin.rs"]
 mod plugin;
+#[path = "dialog_rendering.rs"]
+mod rendering;
 #[path = "dialog_tasks.rs"]
 mod tasks;
 #[cfg(test)]
@@ -42,6 +44,7 @@ use mcp::{
     tone_prefix,
 };
 pub use tasks::{ShellTask, TAIL_LINES, TaskTarget, TasksSnapshot, read_output_tail, task_pill};
+pub(crate) use tasks::{open_task_file, single_line};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Route {
@@ -128,6 +131,7 @@ struct View {
     /// Styled tags after the title (a tool's `[read-only]` …).
     title_tags: Vec<Span<'static>>,
     body: Vec<String>,
+    body_scroll: usize,
     items: Vec<Item>,
     notes: Vec<String>,
     empty: String,
@@ -156,6 +160,7 @@ impl View {
             inline_info: Vec::new(),
             title_tags: Vec::new(),
             body: Vec::new(),
+            body_scroll: 0,
             items: Vec::new(),
             notes: Vec::new(),
             empty: String::new(),
@@ -766,49 +771,6 @@ impl Dialog {
 
     /// Claude Code's layout: a `▔` rule in the accent color, then the
     /// title, subtitle, content and an italic key guide, indented 3 columns.
-    pub fn render(&self, frame: &mut Frame, area: Rect) {
-        let live = self.live_plugin_view();
-        let Some(view) = live.as_ref().or_else(|| self.stack.last()) else {
-            return;
-        };
-        if area.height < 3 || area.width < 8 {
-            return;
-        }
-        let rule = Line::from(Span::styled(
-            "▔".repeat(usize::from(area.width)),
-            Style::default().fg(accent_color()),
-        ));
-        let width = usize::from(area.width.saturating_sub(4)).max(10);
-        // Rows never wrap: anything wider than the pane ends in an ellipsis.
-        let fit = |line: Line<'static>| {
-            jcode_tui_render::truncate_line_with_ellipsis_to_width(
-                &indent(line, 3),
-                usize::from(area.width),
-            )
-        };
-        let hint = self.hint(view);
-        // Rows left for the body once the rule and the guide are drawn.
-        let chrome = if hint.is_some() { 3 } else { 1 };
-        let budget = usize::from(area.height).saturating_sub(chrome);
-        let mut lines = vec![rule];
-        lines.extend(
-            self.body_lines(view, width, budget)
-                .into_iter()
-                .take(budget)
-                .map(fit),
-        );
-        if let Some(hint) = hint {
-            lines.push(Line::from(""));
-            lines.push(fit(Line::from(Span::styled(
-                hint,
-                Style::default()
-                    .fg(dim_color())
-                    .add_modifier(Modifier::ITALIC),
-            ))));
-        }
-        frame.render_widget(Clear, area);
-        frame.render_widget(Paragraph::new(lines), area);
-    }
 
     /// Claude Code's key guides, per view. `/skills` has none: its hints
     /// are in the subtitle.
@@ -987,7 +949,7 @@ impl Dialog {
                 ),
             ]));
         }
-        for paragraph in &view.body {
+        for paragraph in view.body.iter().skip(view.body_scroll) {
             if let Some(heading) = paragraph.strip_prefix("## ") {
                 if !detail.is_empty() {
                     detail.push(Line::from(""));

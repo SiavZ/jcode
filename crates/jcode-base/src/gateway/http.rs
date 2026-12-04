@@ -44,9 +44,18 @@ pub(super) async fn handle_http(
         .lines()
         .find_map(|line| {
             let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("content-length")
-                .then(|| value.trim().parse::<usize>().ok())
-                .flatten()
+            if !name.eq_ignore_ascii_case("content-length") {
+                return None;
+            }
+            match value.trim().parse::<usize>() {
+                Ok(length) => Some(length),
+                Err(error) => {
+                    crate::logging::debug(&format!(
+                        "gateway: invalid HTTP content length: {error}"
+                    ));
+                    None
+                }
+            }
         })
         .unwrap_or(0);
     anyhow::ensure!(length <= 1024 * 1024, "HTTP body too large");

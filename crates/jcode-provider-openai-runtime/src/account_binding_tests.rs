@@ -243,6 +243,7 @@ async fn legacy_email_workspace_pin_is_unique_or_fails_closed() {
 
 fn save_account(label: &str, token: &str, refresh: &str, identity: &str) -> String {
     jcode_base::auth::codex::upsert_account(jcode_base::auth::codex::OpenAiAccount {
+        record_id: None,
         label: label.into(),
         access_token: token.into(),
         refresh_token: refresh.into(),

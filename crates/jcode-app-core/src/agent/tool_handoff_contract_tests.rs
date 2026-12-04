@@ -1,0 +1,275 @@
+//! Purpose: Verify shell deadlines, SDK aliases, and cancellation preserve one outer task owner.
+use super::*;
+#[tokio::test]
+async fn custom_sdk_shell_names_keep_default_completion_delivery() {
+    let _env = crate::storage::lock_test_env();
+    struct Cleanup(String);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            crate::tool::sdk::remove_session(&self.0);
+        }
+    }
+    for (index, (custom, called)) in [
+        ("shell", "shell"),
+        ("Bash", "functions.Bash"),
+        ("bash", "shell"),
+        ("bash", "functions.bash"),
+        ("remote_exec", "remote_exec"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let session = format!("sdk-handoff-delivery-{index}");
+        let _cleanup = Cleanup(session.clone());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        crate::tool::sdk::configure(
+            &session,
+            "handoff-owner",
+            crate::protocol::SessionToolConfig {
+                custom: vec![crate::protocol::SessionToolDefinition {
+                    name: custom.into(),
+                    description: "Custom SDK callback".into(),
+                    parameters: serde_json::json!({"type":"object"}),
+                }],
+                ..Default::default()
+            },
+            tx,
+        )
+        .unwrap();
+        let ctx = ToolContext {
+            session_id: session,
+            message_id: "message".into(),
+            tool_call_id: "sdk-delivery".into(),
+            working_dir: None,
+            stdin_request_tx: None,
+            graceful_shutdown_signal: None,
+            execution_mode: ToolExecutionMode::Direct,
+        };
+        let output = execute_with_background_budget(
+            Registry::empty(),
+            called.into(),
+            serde_json::json!({"notify":false,"wake":false}),
+            ctx,
+            Duration::from_millis(10),
+        )
+        .await
+        .unwrap();
+        assert!(rx.try_recv().is_ok(), "the custom callback must execute");
+        let id = output
+            .output
+            .split("task_id: ")
+            .nth(1)
+            .unwrap()
+            .split(')')
+            .next()
+            .unwrap();
+        let status = crate::background::global().status(id).await.unwrap();
+        assert!(status.notify && status.wake, "{called} overrides {custom}");
+        crate::background::global().cancel(id).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn cancelling_outer_owned_detached_bash_stops_the_actual_command() {
+    check_cancelled_shell(true).await;
+}
+
+#[tokio::test]
+async fn cancelling_outer_owned_piped_bash_stops_the_actual_command() {
+    check_cancelled_shell(false).await;
+}
+
+async fn check_cancelled_shell(detached: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let started = directory.path().join("started");
+    let release = directory.path().join("release");
+    let changed = directory.path().join("changed-after-cancel");
+    let session = format!(
+        "cancel-detached-{}",
+        directory.path().file_name().unwrap().to_string_lossy()
+    );
+    let registry = Registry::new(Arc::new(NoRequestProvider)).await;
+    let ctx = ToolContext {
+        session_id: session.clone(),
+        message_id: "message".into(),
+        tool_call_id: "cancel-detached".into(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: detached.then(InterruptSignal::new),
+        execution_mode: if detached {
+            ToolExecutionMode::AgentTurn
+        } else {
+            ToolExecutionMode::Direct
+        },
+    };
+    let output = execute_with_background_budget(registry, "bash".into(), serde_json::json!({
+        "command": format!("printf '%s' \"$$\" > '{}'; while [ ! -f '{}' ]; do sleep 0.02; done; printf late > '{}'",
+            started.display(), release.display(), changed.display()),
+        "timeout": 80,
+    }), ctx, Duration::from_millis(20)).await.unwrap();
+    let id = output
+        .output
+        .split("task_id: ")
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("detached shell reaches its real command");
+    let pid: u32 = std::fs::read_to_string(&started).unwrap().parse().unwrap();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        crate::background::global()
+            .list()
+            .await
+            .iter()
+            .filter(|task| task.session_id == session)
+            .count(),
+        1
+    );
+    assert!(crate::background::global().cancel(id).await.unwrap());
+    let stopped = tokio::time::timeout(Duration::from_secs(2), async {
+        while crate::platform::is_process_running(pid) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .is_ok();
+    // Always stop the owned fixture when exercising the original broken code.
+    if !stopped {
+        let _ = unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        let _ = crate::platform::try_reap_child_process(pid);
+    }
+    std::fs::write(&release, "ready").unwrap();
+    assert!(
+        stopped,
+        "bg cancel returned while its shell was still running"
+    );
+    assert!(
+        !changed.exists(),
+        "a cancelled command must not keep changing files"
+    );
+    assert_eq!(
+        crate::background::global().status(id).await.unwrap().status,
+        crate::bus::BackgroundTaskStatus::Failed
+    );
+}
+
+#[tokio::test]
+async fn explicit_shell_timeout_hands_off_with_zero_outer_budget() {
+    check_explicit_timeout("bash", false).await;
+}
+
+#[tokio::test]
+async fn explicit_detached_timeout_hands_off_with_zero_outer_budget() {
+    check_explicit_timeout("bash", true).await;
+}
+
+#[tokio::test]
+async fn nested_batch_shell_timeout_hands_off_its_outer_call() {
+    check_explicit_timeout("batch", false).await;
+}
+
+async fn check_explicit_timeout(name: &str, detached: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let release = directory.path().join("release");
+    let session = format!(
+        "explicit-timeout-{name}-{}",
+        directory.path().file_name().unwrap().to_string_lossy()
+    );
+    let registry = Registry::new(Arc::new(NoRequestProvider)).await;
+    let ctx = ToolContext {
+        session_id: session.clone(),
+        message_id: "message".into(),
+        tool_call_id: "explicit-timeout".into(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: detached.then(InterruptSignal::new),
+        execution_mode: if detached {
+            ToolExecutionMode::AgentTurn
+        } else {
+            ToolExecutionMode::Direct
+        },
+    };
+    let shell = serde_json::json!({
+        "command": format!("while [ ! -f '{}' ]; do sleep 0.02; done; printf explicit-timeout-result", release.display()),
+        "timeout": 20,
+    });
+    let input = match name {
+        "batch" => serde_json::json!({"tool_calls":[{"tool":"bash","parameters":shell}]}),
+        "codemode" => serde_json::json!({"code":format!("return await tools.bash({shell});")}),
+        _ => shell,
+    };
+    let call = execute_with_background_budget(registry, name.into(), input, ctx, Duration::ZERO);
+    tokio::pin!(call);
+    let handoff = tokio::time::timeout(Duration::from_secs(2), &mut call).await;
+    // Release the subprocess even when the old executor ignores its deadline.
+    tokio::fs::write(&release, "ready").await.unwrap();
+    if handoff.is_err() {
+        let _ = (&mut call).await;
+    }
+    let output = handoff
+        .expect("explicit shell deadline ignored when outer budget is zero")
+        .unwrap()
+        .output;
+    let id = output
+        .split("task_id: ")
+        .nth(1)
+        .expect("outer executor owns the timeout handoff")
+        .split(')')
+        .next()
+        .unwrap();
+    let done = crate::background::global()
+        .wait(id, Duration::from_secs(10), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        done.task.status,
+        crate::bus::BackgroundTaskStatus::Completed
+    );
+    assert!(
+        crate::background::global()
+            .output(id)
+            .await
+            .unwrap()
+            .contains("explicit-timeout-result")
+    );
+    assert_eq!(
+        crate::background::global()
+            .list()
+            .await
+            .iter()
+            .filter(|task| task.session_id == session)
+            .count(),
+        1
+    );
+}
+
+struct NoRequestProvider;
+
+#[async_trait::async_trait]
+impl Provider for NoRequestProvider {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[crate::message::ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<crate::provider::EventStream> {
+        anyhow::bail!("shell handoff must not send a provider request")
+    }
+
+    fn name(&self) -> &str {
+        "shell-test"
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(Self)
+    }
+}

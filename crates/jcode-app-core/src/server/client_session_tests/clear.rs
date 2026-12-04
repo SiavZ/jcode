@@ -20,7 +20,7 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
     let session_env = HashMap::from([("CLEAR_SESSION_SECRET".into(), "test-only".into())]);
     crate::session_env::set_session_env(old_session_id, session_env.clone())?;
     let provider: Arc<dyn Provider> = Arc::new(MockProvider);
-    let registry = Registry::new(provider.clone()).await;
+    let mut registry = Registry::new(provider.clone()).await;
     let mcp = Arc::new(RwLock::new(crate::mcp::McpManager::with_shared_pool(
         Arc::new(crate::mcp::SharedMcpPool::new(Default::default())),
         old_session_id.to_string(),
@@ -144,7 +144,10 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
             "conn_clear",
             &agent,
             &provider,
-            &registry,
+            &mut registry,
+            &Arc::new(crate::mcp::SharedMcpPool::new(
+                crate::mcp::McpConfig::default(),
+            )),
             &sessions,
             &shutdown_signals,
             &soft_interrupt_queues,
@@ -195,7 +198,10 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
         "conn_clear",
         &agent,
         &provider,
-        &registry,
+        &mut registry,
+        &Arc::new(crate::mcp::SharedMcpPool::new(
+            crate::mcp::McpConfig::default(),
+        )),
         &sessions,
         &shutdown_signals,
         &soft_interrupt_queues,

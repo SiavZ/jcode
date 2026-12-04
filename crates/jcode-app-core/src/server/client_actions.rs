@@ -864,10 +864,13 @@ pub(super) async fn handle_split(
     // Splitting must remain available during a streaming turn. Never await the
     // Agent lock: busy sessions can still fork their last persisted snapshot.
     let result = {
-        let idle_agent = agent.try_lock().ok();
+        let idle_agent = agent.try_lock();
         clone_split_session_with_feedback(
             client_session_id,
-            idle_agent.as_ref().map(|agent| agent.session_for_split()),
+            match &idle_agent {
+                Ok(agent) => Some(agent.session_for_split()),
+                Err(_) => None,
+            },
             feedback_role,
         )
     };
@@ -1035,144 +1038,9 @@ mod metadata_tests;
 #[path = "client_actions_tests.rs"]
 mod tests;
 
-/// Continue every live, idle session that would auto-resume on a reload.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "resuming live sessions needs session, swarm membership, and status event state"
-)]
-pub(super) async fn handle_resume_all_sessions(
-    id: u64,
-    sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    event_history: &Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    event_counter: &Arc<std::sync::atomic::AtomicU64>,
-    swarm_event_tx: &broadcast::Sender<SwarmEvent>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-    swarm_state: Option<&SwarmState>,
-) {
-    // Headless workers own a server Agent, not a live client attachment.
-    let live_session_ids: Vec<String> = {
-        let members = swarm_members.read().await;
-        members
-            .iter()
-            .filter(|(_, member)| super::live_turn::member_accepts_automatic_turn(member))
-            .map(|(session_id, _)| session_id.clone())
-            .collect()
-    };
-
-    let mut resumed_sessions: Vec<String> = Vec::new();
-    let mut skipped = 0usize;
-
-    for session_id in live_session_ids {
-        // Only act on idle sessions; a busy session is already making progress.
-        // The shared reservation rechecks status and pending provider waits.
-        let Some(agent_guard) =
-            super::live_turn::idle_live_agent(&session_id, sessions, swarm_members).await
-        else {
-            skipped += 1;
-            continue;
-        };
-
-        if !super::live_turn::live_session_owes_continuation(&agent_guard) {
-            drop(agent_guard);
-            skipped += 1;
-            continue;
-        }
-
-        let publication = super::swarm::begin_turn_publication(&session_id).await;
-        let reminder = match super::reload_recovery::pending_directive_for_session(&session_id) {
-            Ok(Some(directive)) => directive.continuation_message,
-            _ => crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message(),
-        };
-        let display_name = agent_guard
-            .session_short_name()
-            .map(str::to_string)
-            .unwrap_or_else(|| session_id[..8.min(session_id.len())].to_string());
-
-        let mut swarm = super::live_turn::LiveTurnSwarmContext::new(
-            swarm_members,
-            swarms_by_id,
-            event_history,
-            event_counter,
-            swarm_event_tx,
-        );
-        if let Some(state) = swarm_state {
-            swarm.recovery_swarm = Some(state.clone());
-            swarm.recovered_assignment =
-                super::recovered_assignment::RecoveredAssignment::capture(&session_id, state).await;
-        }
-        if !swarm_members
-            .read()
-            .await
-            .get(&session_id)
-            .is_some_and(super::live_turn::member_accepts_automatic_turn)
-        {
-            skipped += 1;
-            continue;
-        }
-        // Keep the recovery intent pending until the turn actually starts, so a
-        // rejected launch leaves it for the next recovery attempt.
-        if !super::live_turn::spawn_tracked_live_turn_with_publication(
-            &session_id,
-            agent_guard,
-            super::live_turn::LiveTurnInput {
-                message: String::new(),
-                images: Vec::new(),
-                system_reminder: Some(reminder.clone()),
-                display_role: None,
-                status_detail: Some("resuming interrupted session".to_string()),
-            },
-            swarm,
-            publication,
-        )
-        .await
-        {
-            skipped += 1;
-            continue;
-        }
-        // Best-effort: record that the durable recovery intent was delivered.
-        if let Err(error) = super::reload_recovery::mark_delivered_if_matching_continuation(
-            &session_id,
-            &reminder,
-            "resume_all_sessions",
-        ) {
-            crate::logging::warn(&format!(
-                "resume_all_sessions: failed to mark recovery intent delivered for {}: {}",
-                session_id, error
-            ));
-        }
-
-        resumed_sessions.push(display_name);
-    }
-
-    let resumed = resumed_sessions.len();
-    let message = if resumed == 0 {
-        "No interrupted sessions to resume. All live sessions are idle or already complete."
-            .to_string()
-    } else if resumed == 1 {
-        format!("Resuming 1 interrupted session: {}.", resumed_sessions[0])
-    } else {
-        format!(
-            "Resuming {} interrupted sessions: {}.",
-            resumed,
-            resumed_sessions.join(", ")
-        )
-    };
-
-    crate::logging::info(&format!(
-        "resume_all_sessions: resumed={} skipped={} sessions={:?}",
-        resumed, skipped, resumed_sessions
-    ));
-
-    let _ = client_event_tx.send(ServerEvent::ResumeAllResult {
-        id,
-        resumed,
-        skipped,
-        resumed_sessions,
-        message,
-    });
-}
+#[path = "client_resume_all.rs"]
+mod resume_all;
+pub(super) use resume_all::handle_resume_all_sessions;
 
 static COMPACT_CAPABILITIES: std::sync::LazyLock<[String; 1]> =
     std::sync::LazyLock::new(|| [crate::session_commands::COMPACT_CAPABILITY.to_owned()]);

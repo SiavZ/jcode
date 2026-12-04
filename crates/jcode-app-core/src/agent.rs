@@ -16,6 +16,7 @@ mod prompting;
 mod provider;
 mod response_recovery;
 mod runtime_recovery;
+mod startup_accounts;
 mod status;
 mod streaming;
 #[cfg(test)]
@@ -143,6 +144,7 @@ struct RewindUndoSnapshot {
 
 pub struct Agent {
     turn_ownership: turn_ownership::TurnOwnership,
+    restored_default_model: Option<String>,
     provider: Arc<dyn Provider>,
     registry: Registry,
     skills: Arc<SkillRegistry>,
@@ -282,6 +284,14 @@ pub struct Agent {
 }
 
 impl Agent {
+    pub(crate) fn restored_default_model(&self) -> Option<&str> {
+        self.restored_default_model.as_deref()
+    }
+
+    pub fn user_choice_revision(&self) -> u64 {
+        self.turn_ownership.observer().user_choice_revision()
+    }
+
     pub(crate) fn server_turn_observer(&self) -> TurnObserver {
         self.turn_ownership.observer()
     }
@@ -378,6 +388,7 @@ impl Agent {
         );
         let mut agent = Self {
             turn_ownership: Default::default(),
+            restored_default_model: None,
             provider,
             registry,
             skills,
@@ -1190,9 +1201,9 @@ impl Agent {
     /// Fire a session lifecycle observer hook (`session_start`/`session_end`).
     /// No-op when the hook is not configured.
     pub(crate) fn fire_session_lifecycle_hook(&self, event_name: &'static str, source: &str) {
-        if !crate::hooks::hook_configured_for_dir(event_name, self.working_dir()) {
+        let Some(hooks) = crate::hooks::prepare_hooks(event_name, self.working_dir()) else {
             return;
-        }
+        };
         let mut event = crate::hooks::HookEvent::new(event_name)
             .session_id(self.session.id.clone())
             .field("SOURCE", source)
@@ -1200,7 +1211,7 @@ impl Agent {
         if let Some(cwd) = self.working_dir() {
             event = event.cwd(cwd);
         }
-        crate::hooks::dispatch_observer(event);
+        hooks.dispatch_observer(event);
     }
 
     pub fn mark_crashed(&mut self, message: Option<String>) {

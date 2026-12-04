@@ -652,7 +652,8 @@ jobs:
             'test_command_palette_suppressed_while_api_key_prompt_pending',
             'test_ctrl_c_with_active_copy_selection_copies_instead_of_quitting',
             'test_ctrl_c_in_copy_mode_without_selection_still_falls_through',
-            'windows_edit_and_rewind_preserve_a_protected_file_dacl'
+            'windows_edit_and_rewind_preserve_a_protected_file_dacl',
+            'hardlinks_preserve_edit_behavior_but_disable_restore'
           )
 
           foreach ($testName in $tests) {

@@ -97,6 +97,15 @@ impl BuildManifest {
         }
     }
 
+    pub(crate) fn load_for_pruning() -> Result<Self> {
+        // A recovered backup can omit a newer rollback target from the primary.
+        match std::fs::read(manifest_path()?) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Save manifest to disk
     pub fn save(&self) -> Result<()> {
         let _store_lock = acquire_build_store_lock()?;

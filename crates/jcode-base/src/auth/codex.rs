@@ -18,6 +18,8 @@ pub struct CodexCredentials {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenAiAccount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
     pub label: String,
     pub access_token: String,
     pub refresh_token: String,
@@ -59,7 +61,9 @@ const ACCOUNT_LABEL_PREFIX: &str = "openai";
 
 #[path = "codex_refresh_cas.rs"]
 mod refresh_cas;
-pub(super) use refresh_cas::{capture_refresh_account, commit_refresh_account};
+pub(super) use refresh_cas::{
+    capture_refresh_account, capture_refresh_pin, commit_refresh_account,
+};
 
 /// Set the runtime override for the active account label.
 /// This allows `/accounts switch <label>` to take effect without rewriting the file.
@@ -178,7 +182,15 @@ fn load_auth_file_unlocked() -> Result<JcodeOpenAiAuthFile> {
         JcodeOpenAiAuthFile::default()
     };
 
-    if relabel_accounts(&mut auth) {
+    let mut migrated = false;
+    for account in &mut auth.openai_accounts {
+        if account.record_id.is_none() {
+            account.record_id = Some(uuid::Uuid::new_v4().to_string());
+            migrated = true;
+        }
+    }
+    let relabeled = relabel_accounts(&mut auth);
+    if migrated || relabeled {
         crate::logging::info(
             "Renaming OpenAI accounts to animal labels (openai-otter, openai-fox, ...)",
         );
@@ -195,10 +207,15 @@ pub fn save_auth_file(auth: &JcodeOpenAiAuthFile) -> Result<()> {
 
 fn save_auth_file_unlocked(auth: &JcodeOpenAiAuthFile) -> Result<()> {
     let auth_path = jcode_auth_path()?;
-    let clean = JcodeOpenAiAuthFile {
+    let mut clean = JcodeOpenAiAuthFile {
         openai_accounts: auth.openai_accounts.clone(),
         active_openai_account: auth.active_openai_account.clone(),
     };
+    for account in &mut clean.openai_accounts {
+        if account.record_id.is_none() {
+            account.record_id = Some(uuid::Uuid::new_v4().to_string());
+        }
+    }
 
     crate::storage::write_json_secret(&auth_path, &clean)?;
     Ok(())
@@ -271,8 +288,21 @@ pub fn upsert_account(account: OpenAiAccount) -> Result<String> {
     upsert_account_unlocked(account)
 }
 
-fn upsert_account_unlocked(account: OpenAiAccount) -> Result<String> {
+fn upsert_account_unlocked(mut account: OpenAiAccount) -> Result<String> {
     let mut auth = load_auth_file_unlocked()?;
+    account.record_id = auth
+        .openai_accounts
+        .iter()
+        .find(|stored| {
+            stored.label == account.label
+                && ((!account.refresh_token.is_empty()
+                    && stored.refresh_token == account.refresh_token)
+                    || (account.refresh_token.is_empty()
+                        && !account.access_token.is_empty()
+                        && stored.access_token == account.access_token))
+        })
+        .and_then(|stored| stored.record_id.clone())
+        .or_else(|| Some(uuid::Uuid::new_v4().to_string()));
     let label = crate::auth::account_store::upsert_account(
         ACCOUNT_LABEL_PREFIX,
         &mut auth.openai_accounts,
@@ -462,6 +492,7 @@ fn replace_saved_login(
         );
     }
     replacement.label = label.to_string();
+    replacement.record_id = Some(uuid::Uuid::new_v4().to_string());
     auth.openai_accounts[index] = replacement;
     Ok(())
 }
@@ -573,7 +604,8 @@ fn resolve_pin_in(pin: &crate::auth::AccountPin, auth: &JcodeOpenAiAuthFile) -> 
     // Older sessions stored email-only pins. Migrate only when the email names
     // exactly one saved account, never use the positional label to guess a
     // workspace when multiple subscriptions share that email.
-    if let Some(identity) = pin.identity.as_deref()
+    if pin.record_id.is_none()
+        && let Some(identity) = pin.identity.as_deref()
         && identity.contains('@')
         && !identity.starts_with("id:")
         && !identity.starts_with("rt:")
@@ -593,6 +625,7 @@ fn resolve_pin_in(pin: &crate::auth::AccountPin, auth: &JcodeOpenAiAuthFile) -> 
         &auth.openai_accounts,
         |account| account.label.as_str(),
         account_identity,
+        |account| account.record_id.as_deref(),
     )
 }
 
@@ -621,6 +654,7 @@ pub fn pin_for_label(label: &str) -> Result<crate::auth::AccountPin> {
         &auth.openai_accounts,
         |account| account.label.as_str(),
         account_identity,
+        |account| account.record_id.as_deref(),
         "No OpenAI account with label '{}' found",
     )
 }
@@ -823,6 +857,7 @@ fn account_from_credentials(
     email: Option<String>,
 ) -> OpenAiAccount {
     OpenAiAccount {
+        record_id: None,
         label: label.to_string(),
         access_token: credentials.access_token.clone(),
         refresh_token: credentials.refresh_token.clone(),

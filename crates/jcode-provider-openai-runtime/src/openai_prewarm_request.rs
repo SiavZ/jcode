@@ -2,11 +2,6 @@ use super::*;
 
 impl OpenAIProvider {
     pub(super) async fn prewarm_request(&self, tools: &[ToolDefinition], system: &str) {
-        if self.oauth_account_label().is_some_and(|label| {
-            jcode_base::auth::codex::load_credentials_for_account(&label).is_err()
-        }) {
-            return;
-        }
         if self.is_browser_only()
             || is_chatgpt_web_model(&self.model())
             || std::env::var("JCODE_OPENAI_PREWARM").is_ok_and(|value| {
@@ -18,6 +13,20 @@ impl OpenAIProvider {
         {
             return;
         }
+        {
+            let (Ok(mode), Ok(mut cached)) = (
+                self.credential_mode.try_read(),
+                self.credentials.try_write(),
+            ) else {
+                return;
+            };
+            if super::openai_stream_runtime::sync_locked(*mode, &self.account_pin, &mut cached)
+                .is_err()
+            {
+                return;
+            }
+        }
+        self.reload_cached_reasoning_efforts();
         let mode = self
             .transport_mode
             .try_read()

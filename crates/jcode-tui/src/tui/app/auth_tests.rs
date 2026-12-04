@@ -42,7 +42,10 @@ fn claude_code_choice_offers_host_command_when_terminal_cannot_open() {
     use super::PendingLogin;
     let mut app = crate::tui::app::tests::create_test_app();
     app.handle_login_input(PendingLogin::ClaudeMethodChoice, "2".into());
-    assert!(app.pending_login.is_none());
+    assert!(matches!(
+        app.pending_login,
+        Some(PendingLogin::ClaudeCli { .. })
+    ));
     let message = &app.display_messages().last().unwrap().content;
     assert!(message.contains("jcode login --provider claude --claude-code"));
     assert!(
@@ -321,8 +324,8 @@ fn claude_login_defaults_to_claude_code_cli_and_enter_picks_default() {
     app.pending_login = None;
     app.handle_login_input(PendingLogin::ClaudeMethodChoice, String::new());
     assert!(
-        app.pending_login.is_none(),
-        "Enter must start the default method"
+        matches!(app.pending_login, Some(PendingLogin::ClaudeCli { .. })),
+        "Enter must start and track the default method"
     );
     assert!(
         app.display_messages()

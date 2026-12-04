@@ -190,3 +190,27 @@ fn migrations_refuse_invalid_raw_config_without_markers() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), original);
     assert!(!home.path().join("migrations").exists());
 }
+
+#[test]
+fn global_agent_defaults_surface_malformed_shared_config_and_clear_absent_defaults() {
+    let _guard = crate::storage::lock_test_env();
+    let private = tempfile::tempdir().unwrap();
+    let global = tempfile::tempdir().unwrap();
+    let _home = EnvGuard::set("JCODE_HOME", private.path());
+    let _global = EnvGuard::set("JCODE_GLOBAL_HOME", global.path());
+    std::fs::write(
+        private.path().join("config.toml"),
+        "[agents]\nswarm_model = 'stale-private'\n",
+    )
+    .unwrap();
+    let shared = global.path().join("config.toml");
+    std::fs::write(&shared, "[agents\nmodel = 'broken'\n").unwrap();
+    assert!(Config::load_strict().is_err());
+    assert_eq!(
+        Config::load().agents.swarm_model.as_deref(),
+        Some("stale-private")
+    );
+    std::fs::remove_file(&shared).unwrap();
+    assert!(Config::load_strict().unwrap().agents.swarm_model.is_none());
+    assert!(Config::load().agents.swarm_model.is_none());
+}

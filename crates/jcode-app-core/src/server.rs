@@ -1,3 +1,4 @@
+mod account_startup;
 mod account_usage;
 mod available_models_cache;
 mod available_models_dedup;
@@ -61,6 +62,7 @@ mod reload_state;
 mod reload_trace;
 mod runtime;
 mod runtime_commands;
+mod runtime_mcp;
 mod runtime_special_commands;
 mod runtime_ssh_accounts;
 mod runtime_ssh_host;
@@ -79,7 +81,6 @@ mod turn_failover;
 mod usage_limit_resume;
 mod util;
 mod worker_revive;
-
 pub(super) use self::await_members_state::AwaitMembersRuntime;
 use self::background_tasks::{
     dispatch_background_task_completion, dispatch_background_task_progress,
@@ -2159,15 +2160,11 @@ impl Server {
 }
 
 pub use self::client_api::Client;
-
 #[cfg(test)]
 mod tests;
 
-/// Run synchronous, filesystem-heavy work (session loads, agent setup) without
-/// stalling the async worker it is called from. A reload reconnects dozens of
-/// clients at once, and doing this work inline starved the runtime so even
-/// tiny sessions waited seconds for their first History frame. Falls back to
-/// inline execution on a current-thread runtime, where `block_in_place` panics.
+/// Offload filesystem work to avoid starving reconnects. A current-thread
+/// runtime runs inline because block_in_place would panic.
 pub(crate) fn run_blocking_io<R>(f: impl FnOnce() -> R) -> R {
     match tokio::runtime::Handle::try_current() {
         Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
@@ -2177,8 +2174,7 @@ pub(crate) fn run_blocking_io<R>(f: impl FnOnce() -> R) -> R {
     }
 }
 
-/// CPU time consumed by the calling thread, in milliseconds. Comparing it with
-/// wall time separates real work from waiting (scheduler, disk, locks).
+/// Calling-thread CPU milliseconds, excluding time spent waiting.
 pub(crate) fn thread_cpu_ms() -> f64 {
     #[cfg(unix)]
     {

@@ -23,6 +23,7 @@ async fn live_oauth_refresh_reuses_rotated_tokens_and_renews_refused_tokens() {
     let _home = AuthHome(std::env::var_os("JCODE_HOME"));
     jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
     let account = claude::AnthropicAccount {
+        record_id: None,
         label: "claude-test".into(),
         access: "fixture-original".into(),
         refresh: "fixture-refresh".into(),
@@ -166,4 +167,73 @@ async fn live_oauth_refresh_reuses_rotated_tokens_and_renews_refused_tokens() {
     assert!(fake.launches().last().unwrap()["oauth_refresh"].is_null());
     assert_eq!(fake.launches().last().unwrap()["entrypoint"], "sdk-ts");
     own_login.shutdown().await;
+}
+
+#[tokio::test]
+async fn live_oauth_refresh_follows_the_original_record_after_rename_and_rejects_recreation() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let fake = Fake::new();
+    let _home = AuthHome(std::env::var_os("JCODE_HOME"));
+    jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
+    let account = claude::AnthropicAccount {
+        record_id: None,
+        label: "claude-test".into(),
+        access: "fixture-original".into(),
+        refresh: "fixture-refresh".into(),
+        expires: chrono::Utc::now().timestamp_millis() + 3_600_000,
+        email: Some("fixture@example.invalid".into()),
+        subscription_type: None,
+        scopes: vec!["user:inference".into()],
+    };
+    let label = claude::upsert_account(account.clone()).unwrap();
+    let original = claude::pin_for_label(&label).unwrap();
+    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: label.clone(),
+        instances: vec![ClaudeCodeInstance {
+            id: label.clone(),
+            jcode_account: Some(label.clone()),
+            ..Default::default()
+        }],
+        ..fake.settings()
+    });
+    let renamed = |_: &str, _: &Value| {
+        claude::rename_account(&label, "renamed-login").unwrap();
+        NativeToolResult::success("".into(), "ready".into())
+    };
+    let first = Message::user("oauthrefresh not_refused");
+    let events = run_turn(&provider, &[first.clone()], Some(&renamed)).await;
+    assert_eq!(text(&events), "recovered", "{events:?}");
+    assert_eq!(
+        claude::resolve_pin(&original).as_deref(),
+        Some("renamed-login")
+    );
+    // Restore the configured label so the next turn keeps the same child.
+    claude::rename_account("renamed-login", &label).unwrap();
+    let recreated = |_: &str, _: &Value| {
+        claude::remove_account(&label).unwrap();
+        let mut replacement = account.clone();
+        replacement.label = label.clone();
+        replacement.access = "fixture-replacement".into();
+        let new_label = claude::upsert_account(replacement).unwrap();
+        assert_eq!(new_label, label);
+        assert_ne!(
+            claude::pin_for_label(&label).unwrap().record_id,
+            original.record_id
+        );
+        NativeToolResult::success("".into(), "ready".into())
+    };
+    let messages = [
+        first,
+        Message::assistant_text("recovered"),
+        Message::user("oauthrefresh not_refused"),
+    ];
+    let events = run_turn(&provider, &messages, Some(&recreated)).await;
+    assert!(!errors(&events).is_empty(), "{events:?}");
+    assert_eq!(fake.launches().len(), 1);
+    let inputs = serde_json::to_string(&fake.inputs()).unwrap();
+    assert!(
+        !inputs.contains("fixture-replacement"),
+        "replacement reached the old child"
+    );
+    provider.shutdown().await;
 }

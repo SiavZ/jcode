@@ -25,6 +25,10 @@ mod child_env;
 use child_env::is_sensitive_inherited_env_key;
 use child_env::mcp_child_env;
 
+#[cfg(all(test, unix))]
+#[path = "client_pagination_tests.rs"]
+mod pagination_tests;
+
 use super::protocol::*;
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -280,29 +284,58 @@ impl McpHandle {
             .clone()
     }
 
-    /// Refresh the list of available tools
+    /// Refresh the complete catalog, preserving the last good snapshot on failure.
     pub async fn refresh_tools(&self) -> Result<()> {
-        // Follow `nextCursor` so servers that paginate expose every tool. A
-        // server that cycles cursors or never ends is cut off, not followed.
         const MAX_PAGES: usize = 100;
-        let mut tools = Vec::new();
-        let mut cursor: Option<String> = None;
-        let mut seen = std::collections::HashSet::new();
-        for _ in 0..MAX_PAGES {
-            let params = cursor
-                .as_ref()
-                .map(|cursor| serde_json::json!({ "cursor": cursor }));
-            let response = self.request("tools/list", params).await?;
-            let Some(result) = response.result else {
-                break;
-            };
-            let page: ToolsListResult = serde_json::from_value(result)?;
-            tools.extend(page.tools);
-            match page.next_cursor {
-                Some(next) if seen.insert(next.clone()) => cursor = Some(next),
-                _ => break,
+        const MAX_TOOLS: usize = 10_000;
+        const MAX_CATALOG_BYTES: usize = 32 * 1024 * 1024;
+        let tools = tokio::time::timeout(self.request_timeout, async {
+            let mut tools = Vec::new();
+            let mut cursor: Option<String> = None;
+            let mut cursors = std::collections::HashSet::new();
+            let mut names = std::collections::HashSet::new();
+            let mut bytes = 0usize;
+            for _ in 0..MAX_PAGES {
+                let params = cursor
+                    .as_ref()
+                    .map(|cursor| serde_json::json!({"cursor":cursor}));
+                let result = self
+                    .request("tools/list", params)
+                    .await?
+                    .result
+                    .context("MCP tools/list response has no result")?;
+                bytes = bytes.saturating_add(crate::process_memory::estimate_json_bytes(&result));
+                anyhow::ensure!(
+                    bytes <= MAX_CATALOG_BYTES,
+                    "MCP tool catalog exceeds 32 MiB"
+                );
+                let page: ToolsListResult = serde_json::from_value(result)?;
+                anyhow::ensure!(
+                    tools.len().saturating_add(page.tools.len()) <= MAX_TOOLS,
+                    "MCP tool catalog exceeds 10000 tools"
+                );
+                for tool in page.tools {
+                    anyhow::ensure!(
+                        names.insert(tool.name.clone()),
+                        "MCP tools/list returned a duplicate tool name"
+                    );
+                    tools.push(tool);
+                }
+                match page.next_cursor {
+                    Some(next) => {
+                        anyhow::ensure!(
+                            cursors.insert(next.clone()),
+                            "MCP tools/list repeated a cursor"
+                        );
+                        cursor = Some(next);
+                    }
+                    None => return Ok::<_, anyhow::Error>(tools),
+                }
             }
-        }
+            anyhow::bail!("MCP tool catalog exceeds 100 pages")
+        })
+        .await
+        .with_context(|| format!("MCP server '{}' catalog refresh timed out", self.name))??;
         *self
             .tools
             .write()
@@ -702,7 +735,11 @@ impl McpClient {
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = init_result
                 .instructions
-                .filter(|text| !text.trim().is_empty());
+                .filter(|text| !text.trim().is_empty())
+                .map(|text| match text.char_indices().nth(16_384) {
+                    Some((end, _)) => format!("{}…", &text[..end]),
+                    None => text,
+                });
             *self
                 .handle
                 .capabilities
@@ -925,7 +962,7 @@ done
     }
 
     #[tokio::test]
-    async fn tools_list_paging_stops_on_a_repeated_cursor_and_keeps_instructions() {
+    async fn tools_list_paging_rejects_a_repeated_cursor() {
         // Every tools/list page says there is a next page with cursor "a".
         let script = r#"
 while IFS= read -r line; do
@@ -935,7 +972,7 @@ while IFS= read -r line; do
       printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{},"instructions":"Use me well","serverInfo":{"name":"pager","version":"0"}}}\n' "$id"
       ;;
     *'"tools/list"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t","inputSchema":{"type":"object"}}],"nextCursor":"a"}}\n' "$id"
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[],"nextCursor":"a"}}\n' "$id"
       ;;
   esac
 done
@@ -944,19 +981,15 @@ done
             args: vec!["-c".to_string(), script.to_string()],
             ..fake_server_config()
         };
-        let client = tokio::time::timeout(
+        let error = tokio::time::timeout(
             std::time::Duration::from_secs(10),
             McpClient::connect("pager".to_string(), &config),
         )
         .await
         .expect("a cycling cursor must not hang connect")
-        .expect("connect");
-        // First page, then the page for cursor "a"; the repeat ends paging.
-        assert_eq!(client.tools().len(), 2);
-        assert_eq!(
-            client.handle().instructions().as_deref(),
-            Some("Use me well")
-        );
+        .err()
+        .expect("a partial catalog must not become connected");
+        assert!(format!("{error:#}").contains("repeated a cursor"));
     }
 
     #[tokio::test]

@@ -42,6 +42,7 @@ impl Drop for AccountSandbox {
 
 fn save_account(label: &str, token: &str, refresh: &str) -> String {
     auth::claude::upsert_account(auth::claude::AnthropicAccount {
+        record_id: None,
         label: label.into(),
         access: token.into(),
         refresh: refresh.into(),

@@ -95,7 +95,13 @@ pub(crate) fn is_network_fstype(name: &str) -> bool {
 #[cfg(target_os = "macos")]
 fn fstype(path: &Path) -> Option<String> {
     use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let c = match std::ffi::CString::new(path.as_os_str().as_bytes()) {
+        Ok(path) => path,
+        Err(error) => {
+            crate::logging::debug(&format!("Cannot inspect filesystem type: {error}"));
+            return None;
+        }
+    };
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // SAFETY: c is NUL-terminated and st is a valid out-pointer.
     if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
@@ -109,7 +115,13 @@ fn fstype(path: &Path) -> Option<String> {
 #[cfg(target_os = "linux")]
 fn fstype(path: &Path) -> Option<String> {
     use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let c = match std::ffi::CString::new(path.as_os_str().as_bytes()) {
+        Ok(path) => path,
+        Err(error) => {
+            crate::logging::debug(&format!("Cannot inspect filesystem type: {error}"));
+            return None;
+        }
+    };
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // SAFETY: c is NUL-terminated and st is a valid out-pointer.
     if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
@@ -163,8 +175,7 @@ pub(crate) fn session_roots(session: &str) -> Vec<RootEntry> {
     let roots = ROOTS.read().unwrap_or_else(|e| e.into_inner());
     roots
         .get(session)
-        .map(|r| r.entries.clone())
-        .unwrap_or_default()
+        .map_or_else(Vec::new, |r| r.entries.clone())
 }
 
 /// Canonicalize and identify `path` without touching session state or loading
@@ -238,7 +249,7 @@ pub(crate) fn inherit(parent: &str, child: &str, subset: &[(PathBuf, RootAccess)
                 })
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_else(Vec::new);
     let state = roots.entry(child.into()).or_default();
     state.entries = entries;
     state.revision += 1;

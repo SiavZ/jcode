@@ -104,7 +104,7 @@ pub(super) fn request_after_auth_change(id: u64, tx: mpsc::UnboundedSender<Serve
 /// remote banked reset).
 pub(super) fn refresh_in_background() {
     tokio::spawn(async move {
-        let _ = snapshot_with(STATE.get_or_init(Mutex::default), fetch, true).await;
+        snapshot_with(STATE.get_or_init(Mutex::default), fetch, true).await;
     });
 }
 
