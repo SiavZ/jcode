@@ -72,7 +72,8 @@ pub fn resolve(values: &[String]) -> Result<BTreeMap<String, AccountPin>> {
             }
         });
         let (kind, pin, _) = matches.next().with_context(|| {
-            format!("--account {value}: no saved Claude or OpenAI account has that label or email")
+            let labels = candidates.iter().map(|(_, pin, _)| pin.label.as_str()).collect::<Vec<_>>().join(", ");
+            format!("--account {value}: no saved account has that label or email. Saved accounts: {labels}")
         })?;
         anyhow::ensure!(
             matches.next().is_none(),

@@ -232,6 +232,11 @@ impl ExternalClaudeRefreshSource {
             "Claude source home changed"
         );
         if let Some(pin) = &self.saved_pin {
+            super::super::saved_grants::check_source_binding(
+                &load_auth_file()?,
+                &self.key,
+                &self.original.refresh_token,
+            )?;
             return Ok(crate::auth::account_pins::load_claude(pin)?.0);
         }
         let (credentials, current) = resolve(self.source, self.original.clone())?;

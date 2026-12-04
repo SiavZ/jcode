@@ -25,7 +25,15 @@ async fn same_email_workspace_pin_sends_its_own_bearer_and_account_header() {
         .unwrap();
     let pin = jcode_base::auth::codex::pin_for_label(&work).unwrap();
     // Refresh and email changes must not change a workspace's identity.
-    save_account(&work, "work-rotated", "work-refresh-rotated", "work-id");
+    jcode_base::auth::codex::update_account_tokens(
+        &work,
+        "work-rotated",
+        "work-refresh-rotated",
+        None,
+        Some("work-id".into()),
+        Some(chrono::Utc::now().timestamp_millis() + 3_600_000),
+    )
+    .unwrap();
     jcode_base::auth::codex::update_account_profile(&work, Some("same@example.com".into()))
         .unwrap();
     assert_eq!(
@@ -263,7 +271,15 @@ async fn cloud_import_replaces_live_daemon_cached_bearer() {
     let provider =
         OpenAIProvider::new(jcode_base::auth::codex::load_credentials_for_account(&label).unwrap());
     provider.set_oauth_account(Some(&label)).unwrap();
-    save_account(&label, "imported-access", "imported-refresh", "same-id");
+    jcode_base::auth::codex::update_account_tokens(
+        &label,
+        "imported-access",
+        "imported-refresh",
+        None,
+        Some("same-id".into()),
+        Some(chrono::Utc::now().timestamp_millis() + 3_600_000),
+    )
+    .unwrap();
     let token = openai_access_token(&provider.credentials, &provider.account_pin)
         .await
         .unwrap();
@@ -497,12 +513,15 @@ async fn oauth_account_binding_survives_global_switch_refresh_and_fork() {
 
     // An already-rotated account refresh must join personal's single-flight
     // transaction even though work is now the globally active saved login.
-    save_account(
+    jcode_base::auth::codex::update_account_tokens(
         &personal,
         "personal-access-rotated",
         "personal-refresh-new",
-        "personal-id",
-    );
+        None,
+        Some("personal-id".into()),
+        Some(chrono::Utc::now().timestamp_millis() + 3_600_000),
+    )
+    .unwrap();
     let token = openai_stream_runtime::force_refresh_openai_token(
         &provider.credentials,
         &provider.account_pin,

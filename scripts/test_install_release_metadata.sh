@@ -69,4 +69,9 @@ test ! -e "$tmp/home/.jcode/builds/current-version"
   "$tmp/launcher/jcode" --version | grep -Fq 'jcode v0.0.0-dev (abc123def, dirty)'
   test -x "$tmp/relative home/builds/current/jcode"
 )
+mkdir -p "$tmp/symlink-home" "$tmp/payload-cache"
+ln -s "$tmp/payload-cache" "$tmp/symlink-home/builds"
+TEST_DIRTY=1 TEST_JCODE_HOME="$tmp/symlink-home" run_install >/dev/null
+test -x "$tmp/payload-cache/current/jcode"
+test ! -e "$tmp/payload-cache/builds"
 echo "install_release metadata regression test passed"

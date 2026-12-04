@@ -172,20 +172,26 @@ pub(crate) async fn force_refresh_openai_token(
     let pin = account_pin.get();
     let refresh_token = refresh_token.to_string();
     let refresh_from = refresh_token.clone();
-    refresh_and_commit_openai_tokens_for_pin(credentials, account_pin, &refresh_from, async move {
-        let refreshed = match pin {
-            Some(pin) => {
-                oauth::refresh_openai_tokens_scoped(
-                    &refresh_token,
-                    jcode_base::auth::AccountScope::Pinned(&pin),
-                )
-                .await?
-            }
-            None => oauth::refresh_openai_tokens(&refresh_token).await?,
-        };
-        record_refreshed_from(&refreshed.access_token, &origin);
-        Ok(refreshed)
-    })
+    // Keep HTTP refresh state out of every enclosing request future, including API-key requests.
+    refresh_and_commit_openai_tokens_for_pin(
+        credentials,
+        account_pin,
+        &refresh_from,
+        Box::pin(async move {
+            let refreshed = match pin {
+                Some(pin) => {
+                    oauth::refresh_openai_tokens_scoped(
+                        &refresh_token,
+                        jcode_base::auth::AccountScope::Pinned(&pin),
+                    )
+                    .await?
+                }
+                None => oauth::refresh_openai_tokens(&refresh_token).await?,
+            };
+            record_refreshed_from(&refreshed.access_token, &origin);
+            Ok(refreshed)
+        }),
+    )
     .await
 }
 

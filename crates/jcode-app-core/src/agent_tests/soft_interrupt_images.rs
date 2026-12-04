@@ -1,3 +1,4 @@
+//! Purpose: Verify queued soft-interrupt images reach provider input as image blocks.
 use super::*;
 
 #[tokio::test]

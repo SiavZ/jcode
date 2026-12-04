@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowGuardTests(unittest.TestCase):
+    def test_windows_filtered_cohort_targets_member_test_binaries(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        block = workflow.split('      - name: Run targeted Windows validation tests\n', 1)[1]
+        block = block.split('      - name: Run Windows hotkey and power tests\n', 1)[0]
+        invocation = re.search(r'-CargoArgs @\(([^\n]+)\)', block).group(1)
+        for package in ('jcode', 'jcode-base', 'jcode-tui'):
+            self.assertIn(f"'-p', '{package}'", invocation)
+        self.assertIn('hardlinks_preserve_edit_behavior_but_disable_restore', block)
+        self.assertIn("'--lib', $testName, '--'", invocation)
+
     def test_npm_duplicate_upload_defers_only_exact_conflict_to_visibility_gate(self):
         workflow = (ROOT / '.github/workflows/publish-typescript-sdk.yml').read_text()
         block = workflow.split('      - name: Publish platform runtime packages\n', 1)[1]

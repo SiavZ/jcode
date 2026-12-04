@@ -974,9 +974,13 @@ impl OpenRouterProvider {
     }
 
     fn model_config(&self, model: &str) -> Option<&jcode_base::config::NamedProviderModelConfig> {
-        self.profile_id.as_ref()?;
-        self.static_model_config
-            .get(&model.trim().to_ascii_lowercase())
+        let profile = self.profile_id.as_deref()?;
+        let model = model.trim();
+        let model = model
+            .split_once(':')
+            .filter(|(prefix, _)| prefix.eq_ignore_ascii_case(profile))
+            .map_or(model, |(_, model)| model);
+        self.static_model_config.get(&model.to_ascii_lowercase())
     }
 
     fn model_supports_chat(&self, model: &str) -> bool {

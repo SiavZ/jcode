@@ -3,8 +3,9 @@ use super::{AccountUsageSnapshot, MultiAccountProviderKind};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct RemoteAccounts {
+    enabled: bool,
     generation: u64,
     received: Option<Instant>,
     anthropic: Vec<jcode_protocol::AccountUsageSnapshot>,
@@ -31,6 +32,7 @@ pub fn clear_remote_account_usage() -> u64 {
     if let Ok(mut state) = REMOTE.get_or_init(Mutex::default).lock() {
         let generation = state.generation.wrapping_add(1);
         *state = RemoteAccounts {
+            enabled: true,
             generation,
             ..Default::default()
         };
@@ -42,11 +44,16 @@ pub fn clear_remote_account_usage() -> u64 {
 
 /// Capture the current connection generation before reading advisory disk data.
 pub(super) fn remote_account_usage_generation() -> u64 {
-    REMOTE
-        .get_or_init(Mutex::default)
-        .lock()
-        .map(|state| state.generation)
-        .unwrap_or(0)
+    let Some(state) = REMOTE.get() else {
+        return 0;
+    };
+    match state.lock() {
+        Ok(state) => state.generation,
+        Err(_) => {
+            crate::logging::info("Remote usage generation lock poisoned");
+            0
+        }
+    }
 }
 
 /// An empty authoritative response is received; an initial reset is not.
@@ -74,6 +81,7 @@ pub(super) fn set_remote_account_usage_with_age(
 ) {
     if let Ok(mut state) = REMOTE.get_or_init(Mutex::default).lock() {
         *state = RemoteAccounts {
+            enabled: true,
             generation: state.generation.wrapping_add(1),
             received: Instant::now().checked_sub(age),
             anthropic,
@@ -144,7 +152,9 @@ pub(super) fn cached(
     let Ok(state) = remote.try_lock() else {
         return Some(None);
     };
-    Some(state.lookup(provider, label, Instant::now()))
+    state
+        .enabled
+        .then(|| state.lookup(provider, label, Instant::now()))
 }
 
 impl RemoteAccounts {
@@ -202,8 +212,44 @@ pub fn remote_account_banked_resets(
 }
 
 #[cfg(test)]
+mod test_support {
+    use super::*;
+    pub(crate) struct RemoteUsageTestGuard(Option<RemoteAccounts>);
+    impl RemoteUsageTestGuard {
+        pub(crate) fn new() -> Self {
+            Self(REMOTE.get().map(|state| state.lock().unwrap().clone()))
+        }
+    }
+    impl Drop for RemoteUsageTestGuard {
+        fn drop(&mut self) {
+            if let Some(state) = REMOTE.get() {
+                *state.lock().unwrap() = self.0.take().unwrap_or_default();
+            }
+        }
+    }
+}
+#[cfg(test)]
+pub(crate) use test_support::RemoteUsageTestGuard;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generation_read_does_not_enable_daemon_only_usage() {
+        let _lock = crate::storage::lock_test_env();
+        let _restore = RemoteUsageTestGuard::new();
+        if let Some(state) = REMOTE.get() {
+            *state.lock().unwrap() = RemoteAccounts::default();
+        }
+        assert_eq!(remote_account_usage_generation(), 0);
+        assert!(cached(MultiAccountProviderKind::OpenAI, "local").is_none());
+        clear_remote_account_usage();
+        assert!(matches!(
+            cached(MultiAccountProviderKind::OpenAI, "local"),
+            Some(None)
+        ));
+    }
 
     #[test]
     fn delayed_snapshot_cannot_overwrite_live_or_reconnected_usage() {
@@ -227,6 +273,8 @@ mod tests {
 
     #[test]
     fn connection_reset_is_not_an_empty_authoritative_response() {
+        let _lock = crate::storage::lock_test_env();
+        let _restore = RemoteUsageTestGuard::new();
         clear_remote_account_usage();
         assert!(!remote_account_usage_received());
         assert!(matches!(

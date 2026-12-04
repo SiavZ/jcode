@@ -67,7 +67,6 @@
 # ├── tests/test_verify_public_release.py
 # └── tests/test_watch_release_run.py
 name: CI
-
 on:
   # Allows exact-source validation after bot-authored commits, whose pushes
   # do not trigger workflows when made with GITHUB_TOKEN.
@@ -660,7 +659,7 @@ jobs:
             & ./scripts/invoke_cargo_with_timeout.ps1 `
               -Name "Windows targeted test: $testName" `
               -TimeoutSeconds 300 `
-              -CargoArgs @('test', '--locked', '--target', 'x86_64-pc-windows-msvc', '--lib', $testName, '--', '--nocapture')
+              -CargoArgs @('test', '--locked', '--target', 'x86_64-pc-windows-msvc', '-p', 'jcode', '-p', 'jcode-base', '-p', 'jcode-tui', '--lib', $testName, '--', '--nocapture')
           }
 
       - name: Run Windows hotkey and power tests

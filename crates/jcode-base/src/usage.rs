@@ -37,6 +37,8 @@ pub use recovery::{
     confirmed_available_accounts, confirmed_available_at, refresh_usage_limit_recovery,
     usage_recovery_cursor,
 };
+#[cfg(test)]
+pub(crate) use remote_accounts::RemoteUsageTestGuard;
 mod startup_snapshot;
 pub use accessors::*;
 pub use anthropic_reset::{

@@ -590,6 +590,8 @@ impl BackgroundTaskManager {
         let held_deliveries = Arc::clone(&self.held_deliveries);
         let tasks_for_prune = Arc::clone(&self.tasks);
         let (registered_tx, registered_rx) = tokio::sync::oneshot::channel::<()>();
+        let completion_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let completion_started_for_task = Arc::clone(&completion_started);
 
         // Spawn the background task
         let handle = tokio::spawn(runtime_activity.scope(async move {
@@ -623,6 +625,7 @@ impl BackgroundTaskManager {
                 {
                     return;
                 }
+                completion_started_for_task.store(true, std::sync::atomic::Ordering::Release);
                 let prior_progress = prior_status
                     .as_ref()
                     .and_then(|status| status.progress.clone());
@@ -722,6 +725,7 @@ impl BackgroundTaskManager {
             started_at,
             started_at_rfc3339,
             delivery_flags: delivery_flags_tx,
+            completion_started,
             handle,
             handoff: None,
         };
@@ -868,6 +872,8 @@ impl BackgroundTaskManager {
         let held_deliveries = Arc::clone(&self.held_deliveries);
         let tasks_for_prune = Arc::clone(&self.tasks);
         let (registered_tx, registered_rx) = tokio::sync::oneshot::channel::<()>();
+        let completion_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let completion_started_for_task = Arc::clone(&completion_started);
         let wrapper_handle = tokio::spawn(runtime_activity.scope(async move {
             let tool_result = (&mut handle.0).await;
             let duration_secs = started_at.elapsed().as_secs_f64();
@@ -931,6 +937,7 @@ impl BackgroundTaskManager {
                 {
                     return;
                 }
+                completion_started_for_task.store(true, std::sync::atomic::Ordering::Release);
                 let prior_progress = prior_status
                     .as_ref()
                     .and_then(|status| status.progress.clone());
@@ -1020,6 +1027,7 @@ impl BackgroundTaskManager {
             started_at,
             started_at_rfc3339: initial_status.started_at.clone(),
             delivery_flags: delivery_flags_tx,
+            completion_started,
             handle: wrapper_handle,
             handoff,
         };

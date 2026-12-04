@@ -146,6 +146,8 @@ fn malformed_local_proof_state_blocks_reads_writes_and_exports() {
 fn transfers_exclude_private_proofs_and_cloud_writes_preserve_local_retirement() {
     use crate::auth::transfer::{self, TransferProvider};
     let (home, pin) = fixture();
+    let canonical_home = std::fs::canonicalize(home.root()).unwrap();
+    crate::env::set_var("JCODE_HOME", &canonical_home);
     let before = claude::load_auth_file().unwrap().source_bindings;
     let public = transfer::export_local(TransferProvider::Claude).unwrap();
     let cloud = transfer::export_cloud_local(TransferProvider::Claude, Some(&pin.label)).unwrap();
@@ -156,14 +158,15 @@ fn transfers_exclude_private_proofs_and_cloud_writes_preserve_local_retirement()
         assert!(!text.contains(pin.record_id.as_deref().unwrap()));
     }
     let remote = tempfile::tempdir().unwrap();
-    transfer::import_at(remote.path(), TransferProvider::Claude, public.as_bytes()).unwrap();
+    let remote_home = std::fs::canonicalize(remote.path()).unwrap();
+    transfer::import_at(&remote_home, TransferProvider::Claude, public.as_bytes()).unwrap();
     let imported: Value = crate::storage::read_json(&remote.path().join("auth.json")).unwrap();
     assert!(bindings(&imported).unwrap().is_empty());
     let mut incoming: Value = serde_json::from_slice(cloud.as_bytes()).unwrap();
     incoming["credential"][FIELD] = serde_json::json!({"forged":"ignored"});
     incoming["credential"]["record_id"] = serde_json::json!(uuid::Uuid::new_v4().to_string());
     transfer::import_cloud_handoff_at(
-        home.root(),
+        &canonical_home,
         TransferProvider::Claude,
         &pin.label,
         &serde_json::to_vec(&incoming).unwrap(),
@@ -177,11 +180,15 @@ fn transfers_exclude_private_proofs_and_cloud_writes_preserve_local_retirement()
         account_pins::claude_pin(&pin.label).unwrap().record_id,
         pin.record_id
     );
+    let captured = match claude::source_for_pin(&pin).unwrap() {
+        claude::ClaudeRefreshSource::Saved(saved) => saved,
+        _ => panic!("expected a saved grant"),
+    };
     // Equal profile hints are not a grant lineage proof for a cloud replacement.
     incoming["credential"]["access"] = "replacement-access".into();
     incoming["credential"]["refresh"] = "replacement-refresh".into();
     transfer::import_cloud_handoff_at(
-        home.root(),
+        &canonical_home,
         TransferProvider::Claude,
         &pin.label,
         &serde_json::to_vec(&incoming).unwrap(),
@@ -192,9 +199,155 @@ fn transfers_exclude_private_proofs_and_cloud_writes_preserve_local_retirement()
         serde_json::to_value(&restarted.source_bindings).unwrap(),
         serde_json::to_value(&before).unwrap()
     );
-    assert!(account_pins::load_claude(&pin).is_err());
-    assert_ne!(
+    assert!(captured.reload().is_err());
+    assert_eq!(
+        account_pins::load_claude(&pin).unwrap().0.access_token,
+        "replacement-access"
+    );
+    assert_eq!(
         account_pins::claude_pin(&pin.label).unwrap().record_id,
         pin.record_id
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cloud_rows_never_transfer_record_uuid_and_existing_window_pins_survive_updates() {
+    use crate::auth::{
+        codex,
+        transfer::{self, TransferProvider},
+    };
+    for provider in [TransferProvider::Claude, TransferProvider::OpenAi] {
+        let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let home = std::fs::canonicalize(sandbox.root()).unwrap();
+        crate::env::set_var("JCODE_HOME", &home);
+        let label = match provider {
+            TransferProvider::Claude => claude::upsert_account(claude::AnthropicAccount {
+                record_id: None,
+                label: "cloud".into(),
+                access: "cloud-original-access".into(),
+                refresh: "cloud-original-refresh".into(),
+                expires: i64::MAX,
+                email: Some("cloud@example.invalid".into()),
+                subscription_type: None,
+                scopes: vec![],
+            })
+            .unwrap(),
+            TransferProvider::OpenAi => codex::upsert_account(codex::OpenAiAccount {
+                record_id: None,
+                label: "cloud".into(),
+                access_token: "cloud-original-access".into(),
+                refresh_token: "cloud-original-refresh".into(),
+                expires_at: Some(i64::MAX),
+                id_token: None,
+                account_id: Some("cloud-workspace".into()),
+                email: Some("cloud@example.invalid".into()),
+            })
+            .unwrap(),
+        };
+        let pin = match provider {
+            TransferProvider::Claude => claude::pin_for_label(&label).unwrap(),
+            TransferProvider::OpenAi => codex::pin_for_label(&label).unwrap(),
+        };
+        let payload = transfer::export_cloud_account_at(&home, provider, Some(&label)).unwrap();
+        let text = std::str::from_utf8(payload.as_bytes()).unwrap();
+        assert!(!text.contains("record_id"));
+        assert!(!text.contains(pin.record_id.as_deref().unwrap()));
+        let mut incoming: Value = serde_json::from_slice(payload.as_bytes()).unwrap();
+        let foreign = uuid::Uuid::new_v4().to_string();
+        incoming["credential"]["record_id"] = foreign.clone().into();
+        let (access, refresh, rows, file) = match provider {
+            TransferProvider::Claude => ("access", "refresh", "anthropic_accounts", "auth.json"),
+            TransferProvider::OpenAi => (
+                "access_token",
+                "refresh_token",
+                "openai_accounts",
+                "openai-auth.json",
+            ),
+        };
+        incoming["credential"][access] = "cloud-updated-access".into();
+        incoming["credential"][refresh] = "cloud-updated-refresh".into();
+        let bytes = serde_json::to_vec(&incoming).unwrap();
+        transfer::import_cloud_handoff_at(&home, provider, &label, &bytes).unwrap();
+        let selected = match provider {
+            TransferProvider::Claude => account_pins::load_claude(&pin).unwrap().0.access_token,
+            TransferProvider::OpenAi => account_pins::load_openai(&pin).unwrap().0.access_token,
+        };
+        assert_eq!(selected, "cloud-updated-access");
+        let stored: Value = crate::storage::read_json(&home.join(file)).unwrap();
+        assert_eq!(
+            stored[rows][0]["record_id"].as_str(),
+            pin.record_id.as_deref()
+        );
+        let target = tempfile::tempdir().unwrap();
+        let target_home = std::fs::canonicalize(target.path()).unwrap();
+        transfer::import_cloud_handoff_at(&target_home, provider, &label, &bytes).unwrap();
+        let created: Value = crate::storage::read_json(&target_home.join(file)).unwrap();
+        let fresh = created[rows][0]["record_id"].as_str().unwrap();
+        assert!(uuid::Uuid::parse_str(fresh).is_ok());
+        assert_ne!(fresh, foreign);
+        assert_ne!(Some(fresh), pin.record_id.as_deref());
+        assert_eq!(created[rows][0][access], "cloud-updated-access");
+        if provider == TransferProvider::Claude {
+            assert!(
+                super::super::saved_grants::read(&created, &target_home)
+                    .unwrap()
+                    .is_some()
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unverified_cloud_update_retires_external_grant_without_retargeting_its_window_uuid() {
+    use crate::auth::transfer::{self, TransferProvider};
+    let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let home = std::fs::canonicalize(sandbox.root()).unwrap();
+    crate::env::set_var("JCODE_HOME", &home);
+    let config = home.join("native");
+    std::fs::create_dir(&config).unwrap();
+    crate::env::set_var("CLAUDE_CONFIG_DIR", &config);
+    let path = config.join(".credentials.json");
+    crate::storage::write_json_secret(&path, &serde_json::json!({"claudeAiOauth": {
+        "accessToken":"approved-cloud-access", "refreshToken":"approved-cloud-refresh", "expiresAt":i64::MAX
+    }})).unwrap();
+    crate::config::Config::allow_external_auth_source_for_path(
+        claude::CLAUDE_CODE_AUTH_SOURCE_ID,
+        &path,
+    )
+    .unwrap();
+    let credentials = claude::load_claude_code_credentials().unwrap();
+    let label = claude::import_native_credentials_into_account_from(credentials).unwrap();
+    let pin = claude::pin_for_label(&label).unwrap();
+    let (_, source) = claude::load_credentials_with_source().unwrap();
+    let claude::ClaudeRefreshSource::External(source) = source else {
+        panic!("expected external proof");
+    };
+    let payload =
+        transfer::export_cloud_account_at(&home, TransferProvider::Claude, Some(&label)).unwrap();
+    let mut incoming: Value = serde_json::from_slice(payload.as_bytes()).unwrap();
+    incoming["credential"]["access"] = "new-cloud-access".into();
+    incoming["credential"]["refresh"] = "new-cloud-refresh".into();
+    incoming["credential"]["record_id"] = uuid::Uuid::new_v4().to_string().into();
+    transfer::import_cloud_handoff_at(
+        &home,
+        TransferProvider::Claude,
+        &label,
+        &serde_json::to_vec(&incoming).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        account_pins::load_claude(&pin).unwrap().0.access_token,
+        "new-cloud-access"
+    );
+    assert_eq!(
+        claude::pin_for_label(&label).unwrap().record_id,
+        pin.record_id
+    );
+    assert!(source.reload().is_err());
+    assert!(
+        claude::load_credentials_with_source().is_err(),
+        "fresh loading must not revive the explicitly retired external grant"
     );
 }

@@ -45,7 +45,7 @@ fn verified_receipt_passes_checked_completion_then_cancel_prevents_late_activati
         |receipt| Ok(receipt.saved_account.clone()),
     )
     .unwrap();
-    assert_eq!(saved.as_deref(), Some("receipt"));
+    assert_eq!(saved, completed.saved_account);
     assert!(claim(&flow.path).is_err());
     flow.cancel().unwrap();
     let called = std::cell::Cell::new(false);
@@ -85,10 +85,14 @@ fn verified_receipt_keeps_saved_record_locked_until_window_activation_returns() 
     let (started_tx, started_rx) = std::sync::mpsc::channel();
     let (finished_tx, finished_rx) = std::sync::mpsc::channel();
     let mut remover = None;
+    let label = completed.saved_account.clone().unwrap();
+    let removed_label = label.clone();
     with_verified_login_receipt(&flow.path, &flow.attempt, &completed.fingerprint, |_| {
         remover = Some(std::thread::spawn(move || {
             started_tx.send(()).unwrap();
-            finished_tx.send(claude::remove_account("receipt")).unwrap();
+            finished_tx
+                .send(claude::remove_account(&removed_label))
+                .unwrap();
         }));
         started_rx
             .recv_timeout(std::time::Duration::from_secs(5))
@@ -97,7 +101,7 @@ fn verified_receipt_keeps_saved_record_locked_until_window_activation_returns() 
             finished_rx.recv_timeout(std::time::Duration::from_millis(50)),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout)
         ));
-        assert!(claude::pin_for_label("receipt").is_ok());
+        assert!(claude::pin_for_label(&label).is_ok());
         Ok(())
     })
     .unwrap();
@@ -106,5 +110,5 @@ fn verified_receipt_keeps_saved_record_locked_until_window_activation_returns() 
         .unwrap()
         .unwrap();
     remover.unwrap().join().unwrap();
-    assert!(claude::pin_for_label("receipt").is_err());
+    assert!(claude::pin_for_label(&label).is_err());
 }

@@ -1,5 +1,87 @@
 //! Purpose: Own one client connection's attachment, request dispatch, stream forwarding and disconnect lifecycle.
 //! Invariants: Connection and canonical session registries own attachments; metadata commands verify OS peer identity and execute through a bounded adapter; legacy request semantics remain compatible.
+//! Outbound module/file tree:
+//! crates/jcode-app-core/src/server/client_lifecycle.rs
+//! ├── crates/jcode-app-core/src/agent.rs
+//! ├── crates/jcode-app-core/src/mobile_push.rs
+//! ├── crates/jcode-app-core/src/screen_context.rs
+//! ├── crates/jcode-app-core/src/server.rs
+//! ├── crates/jcode-app-core/src/server/account_startup.rs
+//! ├── crates/jcode-app-core/src/server/account_usage.rs
+//! ├── crates/jcode-app-core/src/server/client_actions.rs
+//! ├── crates/jcode-app-core/src/server/client_checkpoint.rs
+//! ├── crates/jcode-app-core/src/server/client_comm.rs
+//! ├── crates/jcode-app-core/src/server/client_comm_swarms.rs
+//! ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+//! ├── crates/jcode-app-core/src/server/client_event_control.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+//! ├── crates/jcode-app-core/src/server/client_processing.rs
+//! ├── crates/jcode-app-core/src/server/client_runtime_types.rs
+//! ├── crates/jcode-app-core/src/server/client_session.rs
+//! ├── crates/jcode-app-core/src/server/client_state.rs
+//! ├── crates/jcode-app-core/src/server/client_subscribe_context.rs
+//! ├── crates/jcode-app-core/src/server/client_target_attach_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_turn_execution.rs
+//! ├── crates/jcode-app-core/src/server/client_writer.rs
+//! ├── crates/jcode-app-core/src/server/comm_await.rs
+//! ├── crates/jcode-app-core/src/server/comm_control.rs
+//! ├── crates/jcode-app-core/src/server/comm_plan.rs
+//! ├── crates/jcode-app-core/src/server/comm_session.rs
+//! ├── crates/jcode-app-core/src/server/comm_sync.rs
+//! ├── crates/jcode-app-core/src/server/connection_metadata.rs
+//! ├── crates/jcode-app-core/src/server/debug.rs
+//! ├── crates/jcode-app-core/src/server/live_turn.rs
+//! ├── crates/jcode-app-core/src/server/model_catalog_retry.rs
+//! ├── crates/jcode-app-core/src/server/provider_control.rs
+//! ├── crates/jcode-app-core/src/server/request_watchdog.rs
+//! ├── crates/jcode-app-core/src/server/runtime_commands.rs
+//! ├── crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+//! ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
+//! ├── crates/jcode-app-core/src/server/runtime_ssh_loops.rs
+//! ├── crates/jcode-app-core/src/server/runtime_ssh_sessions.rs
+//! ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+//! ├── crates/jcode-app-core/src/server/session_accounts_tests.rs
+//! ├── crates/jcode-app-core/src/server/session_connections.rs
+//! ├── crates/jcode-app-core/src/server/session_metadata.rs
+//! ├── crates/jcode-app-core/src/server/state.rs
+//! ├── crates/jcode-app-core/src/server/transport_events.rs
+//! ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+//! ├── crates/jcode-app-core/src/stream_batching.rs
+//! ├── crates/jcode-app-core/src/tool/mod.rs
+//! ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+//! ├── crates/jcode-base/src/bus.rs
+//! ├── crates/jcode-base/src/config.rs
+//! ├── crates/jcode-base/src/hooks.rs
+//! ├── crates/jcode-base/src/id.rs
+//! ├── crates/jcode-base/src/logging.rs
+//! ├── crates/jcode-base/src/mcp/mod.rs
+//! ├── crates/jcode-base/src/process_memory.rs
+//! ├── crates/jcode-base/src/provider/mod.rs
+//! ├── crates/jcode-base/src/runtime_activity.rs
+//! ├── crates/jcode-base/src/runtime_memory_log.rs
+//! ├── crates/jcode-base/src/session.rs
+//! ├── crates/jcode-base/src/subscription_api.rs
+//! ├── crates/jcode-base/src/subscription_catalog.rs
+//! ├── crates/jcode-base/src/transport/mod.rs
+//! ├── crates/jcode-base/src/util.rs
+//! ├── crates/jcode-protocol/src/lib.rs
+//! ├── external: anyhow [runtime]
+//! ├── external: futures [runtime]
+//! ├── external: jcode_agent_runtime [runtime]
+//! ├── external: jcode_harness_api [runtime]
+//! ├── external: serde_json [runtime]
+//! ├── external: std [runtime]
+//! └── external: tokio [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-app-core/src/server/client_lifecycle.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! └── crates/jcode-app-core/src/server/session_metadata.rs
 
 use super::client_actions::{
     AskUserResponses, NotifySessionContext, handle_ask_user_response, handle_compact,
@@ -156,7 +238,6 @@ pub(super) async fn handle_client(
     let mut line = String::new();
     let client_connection_id = id::new_id("conn");
     let mut startup_receipt = None;
-
     let mut initial_request = loop {
         line.clear();
         let n = match reader.read_line(&mut line).await {
@@ -175,7 +256,6 @@ pub(super) async fn handle_client(
         if line.trim().is_empty() {
             continue;
         }
-
         match decode_request(&line) {
             Ok(request) => {
                 if super::account_startup::is_capture(&request) {
@@ -253,7 +333,6 @@ pub(super) async fn handle_client(
             }
         }
     };
-
     let mut startup_accounts = match super::account_startup::prepare(
         startup_receipt,
         &mut initial_request,
@@ -306,7 +385,6 @@ pub(super) async fn handle_client(
             }
         };
     let mut active_terminal_env = initial_subscribe_terminal_env(&initial_request);
-
     let mut client_is_processing = false;
     let (processing_done_tx, mut processing_done_rx) =
         mpsc::unbounded_channel::<ProcessingCompletion>();
@@ -327,9 +405,7 @@ pub(super) async fn handle_client(
     let mut supports_user_response = false;
     let mut supports_server_failover = false;
     let mut client_selfdev = false;
-
     let client_start = std::time::Instant::now();
-
     // Restored sessions keep their own model; choosing a pool route would serialize reloads.
     let resumes_persisted_session = match &initial_request {
         Request::Subscribe {
@@ -347,11 +423,9 @@ pub(super) async fn handle_client(
     let t0 = std::time::Instant::now();
     let mut registry = Registry::new(provider.clone()).await;
     let registry_ms = t0.elapsed().as_millis();
-
     let mut swarm_enabled = crate::config::config().features.swarm;
     let mut last_available_models_snapshot: Option<Arc<str>> = None;
     let mut model_catalog_retry = ModelCatalogRetry::default();
-
     let t0 = std::time::Instant::now();
     let mut new_agent =
         crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async {
@@ -365,7 +439,6 @@ pub(super) async fn handle_client(
         })
         .await;
     let agent_new_ms = t0.elapsed().as_millis();
-
     new_agent.set_memory_enabled(crate::config::config().features.memory);
     let prewarm_start = std::time::Instant::now();
     // Resume replaces this placeholder, so warming its provider would delay attachment.
@@ -380,7 +453,6 @@ pub(super) async fn handle_client(
         new_agent.prewarm_provider_idle().await;
     }
     let prewarm_ms = prewarm_start.elapsed().as_millis();
-
     crate::logging::info(&format!(
         "[TIMING] handle_client setup: provider_fork={provider_fork_ms}ms, registry={registry_ms}ms, agent_new={agent_new_ms}ms, prewarm={prewarm_ms}ms, total={}ms",
         client_start.elapsed().as_millis()
@@ -389,7 +461,6 @@ pub(super) async fn handle_client(
     let friendly_name = new_agent.session_short_name().map(|s| s.to_string());
     let connected_at = Instant::now();
     let (disconnect_tx, mut disconnect_rx) = mpsc::unbounded_channel::<()>();
-
     {
         let mut connections = client_connections.write().await;
         connections.insert(
@@ -410,14 +481,12 @@ pub(super) async fn handle_client(
             },
         );
     }
-
     {
         let mut current = global_session_id.write().await;
         if current.is_empty() || *current != client_session_id {
             *current = client_session_id.clone();
         }
     }
-
     // Capture controls before wrapping the Agent so busy turns can still be interrupted.
     let mut session_control = SessionControlHandle::new(
         client_session_id.clone(),
@@ -426,7 +495,6 @@ pub(super) async fn handle_client(
         new_agent.graceful_shutdown_signal(),
     )
     .with_provider(new_agent.provider_handle());
-
     // Shutdown must signal busy Agents without taking their mutexes.
     {
         let mut signals = shutdown_signals.write().await;
@@ -441,7 +509,6 @@ pub(super) async fn handle_client(
         new_agent.soft_interrupt_queue(),
     )
     .await;
-
     let agent_provider = new_agent.provider_handle();
     let mut agent = Arc::new(Mutex::new(new_agent));
     super::client_state::register_agent_provider(&agent, agent_provider);
@@ -456,12 +523,10 @@ pub(super) async fn handle_client(
         .with_session_id(client_session_id.clone())
         .force_attribution(),
     );
-
     let _sdk_connection_guard = crate::tool::sdk::ConnectionGuard(client_connection_id.clone());
     let _focus_guard = crate::stream_batching::ConnectionFocusGuard(client_connection_id.clone());
     let (client_event_tx, mut client_event_rx) =
         tokio::sync::mpsc::unbounded_channel::<ServerEvent>();
-
     let writer_clone = Arc::clone(&writer);
     let client_connection_id_for_events = client_connection_id.clone();
     let client_connections_for_events = Arc::clone(&client_connections);
@@ -497,9 +562,7 @@ pub(super) async fn handle_client(
             release_large_event_buffer(&mut event_buffer);
         }
     });
-
     // Subscribe writes SessionId directly so it cannot arrive after History.
-
     // This connection receives the active client debug commands.
     let (debug_cmd_tx, mut debug_cmd_rx) = mpsc::unbounded_channel::<(u64, String)>();
     let client_debug_id = id::new_id("client");
@@ -513,7 +576,6 @@ pub(super) async fn handle_client(
             info.debug_client_id = Some(client_debug_id.clone());
         }
     }
-
     let stdin_responses: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<String>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let ask_user_responses: AskUserResponses = Arc::new(Mutex::new(HashMap::new()));
@@ -523,10 +585,8 @@ pub(super) async fn handle_client(
     let tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let mut tool_approval_session: Option<String> = None;
-
     // Forward model updates that arrive after the initial History.
     let mut bus_rx = Bus::global().subscribe();
-
     let (stdin_req_tx, mut stdin_req_rx) =
         tokio::sync::mpsc::unbounded_channel::<crate::tool::ClientInputRequest>();
     {
@@ -602,14 +662,12 @@ pub(super) async fn handle_client(
             }
         })
     };
-
     // Subscribe first so noisy global bus traffic cannot starve attachment.
     let mut client_subscribed = false;
     let mut last_pushed_todos: Option<(String, String)> = None;
     let mut provisional_session = true;
     let mut pending_request = Some(initial_request);
     let mut frame = Vec::new();
-
     let connection_result: Result<()> = async {
     loop {
         let mut request = if let Some(request) = pending_request.take() {
@@ -800,7 +858,6 @@ pub(super) async fn handle_client(
                 continue;
             }
             }
-
             match decode_request(&line) {
                 Ok(r) => r,
                 Err(e) => {
@@ -935,7 +992,6 @@ server_resumes: false,
         ) {
             crate::logging::info(&format!("SERVER_INTERRUPT_REQUEST_DECODED {}", fields));
         }
-
         // A cancellation request must never be gated on writing an Ack to the client.
         // The normal Ack path takes the shared outbound writer before dispatching the
         // request. During heavy streaming, history replay, or client-side backpressure,
@@ -1007,7 +1063,6 @@ server_resumes: false,
             }
             continue;
         }
-
         // Passive screen controls must not acquire the Agent mutex or enter
         // ordinary dispatch: idle observations never start a provider turn.
         if let Request::ScreenContext { id, session_id, action } = request {
@@ -1027,7 +1082,6 @@ server_resumes: false,
             let _ = client_event_tx.send(event);
             continue;
         }
-
         // SDK controls reply only after validation. Callback results must never
         // wait for the Agent mutex held by the turn awaiting that callback.
         if matches!(&request, Request::ConfigureTools { .. } | Request::ListTools { .. } | Request::ToolResult { .. }) {
@@ -1081,7 +1135,6 @@ server_resumes: false,
             }
             continue;
         }
-
         // Send ack
         let ack = ServerEvent::Ack { id: request.id() };
         let json = encode_event(&ack);
@@ -1135,7 +1188,6 @@ server_resumes: false,
                 crate::logging::event_info("SERVER_REQUEST_LIFECYCLE", fields);
             }
         }
-
         // Legacy/direct clients can send a prompt without Subscribe. Their
         // first session action commits ownership, but inspection/attach does not.
         if provisional_session
@@ -1149,7 +1201,6 @@ server_resumes: false,
             crate::hooks::with_client_terminal_env(active_terminal_env.clone(), async { agent.lock().await.activate_concurrency_tracking(); }).await;
             provisional_session = false;
         }
-
         if let Err(message) = resolve_target_subscribe_working_dir(
             &mut request, &sessions, &swarm_members,
         ).await {
@@ -1311,7 +1362,6 @@ server_resumes: false,
                     .await;
                 }
             }
-
             Request::Cancel { id } => {
                 cancel_processing_message(
                     &mut ProcessingState {
@@ -1342,7 +1392,6 @@ server_resumes: false,
                     }
                 }
             }
-
             Request::SoftInterrupt {
                 jarvis_voice,
                 id,
@@ -1440,7 +1489,6 @@ server_resumes: false,
                     );
                 }
             }
-
             Request::CancelSoftInterrupts { id, client_ids } => match client_ids {
                 Some(client_ids) => cancel_soft_interrupts_by_id(
                     id,
@@ -1453,11 +1501,9 @@ server_resumes: false,
                     clear_soft_interrupts(id, &client_session_id, &session_control, &client_event_tx)
                 }
             },
-
             Request::BackgroundTool { id } => {
                 move_tool_to_background(id, &session_control, &client_event_tx);
             }
-
             Request::Clear { id } => {
                 if reject_if_agent_busy_for_request(
                     id,
@@ -1505,7 +1551,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::ListRewindCheckpoints { id } => {
                 checkpoint::list(
                     id,
@@ -1541,7 +1586,6 @@ server_resumes: false,
                     break;
                 }
             }
-
             request @ (Request::Rewind { id, .. } | Request::RewindUndo { id }) => {
                 let message_index = match request {
                     Request::Rewind { message_index, .. } => Some(message_index),
@@ -1568,7 +1612,6 @@ server_resumes: false,
                     break;
                 }
             }
-
             Request::Ping { id } => {
                 let event = super::session_connections::connection_presence_pong(id, &client_connections, &swarm_members).await;
                 let json = encode_event(&event);
@@ -1577,7 +1620,6 @@ server_resumes: false,
                     break;
                 }
             }
-
             Request::PrepareDisconnect { id } => {
                 disconnect_response(&sessions, &client_connections, &client_connection_id, &client_session_id).await;
                 drop(crate::tool::sdk::ConnectionGuard(client_connection_id.clone()));
@@ -1587,15 +1629,12 @@ server_resumes: false,
                     break;
                 }
             }
-
             Request::ClientFocus { .. } => unreachable!("focus reports are handled before acknowledgment"),
-
             Request::GetTodos { .. } => {
                 let event = super::client_writer::todos_snapshot_event(&client_session_id);
                 last_pushed_todos = todos_event_key(&event);
                 let _ = client_event_tx.send(event);
             }
-
             Request::GetState { id } => {
                 if handle_get_state(
                     id,
@@ -1611,7 +1650,6 @@ server_resumes: false,
                     break;
                 }
             }
-
             Request::Subscribe {
                 id,
                 agent_profile_name,
@@ -1905,7 +1943,6 @@ server_resumes: false,
                 client_subscribed = true;
                 provisional_session = false;
             }
-
             Request::GetHistory { id } => {
                 if handle_get_history(
                     id,
@@ -1949,7 +1986,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::GetModelCatalog { id, subscribe_usage_updates } => {
                 model_usage_updates_enabled = subscribe_usage_updates;
                 if handle_get_model_catalog(id, &client_session_id, &agent, &provider, &writer)
@@ -1962,7 +1998,6 @@ server_resumes: false,
                     last_available_models_snapshot = Some(snapshot);
                 }
             }
-
             Request::GetCompactedHistory {
                 id,
                 visible_messages,
@@ -1982,7 +2017,6 @@ server_resumes: false,
                     break;
                 }
             }
-
             Request::DebugCommand { id, .. } => {
                 let _ = client_event_tx.send(ServerEvent::Error {
                     id,
@@ -1991,11 +2025,9 @@ server_resumes: false,
                     server_resumes: false,
                 });
             }
-
             Request::UpgradeRuntime { id, candidate } => {
                 super::runtime_upgrade::handle(id, &candidate, &writer, &sessions).await?;
             }
-
             Request::Reload { id, force } => {
                 handle_reload(
                     id,
@@ -2007,7 +2039,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::ResumeSession {
                 id,
                 session_id,
@@ -2096,7 +2127,6 @@ server_resumes: false,
                     }
                 });
             }
-
             Request::ResumeAllSessions { id } => {
                 super::client_actions::handle_resume_all_sessions(
                     id,
@@ -2116,27 +2146,21 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::CycleModel { id, direction } => {
                 handle_cycle_model(id, direction, &agent, &client_event_tx).await;
             }
-
             Request::RefreshModels { id } => {
                 handle_refresh_models(id, &provider, &agent, &client_event_tx).await;
             }
-
             Request::SetPremiumMode { id, mode } => {
                 handle_set_premium_mode(id, mode, &agent, &client_event_tx).await;
             }
-
             Request::SetModel { id, model } => {
                 handle_set_model(id, model, &agent, &client_event_tx).await;
             }
-
             Request::SetRoute { id, selection, automatic_failover } => {
                 handle_set_route(id, selection, automatic_failover, &agent, &client_event_tx).await;
             }
-
             Request::SetAgentModel { id, target, model, global } => {
                 let result = if global {
                     super::client_actions::set_global_agent_model(
@@ -2155,7 +2179,6 @@ server_resumes: false,
                 crate::logging::debug(&format!("Client disconnected before event delivery: {error}"));
             }
             }
-
             Request::SetSubagentModel { id, model } => {
                 if reject_if_agent_busy_for_request(
                     id,
@@ -2169,7 +2192,6 @@ server_resumes: false,
                 }
                 handle_set_subagent_model(id, model, &agent, &client_event_tx).await;
             }
-
             Request::RunSubagent {
                 id,
                 prompt,
@@ -2187,7 +2209,6 @@ server_resumes: false,
                     &client_event_tx,
                 );
             }
-
             Request::SetContextCap {
                 id,
                 max_context_tokens,
@@ -2205,7 +2226,6 @@ server_resumes: false,
                     }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
                 }
             }
-
             Request::SetReasoningEffort {
                 id,
                 effort,
@@ -2228,15 +2248,12 @@ server_resumes: false,
                     handle_set_reasoning_effort(id, effort, &agent, &client_event_tx).await;
                 }
             }
-
             Request::SetServiceTier { id, service_tier } => {
                 handle_set_service_tier(id, service_tier, &agent, session_control.provider_handle(), &client_event_tx).await;
             }
-
             Request::SetTransport { id, transport } => {
                 handle_set_transport(id, transport, &agent, &client_event_tx).await;
             }
-
             Request::SetPlanningMode { id, enabled } => {
                 if reject_if_agent_busy_for_request(id, "set_planning_mode", &client_session_id, client_is_processing, &agent, &client_event_tx) {
                     continue;
@@ -2251,11 +2268,9 @@ server_resumes: false,
                     Err(error) => ServerEvent::Error { id, message: error.to_string(), retry_after_secs: None, server_resumes: false },
                 }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
-
             Request::SetCompactionMode { id, mode } => {
                 handle_set_compaction_mode(id, mode, &agent, &client_event_tx).await;
             }
-
             Request::SetSessionEnv { id, env } => {
                 let result = super::set_live_session_env(&sessions, &client_session_id, env).await;
                 if client_event_tx.send(match result {
@@ -2268,7 +2283,6 @@ server_resumes: false,
                     },
                 }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
-
             Request::SetSessionSaved { id, saved, label } => {
                 if reject_if_agent_busy_for_request(
                     id,
@@ -2291,7 +2305,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::PersistSession { id } => {
                 // Wait for the lock instead of rejecting: this runs at an idle
                 // turn boundary and must not fail spuriously.
@@ -2306,7 +2319,6 @@ server_resumes: false,
                     },
                 }).is_err() { crate::logging::debug("Client control response receiver disconnected"); }
             }
-
             Request::RenameSession { id, title } => {
                 if reject_if_agent_busy_for_request(
                     id,
@@ -2328,7 +2340,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::NotifyAuthChanged {
                 id,
                 provider: provider_hint,
@@ -2349,7 +2360,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::SwitchAnthropicAccount { id, label } => {
                 handle_switch_anthropic_account(
                     id,
@@ -2360,7 +2370,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::SwitchOpenAiAccount { id, label } => {
                 handle_switch_openai_account(
                     id,
@@ -2371,7 +2380,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::SetSessionAccount {
                 id,
                 provider,
@@ -2387,7 +2395,6 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::SetDefaultAccount {
                 id,
                 provider,
@@ -2403,11 +2410,9 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::SetAccountFailover { id, enabled } => {
                 handle_set_account_failover(id, enabled, &agent, &client_event_tx).await;
             }
-
             Request::ReplaceSessionAccountIdentity {
                 id,
                 provider,
@@ -2427,19 +2432,15 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::AccountUsage { id, recovery } => {
                 super::account_usage::request_for_session(id, client_event_tx.clone(), &agent, recovery);
             }
-
             Request::InvalidateOpenAiUsage { id, account_label } => {
                 handle_invalidate_openai_usage(id, account_label, &client_event_tx).await;
             }
-
             Request::InvalidateAnthropicUsage { id, account_label } => {
                 handle_invalidate_anthropic_usage(id, account_label, &client_event_tx).await;
             }
-
             Request::SetFeature {
                 id,
                 feature,
@@ -2473,11 +2474,9 @@ server_resumes: false,
                 )
                 .await;
             }
-
             Request::Split { id, feedback_role } => {
                 handle_split(id, &client_session_id, &agent, &client_event_tx, feedback_role.as_deref()).await;
             }
-
             Request::Transfer { id } => {
                 if reject_if_agent_busy_for_request(
                     id,
@@ -2491,7 +2490,6 @@ server_resumes: false,
                 }
                 handle_transfer(id, &client_session_id, &agent, &client_event_tx).await;
             }
-
             Request::Compact { id, focus } => {
                 handle_compact(id, focus, &client_connection_id, &agent, &client_event_tx);
             }

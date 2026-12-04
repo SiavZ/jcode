@@ -1451,6 +1451,9 @@ impl App {
                     .as_ref()
                     .is_some_and(|picker| {
                         picker_is_runtime_model_picker(picker)
+                            || picker.entries.iter().any(|entry| {
+                                matches!(entry.action, PickerAction::SubagentModelChoice { .. })
+                            })
                             || matches!(
                                 agent_models_picker_view(picker),
                                 Some(AgentModelsPickerView::Models(_))

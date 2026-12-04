@@ -171,31 +171,30 @@ fn remote_disconnect_releases_unconfirmed_switch_and_restores_waiting_prompt() {
             app.auto_poke_incomplete_todos = false;
             app.remote_model_switch_in_flight = true;
             app.pending_automatic_failover_request_id = automatic.then_some(42);
-            app.input = new_draft.to_string();
             let image = ("image/png".to_string(), "aW1hZ2U=".to_string());
-            app.pending_prompt_after_model_switch = Some(input::PreparedInput {
-                image_markers: Default::default(),
-                routing_input: None,
-                pasted_contents: Vec::new(),
-                raw_input: "use the selected model [image 1]".to_string(),
-                expanded: "expanded prompt for selected model".to_string(),
-                images: vec![image.clone()],
-            });
+            app.input = "use the selected model".into();
+            app.pending_images = vec![image.clone()];
+            app.ensure_input_image_markers();
+            let mut prepared = input::take_prepared_input(&mut app);
+            prepared.expanded = "expanded prompt for selected model".into();
+            app.pending_prompt_after_model_switch = Some(prepared);
+            app.input = new_draft.to_string();
             let mut state = remote::RemoteRunState::default();
             remote::handle_disconnect(&mut app, &mut state, None);
             assert!(!app.remote_model_switch_in_flight);
             assert!(app.pending_prompt_after_model_switch.is_none());
             assert!(app.pending_automatic_failover_request_id.is_none());
-            assert_eq!(app.pending_images, vec![image]);
-            assert!(app.input.starts_with(if new_draft.is_empty() {
-                "use the selected model"
+            if new_draft.is_empty() {
+                assert_eq!(app.input, "use the selected model [image 1]");
+                assert_eq!(app.pending_images, vec![image.clone()]);
             } else {
-                new_draft
-            }));
-            assert!(app.input.contains("[image 1]"));
+                assert_eq!(app.input, new_draft);
+                assert!(
+                    app.pending_images.is_empty(),
+                    "the held image must not attach to the newer draft"
+                );
+            }
             app.sync_model_picker_preview_from_input();
-            assert_eq!(app.pending_images.len(), 1);
-            assert!(!app.pending_images[0].1.is_empty());
             let mut connection = crate::tui::backend::RemoteConnection::dummy();
             connection.mark_history_loaded();
             let before = connection.next_request_id_for_test();
@@ -206,6 +205,15 @@ fn remote_disconnect_releases_unconfirmed_switch_and_restores_waiting_prompt() {
                 "never send the waiting prompt on an unconfirmed route"
             );
             assert!(!app.is_processing);
+            if !new_draft.is_empty() {
+                app.undo_input_change();
+            }
+            assert_eq!(app.input, "use the selected model [image 1]");
+            assert_eq!(app.pending_images, vec![image]);
+            assert_eq!(
+                app.input_without_owned_image_markers(),
+                "use the selected model"
+            );
         }
     }
 }

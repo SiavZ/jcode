@@ -714,7 +714,7 @@ fn cloud_account(
     provider: TransferProvider,
     value: &serde_json::Value,
 ) -> Result<serde_json::Value, TransferError> {
-    let normalized = match provider {
+    let mut normalized = match provider {
         TransferProvider::OpenAi => {
             let account: super::codex::OpenAiAccount =
                 serde_json::from_value(value.clone()).map_err(|_| TransferError::InvalidPayload)?;
@@ -727,6 +727,10 @@ fn cloud_account(
         }
     }
     .map_err(|_| TransferError::InvalidPayload)?;
+    normalized
+        .as_object_mut()
+        .ok_or(TransferError::InvalidPayload)?
+        .remove("record_id");
     let (_, _, access, refresh) = cloud_keys(provider);
     if !normalized["label"].as_str().is_some_and(valid_cloud_label)
         || !normalized[access]
@@ -1070,7 +1074,7 @@ fn import_cloud_inner(
             }
             if provider == TransferProvider::Claude {
                 claude_transition = Some((
-                    old.clone(),
+                    existing.clone(),
                     envelope.credential["refresh"]
                         .as_str()
                         .ok_or(TransferError::InvalidPayload)?
@@ -1100,10 +1104,16 @@ fn import_cloud_inner(
             if baseline.is_some() {
                 return Err(TransferError::ConcurrentUpdate);
             }
-            entries.push(envelope.credential);
+            let mut account = envelope.credential;
+            account["record_id"] = uuid::Uuid::new_v4().to_string().into();
+            entries.push(account);
         }
         if let Some((previous, refresh, verified)) = claude_transition {
             super::claude::transfer_lineage(home, &mut store, &previous, &refresh, verified)
+                .map_err(|_| TransferError::ConcurrentUpdate)?;
+        }
+        if provider == TransferProvider::Claude {
+            super::claude::initialize_transfer_grants(home, &mut store)
                 .map_err(|_| TransferError::ConcurrentUpdate)?;
         }
         if store.get(active).is_none() {

@@ -260,6 +260,12 @@ impl BackgroundTaskManager {
             if let Some(status) = self.read_status_file(&task.status_path).await
                 && status.status != BackgroundTaskStatus::Running
             {
+                if !task
+                    .completion_started
+                    .load(std::sync::atomic::Ordering::Acquire)
+                {
+                    self.publish_completion(&status, status.wake).await;
+                }
                 return Ok(false);
             }
 

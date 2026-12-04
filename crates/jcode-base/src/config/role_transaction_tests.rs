@@ -204,15 +204,19 @@ fn process_preferences(first_target: &str, original: &str) {
 struct TestHome {
     directory: tempfile::TempDir,
     previous: Option<std::ffi::OsString>,
+    previous_global: Option<std::ffi::OsString>,
 }
 impl TestHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let previous = std::env::var_os("JCODE_HOME");
+        let previous_global = std::env::var_os("JCODE_GLOBAL_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
+        crate::env::set_var("JCODE_GLOBAL_HOME", directory.path());
         Self {
             directory,
             previous,
+            previous_global,
         }
     }
     fn path(&self) -> std::path::PathBuf {
@@ -224,6 +228,10 @@ impl Drop for TestHome {
         match &self.previous {
             Some(value) => crate::env::set_var("JCODE_HOME", value),
             None => crate::env::remove_var("JCODE_HOME"),
+        }
+        match &self.previous_global {
+            Some(value) => crate::env::set_var("JCODE_GLOBAL_HOME", value),
+            None => crate::env::remove_var("JCODE_GLOBAL_HOME"),
         }
         Config::invalidate_cache();
     }

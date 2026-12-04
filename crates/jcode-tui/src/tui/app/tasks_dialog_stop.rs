@@ -154,6 +154,8 @@ mod tests {
         app.is_processing = true;
         app.current_message_id = Some(77);
         app.task_stop.pending = Some(12);
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let _guard = runtime.enter();
         let mut remote = backend::RemoteConnection::dummy();
         app.handle_server_event(ServerEvent::Ack { id: 12 }, &mut remote);
         assert_eq!(app.task_stop.pending, Some(12));

@@ -66,7 +66,13 @@ async fn cloud_import_replaces_live_daemon_cached_bearer() {
         .set_credential_mode(AnthropicCredentialMode::OAuth)
         .unwrap();
     assert_eq!(provider.get_access_token().await.unwrap().0, "old-access");
-    save_account(&label, "imported-access", "imported-refresh");
+    auth::claude::update_account_tokens(
+        &label,
+        "imported-access",
+        "imported-refresh",
+        chrono::Utc::now().timestamp_millis() + 3_600_000,
+    )
+    .unwrap();
     assert_eq!(
         provider.get_access_token().await.unwrap().0,
         "imported-access"
@@ -178,7 +184,13 @@ async fn oauth_account_binding_survives_global_switch_refresh_and_fork() {
 
     // Another request already rotated personal's refresh token. Forced refresh
     // must join that account's transaction, not the globally active work login.
-    save_account(&personal, "personal-access-rotated", "personal-refresh-new");
+    auth::claude::update_account_tokens(
+        &personal,
+        "personal-access-rotated",
+        "personal-refresh-new",
+        chrono::Utc::now().timestamp_millis() + 3_600_000,
+    )
+    .unwrap();
     let token = force_refresh_oauth_token(
         Arc::clone(&provider.credentials),
         provider.account_pin.clone(),

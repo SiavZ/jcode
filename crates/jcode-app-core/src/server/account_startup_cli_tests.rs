@@ -248,11 +248,11 @@ async fn cancellation_or_revocation_while_agent_busy_blocks_queued_activation() 
             _ => unreachable!(),
         }
         drop(held);
-        let held = agent.lock().await;
         assert!(matches!(
             rx.recv().await,
             Some(ServerEvent::Error { id: 20, .. })
         ));
+        let held = agent.lock().await;
         assert!(held.account_pins().is_empty());
         assert_eq!(held.provider_model(), "initial");
         assert!(receipt.state.lock().unwrap().applied.is_none());

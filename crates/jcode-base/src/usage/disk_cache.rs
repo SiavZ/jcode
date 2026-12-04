@@ -486,15 +486,32 @@ pub fn import_last_good(bytes: &[u8]) {
 /// login), unless `to` already has its own entry.
 pub(super) fn rename(from: &str, to: &str) {
     let Some(path) = path() else { return };
+    let Ok(_lock) = map_lock(&path) else { return };
     let mut map = load();
-    if map.contains_key(to) {
-        return;
-    }
     let Some(entry) = map.remove(from) else {
         return;
     };
-    map.insert(to.to_string(), entry);
-    let _ = crate::storage::write_json_secret(&path, &map);
+    if let Some(current) = map.get_mut(to) {
+        current.adaptive_interval_secs = current
+            .adaptive_interval_secs
+            .max(entry.adaptive_interval_secs);
+        current.retry_not_before_ms = deadline(current).into_iter().chain(deadline(&entry)).max();
+        if let Some(good) = entry.last_good
+            && current
+                .last_good
+                .as_ref()
+                .is_none_or(|have| have.fetched_unix_ms < good.fetched_unix_ms)
+        {
+            current.last_good = Some(good);
+        }
+    } else {
+        map.insert(to.to_string(), entry);
+    }
+    if let Err(error) = crate::storage::write_json_secret(&path, &map) {
+        crate::logging::warn(&format!(
+            "Could not retain refreshed Claude usage cache: {error:#}"
+        ));
+    }
 }
 
 /// Forget persisted data for a login after a limit reset.

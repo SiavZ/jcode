@@ -94,13 +94,13 @@ async fn busy_capture_observes_before_lock_wait_and_disconnect_invalidates_queue
             _ => unreachable!(),
         }
         drop(held);
-        let held = agent.lock().await;
-        assert_eq!(held.provider_model(), before);
-        assert!(held.account_pins().is_empty());
         assert!(matches!(
             rx.recv().await,
             Some(ServerEvent::Error { id: 20, .. })
         ));
+        let held = agent.lock().await;
+        assert_eq!(held.provider_model(), before);
+        assert!(held.account_pins().is_empty());
         assert!(receipt.state.lock().unwrap().applied.is_none());
         drop(lease);
     }

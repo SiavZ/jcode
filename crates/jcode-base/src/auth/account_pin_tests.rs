@@ -342,7 +342,17 @@ fn legacy_accounts_receive_one_durable_record_id_and_duplicate_records_are_ambig
     let mut duplicate = auth.anthropic_accounts[0].clone();
     duplicate.label = "duplicate".into();
     auth.anthropic_accounts.push(duplicate);
-    claude::save_auth_file(&auth).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(claude::save_auth_file(&auth).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let mut raw: serde_json::Value = serde_json::from_slice(&before).unwrap();
+    let mut duplicate = raw["anthropic_accounts"][0].clone();
+    duplicate["label"] = "duplicate".into();
+    raw["anthropic_accounts"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    crate::storage::write_json_secret(&path, &raw).unwrap();
     assert!(claude::resolve_pin(&first).is_none());
     let ambiguous_legacy = AccountPin::new("claude-fox", first.identity.clone());
     assert!(claude::resolve_pin(&ambiguous_legacy).is_none());

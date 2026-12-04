@@ -47,7 +47,7 @@ pub use version_gc::{
 
 pub use store_lock::{BuildStoreLock, acquire_build_store_lock};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::Utc;
 use jcode_storage as storage;
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,27 @@ impl BuildManifest {
     pub fn load() -> Result<Self> {
         let path = manifest_path()?;
         if path.exists() {
-            storage::read_json(&path)
+            let bytes = std::fs::read(&path)?;
+            match serde_json::from_slice(&bytes) {
+                Ok(manifest) => Ok(manifest),
+                Err(primary_error) => {
+                    // Recover for callers without turning an older backup into deletion authority.
+                    let backup = path.with_extension("bak");
+                    let bytes = std::fs::read(&backup).with_context(|| {
+                        format!(
+                            "Corrupt build manifest at {}: {primary_error}",
+                            path.display()
+                        )
+                    })?;
+                    let manifest = serde_json::from_slice(&bytes).with_context(|| {
+                        format!("Corrupt build manifest backup at {}", backup.display())
+                    })?;
+                    jcode_logging::warn(
+                        "Using build manifest backup; damaged primary remains preserved",
+                    );
+                    Ok(manifest)
+                }
+            }
         } else {
             Ok(Self::default())
         }

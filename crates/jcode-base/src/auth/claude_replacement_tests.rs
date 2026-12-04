@@ -32,7 +32,7 @@ fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_d
     let mut initial = fixture();
     initial.active_anthropic_account = Some("work".into());
     save_auth_file(&initial).unwrap();
-    let other = serde_json::to_value(&initial.anthropic_accounts[1]).unwrap();
+    let other = serde_json::to_value(&load_auth_file().unwrap().anthropic_accounts[1]).unwrap();
     let replacement = account("unused-label", Some("new@example.com"));
     replace_account_if_unchanged("work", Some("old@example.com"), replacement.clone()).unwrap();
     let saved = load_auth_file().unwrap();

@@ -38,6 +38,7 @@ fn session_sidecar_uses_session_memory_model_override() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("create temp jcode home");
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _global_home = EnvVarGuard::set_path("JCODE_GLOBAL_HOME", temp.path());
     std::fs::write(
         temp.path().join("config.toml"),
         "[agents]\nmemory_model = \"global-memory-model\"\n",

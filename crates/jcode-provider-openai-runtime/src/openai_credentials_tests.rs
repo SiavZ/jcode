@@ -3,6 +3,31 @@
 use super::*;
 use jcode_base::auth::codex;
 
+#[test]
+fn credential_futures_fit_the_default_runtime_stack_budget() {
+    let credentials = Arc::new(RwLock::new(CodexCredentials {
+        access_token: "fixture-access".into(),
+        refresh_token: "fixture-refresh".into(),
+        id_token: None,
+        account_id: None,
+        expires_at: None,
+    }));
+    let pin = AccountPinSlot::default();
+    let access = openai_access_token(&credentials, &pin);
+    let refresh = force_refresh_openai_token(&credentials, &pin, "fixture-refresh");
+    // Both futures are embedded in HTTP/WebSocket request futures on default Tokio stacks.
+    for (name, bytes) in [
+        ("access", std::mem::size_of_val(&access)),
+        ("refresh", std::mem::size_of_val(&refresh)),
+    ] {
+        println!("OpenAI {name} future: {bytes} bytes");
+        assert!(
+            bytes <= 16 * 1024,
+            "OpenAI {name} future grew to {bytes} bytes"
+        );
+    }
+}
+
 fn save(label: &str, token: &str) -> String {
     codex::upsert_account(codex::OpenAiAccount {
         record_id: None,

@@ -164,6 +164,8 @@ fn retained_scoped_usage_error_carries_the_recovery_cursor_into_its_hold() {
         runtime_generation: "retained-daemon".into(),
         turn_id: 1,
     };
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let _guard = runtime.enter();
     let mut remote = backend::RemoteConnection::dummy();
     app.handle_server_event(
         ServerEvent::TurnStarted {

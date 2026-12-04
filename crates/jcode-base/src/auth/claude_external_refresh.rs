@@ -135,6 +135,7 @@ fn primary_pin(
     key: &str,
     original: &ClaudeCredentials,
 ) -> Result<Option<jcode_provider_core::AccountPin>> {
+    super::saved_grants::check_source_binding(auth, key, &original.refresh_token)?;
     let source = auth.source_bindings.get(key);
     let grant = if original.refresh_token.is_empty() {
         None
@@ -264,7 +265,7 @@ pub(super) fn resolve(
     ))
 }
 
-fn grant_key(refresh_token: &str) -> Result<String> {
+pub(super) fn grant_key(refresh_token: &str) -> Result<String> {
     anyhow::ensure!(
         !refresh_token.is_empty(),
         "No refresh token available for approved Claude source"

@@ -624,6 +624,7 @@ mod tests {
             std::fs::write(&manifest, "{ not json").unwrap();
             std::fs::write(manifest.with_extension("bak"), "{}").unwrap();
             assert!(BuildManifest::load().is_ok());
+            assert_eq!(std::fs::read_to_string(&manifest).unwrap(), "{ not json");
 
             assert!(prune_versions(0, false, &HashSet::new(), None).is_err());
             assert_eq!(remaining(), vec!["new", "old"]);

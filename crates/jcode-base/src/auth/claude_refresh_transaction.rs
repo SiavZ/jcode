@@ -15,11 +15,14 @@ pub(super) async fn refresh_claude_pin_tokens_with(
         }
     }
     let (label, expected) = claude_auth::capture_refresh_pin(pin, refresh_token)?;
-    let tokens = request.await?;
+    let mut tokens = request.await?;
     if let Some(source) = source {
         source.reload()?;
     }
     claude_auth::commit_captured_refresh(&label, Some(&expected), refresh_token, &tokens)?;
+    if tokens.scopes.is_empty() {
+        tokens.scopes = crate::auth::account_pins::load_claude(pin)?.0.scopes;
+    }
     Ok(tokens)
 }
 

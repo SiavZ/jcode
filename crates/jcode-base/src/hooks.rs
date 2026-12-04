@@ -4,6 +4,7 @@
 //! crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/hooks/context.rs
+//! ├── crates/jcode-base/src/hooks/dispatch.rs
 //! ├── crates/jcode-base/src/hooks/native_process_tests.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
 //! ├── crates/jcode-base/src/hooks/process.rs
@@ -80,7 +81,6 @@ fn json_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .map(str::trim)
         .filter(|text| !text.is_empty())
 }
-
 /// Parse the Codex/Claude-compatible JSON a gate may print on exit 0.
 ///
 /// Recognized fields: top-level `decision: "block"` with `reason`;
@@ -150,7 +150,6 @@ fn parse_gate_stdout(stdout: &str) -> CommandVerdict {
     }
     verdict
 }
-
 /// The configured commands for `event`, in declaration order.
 pub fn hook_commands(event: &str) -> Vec<String> {
     if hooks_suppressed() {
@@ -174,23 +173,19 @@ pub fn hook_commands(event: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
-
 /// The first configured command for `event`, retained for scalar callers.
 pub fn hook_command(event: &str) -> Option<String> {
     hook_commands(event).into_iter().next()
 }
-
 /// Whether a hook is configured for `event`. Cheap; used by hot paths to
 /// skip payload construction entirely when no hook is set.
 pub fn hook_configured(event: &str) -> bool {
     !hook_commands(event).is_empty()
 }
-
 /// Scope-aware fast path for lifecycle callers. Plugin discovery never executes commands.
 pub fn hook_configured_for_dir(event: &str, cwd: Option<&str>) -> bool {
     prepare_hooks(event, cwd).is_some()
 }
-
 /// Run configured tool-input transformers in declaration order. Transformers
 /// receive the current JSON tool input on stdin and may print a complete
 /// replacement JSON object to stdout. Invalid output, errors, and timeouts
@@ -270,7 +265,6 @@ fn expand_home(program: &str) -> PathBuf {
     }
     PathBuf::from(program)
 }
-
 /// Tool input JSON truncated to the size exported in `JCODE_HOOK_TOOL_INPUT`.
 pub fn truncate_tool_input(tool_input_json: &str) -> &str {
     truncate_bytes(tool_input_json, TOOL_INPUT_ENV_LIMIT)

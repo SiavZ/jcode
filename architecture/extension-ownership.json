@@ -74,7 +74,8 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "hook setup errors"},
         {"target": "external: dirs", "kind": "static", "usage": "runtime", "evidence": "home path expansion"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "asynchronous process interaction"},
-        {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows process creation flags"}
+        {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows process creation flags"},
+        {"target":"crates/jcode-base/src/hooks/dispatch.rs","kind":"declaration","usage":"runtime","evidence":"mod dispatch; re-export prepared dispatch and pre-tool gate","relation":"module-declaration"}
       ]
     },
     "crates/jcode-base/src/hooks/plugin_hooks.rs": {
@@ -97,7 +98,8 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "paths, process and time"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "async hook execution"},
         {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows child flags"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"}
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"},
+        {"target":"crates/jcode-base/src/hooks/plugin_hooks/observers.rs","kind":"declaration","usage":"runtime","evidence":"mod observers; prepare_observer dispatch","relation":"module-declaration"}
       ]
     },
     "crates/jcode-base/src/mcp/client.rs": {
@@ -117,7 +119,9 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "process, collections and atomics"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "async child IO and request channels"},
         {"target": "external: libc", "kind": "conditional", "usage": "runtime", "evidence": "Unix owned child cleanup"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "child fixture workspace"}
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "child fixture workspace"},
+        {"target":"crates/jcode-base/src/mcp/client_pagination_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_pagination_tests.rs","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_unit_tests.rs mod tests","relation":"module-declaration"}
       ]
     },
     "crates/jcode-base/src/hooks/process.rs": {

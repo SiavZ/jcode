@@ -236,6 +236,7 @@ mod tests {
             fs::write(&manifest, "not json").unwrap();
             fs::write(manifest.with_extension("bak"), "{}").unwrap();
             assert!(BuildManifest::load().is_ok());
+            assert_eq!(fs::read_to_string(&manifest).unwrap(), "not json");
             assert!(protected_versions().is_err());
         });
     }

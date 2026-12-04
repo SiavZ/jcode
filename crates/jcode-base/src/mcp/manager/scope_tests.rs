@@ -69,7 +69,7 @@ fn relative_shared_startup_and_foreign_session_configs_keep_their_owners() {
                 std::fs::read_to_string(second.path().join("starts"))
                     .unwrap()
                     .trim(),
-                format!("{}|second", second.path().display())
+                format!("{}|second", second.path().canonicalize().unwrap().display())
             );
             manager.disconnect_all().await;
             pool.disconnect_all().await;

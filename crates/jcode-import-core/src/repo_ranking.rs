@@ -650,7 +650,10 @@ mod tests {
 
         let selected = most_recent_repository(&locations, &[home]);
 
-        assert_eq!(selected, Some(recent_repo));
+        assert_eq!(
+            selected.map(|path| path.canonicalize().expect("selected repository")),
+            Some(recent_repo.canonicalize().expect("recent repository"))
+        );
     }
 
     fn repo(path: &str, score: f64) -> RankedRepo {

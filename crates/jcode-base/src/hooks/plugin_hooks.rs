@@ -6,6 +6,7 @@
 //! ├── crates/jcode-base/src/env.rs
 //! ├── crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/hooks/context.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/observers.rs
 //! ├── crates/jcode-base/src/hooks/process.rs
 //! ├── crates/jcode-base/src/hooks/types.rs
 //! ├── crates/jcode-base/src/logging.rs

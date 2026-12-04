@@ -212,12 +212,13 @@ pub(in crate::tui::app) async fn handle_event(
             navigate(app, remote, new_session_id, false, child.prompt).await?;
             return Ok(true);
         }
-        ServerEvent::History { session_id, .. }
-            if app
-                .ssh_sessions
-                .navigation
-                .as_ref()
-                .is_some_and(|nav| nav.target == *session_id) =>
+        ServerEvent::History { id, session_id, .. }
+            if app.prompt_history_switch_accepts(session_id, Some(*id))
+                && app
+                    .ssh_sessions
+                    .navigation
+                    .as_ref()
+                    .is_some_and(|nav| nav.target == *session_id) =>
         {
             let navigation = app
                 .ssh_sessions

@@ -4,18 +4,22 @@
 //! crates/jcode-base/src/auth/mod.rs
 //! ├── crates/jcode-base/src/auth/account_control.rs
 //! ├── crates/jcode-base/src/auth/account_pin_tests.rs
+//! ├── crates/jcode-base/src/auth/account_pins.rs
 //! ├── crates/jcode-base/src/auth/account_pool.rs
+//! ├── crates/jcode-base/src/auth/account_selectors.rs
 //! ├── crates/jcode-base/src/auth/account_store.rs
 //! ├── crates/jcode-base/src/auth/active_method.rs
 //! ├── crates/jcode-base/src/auth/antigravity.rs
 //! ├── crates/jcode-base/src/auth/api_key_login.rs
 //! ├── crates/jcode-base/src/auth/azure.rs
 //! ├── crates/jcode-base/src/auth/claude.rs
+//! ├── crates/jcode-base/src/auth/claude_cli_completion.rs
 //! ├── crates/jcode-base/src/auth/claude_code.rs
 //! ├── crates/jcode-base/src/auth/codex.rs
 //! ├── crates/jcode-base/src/auth/commands.rs
 //! ├── crates/jcode-base/src/auth/copilot.rs
 //! ├── crates/jcode-base/src/auth/credential_signal.rs
+//! ├── crates/jcode-base/src/auth/credential_sources.rs
 //! ├── crates/jcode-base/src/auth/cursor.rs
 //! ├── crates/jcode-base/src/auth/doctor.rs
 //! ├── crates/jcode-base/src/auth/env_facts.rs

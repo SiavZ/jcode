@@ -124,6 +124,7 @@ fn ssh_session_wire_controls_and_navigation() {
         let mut remote = RemoteConnection::dummy();
         remote.set_session_id("remote-parent".into());
         remote.mark_history_loaded();
+        app.set_remote_prompt_history_session("remote-parent");
         let peer = remote.take_dummy_peer().unwrap();
         let (reader, _writer) = peer.into_split();
         let mut reader = BufReader::new(reader);
@@ -147,8 +148,15 @@ fn ssh_session_wire_controls_and_navigation() {
             if session_id == "remote-only-child"));
         assert!(!remote.has_loaded_history());
         assert!(app.ssh_sessions.back.is_empty(), "do not commit navigation before success");
-        assert!(!handle_event(&mut app, &mut remote, &history("remote-only-child")).await.unwrap());
-        remote.set_session_id("remote-only-child".into());
+        let mut stale = history("remote-only-child");
+        if let ServerEvent::History { id, .. } = &mut stale { *id = 0; }
+        assert!(!handle_event(&mut app, &mut remote, &stale).await.unwrap());
+        handle_server_event(&mut app, stale, &mut remote);
+        assert!(app.ssh_sessions.navigation.is_some(), "stale history cannot confirm attachment");
+        assert!(app.ssh_sessions.back.is_empty());
+        let target_history = history("remote-only-child");
+        assert!(!handle_event(&mut app, &mut remote, &target_history).await.unwrap());
+        handle_server_event(&mut app, target_history, &mut remote);
         assert_eq!(app.ssh_sessions.back, ["remote-parent"]);
 
         handle_command(&mut app, &mut remote, "/back").await.unwrap();
@@ -156,16 +164,19 @@ fn ssh_session_wire_controls_and_navigation() {
             Request::ResumeSession { id, session_id, .. } => { assert_eq!(session_id, "remote-parent"); id },
             other => panic!("unexpected {other:?}"),
         };
-        handle_event(&mut app, &mut remote, &ServerEvent::Error {
-server_resumes: false, id: back_id,
-            message: "still attached elsewhere".into(), retry_after_secs: None }).await.unwrap();
+        let rejected = ServerEvent::Error { server_resumes: false, id: back_id,
+            message: "still attached elsewhere".into(), retry_after_secs: None };
+        handle_event(&mut app, &mut remote, &rejected).await.unwrap();
+        handle_server_event(&mut app, rejected, &mut remote);
         assert_eq!(app.ssh_sessions.back, ["remote-parent"], "failed back must be retryable");
         assert!(matches!(read_request(&mut reader).await, Request::GetHistory { .. }));
         assert!(app.ssh_sessions.navigation.is_none());
 
         handle_command(&mut app, &mut remote, "/back").await.unwrap();
         assert!(matches!(read_request(&mut reader).await, Request::ResumeSession { .. }));
-        handle_event(&mut app, &mut remote, &history("remote-parent")).await.unwrap();
+        let target_history = history("remote-parent");
+        handle_event(&mut app, &mut remote, &target_history).await.unwrap();
+        handle_server_event(&mut app, target_history, &mut remote);
         remote.set_session_id("remote-parent".into());
         assert!(app.ssh_sessions.back.is_empty());
 
@@ -175,7 +186,15 @@ server_resumes: false, id: back_id,
         assert!(handle_event(&mut app, &mut remote, &response).await.unwrap());
         assert!(matches!(read_request(&mut reader).await, Request::ResumeSession { session_id, .. } if session_id == "remote-fork"));
         assert!(app.ssh_sessions.ready_prompt.is_none(), "never send side question before child attachment");
-        handle_event(&mut app, &mut remote, &history("remote-fork")).await.unwrap();
+        let mut stale_child = history("remote-fork");
+        if let ServerEvent::History { id, .. } = &mut stale_child { *id = 0; }
+        handle_event(&mut app, &mut remote, &stale_child).await.unwrap();
+        handle_server_event(&mut app, stale_child, &mut remote);
+        assert!(app.ssh_sessions.ready_prompt.is_none(), "stale history cannot release a side question");
+        assert!(app.ssh_sessions.navigation.is_some());
+        let target_history = history("remote-fork");
+        handle_event(&mut app, &mut remote, &target_history).await.unwrap();
+        handle_server_event(&mut app, target_history, &mut remote);
         assert_eq!(app.ssh_sessions.ready_prompt.as_deref(), Some("a remote side question"));
         assert_eq!(app.ssh_sessions.back, ["remote-parent"]);
         assert!(app.pending_split_startup_message.is_none(), "must not stage a local terminal child launch");

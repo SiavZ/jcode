@@ -35,20 +35,17 @@ done
 "#], "timeout_secs":5
         })).unwrap();
         for shared in [false, true] {
-            let mut manager = McpManager::with_config(McpConfig::default());
+            let server = McpServerConfig {
+                shared,
+                ..server.clone()
+            };
+            let mut config = McpConfig::default();
+            config.servers.insert("guidance".into(), server.clone());
+            let mut manager = McpManager::with_config(config.clone());
             if shared {
-                manager.pool = Some(Arc::new(SharedMcpPool::new(McpConfig::default())));
+                manager.pool = Some(Arc::new(SharedMcpPool::new(config)));
             }
-            manager
-                .connect(
-                    "guidance",
-                    &McpServerConfig {
-                        shared,
-                        ..server.clone()
-                    },
-                )
-                .await
-                .unwrap();
+            manager.connect("guidance", &server).await.unwrap();
             assert_eq!(
                 manager.server_instructions("guidance").await.as_deref(),
                 Some("Use workspace A")

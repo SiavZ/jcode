@@ -169,6 +169,11 @@ async fn selected_expired_usage_source_reuses_a_verified_successor() {
                 subscription_type: None,
             };
             unrelated.label = claude::upsert_account(unrelated.clone()).unwrap();
+            unrelated = claude::list_accounts()
+                .unwrap()
+                .into_iter()
+                .find(|row| row.label == unrelated.label)
+                .unwrap();
             claude::set_active_account(&unrelated.label).unwrap();
             poll(kind, creds, source).await.unwrap();
             let retained = claude::list_accounts()
@@ -342,22 +347,21 @@ async fn captured_saved_usage_proof_is_private_to_its_home() {
 async fn accepted_cloud_return_advances_a_captured_pre_anchor_usage_grant() {
     use auth::transfer::{self, TransferProvider};
     let fixture = Fixture::new();
+    let canonical_home = std::fs::canonicalize(fixture.sandbox.root()).unwrap();
+    crate::env::set_var("JCODE_HOME", &canonical_home);
     let label = saved(&fixture, "usage-cloud");
     let mut auth = claude::load_auth_file().unwrap();
     auth.anthropic_accounts[0].expires = i64::MAX;
     claude::save_auth_file(&auth).unwrap();
     let (mut creds, source) = claude::load_credentials_with_source().unwrap();
-    let baseline = transfer::export_cloud_account_at(
-        fixture.sandbox.root(),
-        TransferProvider::Claude,
-        Some(&label),
-    )
-    .unwrap();
+    let baseline =
+        transfer::export_cloud_account_at(&canonical_home, TransferProvider::Claude, Some(&label))
+            .unwrap();
     let mut returned: serde_json::Value = serde_json::from_slice(baseline.as_bytes()).unwrap();
     returned["credential"]["access"] = serde_json::json!("usage-successor-access");
     returned["credential"]["refresh"] = serde_json::json!("usage-successor-refresh");
     transfer::import_cloud_return_at(
-        fixture.sandbox.root(),
+        &canonical_home,
         TransferProvider::Claude,
         &label,
         &serde_json::to_vec(&returned).unwrap(),

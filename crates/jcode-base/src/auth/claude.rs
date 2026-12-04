@@ -1145,15 +1145,6 @@ pub fn load_opencode_credentials() -> Result<ClaudeCredentials> {
             scopes: Vec::new(),
             subscription_type: Some("max".to_string()),
         })
-        .or_else(|| {
-            crate::auth::external::load_anthropic_oauth_tokens().map(|tokens| ClaudeCredentials {
-                access_token: tokens.access_token,
-                refresh_token: tokens.refresh_token,
-                expires_at: tokens.expires_at,
-                scopes: Vec::new(),
-                subscription_type: Some("max".to_string()),
-            })
-        })
         .context("No anthropic OAuth credentials in OpenCode auth file")?;
 
     let now_ms = chrono::Utc::now().timestamp_millis();
@@ -1176,5 +1167,5 @@ pub use native_selection::{activate_native_credentials_if_unchanged, native_impo
 #[path = "claude_saved_grants.rs"]
 mod saved_grants;
 pub(crate) use saved_grants::list_accounts_with_refresh_sources;
-pub(in crate::auth) use saved_grants::transfer_lineage;
 pub use saved_grants::{SavedRefresh, source_for_pin};
+pub(in crate::auth) use saved_grants::{initialize_transfer_grants, transfer_lineage};

@@ -69,9 +69,17 @@ pub(super) fn publish(
     auth: &JcodeAuthFile,
     output: &mut serde_json::Value,
 ) -> Result<()> {
-    let home = crate::storage::jcode_dir()?;
-    let mut ledger = read(current, &home)?.unwrap_or(Ledger {
-        home: home_key(&home)?,
+    publish_at(&crate::storage::jcode_dir()?, current, auth, output)
+}
+
+fn publish_at(
+    home: &std::path::Path,
+    current: &serde_json::Value,
+    auth: &JcodeAuthFile,
+    output: &mut serde_json::Value,
+) -> Result<()> {
+    let mut ledger = read(current, home)?.unwrap_or(Ledger {
+        home: home_key(home)?,
         records: BTreeMap::new(),
         revoked: std::collections::BTreeSet::new(),
     });
@@ -94,6 +102,7 @@ pub(super) fn publish(
             if auth.retired_grants.contains(id) {
                 grant.epoch = uuid::Uuid::new_v4().to_string();
                 ledger.revoked.extend(grant.aliases.iter().cloned());
+                retire_bindings(&mut ledger.revoked, current, id)?;
                 grant.aliases.clear();
             }
             if next != grant.refresh {
@@ -106,6 +115,7 @@ pub(super) fn publish(
                 if !verified {
                     grant.epoch = uuid::Uuid::new_v4().to_string();
                     ledger.revoked.extend(grant.aliases.iter().cloned());
+                    retire_bindings(&mut ledger.revoked, current, id)?;
                     grant.aliases.clear();
                 }
                 grant.refresh = next;
@@ -129,6 +139,52 @@ pub(super) fn publish(
     }
     output[FIELD] = serde_json::to_value(ledger)?;
     Ok(())
+}
+
+fn binding_digest(key: &str) -> String {
+    external_refresh::fingerprint(&[b"source-binding", key.as_bytes()])
+}
+fn retire_bindings(
+    revoked: &mut std::collections::BTreeSet<String>,
+    value: &serde_json::Value,
+    id: &str,
+) -> Result<()> {
+    for (key, pin) in source_store::bindings(value)? {
+        if pin.record_id.as_deref() == Some(id) {
+            revoked.insert(binding_digest(&key));
+        }
+    }
+    Ok(())
+}
+pub(super) fn check_source_binding(auth: &JcodeAuthFile, key: &str, refresh: &str) -> Result<()> {
+    if let Some(ledger) = &auth.saved_grants {
+        anyhow::ensure!(
+            !ledger.revoked.contains(&binding_digest(key)),
+            "Claude source grant was explicitly replaced"
+        );
+        if !refresh.is_empty() {
+            anyhow::ensure!(
+                !ledger
+                    .revoked
+                    .contains(&binding_digest(&external_refresh::grant_key(refresh)?)),
+                "Claude source grant was explicitly replaced"
+            );
+        }
+    }
+    Ok(())
+}
+pub(in crate::auth) fn initialize_transfer_grants(
+    home: &std::path::Path,
+    store: &mut serde_json::Value,
+) -> Result<()> {
+    let mut auth: JcodeAuthFile = serde_json::from_value(store.clone())?;
+    for (index, row) in auth.anthropic_accounts.iter_mut().enumerate() {
+        let id = row
+            .record_id
+            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
+        store["anthropic_accounts"][index]["record_id"] = id.clone().into();
+    }
+    publish_at(home, &store.clone(), &auth, store)
 }
 
 #[derive(Clone)]
@@ -266,6 +322,7 @@ pub(in crate::auth) fn transfer_lineage(
         if !verified {
             grant.epoch = uuid::Uuid::new_v4().to_string();
             ledger.revoked.extend(grant.aliases.iter().cloned());
+            retire_bindings(&mut ledger.revoked, store, id)?;
             grant.aliases.clear();
         }
         grant.refresh = digest(new_refresh);

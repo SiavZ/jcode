@@ -1,4 +1,3 @@
-// Purpose: Assemble unchanged runtime regression items from bounded test parts.
 //! Purpose: Compose isolated connection, session recovery and wire acceptance fixtures.
 //! Invariants: New metadata fixtures install isolated storage and test-session mode; socket handlers finish or abort before their environment guards restore state.
 //! Outbound module/file tree:
@@ -7,6 +6,11 @@
 //! ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_03_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_task.rs

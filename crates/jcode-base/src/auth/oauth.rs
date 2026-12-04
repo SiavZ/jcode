@@ -937,11 +937,12 @@ pub async fn refresh_openai_tokens_scoped(
             let label = crate::auth::account_pins::resolve_openai(pin)?;
             let pin = crate::auth::account_pins::openai_pin(&label)?;
             let observed = refresh_token.to_owned();
+            let token_url = openai_token_url();
             run_refresh_transaction(Box::pin(async move {
                 source_refresh::refresh_openai_pin_at(
                     pin,
                     observed,
-                    openai::TOKEN_URL,
+                    &token_url,
                     OPENAI_REFRESH_TIMEOUT,
                 )
                 .await

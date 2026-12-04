@@ -20,7 +20,7 @@ fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_d
     let mut initial = fixture();
     initial.active_openai_account = Some("work".into());
     save_auth_file(&initial).unwrap();
-    let other = serde_json::to_value(&initial.openai_accounts[1]).unwrap();
+    let other = serde_json::to_value(&load_auth_file().unwrap().openai_accounts[1]).unwrap();
     let replacement = account("unused-label", Some("new-id"), Some("new@example.com"));
     replace_account_if_unchanged("work", Some("id:old-id"), replacement.clone()).unwrap();
     let saved = load_auth_file().unwrap();

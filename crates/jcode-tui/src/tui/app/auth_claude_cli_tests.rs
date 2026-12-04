@@ -18,7 +18,8 @@ fn cancel_and_supersede_retire_only_their_own_receipt() {
     app.start_claude_code_cli_login();
     let second = flow(&app);
     assert_ne!(first.attempt, second.attempt);
-    assert!(matches!(first.result().unwrap(), Some(None)));
+    assert!(!first.path.exists());
+    assert!(first.result().is_err());
     let before = app.display_messages().len();
     app.handle_login_completed(LoginCompleted {
         provider: format!("claude_cli#{}", first.attempt),
@@ -30,7 +31,8 @@ fn cancel_and_supersede_retire_only_their_own_receipt() {
     let pending = app.pending_login.take().unwrap();
     app.handle_login_input(pending, "/cancel".into());
     assert!(app.pending_login.is_none());
-    assert!(matches!(second.result().unwrap(), Some(None)));
+    assert!(!second.path.exists());
+    assert!(second.result().is_err());
     app.handle_login_completed(LoginCompleted {
         provider: format!("claude_cli#{}", second.attempt),
         success: true,
@@ -38,10 +40,15 @@ fn cancel_and_supersede_retire_only_their_own_receipt() {
     });
     assert!(app.pending_login.is_none());
 }
-#[tokio::test]
-async fn daemon_capture_precedes_terminal_and_resume_keeps_the_attempt() {
+#[test]
+fn daemon_capture_precedes_terminal_and_resume_keeps_the_attempt() {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let mut app = crate::tui::app::tests::create_test_app();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
     app.is_remote = true;
     app.remote_session_id = Some("session-original".into());
     app.start_claude_code_cli_login();
@@ -124,11 +131,17 @@ async fn daemon_capture_precedes_terminal_and_resume_keeps_the_attempt() {
             .count(),
         terminal_messages
     );
+    });
 }
-#[tokio::test]
-async fn unrelated_capture_receipt_never_launches_the_cli() {
+#[test]
+fn unrelated_capture_receipt_never_launches_the_cli() {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let mut app = crate::tui::app::tests::create_test_app();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
     app.is_remote = true;
     app.remote_session_id = Some("session-original".into());
     app.start_claude_code_cli_login();
@@ -150,4 +163,5 @@ async fn unrelated_capture_receipt_never_launches_the_cli() {
             .iter()
             .any(|message| message.content.contains("--claude-code-completion"))
     );
+    });
 }
