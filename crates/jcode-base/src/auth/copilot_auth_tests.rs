@@ -55,8 +55,8 @@ fn should_route_all_enterprise_endpoints_to_the_configured_tenant() -> Result<()
             host: TEST_ENTERPRISE_HOST.to_string(),
             device_code_url: "https://example.ghe.com/login/device/code".to_string(),
             access_token_url: "https://example.ghe.com/login/oauth/access_token".to_string(),
-            token_url: "https://example.ghe.com/api/v3/copilot_internal/v2/token".to_string(),
-            github_api_base: "https://example.ghe.com/api/v3".to_string(),
+            token_url: "https://api.example.ghe.com/copilot_internal/v2/token".to_string(),
+            github_api_base: "https://api.example.ghe.com".to_string(),
             api_base: "https://copilot-api.example.ghe.com".to_string(),
         }
     );
@@ -105,7 +105,7 @@ fn should_select_only_the_configured_enterprise_host_token() -> Result<()> {
     }))?;
 
     assert_eq!(
-        select_preferred_token(&config, TEST_ENTERPRISE_HOST).map(String::as_str),
+        select_preferred_token(&config, TEST_ENTERPRISE_HOST, false).map(String::as_str),
         Some("gho_enterprise")
     );
     Ok(())
@@ -118,7 +118,7 @@ fn should_accept_enterprise_apps_json_client_id_suffix() -> Result<()> {
     }))?;
 
     assert_eq!(
-        select_preferred_token(&config, TEST_ENTERPRISE_HOST).map(String::as_str),
+        select_preferred_token(&config, TEST_ENTERPRISE_HOST, false).map(String::as_str),
         Some("gho_enterprise")
     );
     Ok(())
@@ -130,7 +130,10 @@ fn should_not_reuse_public_credentials_for_enterprise() -> Result<()> {
         "github.com": {"oauth_token": "gho_public"}
     }))?;
 
-    assert_eq!(select_preferred_token(&config, TEST_ENTERPRISE_HOST), None);
+    assert_eq!(
+        select_preferred_token(&config, TEST_ENTERPRISE_HOST, false),
+        None
+    );
     Ok(())
 }
 
@@ -144,7 +147,7 @@ fn should_extract_the_matching_enterprise_cli_account() {
     });
 
     assert_eq!(
-        find_enterprise_token(&value, TEST_ENTERPRISE_HOST),
+        find_host_token(&value, TEST_ENTERPRISE_HOST),
         Some("gho_enterprise".to_string())
     );
 }
@@ -153,15 +156,29 @@ fn should_extract_the_matching_enterprise_cli_account() {
 fn should_reject_unscoped_cli_tokens_for_enterprise() {
     let value = serde_json::json!({"auth": {"token": "gho_public"}});
 
-    assert_eq!(find_enterprise_token(&value, TEST_ENTERPRISE_HOST), None);
+    assert_eq!(find_host_token(&value, TEST_ENTERPRISE_HOST), None);
 }
 
 #[test]
-fn should_not_reuse_cached_credentials_after_switching_hosts() {
+fn should_not_reuse_cached_credentials_after_switching_hosts_or_scope() {
     let _guard = crate::storage::lock_test_env();
-    cache_github_token("github.com", "gho_public");
+    let scope = CredentialCacheScope {
+        paths: vec![],
+        trusted: Default::default(),
+        allow_gh_cli: false,
+    };
+    cache_github_token("github.com", &scope, "gho_public");
 
-    assert_eq!(cached_github_token(TEST_ENTERPRISE_HOST), None);
+    assert_eq!(cached_github_token(TEST_ENTERPRISE_HOST, &scope), None);
+    assert_eq!(
+        cached_github_token("github.com", &scope).as_deref(),
+        Some("gho_public")
+    );
+    let opted_in = CredentialCacheScope {
+        allow_gh_cli: true,
+        ..scope
+    };
+    assert_eq!(cached_github_token("github.com", &opted_in), None);
     invalidate_github_token_cache();
 }
 
@@ -181,7 +198,11 @@ fn should_save_enterprise_credentials_under_the_tenant_host() -> Result<()> {
     assert_eq!(
         saved,
         serde_json::json!({
-            "example.ghe.com": {"oauth_token": "gho_enterprise", "user": "testuser"}
+            "example.ghe.com": {
+                "oauth_token": "gho_enterprise",
+                "user": "testuser",
+                "jcode_saved": true
+            }
         })
     );
     invalidate_github_token_cache();

@@ -57,7 +57,7 @@ impl Config {
     }
 
     /// Hash and parse the same current bytes. File timestamps cannot authorize trust.
-    pub(super) fn trusted_external_auth_lists() -> TrustedExternalAuthLists {
+    pub(crate) fn trusted_external_auth_lists() -> TrustedExternalAuthLists {
         use sha2::{Digest, Sha256};
         let empty = || std::sync::Arc::new((Vec::new(), Vec::new()));
         let path = Self::path();
