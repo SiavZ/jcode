@@ -7,6 +7,12 @@ pub(super) fn apply_swarm_model_policy(schema: &mut Value, agents: &crate::confi
         );
         return;
     };
+    // Plain string: names live on disk per project, so listing them would make
+    // the shared schema unstable. An unknown name errors with the valid ones.
+    properties.insert(
+        "agent".to_string(),
+        json!({"type": "string", "description": "spawn: agent profile name (.jcode/agents/<name>.md)."}),
+    );
     if !agents.swarm_model_selection || agents.swarm_model_allowlist.is_empty() {
         properties.remove("model");
     } else {

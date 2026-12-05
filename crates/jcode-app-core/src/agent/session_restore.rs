@@ -97,6 +97,13 @@ impl Agent {
         self.refresh_agents_md_snapshot();
         let agents_md_ms = lap.elapsed().as_millis();
         let lap = Instant::now();
+        // shortcut: a worker's narrowing stays on this Agent if it later restores
+        // an unrestricted session; fails closed, track per session if Agents get reused.
+        crate::tool::policy::apply_tool_restriction(
+            &mut self.allowed_tools,
+            &mut self.disabled_tools,
+            self.session.tool_restriction.as_ref(),
+        );
         // Production caller: restore/reconnect re-enters the same immutable
         // grant path, so a child or successor cannot widen its tool ceiling.
         self._tool_policy_registration = crate::tool::register_session_tool_policy_with_grant(

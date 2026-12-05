@@ -141,6 +141,8 @@ impl Agent {
         new_session.testing_build = preserve_testing_build;
         new_session.is_debug = preserve_debug;
         new_session.working_dir = preserve_working_dir;
+        // A cleared worker stays narrowed when its new session is resumed later.
+        new_session.tool_restriction = self.session.tool_restriction.clone();
         new_session.ensure_initial_session_context_message();
 
         self.session = new_session;

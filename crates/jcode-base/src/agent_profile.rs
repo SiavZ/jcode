@@ -1,5 +1,11 @@
 //! Session profiles accept Markdown with optional OpenCode-style YAML frontmatter.
-//! Only the instruction body is snapshotted; metadata never changes runtime policy.
+//! Only the instruction body is snapshotted; metadata never changes a session's
+//! runtime policy. A swarm worker spawned with a profile is the one exception:
+//! its `tools`/`disallowedTools` narrow that worker (see [`load_for_worker`]).
+
+#[path = "agent_profile_tools.rs"]
+mod tools;
+pub use tools::{MAX_WORKER_PERSONA_BYTES, ToolNarrowing, apply_to_worker_session};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -35,13 +41,18 @@ fn validate_name(name: &str) -> Result<()> {
 
 #[cfg(test)]
 fn parse_instructions(source: &str, path: &Path) -> Result<String> {
-    parse_profile_document(source, path).map(|(instructions, _)| instructions)
+    parse_profile_document(source, path).map(|(instructions, _, _)| instructions)
 }
 
-/// Return the Markdown body and ignored frontmatter field names without changing
-/// the persisted profile schema. Name and description are informational metadata.
-fn parse_profile_document(source: &str, path: &Path) -> Result<(String, Vec<String>)> {
+/// Return the Markdown body, ignored frontmatter field names and the raw
+/// frontmatter without changing the persisted profile schema. Name and
+/// description are informational metadata.
+fn parse_profile_document(
+    source: &str,
+    path: &Path,
+) -> Result<(String, Vec<String>, serde_yaml::Value)> {
     let mut ignored_fields = Vec::new();
+    let mut frontmatter = serde_yaml::Value::Null;
     let candidate = source.trim_start_matches('\u{feff}');
     let mut lines = candidate.split_inclusive('\n');
     let mut offset = 0;
@@ -103,6 +114,7 @@ fn parse_profile_document(source: &str, path: &Path) -> Result<(String, Vec<Stri
             }
             ignored_fields.sort();
         }
+        frontmatter = metadata;
         &candidate[body_start..]
     } else {
         source
@@ -113,7 +125,7 @@ fn parse_profile_document(source: &str, path: &Path) -> Result<(String, Vec<Stri
             path.display()
         );
     }
-    Ok((body.to_owned(), ignored_fields))
+    Ok((body.to_owned(), ignored_fields, frontmatter))
 }
 
 /// Explain a successful selection without implying that ignored metadata rejected
@@ -180,6 +192,20 @@ pub fn load(name: &str, working_dir: &Path) -> Result<AgentProfile> {
 
 /// Load instructions with a non-persisted list of ignored metadata fields.
 pub fn load_with_metadata(name: &str, working_dir: &Path) -> Result<(AgentProfile, Vec<String>)> {
+    load_document(name, working_dir).map(|(profile, ignored, _)| (profile, ignored))
+}
+
+/// Load a profile for a swarm worker: its instructions become the worker's
+/// persona and its frontmatter `tools`/`disallowedTools` narrow the worker.
+pub fn load_for_worker(name: &str, working_dir: &Path) -> Result<(AgentProfile, ToolNarrowing)> {
+    load_document(name, working_dir)
+        .map(|(profile, _, frontmatter)| (profile, tools::from_frontmatter(&frontmatter)))
+}
+
+fn load_document(
+    name: &str,
+    working_dir: &Path,
+) -> Result<(AgentProfile, Vec<String>, serde_yaml::Value)> {
     if name.contains(':') {
         let path = plugin_profiles(working_dir)
             .into_iter()
@@ -187,7 +213,7 @@ pub fn load_with_metadata(name: &str, working_dir: &Path) -> Result<(AgentProfil
             .with_context(|| format!("Enabled plugin agent profile {name:?} not found"))?;
         let source = std::fs::read_to_string(&path)
             .with_context(|| format!("Read agent profile {}", path.display()))?;
-        let (instructions, metadata) = parse_profile_document(&source, &path)?;
+        let (instructions, metadata, frontmatter) = parse_profile_document(&source, &path)?;
         return Ok((
             AgentProfile {
                 name: name.to_owned(),
@@ -195,6 +221,7 @@ pub fn load_with_metadata(name: &str, working_dir: &Path) -> Result<(AgentProfil
                 instruction_sources: Vec::new(),
             },
             metadata,
+            frontmatter,
         ));
     }
     validate_name(name)?;
@@ -208,7 +235,7 @@ pub fn load_with_metadata(name: &str, working_dir: &Path) -> Result<(AgentProfil
                     .with_context(|| format!("Read agent profile {}", path.display()));
             }
         };
-        let (instructions, metadata) = parse_profile_document(&instructions, &path)?;
+        let (instructions, metadata, frontmatter) = parse_profile_document(&instructions, &path)?;
         return Ok((
             AgentProfile {
                 name: name.to_owned(),
@@ -216,6 +243,7 @@ pub fn load_with_metadata(name: &str, working_dir: &Path) -> Result<(AgentProfil
                 instruction_sources: Vec::new(),
             },
             metadata,
+            frontmatter,
         ));
     }
     bail!(
@@ -256,7 +284,7 @@ mod tests {
             "Review carefully.\n",
             "---\nname: Reviewer\ndescription: A careful reviewer\n---\nReview carefully.\n",
         ] {
-            let (body, fields) = parse_profile_document(source, path)?;
+            let (body, fields, _) = parse_profile_document(source, path)?;
             assert_eq!(body, "Review carefully.\n");
             assert!(fields.is_empty());
             let notice = application_notice("reviewer", &fields);
@@ -266,7 +294,7 @@ mod tests {
             assert!(!notice.contains("ignored"));
             assert!(!notice.contains("not applied"));
         }
-        let (body, fields) = parse_profile_document(
+        let (body, fields, _) = parse_profile_document(
             "---\nname: Reviewer\ndescription: Review\ntools: [Read, Bash]\nmodel: inherit\npermission:\n  edit: deny\ncustom: true\n---\nReview carefully.\n",
             path,
         )?;

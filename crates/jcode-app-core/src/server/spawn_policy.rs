@@ -53,3 +53,39 @@ pub(super) fn inherit_coordinator_selection(
         route_api_method: coordinator.route_api_method.clone(),
     }
 }
+
+pub(super) async fn resolve_spawn_working_dir(
+    requested_working_dir: Option<String>,
+    req_session_id: &str,
+    sessions: &SessionAgents,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+) -> Option<String> {
+    if requested_working_dir
+        .as_deref()
+        .is_some_and(|dir| !dir.trim().is_empty())
+    {
+        return requested_working_dir;
+    }
+
+    if let Some(agent_dir) = {
+        let agent_sessions = sessions.read().await;
+        agent_sessions
+            .get(req_session_id)
+            .and_then(|agent| match agent.try_lock() {
+                Ok(agent_guard) => agent_guard.working_dir().map(str::to_string),
+                // A busy agent falls back to its swarm member record below.
+                Err(_) => None,
+            })
+    } && !agent_dir.trim().is_empty()
+    {
+        return Some(agent_dir);
+    }
+
+    swarm_members
+        .read()
+        .await
+        .get(req_session_id)
+        .and_then(|member| member.working_dir.as_ref())
+        .map(|dir| dir.display().to_string())
+        .filter(|dir| !dir.trim().is_empty())
+}
