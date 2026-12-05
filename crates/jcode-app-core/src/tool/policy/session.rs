@@ -191,6 +191,26 @@ pub(crate) fn register_session_tool_policy_with_grant(
     }
 }
 
+/// Apply a worker's persisted profile narrowing to a tool selection. It only
+/// narrows: the allowlist is intersected and denied tools join the disabled set.
+pub(crate) fn apply_tool_restriction(
+    allowed: &mut Option<HashSet<String>>,
+    disabled: &mut HashSet<String>,
+    restriction: Option<&crate::agent_profile::ToolNarrowing>,
+) {
+    let Some(restriction) = restriction else {
+        return;
+    };
+    if let Some(tools) = &restriction.tools {
+        let narrow: HashSet<String> = tools.iter().cloned().collect();
+        *allowed = Some(match allowed.take() {
+            Some(base) => name_policy::intersect_allowed(&base, &narrow),
+            None => narrow,
+        });
+    }
+    disabled.extend(restriction.disallowed_tools.iter().cloned());
+}
+
 #[cfg(test)]
 pub(crate) fn set_session_tool_policy(
     session_id: &str,

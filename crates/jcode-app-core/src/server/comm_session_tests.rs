@@ -942,9 +942,6 @@ async fn session_agent_models_update_and_spawn_while_coordinator_busy() {
         HashMap::new(),
         HashMap::new(),
     );
-    let mcp = Arc::new(crate::mcp::SharedMcpPool::new(
-        crate::mcp::McpConfig::default(),
-    ));
     let child_id = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         super::spawn_swarm_agent(
@@ -957,6 +954,7 @@ async fn session_agent_models_update_and_spawn_while_coordinator_busy() {
             None,
             None,
             Some("routing test".into()),
+            None,
             &sessions,
             &Arc::new(RwLock::new(String::new())),
             &provider,
@@ -967,7 +965,9 @@ async fn session_agent_models_update_and_spawn_while_coordinator_busy() {
             &Arc::new(RwLock::new(VecDeque::new())),
             &Arc::new(AtomicU64::new(0)),
             &broadcast::channel(16).0,
-            &mcp,
+            &Arc::new(crate::mcp::SharedMcpPool::new(
+                crate::mcp::McpConfig::default(),
+            )),
             &Arc::new(RwLock::new(HashMap::new())),
             &Arc::new(RwLock::new(HashMap::new())),
         ),

@@ -1,6 +1,33 @@
 use super::*;
 
 impl Agent {
+    /// Shape a new swarm worker from an agent profile: persona after the
+    /// session context, and tools narrowed before the worker can run a turn.
+    pub(crate) fn apply_worker_profile(
+        &mut self,
+        profile: &crate::agent_profile::AgentProfile,
+        narrowing: crate::agent_profile::ToolNarrowing,
+    ) -> anyhow::Result<()> {
+        crate::agent_profile::apply_to_worker_session(&mut self.session, profile, narrowing)?;
+        crate::tool::policy::apply_tool_restriction(
+            &mut self.allowed_tools,
+            &mut self.disabled_tools,
+            self.session.tool_restriction.as_ref(),
+        );
+        self._tool_policy_registration = crate::tool::register_session_tool_policy_with_grant(
+            &self.session.id,
+            self.allowed_tools.clone(),
+            self.disabled_tools.clone(),
+            Some(crate::tool::PolicyGrant::new(
+                self.allowed_tools.clone(),
+                self.disabled_tools.clone(),
+            )),
+        );
+        self.locked_tools = None;
+        self.seed_compaction_from_session();
+        self.persist_session_now()
+    }
+
     /// Keep failed turns visible after reconnect without adding diagnostic text
     /// to the provider's conversation context.
     pub(crate) fn persist_turn_error(&mut self, message: &str) -> anyhow::Result<()> {
@@ -293,18 +320,51 @@ mod durable_error_tests {
     }
 
     #[test]
+    fn worker_profile_narrows_before_its_first_turn_and_survives_resume() {
+        let _lock = crate::storage::lock_test_env();
+        let home = tempfile::tempdir().unwrap();
+        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+        crate::env::set_var("JCODE_HOME", home.path());
+        let mut agent = Agent::new(Arc::new(NoNetworkProvider), Registry::empty());
+        let profile = crate::agent_profile::AgentProfile {
+            name: "reviewer".into(),
+            instructions: "Review only.".into(),
+            instruction_sources: Vec::new(),
+        };
+        let narrowing = crate::agent_profile::ToolNarrowing {
+            tools: Some(vec!["read".into()]),
+            disallowed_tools: Vec::new(),
+        };
+        agent.apply_worker_profile(&profile, narrowing).unwrap();
+        let id = agent.session_id().to_string();
+        let allows = |tool| crate::tool::session_tool_policy_allows_tool_for_test(&id, tool);
+        assert_eq!((allows("read"), allows("bash")), (Some(true), Some(false)));
+        drop(agent);
+
+        let resumed = Agent::new_with_session(
+            Arc::new(NoNetworkProvider),
+            Registry::empty(),
+            Session::load(&id).unwrap(),
+            None,
+        );
+        assert_eq!((allows("read"), allows("bash")), (Some(true), Some(false)));
+        drop(resumed);
+    }
+
+    struct RestoreHome(Option<std::ffi::OsString>);
+    impl Drop for RestoreHome {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(value) => crate::env::set_var("JCODE_HOME", value),
+                None => crate::env::remove_var("JCODE_HOME"),
+            }
+        }
+    }
+
+    #[test]
     fn failed_wake_error_is_saved_without_an_assistant_message() {
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        struct RestoreHome(Option<std::ffi::OsString>);
-        impl Drop for RestoreHome {
-            fn drop(&mut self) {
-                match self.0.take() {
-                    Some(value) => crate::env::set_var("JCODE_HOME", value),
-                    None => crate::env::remove_var("JCODE_HOME"),
-                }
-            }
-        }
         let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         let mut agent = Agent::new(Arc::new(NoNetworkProvider), Registry::empty());

@@ -355,9 +355,14 @@ impl Agent {
         provider: Arc<dyn Provider>,
         registry: Registry,
         mut session: Session,
-        allowed_tools: Option<HashSet<String>>,
-        disabled_tools: HashSet<String>,
+        mut allowed_tools: Option<HashSet<String>>,
+        mut disabled_tools: HashSet<String>,
     ) -> Self {
+        crate::tool::policy::apply_tool_restriction(
+            &mut allowed_tools,
+            &mut disabled_tools,
+            session.tool_restriction.as_ref(),
+        );
         // A selected profile may come from an older additive-prompt release.
         // Never resume an upstream session that may still contain those files.
         let profile_reset_pending = session.agent_profile.is_some();
