@@ -144,6 +144,8 @@ pub struct ChildHandle {
     /// Being replaced: wakes it sends from now on cannot be shown. Set and
     /// read under the `wake_tokens` lock.
     retired: std::sync::atomic::AtomicBool,
+    /// Stops this child before a daemon reload execs.
+    _reload_stop: Option<jcode_base::inherited_children::ReloadStopGuard>,
 }
 
 impl ChildHandle {
@@ -423,6 +425,9 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // Own group, so a reload stops the CLI's tool subprocesses with it.
+    #[cfg(unix)]
+    command.process_group(0);
     // The lane this session runs for (AM_ME, YARAN_*), as jcode's own Bash
     // tool gets it, rather than whatever pane started the shared server.
     jcode_base::hooks::apply_current_client_terminal_env(command.as_std_mut());
@@ -474,6 +479,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let stdout = child.stdout.take().context("Claude Code stdout")?;
     let stderr = child.stderr.take().context("Claude Code stderr")?;
 
+    let reload_stop = jcode_base::inherited_children::stop_before_reload(child.id());
     let stderr_tail = Arc::new(StdMutex::new(String::new()));
     let exited = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let model = launch.spec.model.clone();
@@ -495,6 +501,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         exited: exited.clone(),
         tools: StdMutex::new(tools.to_vec()),
         model: StdMutex::new(model),
+        _reload_stop: reload_stop,
     });
 
     // stderr: keep a short tail for error messages, log everything at debug.
