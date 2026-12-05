@@ -45,6 +45,9 @@ impl Tool for JsonTool {
     }
 
     async fn execute(&self, input: Value, _ctx: ToolContext) -> Result<ToolOutput> {
+        if input["request_handoff"] == true {
+            crate::background::ToolHandoff::request_handoff();
+        }
         let id = input["id"].as_i64().unwrap_or_default();
         Ok(ToolOutput::new(
             json!({ "id": id, "square": id * id, "outer_owner": crate::background::ToolHandoff::current_owner().is_some() }).to_string(),
@@ -269,4 +272,25 @@ async fn codemode_host_calls_preserve_outer_handoff_ownership_across_tasks() {
             output.output
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn codemode_host_calls_request_the_existing_outer_handoff() {
+    let registry = registry().await;
+    let handoff = std::sync::Arc::new(crate::background::ToolHandoff::default());
+    let signal = handoff.request_signal();
+    let call = handoff.scope(async move {
+        registry
+            .execute(
+                "codemode",
+                json!({"code":"return await tools.lookup({id: 1, request_handoff: true});"}),
+                ctx("codemode-deadline"),
+            )
+            .await
+    });
+    let work = tokio_util::task::AbortOnDropHandle::new(tokio::spawn(call));
+    tokio::time::timeout(std::time::Duration::from_secs(3), signal.notified())
+        .await
+        .expect("nested host call lost its outer handoff request");
+    assert!(work.await.unwrap().unwrap().output.contains("square"));
 }
