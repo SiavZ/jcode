@@ -100,6 +100,10 @@ pub struct Session {
     /// Selected agent instructions, snapshotted at selection rather than read on resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_profile: Option<crate::agent_profile::AgentProfile>,
+    /// Tool narrowing from the profile a swarm worker was spawned with. Kept on
+    /// resume and fork so a revived worker cannot regain tools it was denied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
     /// Durable logical input turn identity for per-route usage deduplication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_usage_turn_id: Option<String>,
@@ -232,6 +236,8 @@ struct SessionStartupStub {
     system_prompt: Option<String>,
     #[serde(default)]
     agent_profile: Option<crate::agent_profile::AgentProfile>,
+    #[serde(default)]
+    tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     #[serde(default)]
@@ -325,6 +331,7 @@ impl Session {
         session.custom_title = stub.custom_title;
         session.system_prompt = stub.system_prompt;
         session.agent_profile = stub.agent_profile;
+        session.tool_restriction = stub.tool_restriction;
         session.created_at = stub.created_at;
         session.updated_at = stub.updated_at;
         session.compaction = stub.compaction;
@@ -370,6 +377,7 @@ impl Session {
         session.custom_title = snapshot.custom_title;
         session.system_prompt = snapshot.system_prompt;
         session.agent_profile = snapshot.agent_profile;
+        session.tool_restriction = snapshot.tool_restriction;
         session.created_at = snapshot.created_at;
         session.updated_at = snapshot.updated_at;
         session.messages = snapshot.messages;
@@ -581,6 +589,7 @@ impl Session {
             custom_title: self.custom_title.clone(),
             system_prompt: self.system_prompt.clone(),
             agent_profile: self.agent_profile.clone(),
+            tool_restriction: self.tool_restriction.clone(),
             updated_at: self.updated_at,
             compaction: self.compaction.clone(),
             compaction_unchanged: false,
@@ -792,6 +801,7 @@ impl Session {
         self.custom_title = meta.custom_title;
         self.system_prompt = meta.system_prompt;
         self.agent_profile = meta.agent_profile;
+        self.tool_restriction = meta.tool_restriction;
         self.updated_at = meta.updated_at;
         if !meta.compaction_unchanged {
             self.compaction = meta.compaction;
@@ -847,6 +857,7 @@ impl Session {
             messages: Vec::new(),
             system_prompt: None,
             agent_profile: None,
+            tool_restriction: None,
             model_usage_turn_id: None,
             compaction: None,
             provider_session_id: None,
@@ -912,6 +923,7 @@ impl Session {
             messages: Vec::new(),
             system_prompt: None,
             agent_profile: None,
+            tool_restriction: None,
             model_usage_turn_id: None,
             compaction: None,
             provider_session_id: None,

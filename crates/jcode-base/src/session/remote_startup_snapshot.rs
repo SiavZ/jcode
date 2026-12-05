@@ -14,6 +14,8 @@ pub(super) struct RemoteStartupSessionSnapshot {
     pub(super) system_prompt: Option<String>,
     #[serde(default)]
     pub(super) agent_profile: Option<crate::agent_profile::AgentProfile>,
+    #[serde(default)]
+    pub(super) tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
     pub(super) created_at: DateTime<Utc>,
     pub(super) updated_at: DateTime<Utc>,
     #[serde(default, deserialize_with = "parallel_messages::deserialize")]
