@@ -112,10 +112,6 @@ fn handle_server_event_inner(
         _ => {}
     }
 
-    if app_mod::rewind::handle_checkpoint_event(app, &event, remote) {
-        return true;
-    }
-
     // Replies to `/mcp` (dialog refresh or reconnect/enable/disable).
     match &event {
         ServerEvent::RuntimeCommandResult {
@@ -1719,6 +1715,10 @@ fn handle_server_event_inner(
             if !app.prompt_history_switch_accepts(&session_id, Some(id)) {
                 return false;
             }
+            let checkpoint_history = app.is_checkpoint_history(id, &session_id);
+            if app.checkpoint_conversation_restore_pending(&session_id) && !checkpoint_history {
+                return false;
+            }
             if app.remote_session_id.as_deref() != Some(session_id.as_str())
                 || provider_model.as_deref() != app.remote_provider_model.as_deref()
             {
@@ -2225,7 +2225,8 @@ fn handle_server_event_inner(
                 }
             }
 
-            let should_apply_history_payload = session_changed || !remote.has_loaded_history();
+            let should_apply_history_payload =
+                session_changed || !remote.has_loaded_history() || checkpoint_history;
             if should_apply_history_payload {
                 let activity = if app.remote_turn_fence.scoped() {
                     app.remote_turn_fence.active.as_ref().map(|_| {
@@ -2302,6 +2303,7 @@ fn handle_server_event_inner(
                     let last_applied =
                         last_applied_history_fingerprint(&app.remote_client_instance_id);
                     if !crate::tui::is_ssh_remote()
+                        && !app.conversation_rewind_history_pending(&session_id)
                         && should_skip_identical_history_payload(
                             session_changed,
                             app.display_messages().is_empty(),
@@ -2407,6 +2409,7 @@ fn handle_server_event_inner(
                 restore_pending_startup_prompt_echo(app);
                 app.note_runtime_memory_event_force("history_loaded", "remote_history_applied");
                 crate::process_memory::release_retained_heap("client_history_loaded");
+                app.rewind_ui.restore_history_received |= checkpoint_history;
                 app.finish_legacy_rewind_notice();
             } else {
                 crate::logging::info(

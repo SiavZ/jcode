@@ -141,6 +141,10 @@ pub(in crate::tui::app) fn handle_server_event(
         }
         event => (event, None, None),
     };
+    // Turn-scoped aliases of a request id never acknowledge a checkpoint request.
+    if identity.is_none() && app_mod::rewind::handle_checkpoint_event(app, &event, remote) {
+        return true;
+    }
     if identity.is_none()
         && app.remote_turn_fence.scoped()
         && matches!(

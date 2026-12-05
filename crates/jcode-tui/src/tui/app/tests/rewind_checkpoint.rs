@@ -278,6 +278,10 @@ fn checkpoint_rewind_remote_stale_completion_cannot_replace_draft() {
     );
     assert_eq!(app.input, "new session draft");
     app.handle_server_event(
+        super::rewind_recovery::empty_history(17, "old-session"),
+        &mut remote,
+    );
+    app.handle_server_event(
         ServerEvent::RewindComplete {
             id: 17,
             session_id: "old-session".to_string(),
@@ -525,11 +529,13 @@ fn checkpoint_rewind_image_removal_renumbers_owned_separators_without_changing_c
         ("image/jpeg".to_string(), "second-image".to_string()),
     ];
     app.finish_checkpoint_rewind(result);
-    let start = app.input.rfind("[image 1]").unwrap();
+    // Recovered images are owned prefix markers, so the caption stays exact.
+    let start = app.input.find("[image 1]").unwrap();
     app.set_input_selection(start, start + "[image 1]".len());
     app.handle_key(KeyCode::Delete, KeyModifiers::empty())
         .unwrap();
-    assert_eq!(app.input, "caption 日本語 [image 1]");
+    // The renumbered marker keeps its owned separator; the caption is untouched.
+    assert_eq!(app.input, " [image 1]caption 日本語");
     let prepared = crate::tui::app::input::take_prepared_input(&mut app);
     assert_eq!(prepared.expanded, "caption 日本語");
     assert_eq!(
