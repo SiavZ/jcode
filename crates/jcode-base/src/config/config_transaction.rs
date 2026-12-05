@@ -259,7 +259,37 @@ fn apply_table_diff(
     Ok(())
 }
 
+/// Explicit raw replacement (for example the commented default template).
+pub(super) fn replace_contents(path: PathBuf, content: &str) -> Result<()> {
+    let _lock = acquire_lock(&path)?;
+    atomic_replace(&path, content.as_bytes())?;
+    Config::invalidate_cache();
+    Ok(())
+}
+
+/// Resolve a linked config before atomic replacement, so a save updates the
+/// link's target instead of replacing the link. A dangling or non-file target
+/// fails without touching the link.
+pub(super) fn write_target(path: &Path) -> Result<PathBuf> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            let target = std::fs::canonicalize(path)
+                .with_context(|| format!("Config link {} is dangling", path.display()))?;
+            anyhow::ensure!(
+                std::fs::metadata(&target)?.is_file(),
+                "Config target is not a regular file"
+            );
+            Ok(target)
+        }
+        Ok(_) => Ok(path.to_path_buf()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(path.to_path_buf()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn atomic_replace(path: &Path, bytes: &[u8]) -> Result<()> {
+    let target = write_target(path)?;
+    let path = target.as_path();
     let parent = path.parent().context("No config directory")?;
     let mut replacement = tempfile::NamedTempFile::new_in(parent)?;
     match std::fs::metadata(path) {
