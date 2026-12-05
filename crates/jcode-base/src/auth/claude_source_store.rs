@@ -1,5 +1,5 @@
 //! Purpose: Co-publish private Claude source authority with its saved record.
-use super::{JcodeAuthFile, jcode_path};
+use super::JcodeAuthFile;
 use anyhow::{Context, Result};
 use jcode_provider_core::AccountPin;
 use serde_json::Value;
@@ -43,8 +43,18 @@ fn validate(bindings: &Bindings) -> Result<()> {
 }
 
 pub(super) fn save(auth: &JcodeAuthFile, additions: &Bindings) -> Result<()> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
-    let path = jcode_path()?;
+    save_in(&crate::storage::jcode_dir()?, auth, additions)
+}
+
+/// Write `home`'s auth.json. A load passes the home it read, so its migration
+/// save cannot follow a JCODE_HOME change into another home.
+pub(super) fn save_in(
+    home: &std::path::Path,
+    auth: &JcodeAuthFile,
+    additions: &Bindings,
+) -> Result<()> {
+    let _lock = crate::auth::account_store::lock_store(home, "auth.json")?;
+    let path = home.join("auth.json");
     let current: Value = match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .context("Could not read current Claude auth container")?,
@@ -97,7 +107,7 @@ pub(super) fn save(auth: &JcodeAuthFile, additions: &Bindings) -> Result<()> {
     }
     clean.source_bindings.clear();
     let mut value = serde_json::to_value(&clean)?;
-    super::saved_grants::publish(&current, &clean, &mut value)?;
+    super::saved_grants::publish_at(home, &current, &clean, &mut value)?;
     if !retained.is_empty() {
         value[FIELD] = serde_json::to_value(retained)?;
     }

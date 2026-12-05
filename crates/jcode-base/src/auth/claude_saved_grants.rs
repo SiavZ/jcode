@@ -64,15 +64,7 @@ pub(super) fn read(value: &serde_json::Value, home: &std::path::Path) -> Result<
 }
 
 /// The writer compares on-disk generations; serde input never carries write authority.
-pub(super) fn publish(
-    current: &serde_json::Value,
-    auth: &JcodeAuthFile,
-    output: &mut serde_json::Value,
-) -> Result<()> {
-    publish_at(&crate::storage::jcode_dir()?, current, auth, output)
-}
-
-fn publish_at(
+pub(super) fn publish_at(
     home: &std::path::Path,
     current: &serde_json::Value,
     auth: &JcodeAuthFile,

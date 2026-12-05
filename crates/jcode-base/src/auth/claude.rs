@@ -363,9 +363,12 @@ pub fn jcode_path() -> Result<PathBuf> {
 
 /// Read the jcode auth file, auto-migrating from legacy format if needed.
 pub fn load_auth_file() -> Result<JcodeAuthFile> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
-    let path = jcode_path()?;
+    // Resolve the home once: every save below must land in the file just read.
+    let home = crate::storage::jcode_dir()?;
+    let _store_lock = crate::auth::account_store::lock_store(&home, "auth.json")?;
+    let path = home.join("auth.json");
+    let save =
+        |auth: &JcodeAuthFile| source_store::save_in(&home, auth, &source_store::Bindings::new());
     if !path.exists() {
         crate::usage::update_anthropic_usage_credentials(std::iter::empty());
         return Ok(JcodeAuthFile::default());
@@ -378,7 +381,7 @@ pub fn load_auth_file() -> Result<JcodeAuthFile> {
             let bindings = source_store::bindings(&value)?;
             let mut auth: JcodeAuthFile = serde_json::from_value(value.clone())?;
             auth.source_bindings = bindings;
-            auth.saved_grants = saved_grants::read(&value, &crate::storage::jcode_dir()?)?;
+            auth.saved_grants = saved_grants::read(&value, &home)?;
             Ok(auth)
         })
         .inspect_err(|_| crate::usage::update_anthropic_usage_credentials(std::iter::empty()))
@@ -400,7 +403,7 @@ pub fn load_auth_file() -> Result<JcodeAuthFile> {
             scopes: Vec::new(),
         });
         auth.active_anthropic_account = Some(primary_account_label());
-        let _ = save_auth_file(&auth);
+        let _ = save(&auth);
     }
 
     let mut migrated = false;
@@ -415,13 +418,13 @@ pub fn load_auth_file() -> Result<JcodeAuthFile> {
         crate::logging::info(
             "Renaming Claude accounts to animal labels (claude-otter, claude-fox, ...)",
         );
-        save_auth_file(&auth)?;
+        save(&auth)?;
     }
 
     if auth.saved_grants.is_none() {
-        save_auth_file(&auth)?;
+        save(&auth)?;
         let value: serde_json::Value = crate::storage::read_json(&path)?;
-        auth.saved_grants = saved_grants::read(&value, &crate::storage::jcode_dir()?)?;
+        auth.saved_grants = saved_grants::read(&value, &home)?;
     }
     crate::usage::update_anthropic_usage_credentials_with_active(
         auth.anthropic_accounts
