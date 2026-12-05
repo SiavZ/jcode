@@ -158,6 +158,34 @@ pub(super) fn same_provider_account_failover_config() -> bool {
         .same_provider_account_failover
 }
 
+/// Whether a window's same-provider account policy (`None` = config) allows
+/// an automatic switch from `from_provider` to `target_spec`. A target on
+/// another provider follows cross-provider consent instead; manual switches
+/// never consult this.
+pub fn window_allows_automatic_switch(
+    from_provider: &str,
+    target_spec: &str,
+    window_policy: Option<bool>,
+) -> bool {
+    let method = target_spec
+        .split_once(':')
+        .map_or(target_spec, |(method, _)| method);
+    let method = jcode_provider_core::ModelRouteApiMethod::parse(method);
+    let target = if method.is_anthropic_credential_route() {
+        "claude"
+    } else if method.is_openai_credential_route() {
+        "openai"
+    } else {
+        return true;
+    };
+    let from = match from_provider.to_ascii_lowercase().as_str() {
+        "claude" | "anthropic" => "claude",
+        "openai" => "openai",
+        _ => return true,
+    };
+    from != target || window_policy.unwrap_or_else(same_provider_account_failover_config)
+}
+
 pub(super) fn account_failover_return_home_config() -> bool {
     crate::config::Config::load()
         .provider

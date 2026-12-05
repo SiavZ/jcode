@@ -59,7 +59,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::Instant;
 
-pub use account_failover::{has_alternate_account_in_pool, has_eligible_alternate_account};
+pub use account_failover::{
+    has_alternate_account_in_pool, has_eligible_alternate_account, window_allows_automatic_switch,
+};
 pub use catalog_routes::{
     append_simplified_anthropic_model_routes, claude_code_routes_for,
     named_provider_model_supports_chat, remote_current_openai_compatible_route_for_model,
