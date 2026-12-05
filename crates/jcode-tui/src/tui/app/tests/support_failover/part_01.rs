@@ -550,6 +550,39 @@ fn with_temp_jcode_home<T>(f: impl FnOnce() -> T) -> T {
     result
 }
 
+#[test]
+fn auth_callback_environment_restores_unknown_values_on_return_and_unwind() {
+    with_temp_jcode_home(|| {
+        let _restore = EnvRestoreGuard::capture([
+            "JCODE_TUI_SNAPSHOT_EXISTING",
+            "JCODE_TUI_SNAPSHOT_REMOVED",
+            "JCODE_TUI_SNAPSHOT_ADDED",
+        ]);
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "outer-界");
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_REMOVED", "outer");
+        crate::env::remove_var("JCODE_TUI_SNAPSHOT_ADDED");
+        for panic in [false, true] {
+            let result = std::panic::catch_unwind(|| {
+                let _scope = EnvSnapshotGuard::capture();
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "changed");
+                crate::env::remove_var("JCODE_TUI_SNAPSHOT_REMOVED");
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_ADDED", "new");
+                assert!(!panic, "exercise callback unwind");
+            });
+            assert_eq!(result.is_err(), panic);
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_EXISTING").unwrap(),
+                "outer-界"
+            );
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_REMOVED").unwrap(),
+                "outer"
+            );
+            assert!(std::env::var_os("JCODE_TUI_SNAPSHOT_ADDED").is_none());
+        }
+    });
+}
+
 /// Run `f` in a hermetic `JCODE_HOME` with reasoning display pinned to
 /// `current`.
 ///
