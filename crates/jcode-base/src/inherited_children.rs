@@ -182,6 +182,126 @@ mod imp {
     }
 }
 
+/// Provider agent children (Claude Code, Antigravity ACP) that must not
+/// outlive an `exec` reload. Mid-turn, such a child ignores its closed stdin
+/// and keeps acting for the session while the new image starts a second one.
+static RELOAD_STOPPED_CHILDREN: std::sync::Mutex<std::collections::BTreeSet<i32>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Keeps a child on the stop-before-reload list until dropped. Spawn the
+/// child with `process_group(0)` so its tool subprocesses stop with it.
+pub struct ReloadStopGuard(i32);
+
+impl Drop for ReloadStopGuard {
+    fn drop(&mut self) {
+        RELOAD_STOPPED_CHILDREN
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.0);
+    }
+}
+
+/// Register a provider child to be stopped before the daemon execs a reload.
+pub fn stop_before_reload(pid: Option<u32>) -> Option<ReloadStopGuard> {
+    let Ok(pid) = i32::try_from(pid?) else {
+        return None;
+    };
+    RELOAD_STOPPED_CHILDREN
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(pid);
+    Some(ReloadStopGuard(pid))
+}
+
+/// SIGTERM every registered provider child's process group, SIGKILL what is
+/// left after `grace`. Call right before `exec`: it reaps the children itself,
+/// so their tokio handles must not be used afterwards. Returns how many were
+/// still running.
+pub fn stop_registered_children_before_exec(grace: std::time::Duration) -> usize {
+    let pids = std::mem::take(
+        &mut *RELOAD_STOPPED_CHILDREN
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()),
+    );
+    #[cfg(unix)]
+    {
+        // waitpid == 0 means still running and still ours, so the PID is not
+        // reused; anything else (exited, reaped by tokio) is left alone.
+        let running = |pid: i32| {
+            let mut status = 0;
+            // SAFETY: non-blocking wait on a PID this process spawned.
+            unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) == 0 }
+        };
+        let signal = |pid: i32, sig: libc::c_int| {
+            // SAFETY: signals a child (and the group it leads) we spawned.
+            unsafe {
+                libc::kill(-pid, sig);
+                libc::kill(pid, sig);
+            }
+        };
+        let mut live: Vec<i32> = pids.into_iter().filter(|&pid| running(pid)).collect();
+        let stopped = live.len();
+        live.iter().for_each(|&pid| signal(pid, libc::SIGTERM));
+        let deadline = std::time::Instant::now() + grace;
+        while !live.is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            live.retain(|&pid| running(pid));
+        }
+        live.iter().for_each(|&pid| signal(pid, libc::SIGKILL));
+        // Reap them so they are not inherited as zombies.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        while !live.is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            live.retain(|&pid| running(pid));
+        }
+        stopped
+    }
+    #[cfg(not(unix))]
+    {
+        // shortcut: Windows reloads do not exec in place, so children die with the process.
+        pids.len()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod reload_stop_tests {
+    use std::os::unix::process::CommandExt;
+
+    #[test]
+    fn stops_a_child_that_ignores_sigterm_and_its_group() {
+        // The shell ignores SIGTERM (like a mid-turn agent); its `sleep`s are the
+        // tool subprocesses that must stop with it.
+        let child = std::process::Command::new("sh")
+            .args(["-c", "trap '' TERM; while :; do sleep 0.1; done"])
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        std::mem::forget(child);
+        let guard = super::stop_before_reload(Some(pid));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let stopped =
+            super::stop_registered_children_before_exec(std::time::Duration::from_millis(300));
+        assert_eq!(stopped, 1);
+        // Reaped: the PID is no longer our child, and its group is gone.
+        let mut status = 0;
+        assert_eq!(
+            unsafe { libc::waitpid(pid as i32, &mut status, libc::WNOHANG) },
+            -1
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while unsafe { libc::kill(-(pid as i32), 0) } == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "process group survived"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        drop(guard);
+        assert!(super::RELOAD_STOPPED_CHILDREN.lock().unwrap().is_empty());
+    }
+}
+
 /// Kill stale MCP servers and reap exited children inherited from a previous
 /// process image. Call once at daemon startup, before spawning anything.
 pub fn start() {

@@ -264,6 +264,15 @@ fn approval_permission_mode(
     }
 }
 
+/// A child launched in `default` mode asks jcode about every tool it did not
+/// pre-approve, so jcode can apply the modes it decides itself without a
+/// restart; `plan` and `auto` change what Claude Code does on its own. A
+/// restart would lose a follow-up Claude Code started after the approving
+/// client unbound.
+fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
+    launched == wanted || launched == "default" && !matches!(wanted, "plan" | "auto")
+}
+
 impl ClaudeCodeProvider {
     fn tool_approval_binding(&self) -> jcode_provider_core::ToolApprovalBinding {
         self.tool_approval
@@ -523,7 +532,7 @@ impl ClaudeCodeProvider {
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
             let same_shape = launch.spec.expose_mcp == expose_mcp
-                && launch.spec.permission_mode == permission_mode
+                && serves_permission_mode(&launch.spec.permission_mode, permission_mode)
                 && launch.spec.host_file_tools == host_file_tools
                 && launch.spec.effort == effort
                 && launch.cwd == cwd

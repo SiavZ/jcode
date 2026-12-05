@@ -230,6 +230,23 @@ pub(super) async fn await_reload_signal(
             serde_json::json!({ "count": aborted }),
         );
 
+        // exec skips kill_on_drop, and a provider agent that is mid-turn
+        // ignores its closed stdin: it would keep acting for the session next
+        // to the child the new image starts. Stop them all here.
+        let stopped = jcode_base::inherited_children::stop_registered_children_before_exec(
+            std::time::Duration::from_secs(2),
+        );
+        if stopped > 0 {
+            crate::logging::info(&format!(
+                "Server: stopped {stopped} provider child process(es) before reload exec"
+            ));
+        }
+        super::reload_trace::record_value(
+            &signal.request_id,
+            "provider_children_stopped",
+            serde_json::json!({ "count": stopped }),
+        );
+
         let prefers_selfdev = signal.prefer_selfdev_binary;
 
         if let Some((binary, label)) = super::reload_exec_target(prefers_selfdev) {

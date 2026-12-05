@@ -7,6 +7,8 @@ const MAX_OUTGOING_MESSAGE: usize = MAX_PROMPT_BYTES + 64 * 1024;
 pub(super) struct Agent {
     // kill_on_drop applies even when cancellation interrupts a read or handshake.
     _child: Child,
+    /// Stops the agent before a daemon reload execs.
+    _reload_stop: Option<jcode_base::inherited_children::ReloadStopGuard>,
     rpc: Rpc<ChildStdout, ChildStdin>,
     session: String,
     pub catalog: CatalogSnapshot,
@@ -79,6 +81,9 @@ impl Agent {
             .map(SessionMapping::read)
             .transpose()?
             .flatten();
+        // Own group, so a reload stops the agent's tool subprocesses with it.
+        #[cfg(unix)]
+        command.process_group(0);
         let mut child = command
             .arg("acp")
             .current_dir(&cwd)
@@ -90,6 +95,7 @@ impl Agent {
             .context(
                 "Start official agy acp. Install Antigravity CLI and sign in with agy acp --login",
             )?;
+        let reload_stop = jcode_base::inherited_children::stop_before_reload(child.id());
         let mut rpc = Rpc::new(
             child.stdout.take().context("ACP stdout missing")?,
             child.stdin.take().context("ACP stdin missing")?,
@@ -138,6 +144,7 @@ impl Agent {
         let selected = catalog.default_model_id.clone();
         Ok(Self {
             _child: child,
+            _reload_stop: reload_stop,
             rpc,
             session,
             catalog,

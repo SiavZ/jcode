@@ -184,3 +184,22 @@ fn wake_during_a_replacement_joins_its_queue() {
     assert!(!resume::replacement_pending(&control.session_id));
     assert_eq!(queue.lock().unwrap().len(), 1);
 }
+
+/// A prompt must not wait on the request loop for a turn that holds the agent:
+/// that turn may be waiting for this connection to read its approval answer.
+#[tokio::test]
+async fn prompt_while_another_turn_holds_the_agent_is_refused_promptly() {
+    let _guard = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntimeDir::new();
+    let agent = wake_test_agent("session_prompt_busy_agent").await;
+    let held = agent.lock().await;
+    let (event, started) = tokio::time::timeout(
+        Duration::from_secs(5),
+        start_message_in("session_prompt_busy_agent", &agent, 96, "hello".into(), None, false, None, None),
+    )
+    .await
+    .expect("the request loop is released");
+    drop(held);
+    assert!(matches!(event, ServerEvent::Error { id: 96, .. }), "{event:?}");
+    assert!(!started, "no turn was started");
+}

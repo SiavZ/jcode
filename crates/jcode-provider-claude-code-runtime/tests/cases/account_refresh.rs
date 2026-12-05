@@ -201,7 +201,7 @@ async fn live_oauth_refresh_follows_the_original_record_after_rename_and_rejects
         NativeToolResult::success("".into(), "ready".into())
     };
     let first = Message::user("oauthrefresh not_refused");
-    let events = run_turn(&provider, &[first.clone()], Some(&renamed)).await;
+    let events = run_turn(&provider, std::slice::from_ref(&first), Some(&renamed)).await;
     assert_eq!(text(&events), "recovered", "{events:?}");
     assert_eq!(
         claude::resolve_pin(&original).as_deref(),

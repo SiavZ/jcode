@@ -126,6 +126,12 @@ pub(super) async fn record_processing_completion(
     }
 }
 
+const PROMPT_AGENT_LOCK_WAIT: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(200)
+} else {
+    std::time::Duration::from_secs(10)
+};
+
 pub(super) async fn append_context_message(
     id: u64,
     content: &str,
@@ -313,8 +319,21 @@ async fn start_processing_turn(
 
     // Serialize recovery acceptance with the agent lock across connections.
     // A stale History frame may submit the same reminder after its first turn.
-    let mut agent_guard = agent.lock().await;
     let wake = images.is_empty() && jcode_message_types::is_provider_wake(&content);
+    // A prompt waits only briefly: this runs on the connection's request loop,
+    // and a turn holding the agent may be waiting for this same connection to
+    // answer a tool approval or cancel, which it can only read once we return.
+    let mut agent_guard = if wake {
+        agent.lock().await
+    } else {
+        match tokio::time::timeout(PROMPT_AGENT_LOCK_WAIT, agent.lock()).await {
+            Ok(guard) => guard,
+            Err(_) => {
+                send_agent_busy_error(id, "message", client_session_id, false, client_event_tx);
+                return;
+            }
+        }
+    };
     let turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
         // Checked after the claim: a prompt replacing a cancelled retry may
         // have just freed the gate for itself and not yet taken it.
