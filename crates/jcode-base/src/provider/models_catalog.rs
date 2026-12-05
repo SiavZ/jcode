@@ -487,20 +487,20 @@ mod tests {
     }
 
     #[test]
-    fn openai_catalog_sorts_unsorted_reasoning_efforts_into_ladder_order() {
-        let catalog = parse_openai_model_catalog(&serde_json::json!({
-            "models": [{"slug": "gpt-5.6", "supported_reasoning_efforts":
-                ["max", "medium", "minimal", "high"]}]
-        }));
-        assert_eq!(
-            catalog.reasoning_efforts.get("gpt-5.6"),
-            Some(&vec![
-                "minimal".to_string(),
-                "medium".to_string(),
-                "high".to_string(),
-                "max".to_string()
-            ])
-        );
+    fn advertised_reasoning_ladder_is_sorted_from_both_response_schemas() {
+        for field in ["supported_reasoning_efforts", "supported_reasoning_levels"] {
+            let mut model = serde_json::json!({"slug": "future-ordering-model"});
+            model[field] = serde_json::json!([
+                "max", {"reasoning_effort": "medium"}, "minimal",
+                {"effort": "high"}, "medium", null, "unknown"
+            ]);
+            let catalog = parse_openai_model_catalog(&serde_json::json!({"models": [model]}));
+            assert_eq!(
+                catalog.reasoning_efforts["future-ordering-model"],
+                ["minimal", "medium", "high", "max"],
+                "schema {field}"
+            );
+        }
     }
 }
 
