@@ -936,6 +936,23 @@ impl App {
         true
     }
 
+    /// Whether this window's same-provider account policy allows an automatic
+    /// switch to `target`. A remote window that has not set the policy defers
+    /// to the server, which checks it again before switching.
+    pub(super) fn window_allows_automatic_switch(&self, target: &str) -> bool {
+        let policy = self.window_account_failover.or(if self.is_remote {
+            None
+        } else {
+            self.session.account_failover
+        });
+        (self.is_remote && policy.is_none())
+            || crate::provider::window_allows_automatic_switch(
+                &self.current_provider_label_for_fallback(),
+                target,
+                policy,
+            )
+    }
+
     fn effective_account_failover(&self) -> bool {
         self.window_account_failover
             .or(if self.is_remote {

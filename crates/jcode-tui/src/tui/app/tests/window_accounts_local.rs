@@ -1015,3 +1015,58 @@ fn account_preview_ctrl_d_without_saved_account_preserves_query() {
         }
     });
 }
+
+/// Turning same-provider account failover off during a countdown cancels a
+/// pending move to another account of the same provider; the window keeps
+/// its account until the user switches by hand.
+#[test]
+fn window_policy_off_cancels_same_provider_countdown() {
+    with_temp_jcode_home(|| {
+        let (mut app, _provider) = account_recording_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let target = "claude-oauth@backup:claude-opus-5-5";
+        assert!(app.window_allows_automatic_switch(target));
+        rt.block_on(async {
+            app.input = "/accounts failover off".to_string();
+            app.submit_input();
+        });
+        assert!(!app.window_allows_automatic_switch(target));
+        // Cross-provider moves keep their own consent.
+        assert!(app.window_allows_automatic_switch("openai-oauth@b:gpt-6.1-sol"));
+        app.pending_provider_failover = Some(crate::tui::app::PendingProviderFailover {
+            prompt: crate::provider::ProviderFailoverPrompt {
+                from_provider: "claude".into(),
+                from_label: "Claude (work)".into(),
+                to_provider: "claude".into(),
+                to_label: "Claude (backup)".into(),
+                target_route: Some(target.into()),
+                reason: "usage limit".into(),
+                estimated_input_chars: 0,
+                estimated_input_tokens: 0,
+            },
+            deadline: Instant::now(),
+            remote_resend: None,
+        });
+        assert!(app.maybe_progress_provider_failover_countdown());
+        assert!(app.pending_provider_failover.is_none());
+        assert!(!app.pending_turn, "no automatic resend");
+        assert!(
+            app.display_messages
+                .iter()
+                .any(|message| message.content.starts_with("Auto-switch canceled"))
+        );
+    });
+}
+
+/// A remote window defers to the server until it has set the policy itself.
+#[test]
+fn remote_window_policy_defers_to_server_until_known() {
+    let mut app = create_test_app();
+    app.is_remote = true;
+    app.remote_provider_name = Some("Claude".into());
+    app.session.account_failover = Some(false);
+    let target = "claude-oauth@backup:claude-opus-5-5";
+    assert!(app.window_allows_automatic_switch(target));
+    app.window_account_failover = Some(false);
+    assert!(!app.window_allows_automatic_switch(target));
+}

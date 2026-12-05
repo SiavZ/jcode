@@ -432,6 +432,13 @@ impl App {
             self.cancel_pending_provider_failover("Auto-switch disabled");
             return true;
         }
+        // The window policy may have been turned off during the countdown.
+        if let Some(route) = pending.prompt.target_route.as_deref()
+            && !self.window_allows_automatic_switch(route)
+        {
+            self.cancel_pending_provider_failover("Account failover is off for this window");
+            return true;
+        }
         let now = Instant::now();
         if now < pending.deadline {
             let remaining = pending
