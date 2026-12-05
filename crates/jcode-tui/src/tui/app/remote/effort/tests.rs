@@ -282,3 +282,70 @@ fn remote_effort_same_session_history_preserves_pending_key_intent() {
         assert_eq!(app.remote_reasoning_effort.as_deref(), Some("low"));
     });
 }
+
+#[test]
+fn remote_effort_wrap_waits_for_matching_acceptance() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    let mut app = crate::tui::app::tests::create_test_app();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let mut remote = RemoteConnection::dummy();
+        let mut reader = tokio::io::BufReader::new(remote.take_dummy_peer().unwrap());
+        app.is_remote = true;
+        app.remote_provider_name = Some("OpenAI".into());
+        app.remote_provider_model = Some("gpt-5.5".into());
+        app.effort_switch_keys.increase = crate::tui::keybind::KeyBinding {
+            code: KeyCode::F(22),
+            modifiers: KeyModifiers::NONE,
+        };
+        app.effort_switch_keys.decrease = crate::tui::keybind::KeyBinding {
+            code: KeyCode::F(23),
+            modifiers: KeyModifiers::NONE,
+        };
+        for (current, key, expected) in [
+            ("none", 23, "max"),
+            ("swarm", 22, "none"),
+            ("unknown", 22, "max"),
+            ("unknown", 23, "xhigh"),
+            ("max", 22, "swarm"),
+        ] {
+            app.remote_reasoning_effort = Some(current.into());
+            let next_id = remote.next_request_id_for_test();
+            app.handle_remote_key(KeyCode::F(key), KeyModifiers::NONE, &mut remote)
+                .await
+                .unwrap();
+            assert_eq!(
+                remote.next_request_id_for_test(),
+                next_id + 1,
+                "{current} must dispatch {expected}"
+            );
+            assert_eq!(
+                app.remote_reasoning_effort.as_deref(),
+                Some(current),
+                "wait for acceptance"
+            );
+            assert_eq!(
+                app.remote_reasoning_effort_hint().as_deref(),
+                Some(expected)
+            );
+            let mut line = String::new();
+            tokio::time::timeout(Duration::from_secs(2), reader.read_line(&mut line))
+                .await
+                .unwrap()
+                .unwrap();
+            let crate::protocol::Request::SetReasoningEffort {
+                id,
+                effort,
+                target_session_id,
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("effort request expected")
+            };
+            assert_eq!(id, next_id);
+            assert_eq!(target_session_id, None);
+            assert_eq!(effort, expected);
+            effort_reply(&mut app, &mut remote, id, Some(expected), false);
+            assert_eq!(app.remote_reasoning_effort.as_deref(), Some(expected));
+        }
+    });
+}

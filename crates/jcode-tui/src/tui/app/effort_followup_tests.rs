@@ -12,7 +12,7 @@ fn default_effort_bar_index_excludes_swarm_without_changing_cycling() {
     );
     assert_eq!(
         super::default_effort_bar_index(&["swarm", "swarm-deep"]),
-        Some(1)
+        None
     );
     assert_eq!(super::default_effort_bar_index(&["high"]), Some(0));
     assert_eq!(super::default_effort_bar_index(&[]), None);
@@ -361,16 +361,37 @@ cycle_case!(
 );
 cycle_case!(cycle_empty_ladder_returns_none, &[], None, 1, None);
 cycle_case!(
-    cycle_swarm_only_unknown_uses_last_sentinel,
+    cycle_swarm_only_unknown_never_activates_orchestration,
     &["swarm"],
     None,
+    1,
+    None
+);
+cycle_case!(
+    cycle_swarm_only_current_swarm_has_no_ordinary_rung,
+    &["swarm"],
+    Some("swarm"),
+    1,
+    None
+);
+cycle_case!(
+    cycle_leading_swarm_down_from_lowest_wraps_to_highest_reasoning,
+    &["swarm", "low", "high"],
+    Some("low"),
+    -1,
+    Some("high")
+);
+cycle_case!(
+    cycle_leading_swarm_up_from_highest_enters_swarm,
+    &["swarm", "low", "high"],
+    Some("high"),
     1,
     Some("swarm")
 );
 cycle_case!(
-    cycle_swarm_only_last_does_not_wrap,
-    &["swarm"],
+    cycle_leading_swarm_up_from_swarm_enters_lowest_reasoning,
+    &["swarm", "low", "high"],
     Some("swarm"),
     1,
-    Some("swarm")
+    Some("low")
 );

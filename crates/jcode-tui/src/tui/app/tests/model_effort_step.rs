@@ -8,6 +8,7 @@
 struct EffortRecordingProvider {
     route: StdArc<StdMutex<Option<String>>>,
     effort: StdArc<StdMutex<Option<String>>>,
+    levels: Option<&'static [&'static str]>,
 }
 
 #[async_trait::async_trait]
@@ -35,7 +36,9 @@ impl Provider for EffortRecordingProvider {
     }
 
     fn available_efforts(&self) -> Vec<&'static str> {
-        vec!["low", "medium", "high", "swarm", "swarm-deep"]
+        self.levels
+            .unwrap_or(&["low", "medium", "high", "swarm", "swarm-deep"])
+            .to_vec()
     }
 
     fn set_reasoning_effort(&self, effort: &str) -> Result<()> {
@@ -75,6 +78,25 @@ fn effort_command_unknown_default_bar_uses_highest_reasoning_rung() {
         app.status_notice.as_ref().map(|(text, _)| text.as_str()),
         Some(format!("Effort: default {}", super::helpers::effort_bar(2, 5)).as_str())
     );
+}
+
+#[test]
+fn effort_cycle_without_ordinary_rung_never_activates_orchestration() {
+    let _guard = crate::storage::lock_test_env();
+    for levels in [&[][..], &["swarm"][..]] {
+        let mut app = create_test_app();
+        let provider = EffortRecordingProvider {
+            levels: Some(levels),
+            ..Default::default()
+        };
+        app.provider = Arc::new(provider.clone());
+        app.cycle_effort(1);
+        assert_eq!(provider.reasoning_effort(), None, "{levels:?}");
+        assert_eq!(
+            app.status_notice.as_ref().map(|(text, _)| text.as_str()),
+            Some("Reasoning effort not available for this provider")
+        );
+    }
 }
 
 fn selected_row_name(app: &App) -> String {
