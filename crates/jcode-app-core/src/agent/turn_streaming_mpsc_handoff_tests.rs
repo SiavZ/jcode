@@ -38,7 +38,15 @@ async fn callback_paths_honor_custom_and_disabled_budgets() {
         (Duration::from_millis(10), "wait", false),
     ] {
         let registry = Registry::empty();
-        registry.register("bg".into(), Arc::new(WaitProbe)).await;
+        // Adoption can wait on the shared manager's lock, held by a parallel
+        // test; a paused clock would jump to a probe timer meanwhile.
+        let release = Arc::new(tokio::sync::Notify::new());
+        if backgrounded {
+            let probe = GatedProbe(Arc::clone(&release));
+            registry.register("bg".into(), Arc::new(probe)).await;
+        } else {
+            registry.register("bg".into(), Arc::new(WaitProbe)).await;
+        }
         let ctx = ToolContext {
             session_id: format!("configured-handoff-{action}-{}", budget.as_millis()),
             message_id: "message".into(),
@@ -60,6 +68,7 @@ async fn callback_paths_honor_custom_and_disabled_budgets() {
         .unwrap();
         if backgrounded {
             assert_eq!(start.elapsed(), budget);
+            release.notify_one();
             assert!(result.output.contains("automatically after 1.25 seconds"));
             assert!(result.output.contains("task_id:"));
             let task_id = result
@@ -95,6 +104,30 @@ async fn callback_paths_honor_custom_and_disabled_budgets() {
 }
 
 struct WaitProbe;
+
+/// A [`WaitProbe`] that finishes when released instead of on a timer.
+struct GatedProbe(Arc<tokio::sync::Notify>);
+
+#[async_trait::async_trait]
+impl crate::tool::Tool for GatedProbe {
+    fn name(&self) -> &str {
+        "bg"
+    }
+    fn description(&self) -> &str {
+        "Gated wait probe"
+    }
+    fn parameters_schema(&self) -> serde_json::Value {
+        serde_json::json!({"type":"object"})
+    }
+    async fn execute(
+        &self,
+        _: serde_json::Value,
+        _: ToolContext,
+    ) -> Result<crate::tool::ToolOutput> {
+        self.0.notified().await;
+        Ok(crate::tool::ToolOutput::new("wait finished"))
+    }
+}
 
 #[tokio::test(start_paused = true)]
 async fn ask_user_waits_past_budget_and_returns_its_answer() {
