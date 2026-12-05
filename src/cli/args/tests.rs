@@ -126,6 +126,25 @@ fn should_parse_github_host_alias_for_native_login() {
 }
 
 #[test]
+fn copilot_cancel_rejects_an_enterprise_host() {
+    for flag in ["--enterprise-url", "--github-host"] {
+        assert!(
+            Args::try_parse_from([
+                "jcode",
+                "login",
+                "copilot",
+                "--cancel",
+                "--flow-id",
+                "one",
+                flag,
+                "tenant.ghe.com",
+            ])
+            .is_err()
+        );
+    }
+}
+
+#[test]
 fn update_channel_cli_is_explicit_and_limited_to_preview_and_stable() {
     for channel in ["preview", "prerelease", "stable"] {
         assert_eq!(

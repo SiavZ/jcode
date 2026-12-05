@@ -715,3 +715,19 @@ fn test_reload_force_roundtrip() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn auth_refresh_preserve_model_is_optional_and_roundtrips() -> Result<()> {
+    let legacy: AuthChanged = serde_json::from_str(r#"{"provider":"copilot"}"#)?;
+    assert!(!legacy.preserve_model);
+    assert_eq!(
+        serde_json::to_value(&legacy)?,
+        serde_json::json!({"provider":"copilot"})
+    );
+    let mut refresh = AuthChanged::new("copilot");
+    refresh.preserve_model = true;
+    let encoded = serde_json::to_value(&refresh)?;
+    assert_eq!(encoded["preserve_model"], true);
+    assert_eq!(serde_json::from_value::<AuthChanged>(encoded)?, refresh);
+    Ok(())
+}

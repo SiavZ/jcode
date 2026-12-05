@@ -150,3 +150,57 @@ fn replacement_preserves_permissions_and_does_not_mutate_old_inode() {
     assert_eq!(new.permissions().mode() & 0o777, 0o640);
     assert_ne!(old.metadata().unwrap().ino(), new.ino());
 }
+
+#[cfg(unix)]
+#[test]
+fn saves_preserve_a_config_link_and_update_its_target() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let target = dir.path().join("dotfiles/config.toml");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, "# linked\n[display]\ncentered = false\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::os::unix::fs::symlink("dotfiles/config.toml", &path).unwrap();
+    let is_link = || {
+        std::fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    };
+    {
+        let mut update = ConfigUpdate::open(path.clone()).unwrap();
+        update.display.centered = true;
+        update.save().unwrap();
+    }
+    assert!(is_link(), "a targeted save must keep the user's link");
+    let content = std::fs::read_to_string(&target).unwrap();
+    assert!(content.contains("# linked") && content.contains("centered = true"));
+    assert_eq!(
+        std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    save_snapshot(path.clone(), &Config::default()).unwrap();
+    assert!(is_link());
+    replace_contents(path.clone(), "# template\n").unwrap();
+    assert!(is_link());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "# template\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn dangling_or_directory_config_links_fail_without_replacing_the_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::os::unix::fs::symlink("missing.toml", &path).unwrap();
+    assert!(save_snapshot(path.clone(), &Config::default()).is_err());
+    assert_eq!(
+        std::fs::read_link(&path).unwrap(),
+        std::path::Path::new("missing.toml")
+    );
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(dir.path().join("folder")).unwrap();
+    std::os::unix::fs::symlink("folder", &path).unwrap();
+    assert!(replace_contents(path.clone(), "# template\n").is_err());
+    assert!(dir.path().join("folder").is_dir());
+}

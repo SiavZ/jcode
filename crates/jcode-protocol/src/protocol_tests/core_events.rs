@@ -54,7 +54,7 @@ fn provider_oauth_account_label_defaults_and_roundtrips() -> Result<()> {
 #[test]
 fn test_model_changed_roundtrip_carries_context_window() -> Result<()> {
     let event = ServerEvent::ModelChanged {
-route_selection: None,
+        route_selection: None,
         id: 7,
         model: "auto/included".to_string(),
         provider_name: Some("OmniRouteV2".to_string()),
@@ -84,7 +84,7 @@ route_selection: None,
 #[test]
 fn test_model_changed_without_context_window_stays_absent() -> Result<()> {
     let event = ServerEvent::ModelChanged {
-route_selection: None,
+        route_selection: None,
         id: 3,
         model: "m".to_string(),
         provider_name: None,
@@ -372,11 +372,11 @@ fn test_notify_auth_changed_typed_auth_payload_roundtrip() -> Result<()> {
         id: 11,
         provider: Some("cerebras".to_string()),
         auth: Some(AuthChanged {
-            provider: AuthProviderId::new("cerebras"),
             credential_source: Some(AuthCredentialSource::ApiKeyFile),
             auth_method: Some(AuthMethod::RemoteTuiPasteApiKey),
             expected_runtime: Some(RuntimeProviderKey::new("openai-compatible")),
             expected_catalog_namespace: Some(CatalogNamespace::new("cerebras")),
+            ..AuthChanged::new("cerebras")
         }),
         prefer_strongest: false,
     };
@@ -1172,10 +1172,9 @@ fn history_prefix_fingerprint_is_stable_and_streaming_consistent() {
 
 #[test]
 fn history_delta_fields_are_backward_compatible() {
-    let event: ServerEvent = serde_json::from_str(
-        r#"{"type":"history","id":1,"session_id":"s","messages":[]}"#,
-    )
-    .expect("legacy History without messages_base_count");
+    let event: ServerEvent =
+        serde_json::from_str(r#"{"type":"history","id":1,"session_id":"s","messages":[]}"#)
+            .expect("legacy History without messages_base_count");
     let ServerEvent::History {
         messages_base_count,
         ..
