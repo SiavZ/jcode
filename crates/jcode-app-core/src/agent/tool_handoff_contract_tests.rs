@@ -324,6 +324,67 @@ async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths
     }
 }
 
+#[tokio::test]
+async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
+    let directory = tempfile::tempdir().unwrap();
+    let started = directory.path().join("started");
+    let release = directory.path().join("release");
+    let signal = InterruptSignal::new();
+    let ctx = ToolContext {
+        session_id: format!(
+            "reload-detached-{}",
+            directory.path().file_name().unwrap().to_string_lossy()
+        ),
+        message_id: "message".into(),
+        tool_call_id: "reload-detached".into(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: Some(signal.clone()),
+        execution_mode: ToolExecutionMode::AgentTurn,
+    };
+    let registry = Registry::new(Arc::new(NoRequestProvider)).await;
+    let owner = Arc::new(crate::background::ToolHandoff::default());
+    let call = owner.scope(registry.execute("bash", serde_json::json!({
+        "command": format!("printf started > '{}'; while [ ! -f '{}' ]; do sleep 0.02; done; printf survived-reload", started.display(), release.display()),
+        "timeout": 80,
+    }), ctx));
+    tokio::pin!(call);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            tokio::select! {
+                result = &mut call => panic!("shell exited before reload: {result:?}"),
+                _ = tokio::time::sleep(Duration::from_millis(10)) => if started.exists() { break; },
+            }
+        }
+    })
+    .await
+    .unwrap();
+    signal.fire();
+    let result = tokio::time::timeout(Duration::from_secs(3), call)
+        .await
+        .unwrap()
+        .unwrap();
+    let metadata = result.metadata.unwrap();
+    assert_eq!(metadata["reload_persisted"], true);
+    let id = metadata["task_id"].as_str().unwrap();
+    std::fs::write(&release, "ready").unwrap();
+    let done = crate::background::global()
+        .wait(id, Duration::from_secs(5), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        done.task.status,
+        crate::bus::BackgroundTaskStatus::Completed
+    );
+    assert!(
+        crate::background::global()
+            .output(id)
+            .await
+            .unwrap()
+            .contains("survived-reload")
+    );
+}
+
 struct NoRequestProvider;
 
 #[async_trait::async_trait]
