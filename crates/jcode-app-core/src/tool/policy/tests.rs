@@ -239,3 +239,24 @@ fn exhausted_mode_revision_rejects_transition_without_changing_policy() {
     );
     MODES.write().unwrap().remove(session);
 }
+
+#[test]
+fn a_broad_mcp_request_cannot_widen_a_specific_mcp_grant() {
+    let parent = PolicyGrant::new(
+        Some(HashSet::from(["read".into(), "mcp__srv__safe".into()])),
+        HashSet::new(),
+    );
+    let child = parent.attenuate(&PolicyGrant::new(
+        Some(HashSet::from(["mcp".into()])),
+        HashSet::new(),
+    ));
+    assert!(child.allows("mcp__srv__safe"));
+    assert!(!child.allows("mcp__srv__danger"));
+    assert!(!child.allows("read"));
+    // A listed `mcp_call` surface admits every deferred identity, so it is broad too.
+    let surface_only = parent.attenuate(&PolicyGrant::new(
+        Some(HashSet::from(["mcp_call".into()])),
+        HashSet::new(),
+    ));
+    assert!(!surface_only.allows("mcp_call"));
+}

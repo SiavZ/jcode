@@ -35,15 +35,9 @@ impl PolicyGrant {
 
     pub(crate) fn attenuate(&self, requested: &PolicyGrant) -> PolicyGrant {
         let allowed_tools = match (&self.allowed_tools, &requested.allowed_tools) {
-            (Some(parent), Some(child)) => Some(
-                parent
-                    .union(child)
-                    .filter(|name| {
-                        tool_name_is_allowed(parent, name) && tool_name_is_allowed(child, name)
-                    })
-                    .cloned()
-                    .collect(),
-            ),
+            // Not a filter through tool_name_is_allowed: that lets a broad `mcp`
+            // on one side survive and re-admit MCP tools the other side excluded.
+            (Some(parent), Some(child)) => Some(name_policy::intersect_allowed(parent, child)),
             (Some(parent), None) => Some(parent.clone()),
             (None, Some(child)) => Some(child.clone()),
             (None, None) => None,
