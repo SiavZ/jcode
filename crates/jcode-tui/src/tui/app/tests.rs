@@ -5,6 +5,8 @@ mod agent_profile_commands;
 mod completion_contract_boundaries;
 #[path = "tests/plugin_commands.rs"]
 mod plugin_commands;
+#[path = "tests/rewind_boundaries.rs"]
+mod rewind_boundaries;
 #[path = "tests/rewind_checkpoint.rs"]
 mod rewind_checkpoint;
 #[path = "tests/rewind_recovery.rs"]

@@ -328,8 +328,10 @@ fn test_remote_rewind_requests_checkpoints_even_when_local_session_transcript_is
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    remote.note_server_capabilities(&["rewind_checkpoints".into()]);
 
     app.is_remote = true;
+    app.remote_session_id = Some("rewind-empty-local".to_string());
     app.session.messages.clear();
     app.push_display_message(DisplayMessage::user("hello"));
     app.push_display_message(DisplayMessage::assistant("hi\nthere"));

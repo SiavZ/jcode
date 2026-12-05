@@ -347,7 +347,7 @@ pub(in crate::tui::app) async fn submit_remote_slash_input(
     if !prepared.images.is_empty()
         && matches!(
             raw_input.split_whitespace().next(),
-            Some("/plugin" | "/tasks" | "/mcp" | "/agents")
+            Some("/plugin" | "/tasks" | "/mcp" | "/agents" | "/rewind")
         )
     {
         restore_prepared_remote_input(app, prepared);

@@ -202,6 +202,8 @@ pub struct RemoteConnection {
     server_accepts_focus: bool,
     /// Older servers ignore `Request::Compact.focus` and would compact unfocused.
     pub(crate) server_accepts_compact_focus: bool,
+    /// Older servers reject checkpoint list/restore requests.
+    server_accepts_rewind: bool,
     /// Last (focused, hidden) state reported to this server, if any.
     reported_focus: Option<(bool, bool)>,
     last_account_usage_poll: Option<Instant>,
@@ -721,6 +723,13 @@ impl RemoteConnection {
         self.server_accepts_compact_focus |= capabilities
             .iter()
             .any(|capability| capability == crate::protocol::COMPACT_FOCUS_CAPABILITY);
+        self.server_accepts_rewind |= capabilities
+            .iter()
+            .any(|capability| capability == "rewind_checkpoints");
+    }
+
+    pub fn supports_rewind_checkpoints(&self) -> bool {
+        self.server_accepts_rewind
     }
 
     /// Tell the server whether this window has focus, and whether an
@@ -847,6 +856,10 @@ impl RemoteConnection {
     }
 
     pub async fn list_rewind_checkpoints(&mut self) -> Result<u64> {
+        anyhow::ensure!(
+            self.server_accepts_rewind,
+            "Server does not support checkpoint rewind"
+        );
         let id = self.next_request_id;
         self.next_request_id += 1;
         self.send_request(Request::ListRewindCheckpoints { id })
@@ -859,6 +872,10 @@ impl RemoteConnection {
         checkpoint_id: String,
         mode: crate::protocol::RewindMode,
     ) -> Result<u64> {
+        anyhow::ensure!(
+            self.server_accepts_rewind,
+            "Server does not support checkpoint rewind"
+        );
         let id = self.next_request_id;
         self.next_request_id += 1;
         self.send_request(Request::RewindCheckpoint {
@@ -1281,6 +1298,7 @@ impl RemoteConnection {
             protocol_bytes_scanned: 0,
             has_loaded_history: false,
             server_accepts_focus: false,
+            server_accepts_rewind: false,
             server_accepts_compact_focus: false,
             reported_focus: None,
             last_account_usage_poll: None,

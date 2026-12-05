@@ -739,8 +739,12 @@ pub(in crate::tui::app) async fn handle_post_connect<B: ratatui::backend::Backen
     session_to_resume: Option<&str>,
 ) -> Result<PostConnectOutcome> {
     if app.rewind_ui.list_request.is_some() || app.rewind_ui.restore_request.is_some() {
+        let restore_pending = app.rewind_ui.restore_request.is_some();
         app.invalidate_rewind_ui();
-        app.set_status_notice("Reconnected; reopen /rewind to refresh checkpoints.");
+        // A pending restore already reported its unknown outcome.
+        if !restore_pending {
+            app.set_status_notice("Reconnected; reopen /rewind to refresh checkpoints.");
+        }
     }
     crate::logging::info(&format!(
         "Reload check: session_to_resume={:?}, remote_session_id={:?}, reconnect_attempts={}",

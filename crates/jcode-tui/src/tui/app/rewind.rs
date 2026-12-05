@@ -9,6 +9,8 @@ pub(super) struct RewindUiState {
     pub last_empty_escape: Option<Instant>,
     pub list_request: Option<(u64, String)>,
     pub restore_request: Option<(u64, String, RewindMode)>,
+    /// A conversation restore completes only after its own History arrived.
+    pub restore_history_received: bool,
     pub local_restore: Option<(String, RewindMode)>,
     pub local_provider_reset_pending: bool,
 }
@@ -46,7 +48,25 @@ impl App {
         }
     }
 
+    /// Whether this History answers the pending conversation restore.
+    pub(super) fn is_checkpoint_history(&self, id: u64, session_id: &str) -> bool {
+        self.rewind_ui
+            .restore_request
+            .as_ref()
+            .is_some_and(|(request, session, mode)| {
+                *request == id && session == session_id && mode.restores_conversation()
+            })
+    }
+
     pub(super) fn invalidate_rewind_ui(&mut self) {
+        if self.rewind_ui.restore_request.is_some() {
+            // The host may have committed the restore. Keep queued work as
+            // drafts instead of replaying it onto an unknown conversation.
+            self.clear_rewind_continuation_state();
+            self.set_status_notice(
+                "Checkpoint restore outcome is unknown; inspect the session before retrying",
+            );
+        }
         self.rewind_ui = RewindUiState {
             local_provider_reset_pending: self.rewind_ui.local_provider_reset_pending,
             ..Default::default()
@@ -120,6 +140,8 @@ impl App {
         if let Some(dialog) = self.dialog.as_mut().filter(|dialog| dialog.is_rewind()) {
             dialog.pending_rewind = false;
             dialog.set_status(Some(error));
+        } else {
+            self.set_status_notice(error);
         }
     }
 
@@ -313,6 +335,40 @@ impl App {
     }
 
     fn preserve_rewind_queued_drafts(&mut self) {
+        let submitted = self
+            .last_submitted_draft
+            .take()
+            .map(|(_, prepared)| prepared)
+            .filter(|prepared| {
+                crate::session::is_authentic_user_input(
+                    &prepared.expanded,
+                    !prepared.images.is_empty(),
+                )
+            });
+        // Retry/fallback holds are not replayed after a restore; keep human
+        // payloads that differ from the submitted draft as editable drafts.
+        let mut held: Vec<(String, Vec<(String, String)>)> = Vec::new();
+        for (text, images, system) in [
+            self.rate_limit_pending_message
+                .as_ref()
+                .map(|p| (&p.content, &p.images, p.is_system)),
+            self.pending_fallback_resend
+                .as_ref()
+                .map(|p| (&p.content, &p.images, p.is_system)),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !system
+                && !super::commands::is_poke_message(text)
+                && submitted
+                    .as_ref()
+                    .is_none_or(|p| p.expanded != *text || p.images != *images)
+                && !held.iter().any(|(t, i)| t == text && i == images)
+            {
+                held.push((text.clone(), images.clone()));
+            }
+        }
         let mut prompts = std::mem::take(&mut self.pending_soft_interrupts);
         self.pending_soft_interrupt_requests.clear();
         if let Some(prompt) = self.interleave_message.take() {
@@ -323,15 +379,29 @@ impl App {
         let mut images = std::mem::take(&mut self.interleave_images);
         images.append(&mut self.queued_message_images);
         let commands = std::mem::take(&mut self.queued_commands);
-        if !prompts.is_empty() || !images.is_empty() || !commands.is_empty() {
+        if !prompts.is_empty()
+            || !images.is_empty()
+            || !commands.is_empty()
+            || submitted.is_some()
+            || !held.is_empty()
+        {
             // Saving queued drafts must not normalize legacy image markers in
             // the live composer. Assistant restores leave that draft exact.
             self.input_typing_undo = None;
             let draft = self.input_draft_snapshot();
-            if self.input_undo_stack.last() != Some(&draft)
-                || self.input_undo_image_counts.last() != Some(&self.pending_images.len())
-            {
-                self.push_input_undo_snapshot(draft);
+            self.save_rewind_draft(draft);
+            if let Some(prepared) = submitted {
+                let cursor = prepared.raw_input.len();
+                self.save_rewind_draft((
+                    prepared.raw_input,
+                    cursor,
+                    std::sync::Arc::new(prepared.images),
+                    prepared.image_markers,
+                    std::sync::Arc::new(prepared.pasted_contents),
+                ));
+            }
+            for (text, images) in held {
+                self.save_rewind_queued_draft(text, images);
             }
             for command in commands {
                 self.save_rewind_queued_draft(command, Vec::new());
@@ -346,22 +416,30 @@ impl App {
     }
 
     fn save_rewind_queued_draft(&mut self, text: String, images: Vec<(String, String)>) {
-        let image_count = images.len();
-        let cursor = text.len();
-        self.push_input_undo_snapshot((
-            text,
-            cursor,
-            std::sync::Arc::new(images),
-            Default::default(),
-            Default::default(),
-        ));
+        self.save_rewind_draft(super::input_images::draft_for_payload(text, images));
+    }
+
+    fn save_rewind_draft(&mut self, draft: super::input_images::InputUndoSnapshot) {
+        let image_count = draft.2.len();
+        if self.input_undo_stack.last() == Some(&draft)
+            && self.input_undo_image_counts.last() == Some(&image_count)
+        {
+            return;
+        }
+        self.push_input_undo_snapshot(draft);
         if let Some(count) = self.input_undo_image_counts.last_mut() {
             *count = image_count;
         }
     }
 
     pub(super) fn finish_checkpoint_rewind(&mut self, result: RewindResult) {
-        self.dialog = None;
+        if self
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.is_rewind())
+        {
+            self.dialog = None;
+        }
         self.rewind_ui.last_empty_escape = None;
         if result.mode.restores_conversation() {
             self.clear_rewind_continuation_state();
@@ -369,16 +447,13 @@ impl App {
         if result.mode.restores_conversation() && result.target_kind == RewindTargetKind::UserPrompt
         {
             self.remember_input_undo_state();
-            let cursor = result.prompt.len();
-            self.restore_input_draft((
+            self.restore_input_draft(super::input_images::draft_for_payload(
                 result.prompt,
-                cursor,
-                std::sync::Arc::new(result.images),
-                Default::default(),
-                Default::default(),
+                result.images,
             ));
             self.cursor_pos = self.input.len();
             self.input_selection_anchor = None;
+            self.exit_copy_selection_mode();
             self.history_draft = None;
             self.prompt_history_search = None;
             self.reset_tab_completion();
@@ -402,9 +477,16 @@ impl App {
 }
 
 pub(super) async fn open_remote(app: &mut App, remote: &mut RemoteConnection) {
+    if app.rewind_ui.restore_request.is_some() {
+        app.set_status_notice("Wait for the checkpoint restore result");
+        return;
+    }
     app.rewind_ui.last_empty_escape = None;
     app.dialog = Some(Dialog::rewind_loading());
-    let session_id = app.remote_session_id.clone().unwrap_or_default();
+    let Some(session_id) = app.remote_session_id.clone() else {
+        app.rewind_dialog_error("Wait for the session identity".into());
+        return;
+    };
     match remote.list_rewind_checkpoints().await {
         Ok(id) => app.rewind_ui.list_request = Some((id, session_id)),
         Err(error) => app.rewind_dialog_error(format!("Could not list checkpoints: {error}")),
@@ -417,13 +499,22 @@ pub(super) async fn restore_remote(
     checkpoint_id: String,
     mode: RewindMode,
 ) {
-    if app.is_processing {
+    if app.is_processing
+        || app.pending_turn
+        || app.rewind_ui.restore_request.is_some()
+        || !remote.has_loaded_history()
+    {
         app.rewind_dialog_error(
             "Wait for the current turn to finish before rewinding.".to_string(),
         );
         return;
     }
-    let session_id = app.remote_session_id.clone().unwrap_or_default();
+    let Some(session_id) = app.remote_session_id.clone() else {
+        app.rewind_dialog_error("Wait for the session identity".into());
+        return;
+    };
+    app.rewind_ui.list_request = None;
+    app.rewind_ui.restore_history_received = false;
     match remote.rewind_checkpoint(checkpoint_id, mode).await {
         Ok(id) => app.rewind_ui.restore_request = Some((id, session_id, mode)),
         Err(error) => app.rewind_dialog_error(format!("Could not restore checkpoint: {error}")),
@@ -470,6 +561,7 @@ pub(super) fn handle_checkpoint_event(
                     request == id
                         && session == session_id
                         && *mode == result.mode
+                        && (!mode.restores_conversation() || app.rewind_ui.restore_history_received)
                         && app.remote_session_id.as_ref() == Some(session_id)
                 })
             {

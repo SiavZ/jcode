@@ -12,6 +12,10 @@ pub(in super::super) async fn process_remote_followups(
     if app.claude_cli_activation_pending() {
         return;
     }
+    // Queued work must not race a restore whose History has not settled.
+    if app.rewind_ui.restore_request.is_some() {
+        return;
+    }
     if app
         .remote_queue_retry_not_before
         .is_some_and(|deadline| Instant::now() < deadline)

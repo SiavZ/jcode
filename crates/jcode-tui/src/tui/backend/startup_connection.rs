@@ -64,6 +64,7 @@ impl RemoteConnection {
             protocol_bytes_scanned: 0,
             has_loaded_history: false,
             server_accepts_focus: false,
+            server_accepts_rewind: false,
             server_accepts_compact_focus: false,
             reported_focus: None,
             last_account_usage_poll: None,
