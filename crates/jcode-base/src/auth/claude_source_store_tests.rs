@@ -1,6 +1,6 @@
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
-use crate::auth::{account_pins, claude};
+use crate::auth::{account_pins, claude, claude::jcode_path};
 
 fn fixture() -> (crate::auth::test_sandbox::AuthTestSandbox, AccountPin) {
     let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
@@ -350,4 +350,42 @@ fn unverified_cloud_update_retires_external_grant_without_retargeting_its_window
         claude::load_credentials_with_source().is_err(),
         "fresh loading must not revive the explicitly retired external grant"
     );
+}
+
+thread_local! {
+    static OTHER_HOME: std::cell::RefCell<std::path::PathBuf> = Default::default();
+}
+
+fn move_jcode_home(phase: Phase) -> Result<()> {
+    if phase == Phase::BeforePrimaryWrite {
+        OTHER_HOME.with(|other| crate::env::set_var("JCODE_HOME", other.borrow().as_path()));
+    }
+    Ok(())
+}
+
+/// Tests swap JCODE_HOME process-wide; a load's migration saves must still land
+/// in the home it read, or a fixture overwrites another home's saved accounts.
+#[test]
+fn load_migration_saves_stay_in_the_home_that_was_read() {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.root().join("auth.json"),
+        serde_json::json!({
+            "anthropic_accounts": [{"label": "fixture", "access": "a", "refresh": "r", "expires": i64::MAX}],
+            "active_anthropic_account": "fixture",
+        })
+        .to_string(),
+    )
+    .unwrap();
+    OTHER_HOME.with(|slot| *slot.borrow_mut() = other.path().to_path_buf());
+    let _hook = TestHook::set(move_jcode_home);
+
+    let loaded = claude::load_auth_file().unwrap();
+
+    assert!(!other.path().join("auth.json").exists());
+    assert!(loaded.saved_grants.is_some());
+    let written: Value =
+        serde_json::from_slice(&std::fs::read(home.root().join("auth.json")).unwrap()).unwrap();
+    assert!(written["anthropic_accounts"][0]["record_id"].is_string());
 }
