@@ -56,7 +56,7 @@ fn test_rewind_autocomplete_does_not_fuzzy_rewrite_numeric_targets() {
 use crate::protocol::{RewindCheckpoint, RewindMode, RewindResult, RewindTargetKind, ServerEvent};
 use crate::tui::dialog::Dialog;
 
-fn rewind_result(mode: RewindMode) -> RewindResult {
+pub(super) fn rewind_result(mode: RewindMode) -> RewindResult {
     RewindResult {
         target_kind: RewindTargetKind::UserPrompt,
         mode,
@@ -192,7 +192,7 @@ fn checkpoint_rewind_remote_command_requests_list_and_correlates_reply() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     remote.mark_history_loaded();
     app.remote_session_id = Some("session-rewind".to_string());
     app.is_remote = true;
@@ -253,7 +253,7 @@ fn checkpoint_rewind_remote_stale_completion_cannot_replace_draft() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("new-session".to_string());
     app.rewind_ui.restore_request =
         Some((17, "old-session".to_string(), RewindMode::ConversationOnly));
@@ -294,7 +294,7 @@ fn checkpoint_rewind_remote_double_escape_opens_same_selector() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("session-rewind".to_string());
     rt.block_on(app.handle_remote_key(KeyCode::Esc, KeyModifiers::empty(), &mut remote))
         .unwrap();
@@ -342,7 +342,7 @@ fn checkpoint_rewind_session_switch_invalidates_pending_response() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("old-session".to_string());
     app.rewind_ui.restore_request =
         Some((17, "old-session".to_string(), RewindMode::ConversationOnly));
@@ -372,7 +372,7 @@ fn checkpoint_rewind_remote_empty_history_replaces_transcript_before_prompt_refi
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     remote.mark_history_loaded();
     app.remote_session_id = Some("session-first-rewind".to_string());
     app.push_display_message(DisplayMessage::user("removed first prompt"));
@@ -865,4 +865,10 @@ fn checkpoint_rewind_assistant_queue_cleanup_does_not_repair_current_image_marke
     assert!(!app.pending_turn);
     app.undo_input_change();
     assert_eq!(app.input, "queued human draft");
+}
+
+pub(super) fn checkpoint_remote() -> crate::tui::backend::RemoteConnection {
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    remote.note_server_capabilities(&["rewind_checkpoints".into()]);
+    remote
 }

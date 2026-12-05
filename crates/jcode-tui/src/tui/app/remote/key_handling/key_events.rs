@@ -934,9 +934,10 @@ pub(super) async fn handle_remote_key_internal(
                 }
             } else {
                 if modifiers.is_empty()
+                    && app.inline_view_state.is_none()
                     && app.rewind_empty_escape(previous_empty_escape, Instant::now())
                 {
-                    app_mod::rewind::open_remote(app, remote).await;
+                    open_remote_rewind(app, remote).await;
                     return Ok(());
                 }
                 app.follow_chat_bottom();
