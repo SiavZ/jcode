@@ -1005,6 +1005,23 @@ async fn start_message_as(
     replacement: Option<crate::server::usage_limit_resume::Replacement>,
 ) -> (ServerEvent, bool) {
     let session_id = agent.lock().await.session_id().to_string();
+    start_message_in(&session_id, agent, id, content, active_skill, member, claimed, replacement)
+        .await
+}
+
+/// [`start_message_as`] for a known session, so the agent may already be held.
+#[allow(clippy::too_many_arguments)]
+async fn start_message_in(
+    session_id: &str,
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    content: String,
+    active_skill: Option<String>,
+    member: bool,
+    claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<crate::server::usage_limit_resume::Replacement>,
+) -> (ServerEvent, bool) {
+    let session_id = session_id.to_string();
     let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
     let swarm_members = Arc::new(RwLock::new(HashMap::new()));
     if member {
