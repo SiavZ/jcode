@@ -904,10 +904,15 @@ fn test_search_query_and_filter_survive_cached_and_fresh_session_updates() {
 
 #[test]
 fn long_search_row_keeps_cursor_and_query_tail_visible_by_display_cells() {
+    use unicode_segmentation::UnicodeSegmentation;
+    use unicode_width::UnicodeWidthStr;
     for query in [
         format!("{}tailZ", "long search ".repeat(12)),
         format!("{}e\u{301}👩‍💻", "界".repeat(60)),
+        format!("{}界", "界".repeat(60)),
+        format!("{}e\u{301}", "界".repeat(60)),
     ] {
+        let tail = query.graphemes(true).next_back().unwrap();
         let mut picker = type_to_search_picker();
         picker.search_query = query.clone();
         picker.focus_search_input();
@@ -922,22 +927,19 @@ fn long_search_row_keeps_cursor_and_query_tail_visible_by_display_cells() {
             let buffer = terminal.backend().buffer();
             let row: String = (1..=width).map(|x| buffer[(x, 1)].symbol()).collect();
             assert!(row.contains('▎'), "cursor hidden at width {width}: {row:?}");
-            if width >= 2 {
-                assert!(
-                    row.contains('…'),
-                    "missing truncation at width {width}: {row:?}"
-                );
-            }
-            if width >= 4 {
-                let tail = if query.ends_with('Z') {
-                    "Z"
-                } else {
-                    "👩‍💻"
-                };
+            // The cursor takes one cell; the newest grapheme gets the rest
+            // before the ellipsis does.
+            if usize::from(width) > tail.width() {
                 assert!(
                     row.contains(tail),
                     "newest text hidden at width {width}: {row:?}"
                 );
+                if usize::from(width) > tail.width() + 1 {
+                    assert!(
+                        row.contains('…'),
+                        "missing truncation at width {width}: {row:?}"
+                    );
+                }
             }
             for x in 0..width + 2 {
                 assert_eq!(buffer[(x, 0)].symbol(), " ");
