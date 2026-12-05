@@ -45,8 +45,31 @@ pub struct ToolHandoff {
     handed_off: std::sync::atomic::AtomicBool,
     /// Process groups the call runs (a batch runs several shells).
     pids: std::sync::Mutex<std::collections::HashSet<u32>>,
-    /// A file the call's shell writes its output to as it runs.
-    output_file: std::sync::Mutex<Option<PathBuf>>,
+    /// Files the call's shells write as they run, and the adopting task's
+    /// output once adopted. One lock orders adoption against a shell that
+    /// starts at the same moment.
+    output: std::sync::Mutex<HandoffOutput>,
+}
+
+#[derive(Default)]
+struct HandoffOutput {
+    /// Each shell reads its own file to build its result, so cleanup keeps
+    /// every one while the task runs. The first is the one shown live.
+    sources: Vec<PathBuf>,
+    adopted: Option<PathBuf>,
+}
+
+/// Point `target` at `source`'s contents without exposing a missing target.
+fn link_live_output(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    let mut tmp = target.as_os_str().to_owned();
+    tmp.push(format!(".{}.link.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    std::fs::hard_link(source, &tmp)?;
+    std::fs::rename(&tmp, target).inspect_err(|_| {
+        if let Err(error) = std::fs::remove_file(&tmp) {
+            crate::logging::debug(&format!("Cannot remove live output link: {error}"));
+        }
+    })
 }
 
 /// Keeps a process group on its call's [`ToolHandoff`] until dropped.
@@ -154,12 +177,29 @@ impl ToolHandoff {
         HandoffProcess(Some((Arc::clone(self), pid)))
     }
 
-    /// Record the file the running call's shell writes as it runs, so the
-    /// task that adopts the call shows that output live.
+    /// Record a file the running call's shell writes as it runs, so the task
+    /// that adopts the call shows that output live, even when the shell
+    /// starts after adoption (a later batch subcall, a slow start).
     pub fn set_current_output_file(path: &std::path::Path) {
-        let _ = TOOL_HANDOFF.try_with(|handoff| {
-            lock_ignoring_poison(&handoff.output_file).get_or_insert_with(|| path.to_path_buf());
-        });
+        let _ = TOOL_HANDOFF.try_with(|handoff| handoff.add_output_source(path));
+    }
+
+    fn add_output_source(&self, path: &std::path::Path) {
+        let mut output = lock_ignoring_poison(&self.output);
+        if output.sources.iter().any(|source| source == path) {
+            return;
+        }
+        if output.sources.is_empty()
+            && let Some(target) = &output.adopted
+            && let Err(error) = link_live_output(path, target)
+        {
+            crate::logging::debug(&format!("Cannot show live shell output: {error}"));
+        }
+        output.sources.push(path.to_path_buf());
+    }
+
+    fn output_sources(&self) -> Vec<PathBuf> {
+        lock_ignoring_poison(&self.output).sources.clone()
     }
 
     fn pids(&self) -> Vec<u32> {
@@ -540,6 +580,9 @@ impl BackgroundTaskManager {
         let output_path = self.output_dir.join(format!("{}.output", task_id));
         let status_path = self.output_dir.join(format!("{}.status.json", task_id));
         let started_at_rfc3339 = chrono::Utc::now().to_rfc3339();
+        // Own the live-map slot before the first Running snapshot: a caller
+        // cancelled after it can no longer leave a Running file with no owner.
+        let mut tasks = self.tasks.write().await;
 
         // Write initial status file
         let initial_status = TaskStatusFile {
@@ -586,9 +629,6 @@ impl BackgroundTaskManager {
         let status_updates = Arc::clone(&self.progress_updates);
         let held_deliveries = Arc::clone(&self.held_deliveries);
         let tasks_for_prune = Arc::clone(&self.tasks);
-        let (registered_tx, registered_rx) = tokio::sync::oneshot::channel::<()>();
-        let completion_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let completion_started_for_task = Arc::clone(&completion_started);
 
         // Spawn the background task
         let handle = tokio::spawn(runtime_activity.scope(async move {
@@ -622,7 +662,6 @@ impl BackgroundTaskManager {
                 {
                     return;
                 }
-                completion_started_for_task.store(true, std::sync::atomic::Ordering::Release);
                 let prior_progress = prior_status
                     .as_ref()
                     .and_then(|status| status.progress.clone());
@@ -661,21 +700,7 @@ impl BackgroundTaskManager {
                     replace_file(&status_path_clone, json).await;
                 }
 
-                // Drop this task from the live map now that its terminal status is
-                // persisted. Order matters: pruning only after the status-file
-                // write keeps "in the live map while the status file says Running"
-                // equivalent to "a task future is actually executing", which the
-                // run_plan duplicate-driver guard and self-dev build reconciliation
-                // rely on. Awaiting registration first means a task that finishes
-                // instantly cannot race the insert below and leave a permanent
-                // phantom entry in the map.
                 drop(status_guard);
-                if let Err(error) = registered_rx.await {
-                    crate::logging::debug(&format!(
-                        "Background task registration ended before completion: {error}"
-                    ));
-                }
-                tasks_for_prune.write().await.remove(&task_id_clone);
 
                 // Read output preview for notification
                 let output_preview = tokio::fs::read_to_string(&output_path_clone)
@@ -689,20 +714,32 @@ impl BackgroundTaskManager {
                     })
                     .unwrap_or_default();
 
-                // Publish completion event to the bus
-                Bus::global().publish(BusEvent::BackgroundTaskCompleted(BackgroundTaskCompleted {
-                    task_id: task_id_clone,
-                    tool_name: tool_name_owned,
-                    display_name: display_name_owned,
-                    session_id: session_id_owned,
-                    status,
-                    exit_code,
-                    output_preview,
-                    output_file: output_path_clone,
-                    duration_secs,
-                    notify: notify_flag,
-                    wake: published_wake,
-                }));
+                // Drop this task from the live map only after its terminal status is
+                // persisted: "in the live map while the status file says Running"
+                // must mean "a task future is actually executing", which the
+                // run_plan duplicate-driver guard and self-dev build reconciliation
+                // rely on. Whoever removes the entry delivers the completion; a
+                // cancel or reload that removed it first owns delivery instead.
+                // Hold the map through publication so a reload cannot drain the
+                // task between the claim and the event.
+                let mut tasks = tasks_for_prune.write().await;
+                if tasks.remove(&task_id_clone).is_some() {
+                    Bus::global().publish(BusEvent::BackgroundTaskCompleted(
+                        BackgroundTaskCompleted {
+                            task_id: task_id_clone,
+                            tool_name: tool_name_owned,
+                            display_name: display_name_owned,
+                            session_id: session_id_owned,
+                            status,
+                            exit_code,
+                            output_preview,
+                            output_file: output_path_clone,
+                            duration_secs,
+                            notify: notify_flag,
+                            wake: published_wake,
+                        },
+                    ));
+                }
             });
             if let Err(error) = completion.await {
                 crate::logging::warn(&format!(
@@ -722,16 +759,12 @@ impl BackgroundTaskManager {
             started_at,
             started_at_rfc3339,
             delivery_flags: delivery_flags_tx,
-            completion_started,
             handle,
             handoff: None,
         };
 
-        self.tasks
-            .write()
-            .await
-            .insert(task_id.clone(), running_task);
-        let _ = registered_tx.send(());
+        tasks.insert(task_id.clone(), running_task);
+        drop(tasks);
         self.arm_elapsed_review(tool_name, &task_id);
 
         BackgroundTaskInfo {
@@ -811,18 +844,27 @@ impl BackgroundTaskManager {
         let task_id = Self::generate_task_id();
         let output_path = self.output_dir.join(format!("{}.output", task_id));
         let status_path = self.output_dir.join(format!("{}.status.json", task_id));
+        // As in `spawn_with_notify`: own the slot before any Running snapshot.
+        let mut tasks = self.tasks.write().await;
 
         // Retain an output artifact before publishing the running task or
         // returning its ID. It links to the file a shell writes as it runs,
         // so the task shows live output; other work buffers its output until
         // completion, when the wrapper below replaces this file. Create it
         // before spawning that wrapper so a fast completion cannot be truncated.
-        let live_output = handoff
+        let mut live_output = handoff
             .as_ref()
-            .and_then(|handoff| lock_ignoring_poison(&handoff.output_file).clone());
-        if live_output.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
+            .map(|handoff| lock_ignoring_poison(&handoff.output));
+        let first_source = live_output
+            .as_ref()
+            .and_then(|output| output.sources.first());
+        if first_source.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
             let _ = std::fs::write(&output_path, "");
         }
+        if let Some(output) = live_output.as_mut() {
+            output.adopted = Some(output_path.clone());
+        }
+        drop(live_output);
 
         let initial_status = TaskStatusFile {
             task_id: task_id.clone(),
@@ -868,30 +910,28 @@ impl BackgroundTaskManager {
         let status_updates = Arc::clone(&self.progress_updates);
         let held_deliveries = Arc::clone(&self.held_deliveries);
         let tasks_for_prune = Arc::clone(&self.tasks);
-        let (registered_tx, registered_rx) = tokio::sync::oneshot::channel::<()>();
-        let completion_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let completion_started_for_task = Arc::clone(&completion_started);
         let wrapper_handle = tokio::spawn(runtime_activity.scope(async move {
             let tool_result = (&mut handle.0).await;
             let duration_secs = started_at.elapsed().as_secs_f64();
 
-            // A shell reports a nonzero exit in `exit_code` metadata; other
-            // tools (e.g. `bg` reporting someone else's failed task) must not.
+            // A shell reports a nonzero or missing (signal) exit in `exit_code`
+            // metadata; other tools (e.g. `bg` reporting someone else's failed
+            // task) must not. `Some(None)`: no valid exit code.
             let failed_exit = |output: &jcode_tool_types::ToolOutput| {
                 (tool_name_owned == "bash").then_some(())?;
-                output
-                    .metadata
-                    .as_ref()
-                    .and_then(|metadata| metadata.get("exit_code")?.as_i64())
-                    .and_then(|code| i32::try_from(code).ok())
-                    .filter(|code| *code != 0)
+                let value = output.metadata.as_ref()?.get("exit_code")?;
+                (value.as_i64() != Some(0))
+                    .then(|| value.as_i64().and_then(|code| i32::try_from(code).ok()))
             };
             let (status, exit_code, error, output_text) = match tool_result {
                 Ok(Ok(output)) => match failed_exit(&output) {
                     Some(code) => (
                         BackgroundTaskStatus::Failed,
-                        Some(code),
-                        Some(format!("Command exited with code {code}")),
+                        code,
+                        Some(code.map_or_else(
+                            || "Command terminated without a valid exit code".to_string(),
+                            |code| format!("Command exited with code {code}"),
+                        )),
                         output.output,
                     ),
                     None => (
@@ -934,7 +974,6 @@ impl BackgroundTaskManager {
                 {
                     return;
                 }
-                completion_started_for_task.store(true, std::sync::atomic::Ordering::Release);
                 let prior_progress = prior_status
                     .as_ref()
                     .and_then(|status| status.progress.clone());
@@ -972,16 +1011,7 @@ impl BackgroundTaskManager {
                     replace_file(&status_path_clone, json).await;
                 }
 
-                // Prune the live-map entry only after the terminal status file is
-                // persisted (and after registration below, so instant completions
-                // cannot race the insert and leave a phantom entry).
                 drop(status_guard);
-                if let Err(error) = registered_rx.await {
-                    crate::logging::debug(&format!(
-                        "Background task registration ended before completion: {error}"
-                    ));
-                }
-                tasks_for_prune.write().await.remove(&task_id_clone);
 
                 let output_preview = if output_text.len() > 500 {
                     format!("{}...", crate::util::truncate_str(&output_text, 500))
@@ -989,19 +1019,25 @@ impl BackgroundTaskManager {
                     output_text
                 };
 
-                Bus::global().publish(BusEvent::BackgroundTaskCompleted(BackgroundTaskCompleted {
-                    task_id: task_id_clone,
-                    tool_name: tool_name_owned,
-                    display_name: display_name_owned,
-                    session_id: session_id_owned,
-                    status: status.clone(),
-                    exit_code,
-                    output_preview,
-                    output_file: output_path_clone,
-                    duration_secs,
-                    notify: notify_flag,
-                    wake: published_wake,
-                }));
+                // Same claim as `spawn_with_notify`: the remover delivers.
+                let mut tasks = tasks_for_prune.write().await;
+                if tasks.remove(&task_id_clone).is_some() {
+                    Bus::global().publish(BusEvent::BackgroundTaskCompleted(
+                        BackgroundTaskCompleted {
+                            task_id: task_id_clone,
+                            tool_name: tool_name_owned,
+                            display_name: display_name_owned,
+                            session_id: session_id_owned,
+                            status: status.clone(),
+                            exit_code,
+                            output_preview,
+                            output_file: output_path_clone,
+                            duration_secs,
+                            notify: notify_flag,
+                            wake: published_wake,
+                        },
+                    ));
+                }
             });
             if let Err(error) = completion.await {
                 crate::logging::warn(&format!(
@@ -1024,16 +1060,12 @@ impl BackgroundTaskManager {
             started_at,
             started_at_rfc3339: initial_status.started_at.clone(),
             delivery_flags: delivery_flags_tx,
-            completion_started,
             handle: wrapper_handle,
             handoff,
         };
 
-        self.tasks
-            .write()
-            .await
-            .insert(task_id.clone(), running_task);
-        let _ = registered_tx.send(());
+        tasks.insert(task_id.clone(), running_task);
+        drop(tasks);
         self.arm_elapsed_review(tool_name, &task_id);
 
         BackgroundTaskInfo {
@@ -1673,3 +1705,15 @@ mod reload;
 #[cfg(test)]
 #[path = "background/transaction_tests.rs"]
 mod transaction_tests;
+
+#[cfg(test)]
+#[path = "background/handoff_exit_tests.rs"]
+mod handoff_exit_tests;
+
+#[cfg(test)]
+#[path = "background/claim_tests.rs"]
+mod claim_tests;
+
+#[cfg(test)]
+#[path = "background/live_output_tests.rs"]
+mod live_output_tests;

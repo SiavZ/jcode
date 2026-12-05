@@ -1976,7 +1976,12 @@ impl Agent {
                         .await;
 
                     let reason = if automatic_background {
-                        tool_handoff::automatic_handoff_reason(foreground_budget)
+                        // An explicit shell deadline can hand off before the budget.
+                        tool_handoff::automatic_handoff_reason(if foreground_budget.is_zero() {
+                            tool_elapsed
+                        } else {
+                            foreground_budget.min(tool_elapsed)
+                        })
                     } else {
                         "by the user".to_string()
                     };

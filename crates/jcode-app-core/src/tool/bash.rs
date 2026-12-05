@@ -720,32 +720,11 @@ fn build_detached_shell_wrapper(command: &str, sandbox: Option<&SandboxPlan>) ->
     cmd
 }
 
-fn format_command_output(mut output: String, exit_code: Option<i32>) -> String {
-    if output.len() > MAX_OUTPUT_LEN {
-        output = truncate_str(&output, MAX_OUTPUT_LEN).to_string();
-        output.push_str("\n... (output truncated)");
-    }
-
-    if let Some(code) = exit_code.filter(|code| *code != 0) {
-        output.push_str(&format!("\n\nExit code: {}", code));
-    }
-
-    if output.trim().is_empty() {
-        "Command completed successfully (no output)".to_string()
-    } else {
-        output
-    }
-}
-
-/// A finished shell's tool output. A nonzero exit also rides in `exit_code`
-/// metadata, so a background task that adopted the call records the failure.
-fn command_tool_output(output: String, exit_code: Option<i32>) -> ToolOutput {
-    let tool_output = ToolOutput::new(format_command_output(output, exit_code));
-    match exit_code.filter(|code| *code != 0) {
-        Some(code) => tool_output.with_metadata(json!({ "exit_code": code })),
-        None => tool_output,
-    }
-}
+#[path = "bash_output.rs"]
+mod command_output;
+use command_output::command_tool_output;
+#[cfg(test)]
+use command_output::format_command_output;
 
 #[cfg(test)]
 #[path = "bash_utf8_truncation_tests.rs"]
