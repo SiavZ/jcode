@@ -23,13 +23,21 @@ impl SessionPicker {
                 return Ok(false);
             }
         };
+        self.reseed_resume_grouped(sessions.0, sessions.1);
+        Ok(finished)
+    }
+
+    pub(crate) fn reseed_resume_grouped(
+        &mut self,
+        server_groups: Vec<ServerGroup>,
+        orphan_sessions: Vec<SessionInfo>,
+    ) {
         // An untouched cached highlight must not suppress the project default.
         // Typed searches and explicit navigation keep their target and filter.
         let apply_project_default = !self.user_selection_intent && self.search_query.is_empty();
-        self.reseed_grouped(sessions.0, sessions.1);
+        self.reseed_grouped(server_groups, orphan_sessions);
         if apply_project_default {
             self.apply_resume_project_scope_default();
         }
-        Ok(finished)
     }
 }
