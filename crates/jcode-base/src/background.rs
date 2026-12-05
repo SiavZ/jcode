@@ -45,8 +45,31 @@ pub struct ToolHandoff {
     handed_off: std::sync::atomic::AtomicBool,
     /// Process groups the call runs (a batch runs several shells).
     pids: std::sync::Mutex<std::collections::HashSet<u32>>,
-    /// A file the call's shell writes its output to as it runs.
-    output_file: std::sync::Mutex<Option<PathBuf>>,
+    /// Files the call's shells write as they run, and the adopting task's
+    /// output once adopted. One lock orders adoption against a shell that
+    /// starts at the same moment.
+    output: std::sync::Mutex<HandoffOutput>,
+}
+
+#[derive(Default)]
+struct HandoffOutput {
+    /// Each shell reads its own file to build its result, so cleanup keeps
+    /// every one while the task runs. The first is the one shown live.
+    sources: Vec<PathBuf>,
+    adopted: Option<PathBuf>,
+}
+
+/// Point `target` at `source`'s contents without exposing a missing target.
+fn link_live_output(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    let mut tmp = target.as_os_str().to_owned();
+    tmp.push(format!(".{}.link.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    std::fs::hard_link(source, &tmp)?;
+    std::fs::rename(&tmp, target).inspect_err(|_| {
+        if let Err(error) = std::fs::remove_file(&tmp) {
+            crate::logging::debug(&format!("Cannot remove live output link: {error}"));
+        }
+    })
 }
 
 /// Keeps a process group on its call's [`ToolHandoff`] until dropped.
@@ -154,12 +177,29 @@ impl ToolHandoff {
         HandoffProcess(Some((Arc::clone(self), pid)))
     }
 
-    /// Record the file the running call's shell writes as it runs, so the
-    /// task that adopts the call shows that output live.
+    /// Record a file the running call's shell writes as it runs, so the task
+    /// that adopts the call shows that output live, even when the shell
+    /// starts after adoption (a later batch subcall, a slow start).
     pub fn set_current_output_file(path: &std::path::Path) {
-        let _ = TOOL_HANDOFF.try_with(|handoff| {
-            lock_ignoring_poison(&handoff.output_file).get_or_insert_with(|| path.to_path_buf());
-        });
+        let _ = TOOL_HANDOFF.try_with(|handoff| handoff.add_output_source(path));
+    }
+
+    fn add_output_source(&self, path: &std::path::Path) {
+        let mut output = lock_ignoring_poison(&self.output);
+        if output.sources.iter().any(|source| source == path) {
+            return;
+        }
+        if output.sources.is_empty()
+            && let Some(target) = &output.adopted
+            && let Err(error) = link_live_output(path, target)
+        {
+            crate::logging::debug(&format!("Cannot show live shell output: {error}"));
+        }
+        output.sources.push(path.to_path_buf());
+    }
+
+    fn output_sources(&self) -> Vec<PathBuf> {
+        lock_ignoring_poison(&self.output).sources.clone()
     }
 
     fn pids(&self) -> Vec<u32> {
@@ -812,12 +852,19 @@ impl BackgroundTaskManager {
         // so the task shows live output; other work buffers its output until
         // completion, when the wrapper below replaces this file. Create it
         // before spawning that wrapper so a fast completion cannot be truncated.
-        let live_output = handoff
+        let mut live_output = handoff
             .as_ref()
-            .and_then(|handoff| lock_ignoring_poison(&handoff.output_file).clone());
-        if live_output.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
+            .map(|handoff| lock_ignoring_poison(&handoff.output));
+        let first_source = live_output
+            .as_ref()
+            .and_then(|output| output.sources.first());
+        if first_source.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
             let _ = std::fs::write(&output_path, "");
         }
+        if let Some(output) = live_output.as_mut() {
+            output.adopted = Some(output_path.clone());
+        }
+        drop(live_output);
 
         let initial_status = TaskStatusFile {
             task_id: task_id.clone(),
@@ -1666,3 +1713,7 @@ mod handoff_exit_tests;
 #[cfg(test)]
 #[path = "background/claim_tests.rs"]
 mod claim_tests;
+
+#[cfg(test)]
+#[path = "background/live_output_tests.rs"]
+mod live_output_tests;

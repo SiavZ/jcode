@@ -1391,7 +1391,7 @@ async fn adopted_task_final_output_leaves_the_shells_live_log_intact() -> Result
         Ok(jcode_tool_types::ToolOutput::new("final output"))
     }));
     tokio::time::timeout(Duration::from_secs(2), async {
-        while lock_ignoring_poison(&handoff.output_file).is_none() {
+        while handoff.output_sources().is_empty() {
             sleep(Duration::from_millis(10)).await;
         }
     })

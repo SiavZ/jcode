@@ -25,6 +25,15 @@ impl BackgroundTaskManager {
         let cutoff = now - std::time::Duration::from_secs(max_age_hours * 3600);
         // A `replace_file` temp this young may be mid-write; older is an orphan.
         let temp_cutoff = now - std::time::Duration::from_secs(3600);
+        // A running handed-off shell still reads its own output to build its result.
+        let live_sources: std::collections::HashSet<_> = self
+            .tasks
+            .read()
+            .await
+            .values()
+            .filter_map(|task| task.handoff.as_ref())
+            .flat_map(|handoff| handoff.output_sources())
+            .collect();
 
         if let Ok(mut entries) = fs::read_dir(&self.output_dir).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
@@ -39,6 +48,11 @@ impl BackgroundTaskManager {
                     || path.extension().and_then(|ext| ext.to_str()) == Some("tmp")
                         && modified >= temp_cutoff
                 {
+                    continue;
+                }
+
+                if live_sources.contains(&path) {
+                    result.skipped_running_files += 1;
                     continue;
                 }
 

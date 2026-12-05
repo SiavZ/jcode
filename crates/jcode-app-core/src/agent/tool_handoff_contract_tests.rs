@@ -346,3 +346,6 @@ impl Provider for NoRequestProvider {
         Arc::new(Self)
     }
 }
+
+#[path = "handoff_live_output_tests.rs"]
+mod live_output;
