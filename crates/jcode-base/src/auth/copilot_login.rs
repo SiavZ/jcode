@@ -1,4 +1,6 @@
-//! A device grant stays bound to its original host and local selection.
+//! Purpose: Bind a Copilot device grant to its original host and local selection.
+//! Invariants: A login commits only if config and hosts.json are unchanged since it began.
+
 use super::*;
 use sha2::{Digest, Sha256};
 

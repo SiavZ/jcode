@@ -1,4 +1,6 @@
-//! Host identity shared by Copilot login, credentials, catalogs and requests.
+//! Purpose: Host identity shared by Copilot login, credentials, catalogs and requests.
+//! Invariants: Only HTTPS DNS hostnames are accepted; GHE.com uses api.<host> as its REST root.
+
 use super::{COPILOT_API_BASE, COPILOT_TOKEN_URL, GITHUB_ACCESS_TOKEN_URL, GITHUB_DEVICE_CODE_URL};
 use anyhow::{Context, Result};
 

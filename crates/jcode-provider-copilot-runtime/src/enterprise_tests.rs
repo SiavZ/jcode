@@ -1,3 +1,6 @@
+//! Purpose: Offline tests for Copilot runtime host capture, catalog lifecycle, and model choice.
+//! Invariants: Tests use loopback fixtures and a private JCODE_HOME.
+
 use super::*;
 use futures::StreamExt;
 use std::io::{Read, Write};
@@ -227,5 +230,48 @@ fn auth_refresh_and_fork_keep_an_explicit_default_model_for_the_actual_request()
     assert!(
         requests[3].contains(&format!("\"model\":\"{DEFAULT_MODEL}\"")),
         "fork request must retain the selected model"
+    );
+}
+
+#[test]
+fn should_namespace_enterprise_catalog_cache_by_host() {
+    let mut provider = super::tests::make_test_provider(Vec::new());
+    provider.endpoints =
+        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("example.ghe.com")).unwrap();
+
+    assert_eq!(
+        provider.persisted_catalog_filename(),
+        "copilot_models_cache.example.ghe.com.json"
+    );
+}
+
+#[test]
+fn should_isolate_catalog_caches_between_enterprise_hosts() {
+    let mut first = super::tests::make_test_provider(Vec::new());
+    first.endpoints =
+        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("first.ghe.com")).unwrap();
+    let mut second = super::tests::make_test_provider(Vec::new());
+    second.endpoints =
+        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("second.ghe.com")).unwrap();
+
+    assert_ne!(
+        first.persisted_catalog_filename(),
+        second.persisted_catalog_filename()
+    );
+}
+
+#[test]
+fn should_share_catalog_cache_for_normalized_enterprise_host() {
+    let mut first = super::tests::make_test_provider(Vec::new());
+    first.endpoints =
+        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("example.ghe.com")).unwrap();
+    let mut second = super::tests::make_test_provider(Vec::new());
+    second.endpoints =
+        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("https://EXAMPLE.GHE.COM/"))
+            .unwrap();
+
+    assert_eq!(
+        first.persisted_catalog_filename(),
+        second.persisted_catalog_filename()
     );
 }

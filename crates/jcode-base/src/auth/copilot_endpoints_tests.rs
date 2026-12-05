@@ -1,3 +1,6 @@
+//! Purpose: Tests for Copilot endpoint derivation and hostname validation.
+//! Invariants: Pure value tests; no I/O.
+
 use super::*;
 
 #[test]

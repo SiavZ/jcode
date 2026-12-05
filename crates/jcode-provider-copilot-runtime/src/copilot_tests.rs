@@ -113,7 +113,7 @@ fn should_include_image_data_in_native_chat_payload() {
         "data:image/png;base64,aW1hZ2U="
     );
 }
-fn make_test_provider(fetched: Vec<String>) -> CopilotApiProvider {
+pub(super) fn make_test_provider(fetched: Vec<String>) -> CopilotApiProvider {
     CopilotApiProvider {
         client: jcode_base::provider::shared_http_client(),
         endpoints: copilot_auth::CopilotEndpoints::from_enterprise_url(None).unwrap(),
@@ -220,49 +220,6 @@ fn should_keep_public_catalog_cache_filename_unchanged() {
 }
 
 #[test]
-fn should_namespace_enterprise_catalog_cache_by_host() {
-    let mut provider = make_test_provider(Vec::new());
-    provider.endpoints =
-        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("example.ghe.com")).unwrap();
-
-    assert_eq!(
-        provider.persisted_catalog_filename(),
-        "copilot_models_cache.example.ghe.com.json"
-    );
-}
-
-#[test]
-fn should_isolate_catalog_caches_between_enterprise_hosts() {
-    let mut first = make_test_provider(Vec::new());
-    first.endpoints =
-        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("first.ghe.com")).unwrap();
-    let mut second = make_test_provider(Vec::new());
-    second.endpoints =
-        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("second.ghe.com")).unwrap();
-
-    assert_ne!(
-        first.persisted_catalog_filename(),
-        second.persisted_catalog_filename()
-    );
-}
-
-#[test]
-fn should_share_catalog_cache_for_normalized_enterprise_host() {
-    let mut first = make_test_provider(Vec::new());
-    first.endpoints =
-        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("example.ghe.com")).unwrap();
-    let mut second = make_test_provider(Vec::new());
-    second.endpoints =
-        copilot_auth::CopilotEndpoints::from_enterprise_url(Some("https://EXAMPLE.GHE.COM/"))
-            .unwrap();
-
-    assert_eq!(
-        first.persisted_catalog_filename(),
-        second.persisted_catalog_filename()
-    );
-}
-
-#[test]
 fn should_preserve_selected_enterprise_model_in_live_catalog() {
     let mut provider = make_test_provider(Vec::new());
     provider.endpoints =
@@ -344,6 +301,8 @@ fn should_refresh_expired_bearer_at_captured_enterprise_endpoint() {
                 Err(error) => panic!("failed to accept token exchange: {error}"),
             }
         };
+        // macOS accepted sockets inherit the listener's non-blocking mode.
+        socket.set_nonblocking(false).unwrap();
         socket.set_read_timeout(Some(REQUEST_TIMEOUT)).unwrap();
         let mut received = Vec::new();
         let mut buffer = [0; 1024];

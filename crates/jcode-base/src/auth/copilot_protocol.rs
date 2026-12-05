@@ -1,4 +1,6 @@
-//! Captured-host Copilot authentication and catalog HTTP requests.
+//! Purpose: Captured-host Copilot authentication and catalog HTTP requests.
+//! Invariants: Requests use the endpoints captured at start; empty catalogs and foreign challenges are errors.
+
 use super::*;
 
 /// Maximum attempts for the Copilot token exchange when GitHub returns a
