@@ -18,7 +18,15 @@ pub fn load_all() -> BTreeMap<String, ProviderValidationRecord> {
 }
 
 pub fn get(provider_id: &str) -> Option<ProviderValidationRecord> {
-    let key = storage_key(provider_id).ok()?;
+    let key = match storage_key(provider_id) {
+        Ok(key) => key,
+        Err(error) => {
+            crate::logging::warn(&format!(
+                "Cannot resolve {provider_id} validation key: {error:#}"
+            ));
+            return None;
+        }
+    };
     load_all().get(&key).cloned()
 }
 

@@ -1362,6 +1362,9 @@ impl MultiProvider {
         if let Some(openai) = self.openai_provider() {
             self.spawn_post_auth_model_refresh(openai, "OpenAI");
         }
+        if let Some(copilot) = self.copilot_provider() {
+            self.spawn_post_auth_model_refresh(copilot, "Copilot");
+        }
         if let Some(antigravity) = self.antigravity_provider() {
             self.spawn_post_auth_model_refresh(antigravity, "Antigravity");
         }
