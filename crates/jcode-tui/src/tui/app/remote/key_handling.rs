@@ -110,14 +110,13 @@ pub(super) async fn apply_remote_effort_direction(
     // effort cycling works immediately after spawn instead of claiming the
     // provider does not support it until the History payload settles.
     let efforts = app.remote_available_efforts();
-    if efforts.is_empty() {
-        app.set_status_notice("Reasoning effort not available for this provider");
-        return Ok(());
-    }
     let current = app.remote_reasoning_effort_hint();
     let current = current.as_deref();
-    let next_index = app_mod::helpers::cycled_effort_index(&efforts, current, direction)
-        .expect("nonempty effort ladder");
+    let Some(next_index) = app_mod::helpers::cycled_effort_index(&efforts, current, direction)
+    else {
+        app.set_status_notice("Reasoning effort not available for this provider");
+        return Ok(());
+    };
     let next_effort = efforts[next_index];
     if Some(next_effort) == current {
         let label = app_mod::effort_display_label(next_effort);

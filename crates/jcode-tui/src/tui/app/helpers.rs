@@ -770,43 +770,39 @@ pub(super) fn inferred_reasoning_efforts(
 
 pub(super) use crate::provider::named_profile_reasoning_efforts;
 
-/// Cycle an advertised ladder while keeping downward reasoning wrap out of
-/// orchestration modes. Unknown/unset effort enters at the highest reasoning
-/// rung (one below it when stepping down), never at a swarm sentinel.
+/// Step ordinary reasoning levels, entering orchestration only above an
+/// explicitly selected maximum. Missing levels never activate orchestration.
 pub(super) fn cycled_effort_index(
     efforts: &[&str],
     current: Option<&str>,
     direction: i8,
 ) -> Option<usize> {
-    if efforts.is_empty() {
-        return None;
-    }
-    let reasoning_len = efforts
-        .iter()
-        .rposition(|effort| !crate::prompt::is_swarm_effort(effort))
-        .map_or(0, |index| index + 1);
+    let ordinary = |index: &usize| !crate::prompt::is_swarm_effort(efforts[*index]);
+    let first = (0..efforts.len()).find(ordinary)?;
+    let highest = (0..efforts.len()).rfind(ordinary)?;
     let Some(index) = current.and_then(|value| efforts.iter().position(|effort| *effort == value))
     else {
-        return Some(if reasoning_len == 0 {
-            efforts.len() - 1
-        } else if direction > 0 {
-            reasoning_len - 1
+        return Some(if direction > 0 {
+            highest
         } else {
-            reasoning_len.saturating_sub(2)
+            (0..highest).rfind(ordinary).unwrap_or(highest)
         });
     };
     Some(if direction > 0 {
-        if index + 1 < efforts.len() {
-            index + 1
-        } else if reasoning_len == 0 {
-            index
+        if crate::prompt::is_swarm_effort(efforts[index]) {
+            first
         } else {
-            0
+            (index + 1..efforts.len())
+                .find(ordinary)
+                .or_else(|| {
+                    efforts
+                        .iter()
+                        .position(|effort| crate::prompt::is_swarm_effort(effort))
+                })
+                .unwrap_or(first)
         }
-    } else if index == 0 {
-        reasoning_len.saturating_sub(1)
     } else {
-        index - 1
+        (0..index).rfind(ordinary).unwrap_or(highest)
     })
 }
 
@@ -819,7 +815,6 @@ pub(super) fn default_effort_bar_index(efforts: &[&str]) -> Option<usize> {
     efforts
         .iter()
         .rposition(|effort| !matches!(*effort, "swarm" | "swarm-deep"))
-        .or_else(|| efforts.len().checked_sub(1))
 }
 
 pub(super) fn effort_bar(index: usize, total: usize) -> String {
