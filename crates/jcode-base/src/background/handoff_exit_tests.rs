@@ -1,3 +1,4 @@
+//! Purpose: Verify an adopted call records a failed exit only for native shells, including a missing exit code.
 use super::*;
 
 #[tokio::test]

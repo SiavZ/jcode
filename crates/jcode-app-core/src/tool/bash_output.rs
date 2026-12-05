@@ -1,4 +1,4 @@
-//! Completed shell output and exit metadata.
+//! Purpose: Format completed shell output and its exit metadata, including a signal-killed shell.
 use super::{MAX_OUTPUT_LEN, ToolOutput, truncate_str};
 use serde_json::json;
 
