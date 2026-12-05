@@ -175,6 +175,9 @@ enum PendingScriptableLogin {
         credentials: Option<auth::google::GoogleCredentials>,
     },
     Copilot {
+        /// Host and file versions captured at start. Legacy flows lack it.
+        #[serde(default)]
+        login: Option<auth::copilot::CopilotLogin>,
         device_code: String,
         user_code: String,
         verification_uri: String,
@@ -303,7 +306,10 @@ pub async fn run_login_provider(
 ) -> Result<()> {
     options.validate()?;
     validate_claude_code_method(provider, account_label, &options)?;
-    copilot_host::configure_login_host(provider, &options)?;
+    anyhow::ensure!(
+        options.copilot_enterprise_url.is_none() || provider.target == LoginProviderTarget::Copilot,
+        "--enterprise-url / --github-host requires --provider copilot."
+    );
     if options.cancel {
         return cancel_scriptable_login(provider, &options);
     }
@@ -468,7 +474,7 @@ pub async fn run_login_provider(
             LoginProviderTarget::Cursor => {
                 login_cursor_flow(&options).map(|_| LoginFlowOutcome::Completed)
             }
-            LoginProviderTarget::Copilot => device_login::login_copilot_flow(options.no_browser),
+            LoginProviderTarget::Copilot => device_login::login_copilot_flow(&options),
             LoginProviderTarget::Gemini => login_gemini_flow(options.no_browser)
                 .await
                 .map(|_| LoginFlowOutcome::Completed),
