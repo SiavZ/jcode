@@ -875,23 +875,24 @@ impl BackgroundTaskManager {
             let tool_result = (&mut handle.0).await;
             let duration_secs = started_at.elapsed().as_secs_f64();
 
-            // A shell reports a nonzero exit in `exit_code` metadata; other
-            // tools (e.g. `bg` reporting someone else's failed task) must not.
+            // A shell reports a nonzero or missing (signal) exit in `exit_code`
+            // metadata; other tools (e.g. `bg` reporting someone else's failed
+            // task) must not. `Some(None)`: no valid exit code.
             let failed_exit = |output: &jcode_tool_types::ToolOutput| {
                 (tool_name_owned == "bash").then_some(())?;
-                output
-                    .metadata
-                    .as_ref()
-                    .and_then(|metadata| metadata.get("exit_code")?.as_i64())
-                    .and_then(|code| i32::try_from(code).ok())
-                    .filter(|code| *code != 0)
+                let value = output.metadata.as_ref()?.get("exit_code")?;
+                (value.as_i64() != Some(0))
+                    .then(|| value.as_i64().and_then(|code| i32::try_from(code).ok()))
             };
             let (status, exit_code, error, output_text) = match tool_result {
                 Ok(Ok(output)) => match failed_exit(&output) {
                     Some(code) => (
                         BackgroundTaskStatus::Failed,
-                        Some(code),
-                        Some(format!("Command exited with code {code}")),
+                        code,
+                        Some(code.map_or_else(
+                            || "Command terminated without a valid exit code".to_string(),
+                            |code| format!("Command exited with code {code}"),
+                        )),
                         output.output,
                     ),
                     None => (
@@ -1673,3 +1674,7 @@ mod reload;
 #[cfg(test)]
 #[path = "background/transaction_tests.rs"]
 mod transaction_tests;
+
+#[cfg(test)]
+#[path = "background/handoff_exit_tests.rs"]
+mod handoff_exit_tests;
