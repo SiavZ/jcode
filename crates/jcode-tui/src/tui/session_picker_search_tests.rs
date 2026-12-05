@@ -106,25 +106,36 @@ fn test_project_scope_refresh_keeps_cached_highlight_when_disabled() {
 
 #[test]
 fn test_project_scope_refresh_scopes_first_nonempty_result_after_empty_cache() {
-    let _lock = crate::storage::lock_test_env();
-    let _env = ProjectScopeRefreshEnv::new(true);
-    let mut picker = SessionPicker::loading();
-    picker.set_current_dir(Some("/work/project".to_string()));
-    picker
-        .apply_session_list_update(SessionListUpdate::Cached((Vec::new(), Vec::new())))
-        .unwrap();
-    assert!(picker.selected_session().is_none());
-    picker
-        .apply_session_list_update(SessionListUpdate::Fresh(Ok((
-            Vec::new(),
-            vec![
-                project_scope_session("outside", "/work/elsewhere", 0),
-                project_scope_session("here", "/work/project", 1),
-            ],
-        ))))
-        .unwrap();
-    assert_eq!(picker.filter_mode, SessionFilterMode::CurrentDir);
-    assert_eq!(visible_ids(&picker), vec!["here".to_string()]);
+    // Arrows over an empty list choose nothing, so they keep the project default.
+    for key in [None, Some(KeyCode::Up), Some(KeyCode::Down)] {
+        let _lock = crate::storage::lock_test_env();
+        let _env = ProjectScopeRefreshEnv::new(true);
+        let mut picker = SessionPicker::loading();
+        picker.set_current_dir(Some("/work/project".to_string()));
+        picker.focus_search_input();
+        if let Some(key) = key {
+            picker.handle_overlay_key(key, KeyModifiers::NONE).unwrap();
+        }
+        picker
+            .apply_session_list_update(SessionListUpdate::Cached((Vec::new(), Vec::new())))
+            .unwrap();
+        assert!(picker.selected_session().is_none());
+        if let Some(key) = key {
+            picker.handle_overlay_key(key, KeyModifiers::NONE).unwrap();
+        }
+        assert!(!picker.user_selection_intent, "{key:?}");
+        picker
+            .apply_session_list_update(SessionListUpdate::Fresh(Ok((
+                Vec::new(),
+                vec![
+                    project_scope_session("outside", "/work/elsewhere", 0),
+                    project_scope_session("here", "/work/project", 1),
+                ],
+            ))))
+            .unwrap();
+        assert_eq!(picker.filter_mode, SessionFilterMode::CurrentDir, "{key:?}");
+        assert_eq!(visible_ids(&picker), vec!["here".to_string()]);
+    }
 }
 
 #[test]
