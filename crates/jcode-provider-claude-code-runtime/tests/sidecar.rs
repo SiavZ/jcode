@@ -1,5 +1,6 @@
 //! Sidecar integration uses its own process because CLI routing reads environment overrides.
 #![cfg(unix)]
+#![allow(clippy::await_holding_lock)]
 use jcode_provider_claude_code_runtime::{
     ClaudeCodeProvider,
     settings::{ClaudeCodeInstance, ClaudeCodeSettings},

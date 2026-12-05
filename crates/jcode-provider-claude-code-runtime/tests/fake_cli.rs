@@ -1,5 +1,7 @@
 //! End-to-end tests of the Claude Code runtime against a fake `claude`
 //! (`tests/fake_claude.py`) that speaks the Agent SDK stream-json protocol.
+// The env lock serialises tests that set process-wide variables across awaits.
+#![allow(clippy::await_holding_lock)]
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -981,6 +983,36 @@ async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
     provider.shutdown().await;
 }
 
+/// A client that answered approvals unbinds once its prompt ends. Claude
+/// Code's own follow-up then runs with no approver; the child launched to ask
+/// about every tool still serves it, so the follow-up is shown, not lost.
+#[tokio::test]
+async fn follow_up_after_the_approving_client_unbinds_is_shown() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
+        planning: false,
+        approver: Some(std::sync::Arc::new(|_, _, _| {
+            Box::pin(async { Some(false) })
+        })),
+    });
+    let wake = wake_after(&provider, "session-fake-unbound", "selfturn").await;
+    provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding::default());
+    let messages = [
+        Message::user("selfturn"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let shown = text(&events);
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(shown.starts_with("continued"), "{events:?}");
+    // The configured bypass decides, not the unbound client's denial.
+    assert!(shown.ends_with("tool allow"), "{shown}");
+    assert_eq!(fake.launches().len(), 1, "the child is not restarted");
+    provider.shutdown().await;
+}
+
 /// The live shape of a background subagent (probe, 2026-12-02): after our
 /// turn ends, the subagent calls a jcode tool over SDK MCP, then Claude Code
 /// runs a follow-up turn of its own with no command_lifecycle. The subagent's
@@ -1057,9 +1089,9 @@ async fn native_permission_behavior(mode: &str, tool_name: &str) -> String {
     text(&events)
 }
 
-/// A resumed reload continuation hit the weekly limit, and jcode's interrupt
-/// left "[Request interrupted by user]" in Claude Code's transcript. The CLI
-/// ends a rejected turn itself, so jcode must not interrupt it.
+// A resumed reload continuation hit the weekly limit, and jcode's interrupt
+// left "[Request interrupted by user]" in Claude Code's transcript. The CLI
+// ends a rejected turn itself, so jcode must not interrupt it.
 
 #[path = "cases/native_cases_1_tests.rs"]
 mod native_cases_1;

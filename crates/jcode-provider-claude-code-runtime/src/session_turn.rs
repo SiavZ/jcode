@@ -182,20 +182,25 @@ impl ClaudeCodeProvider {
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
             let binding = self.tool_approval_binding();
+            let configured_mode = crate::settings::effective_permission_mode(
+                &self.settings().permission_mode,
+                &child.launch.spec.launch_args,
+            );
             let own_permission_mode = if binding.planning {
                 "plan"
             } else {
-                crate::settings::effective_permission_mode(
-                    &self.settings().permission_mode,
-                    &child.launch.spec.launch_args,
-                )
+                configured_mode
             };
+            // The mode ensure_child matched; a reused child may have launched
+            // with another one.
+            let permission_mode =
+                super::approval_permission_mode(&binding).unwrap_or(configured_mode);
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
                 turn_uuid,
                 tools: &tools,
-                permission_mode: &child.launch.spec.permission_mode,
+                permission_mode,
                 approver: binding.approver,
                 own_permission_mode,
                 login_hint: login_hint.clone(),
