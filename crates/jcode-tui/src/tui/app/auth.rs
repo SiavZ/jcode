@@ -13,6 +13,10 @@ mod auth_account_management;
 mod auth_account_commands;
 #[path = "auth_account_picker.rs"]
 mod auth_account_picker;
+#[path = "auth/auth_copilot.rs"]
+mod auth_copilot;
+#[path = "auth/auth_events.rs"]
+pub(super) mod auth_events;
 #[path = "auth/auth_muse.rs"]
 pub(super) mod auth_muse;
 #[path = "auth_progress.rs"]
@@ -561,6 +565,7 @@ impl App {
 
     pub(super) fn begin_pending_login(&mut self, pending: PendingLogin) {
         if let Some(previous) = self.pending_login.as_ref().cloned() {
+            previous.cancel_copilot();
             previous.cancel_saved_attempt();
             self.cancel_claude_cli_selection(&previous);
         }
@@ -2049,6 +2054,7 @@ impl App {
                 self.set_status_notice("Login is already saving; waiting for completion");
                 return;
             }
+            pending.cancel_copilot();
             if let PendingLogin::MuseSubscription {
                 cancelled,
                 approved,
@@ -2854,13 +2860,13 @@ impl App {
                     }
                 }
             }
-            PendingLogin::Copilot => {
+            PendingLogin::Copilot { .. } => {
                 self.push_display_message(DisplayMessage::system(
                     "Copilot login is waiting for browser authorization.\n\
                      Complete the login in your browser, or type /cancel to abort."
                         .to_string(),
                 ));
-                self.pending_login = Some(PendingLogin::Copilot);
+                self.pending_login = Some(pending);
             }
             PendingLogin::MuseSubscription { .. } => {
                 self.push_display_message(DisplayMessage::system(
@@ -2994,16 +3000,26 @@ impl App {
             return;
         }
         let provider = Arc::clone(&self.provider);
-        let provider_hint = provider_hint.map(str::to_string);
+        let auth = provider_hint
+            .filter(|hint| *hint == "copilot")
+            .and_then(auth_events::auth_changed_event_for_login_provider);
+        let preserve_model = auth.as_ref().is_some_and(|auth| auth.preserve_model);
+        let activation_request = crate::auth::lifecycle::AuthActivationRequest::new(
+            provider_hint.map(str::to_string),
+            auth,
+        );
         let session_id = self.session.id.clone();
         let auto_selection_active = Arc::clone(&self.onboarding_auto_model_selection_active);
         let auto_selection_baseline = Arc::clone(&self.onboarding_auto_model_selection_baseline);
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
-                let activation = crate::auth::lifecycle::activate_auth_change(
-                    &crate::auth::lifecycle::AuthActivationRequest::new(provider_hint, None),
-                );
-                provider.on_auth_changed();
+                let activation =
+                    crate::auth::lifecycle::activate_auth_change(&activation_request);
+                if preserve_model {
+                    provider.on_auth_changed_preserve_current_provider();
+                } else {
+                    provider.on_auth_changed();
+                }
                 if select_local_model && activation.provider_id.is_some() {
                     let model_before_catalog_wait = provider.model();
                     // Select from hot/local routes once. Live catalogs publish
@@ -3093,10 +3109,12 @@ impl App {
                 crate::bus::Bus::global().publish(crate::bus::BusEvent::AuthCatalogRefreshReady);
             });
         } else {
-            let activation = crate::auth::lifecycle::activate_auth_change(
-                &crate::auth::lifecycle::AuthActivationRequest::new(provider_hint, None),
-            );
-            provider.on_auth_changed();
+            let activation = crate::auth::lifecycle::activate_auth_change(&activation_request);
+            if preserve_model {
+                provider.on_auth_changed_preserve_current_provider();
+            } else {
+                provider.on_auth_changed();
+            }
             if select_local_model && activation.provider_id.is_some() {
                 let routes = provider.model_routes();
                 if prefer_strongest {
@@ -3449,23 +3467,10 @@ impl App {
             .and_then(|s| s.split_whitespace().next())
     }
 
-    pub(super) fn handle_login_completed(&mut self, mut login: LoginCompleted) {
+    /// Handle a completion already scoped by `prepare_copilot_login_event`.
+    pub(super) fn handle_prepared_login_completed(&mut self, mut login: LoginCompleted) {
         let cli_owns_selection = login.provider.starts_with("claude_cli#");
         if !self.accept_claude_cli_completion(&mut login) {
-            return;
-        }
-        if login.provider == "copilot_code" {
-            if jcode_tui_messages::parse_collapsible_swarm_content(&login.message).is_some() {
-                self.upsert_login_progress_card(
-                    auth_progress::COPILOT_LOGIN_TITLE,
-                    login.message.clone(),
-                );
-            } else {
-                self.push_display_message(DisplayMessage::system(login.message.clone()));
-            }
-            if let Some(code) = Self::extract_device_code_from_message(&login.message) {
-                self.set_status_notice(format!("Login: enter {} at GitHub", code));
-            }
             return;
         }
         if let Some(request_id) = login.provider.strip_prefix("openai_device_code#") {
@@ -3626,8 +3631,11 @@ impl App {
             if Self::login_provider_is_azure(&login.provider) {
                 self.activate_azure_runtime_model_after_login();
             } else {
-                let prefer_strongest =
-                    !cli_owns_selection && self.onboarding_should_prefer_strongest_model();
+                // Copilot login refreshes catalogs only; it never switches models.
+                let preserve_model = login.provider == "copilot";
+                let prefer_strongest = !cli_owns_selection
+                    && !preserve_model
+                    && self.onboarding_should_prefer_strongest_model();
                 if prefer_strongest {
                     self.onboarding_auto_model_selection_active
                         .store(true, std::sync::atomic::Ordering::Release);
@@ -3659,7 +3667,7 @@ impl App {
                 self.trigger_provider_auth_changed(
                     Some(&login.provider),
                     prefer_strongest,
-                    !profile_activation_owns_selection && !cli_owns_selection,
+                    !profile_activation_owns_selection && !cli_owns_selection && !preserve_model,
                 );
             }
             // First-run onboarding: once the user has authenticated on a fresh
