@@ -59,6 +59,9 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
     if !super::provider_control::automatic_failover_source_is_pool_member(agent) {
         return None;
     }
+    // The window's same-provider policy, re-read on every decision so a
+    // toggle made while a turn was failing still applies.
+    let allowed = |spec: &str| window_allows_failover_to(agent, spec);
     let routes = agent.model_routes();
     let route_for_spec = |spec: &str| {
         routes
@@ -70,6 +73,7 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
     // The provider router already chose an exact target. Honor it.
     if let Some(prompt) = crate::provider::parse_failover_prompt_message(error)
         && let Some(spec) = prompt.target_route.as_deref()
+        && allowed(spec)
         && crate::provider::MultiProvider::is_failover_route_pool_approved(spec)
     {
         let route = route_for_spec(spec);
@@ -101,7 +105,8 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
         .map(|index| &routes[index])
         .find(|route| {
             let spec = RouteSelection::from_model_route(route).routed_model_spec();
-            crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
+            allowed(&spec)
+                && crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
                 && jcode_provider_core::route_pool_key(&route.api_method) != source_key
         })
         .map(|route| {
@@ -114,12 +119,26 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
         })
 }
 
+/// Whether this window's same-provider account policy allows an automatic
+/// switch to `spec`. Manual `/model` and account choices never ask.
+pub(super) fn window_allows_failover_to(agent: &Agent, spec: &str) -> bool {
+    crate::provider::window_allows_automatic_switch(
+        &agent.provider_name(),
+        spec,
+        agent.account_failover(),
+    )
+}
+
 /// Apply `target` to the agent and tell every attached client.
 pub(super) fn apply_failover_target(
     agent: &mut Agent,
     target: &FailoverTarget,
     event_tx: &mpsc::UnboundedSender<ServerEvent>,
 ) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        window_allows_failover_to(agent, &target.spec),
+        "Same-provider account failover is disabled for this window"
+    );
     match target.selection.as_ref() {
         Some(selection) => agent.set_route_selection(selection)?,
         None => agent.set_model(&target.spec)?,
@@ -711,6 +730,77 @@ mod tests {
                 .await;
                 assert!(result.is_err());
                 assert_eq!(provider.calls.lock().unwrap().len(), 1);
+            });
+    }
+
+    /// A window that turned same-provider account failover off never moves
+    /// to another account of the same provider automatically, even when the
+    /// provider router names that exact target.
+    #[test]
+    fn window_policy_off_blocks_same_provider_server_failover() {
+        let _guard = crate::storage::lock_test_env();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+            .block_on(async {
+                let home = tempfile::tempdir().unwrap();
+                let prev_home = std::env::var_os("JCODE_HOME");
+                crate::env::set_var("JCODE_HOME", home.path());
+                crate::config::Config::invalidate_cache();
+                crate::auth::account_pool::AccountPool {
+                    members: vec!["anthropic-api".into(), "openai-api".into()],
+                    ..Default::default()
+                }
+                .save()
+                .unwrap();
+                let provider_dyn: Arc<dyn Provider> = Arc::new(TwoAccountProvider {
+                    on_openai: Arc::new(StdMutex::new(true)),
+                    calls: Arc::new(StdMutex::new(Vec::new())),
+                });
+                let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
+                let mut session =
+                    crate::session::Session::create_with_id("session_policy".into(), None, None);
+                session.account_failover = Some(false);
+                let mut agent = Agent::new_with_session(provider_dyn, registry, session, None);
+                let same = "openai-api:gpt-5.4";
+                let prompt = |target: &str| {
+                    jcode_provider_core::ProviderFailoverPrompt {
+                        from_provider: "openai".into(),
+                        from_label: "OpenAI API key".into(),
+                        to_provider: "openai".into(),
+                        to_label: "OpenAI".into(),
+                        target_route: Some(target.into()),
+                        reason: "usage limit".into(),
+                        estimated_input_chars: 0,
+                        estimated_input_tokens: 0,
+                    }
+                    .to_error_message()
+                };
+                // The named same-provider target is skipped. (Cross-provider
+                // targets keep their own consent; see the jcode-base test.)
+                let blocked = pick_failover_target(&agent, &prompt(same)).map(|t| t.spec);
+                let (tx, _rx) = mpsc::unbounded_channel();
+                let forced = apply_failover_target(
+                    &mut agent,
+                    &FailoverTarget {
+                        selection: None,
+                        spec: same.into(),
+                        label: "OpenAI".into(),
+                    },
+                    &tx,
+                );
+                agent.set_account_failover(Some(true)).unwrap();
+                let allowed = pick_failover_target(&agent, &prompt(same)).map(|t| t.spec);
+                match prev_home {
+                    Some(value) => crate::env::set_var("JCODE_HOME", value),
+                    None => crate::env::remove_var("JCODE_HOME"),
+                }
+                crate::config::Config::invalidate_cache();
+
+                assert_eq!(blocked, None);
+                assert!(forced.is_err(), "apply rechecks the window policy");
+                assert_eq!(allowed.as_deref(), Some(same));
             });
     }
 
