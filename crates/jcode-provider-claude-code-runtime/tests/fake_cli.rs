@@ -192,6 +192,34 @@ async fn model_catalog_prefetch_and_forced_refresh_preserve_live_turns_and_last_
     provider.shutdown().await;
 }
 
+/// Each daemon session builds its own provider; a new one must start on the
+/// catalog an earlier one discovered instead of the fallback list.
+#[tokio::test]
+async fn a_new_provider_starts_on_the_catalog_another_one_discovered() {
+    let fake = Fake::new();
+    let model = "claude-future-shared-2099";
+    fake.catalog(model);
+    fake.provider().prefetch_models().await.unwrap();
+    assert_eq!(fake.launches().len(), 1);
+
+    let next = fake.provider();
+    assert_eq!(next.available_models_display(), vec![model]);
+    next.prefetch_models().await.unwrap();
+    assert_eq!(
+        fake.launches().len(),
+        1,
+        "a fresh shared catalog skips the probe"
+    );
+    assert_eq!(
+        next.probe_identity(&next.active_instance())
+            .await
+            .unwrap()
+            .models,
+        vec![model]
+    );
+    assert_eq!(fake.launches().len(), 1, "the identity probe is shared too");
+}
+
 #[tokio::test]
 async fn model_catalog_is_scoped_to_instance_environment_even_with_the_same_home() {
     let fake = Fake::new();

@@ -58,14 +58,13 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(25);
 const PROBE_USAGE_TIMEOUT: Duration = Duration::from_secs(8);
 /// One-shot (`complete_simple`) deadline.
 const ONESHOT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// Model ids offered before the CLI reported its own list.
+/// Model ids offered before the CLI reported its own list (an offline
+/// fallback, not an allowlist: discovery replaces it per instance).
 const FALLBACK_MODELS: &[&str] = &[
     "claude-opus-5-5",
-    "claude-opus-5",
-    "claude-fable-5-1",
-    "claude-fable-5",
-    "claude-sonnet-5",
-    "claude-haiku-4-5",
+    "claude-fable-5-2",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
 ];
 
 /// Identity reported by an init-only probe.
@@ -206,7 +205,16 @@ struct SessionState {
     hint_spent: bool,
 }
 
-type ModelCatalogCache = Vec<(ClaudeCodeInstance, Instant, Vec<String>)>;
+/// Catalog and probe caches are keyed by CLI binary and instance, and shared
+/// by every provider in the process: each daemon session builds its own
+/// provider, and a new one must not start from the fallback list and re-probe
+/// every account.
+type CacheKey = (String, ClaudeCodeInstance);
+static MODEL_CATALOGS: StdMutex<Vec<(CacheKey, Instant, Vec<String>)>> = StdMutex::new(Vec::new());
+static PROBE_CACHE: StdMutex<Vec<(CacheKey, Instant, ClaudeCodeIdentity)>> =
+    StdMutex::new(Vec::new());
+/// One probe at a time, so a waiting caller finds the other's result cached.
+static PROBE_LOCK: Mutex<()> = Mutex::const_new(());
 
 /// Claude via the local Claude Code CLI.
 pub struct ClaudeCodeProvider {
@@ -223,9 +231,6 @@ pub struct ClaudeCodeProvider {
     result_tx: mpsc::Sender<NativeToolResult>,
     result_rx: Arc<Mutex<mpsc::Receiver<NativeToolResult>>>,
     rate_limits: Arc<StdMutex<Option<ClaudeCodeRateLimits>>>,
-    model_catalogs: Arc<StdMutex<ModelCatalogCache>>,
-    probe_cache: Arc<StdMutex<Vec<(ClaudeCodeInstance, Instant, ClaudeCodeIdentity)>>>,
-    probe_lock: Arc<Mutex<()>>,
     /// jcode session served, for background-task rows between turns.
     jcode_session: background::SessionSlot,
     /// Wakes sent and not yet adopted; they outlive the child that sent them.
@@ -310,9 +315,6 @@ impl ClaudeCodeProvider {
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
             rate_limits: Arc::new(StdMutex::new(None)),
-            model_catalogs: Arc::new(StdMutex::new(Vec::new())),
-            probe_cache: Arc::new(StdMutex::new(Vec::new())),
-            probe_lock: Arc::new(Mutex::new(())),
             jcode_session: Default::default(),
             wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
@@ -355,20 +357,22 @@ impl ClaudeCodeProvider {
             .clone()
     }
 
+    fn cache_key(&self, instance: &ClaudeCodeInstance) -> CacheKey {
+        (self.binary(), instance.clone())
+    }
+
     fn cache_models(&self, instance: &ClaudeCodeInstance, models: Vec<String>) {
         if models.is_empty() {
             return;
         }
-        let mut cache = self
-            .model_catalogs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
+        let key = self.cache_key(instance);
+        let mut cache = MODEL_CATALOGS.lock().unwrap_or_else(|p| p.into_inner());
         let changed = cache
             .iter()
-            .find(|(key, _, _)| key == instance)
+            .find(|(cached_key, _, _)| cached_key == &key)
             .is_none_or(|(_, _, cached)| cached != &models);
-        cache.retain(|(key, _, _)| key != instance);
-        cache.push((instance.clone(), Instant::now(), models));
+        cache.retain(|(cached_key, _, _)| cached_key != &key);
+        cache.push((key, Instant::now(), models));
         drop(cache);
         if changed {
             jcode_base::bus::Bus::global().publish_models_updated();
@@ -377,11 +381,12 @@ impl ClaudeCodeProvider {
 
     /// This instance's discovered models, else the offline fallback list.
     fn models_for(&self, instance: &ClaudeCodeInstance) -> Vec<String> {
-        self.model_catalogs
+        let key = self.cache_key(instance);
+        MODEL_CATALOGS
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .iter()
-            .find(|(key, _, _)| key == instance)
+            .find(|(cached_key, _, _)| cached_key == &key)
             .map(|(_, _, models)| models.clone())
             .unwrap_or_else(|| FALLBACK_MODELS.iter().map(|m| m.to_string()).collect())
     }
@@ -393,12 +398,12 @@ impl ClaudeCodeProvider {
         let active = self.active_instance();
         let mut active_error = None;
         for instance in self.instances() {
-            let fresh = self
-                .model_catalogs
+            let key = self.cache_key(&instance);
+            let fresh = MODEL_CATALOGS
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .iter()
-                .any(|(key, at, _)| key == &instance && at.elapsed() < PROBE_CACHE_TTL);
+                .any(|(cached_key, at, _)| cached_key == &key && at.elapsed() < PROBE_CACHE_TTL);
             if fresh && !force {
                 continue;
             }
@@ -462,22 +467,22 @@ impl ClaudeCodeProvider {
         instance: &ClaudeCodeInstance,
         force: bool,
     ) -> Result<ClaudeCodeIdentity> {
-        let _probe = self.probe_lock.lock().await;
+        let _probe = PROBE_LOCK.lock().await;
+        let key = self.cache_key(instance);
         if !force
-            && let Some((_, _, cached)) = self
-                .probe_cache
+            && let Some((_, _, cached)) = PROBE_CACHE
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .iter()
-                .find(|(key, at, _)| key == instance && at.elapsed() < PROBE_CACHE_TTL)
+                .find(|(cached_key, at, _)| cached_key == &key && at.elapsed() < PROBE_CACHE_TTL)
         {
             return Ok(cached.clone());
         }
         let identity = probe_instance(&self.settings(), instance).await?;
         self.cache_models(instance, identity.models.clone());
-        let mut cache = self.probe_cache.lock().unwrap_or_else(|p| p.into_inner());
-        cache.retain(|(key, _, _)| key != instance);
-        cache.push((instance.clone(), Instant::now(), identity.clone()));
+        let mut cache = PROBE_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+        cache.retain(|(cached_key, _, _)| cached_key != &key);
+        cache.push((key, Instant::now(), identity.clone()));
         Ok(identity)
     }
 
@@ -686,9 +691,6 @@ impl ClaudeCodeProvider {
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
             rate_limits: Arc::new(StdMutex::new(self.rate_limit_snapshot())),
-            model_catalogs: self.model_catalogs.clone(),
-            probe_cache: self.probe_cache.clone(),
-            probe_lock: self.probe_lock.clone(),
             jcode_session: Default::default(),
             wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
@@ -1046,9 +1048,6 @@ impl ClaudeCodeProvider {
             result_tx: self.result_tx.clone(),
             result_rx: self.result_rx.clone(),
             rate_limits: self.rate_limits.clone(),
-            model_catalogs: self.model_catalogs.clone(),
-            probe_cache: self.probe_cache.clone(),
-            probe_lock: self.probe_lock.clone(),
             jcode_session: self.jcode_session.clone(),
             wake_tokens: self.wake_tokens.clone(),
             host_tool_executor: self.host_tool_executor.clone(),
