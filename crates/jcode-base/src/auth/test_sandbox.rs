@@ -82,6 +82,9 @@ impl AuthTestSandbox {
 
 impl Drop for AuthTestSandbox {
     fn drop(&mut self) {
+        // Reset while JCODE_HOME still points at the sandbox; afterwards it
+        // may resolve to the real ~/.jcode.
+        reset_global_auth_state();
         for (key, value) in self.saved_env.drain(..) {
             if let Some(value) = value {
                 crate::env::set_var(&key, value);
@@ -89,7 +92,6 @@ impl Drop for AuthTestSandbox {
                 crate::env::remove_var(&key);
             }
         }
-        reset_global_auth_state();
     }
 }
 

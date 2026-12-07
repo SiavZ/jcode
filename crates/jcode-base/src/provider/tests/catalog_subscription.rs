@@ -4,30 +4,30 @@
 
 #[test]
 fn test_openai_provider_unavailability_is_scoped_per_account() {
-    let _guard = crate::storage::lock_test_env();
+    with_clean_provider_test_env(|| {
+        crate::auth::codex::set_active_account_override(Some("work".to_string()));
+        clear_all_provider_unavailability_for_account();
+        record_provider_unavailable_for_account("openai", "work rate limit");
+        assert!(
+            provider_unavailability_detail_for_account("openai")
+                .unwrap_or_default()
+                .contains("work rate limit")
+        );
 
-    crate::auth::codex::set_active_account_override(Some("work".to_string()));
-    clear_all_provider_unavailability_for_account();
-    record_provider_unavailable_for_account("openai", "work rate limit");
-    assert!(
-        provider_unavailability_detail_for_account("openai")
-            .unwrap_or_default()
-            .contains("work rate limit")
-    );
+        crate::auth::codex::set_active_account_override(Some("personal".to_string()));
+        clear_all_provider_unavailability_for_account();
+        assert!(provider_unavailability_detail_for_account("openai").is_none());
 
-    crate::auth::codex::set_active_account_override(Some("personal".to_string()));
-    clear_all_provider_unavailability_for_account();
-    assert!(provider_unavailability_detail_for_account("openai").is_none());
+        crate::auth::codex::set_active_account_override(Some("work".to_string()));
+        assert!(
+            provider_unavailability_detail_for_account("openai")
+                .unwrap_or_default()
+                .contains("work rate limit")
+        );
 
-    crate::auth::codex::set_active_account_override(Some("work".to_string()));
-    assert!(
-        provider_unavailability_detail_for_account("openai")
-            .unwrap_or_default()
-            .contains("work rate limit")
-    );
-
-    clear_all_provider_unavailability_for_account();
-    crate::auth::codex::set_active_account_override(None);
+        clear_all_provider_unavailability_for_account();
+        crate::auth::codex::set_active_account_override(None);
+    });
 }
 
 #[test]
@@ -143,35 +143,36 @@ fn test_openai_live_catalog_replaces_static_fallback_list() {
 
 #[test]
 fn test_anthropic_live_catalog_replaces_static_fallback_list() {
-    let _guard = crate::storage::lock_test_env();
-    crate::env::remove_var("ANTHROPIC_API_KEY");
-    crate::auth::claude::set_active_account_override(Some("work".to_string()));
+    with_clean_provider_test_env(|| {
+        crate::env::remove_var("ANTHROPIC_API_KEY");
+        crate::auth::claude::set_active_account_override(Some("work".to_string()));
 
-    // Use a model the static classifier does not recognize so this exercises
-    // the generic catalog-driven path (>=1M cached limit => synthesized [1m]
-    // alias). The id must carry no parseable version, because any versioned
-    // Claude id is now classified statically (>=5.0 => native 1M, which
-    // deliberately gets no redundant [1m] alias).
-    let scope = anthropic_catalog_scope_for_route(true);
-    populate_context_limits_for_scope(
-        "claude",
-        &scope,
-        [("claude-nebula-preview".to_string(), 1_048_576)]
-            .into_iter()
-            .collect(),
-    );
-    populate_anthropic_models_for_scope(&scope, vec!["claude-nebula-preview".to_string()]);
-    let models = known_anthropic_model_ids();
+        // Use a model the static classifier does not recognize so this exercises
+        // the generic catalog-driven path (>=1M cached limit => synthesized [1m]
+        // alias). The id must carry no parseable version, because any versioned
+        // Claude id is now classified statically (>=5.0 => native 1M, which
+        // deliberately gets no redundant [1m] alias).
+        let scope = anthropic_catalog_scope_for_route(true);
+        populate_context_limits_for_scope(
+            "claude",
+            &scope,
+            [("claude-nebula-preview".to_string(), 1_048_576)]
+                .into_iter()
+                .collect(),
+        );
+        populate_anthropic_models_for_scope(&scope, vec!["claude-nebula-preview".to_string()]);
+        let models = known_anthropic_model_ids();
 
-    assert_eq!(
-        models,
-        vec![
-            "claude-nebula-preview".to_string(),
-            "claude-nebula-preview[1m]".to_string()
-        ]
-    );
+        assert_eq!(
+            models,
+            vec![
+                "claude-nebula-preview".to_string(),
+                "claude-nebula-preview[1m]".to_string()
+            ]
+        );
 
-    crate::auth::claude::set_active_account_override(None);
+        crate::auth::claude::set_active_account_override(None);
+    });
 }
 
 #[test]
@@ -936,18 +937,19 @@ fn test_anthropic_pro_no_catalog_and_explicit_long_context_keep_legacy_gates() {
 /// precheck skipping Claude for the new one (same label after relogin).
 #[test]
 fn test_clear_all_provider_unavailability_also_clears_claude_marker() {
-    let _guard = crate::storage::lock_test_env();
-    crate::auth::claude::set_active_account_override(Some("default".to_string()));
-    record_provider_unavailable_for_account("claude", "429 usage limit reached");
-    assert!(provider_unavailability_detail_for_account("claude").is_some());
-    clear_all_provider_unavailability_for_account();
-    let leftover = provider_unavailability_detail_for_account("claude");
-    crate::auth::claude::set_active_account_override(None);
-    clear_claude_provider_unavailability_for_account_label(Some("default"));
-    assert!(
-        leftover.is_none(),
-        "stale Claude marker survived: {leftover:?}"
-    );
+    with_clean_provider_test_env(|| {
+        crate::auth::claude::set_active_account_override(Some("default".to_string()));
+        record_provider_unavailable_for_account("claude", "429 usage limit reached");
+        assert!(provider_unavailability_detail_for_account("claude").is_some());
+        clear_all_provider_unavailability_for_account();
+        let leftover = provider_unavailability_detail_for_account("claude");
+        crate::auth::claude::set_active_account_override(None);
+        clear_claude_provider_unavailability_for_account_label(Some("default"));
+        assert!(
+            leftover.is_none(),
+            "stale Claude marker survived: {leftover:?}"
+        );
+    });
 }
 
 #[test]
