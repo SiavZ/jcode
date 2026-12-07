@@ -748,7 +748,7 @@ pub fn publish_local_current_build_for_source(
     }
 
     validate_dev_binary_matches_source(repo_dir, &binary, source)?;
-    run_auth_regression_gate(repo_dir)?;
+    run_auth_regression_gate_for_source(repo_dir, source)?;
     let _store_lock = acquire_build_store_lock()?;
     let previous_current_version = read_current_version()?;
     let versioned_path = install_binary_at_version(&binary, &source.version_label)?;
@@ -1014,6 +1014,8 @@ impl std::error::Error for AuthGateFailed {}
 
 /// Run `scripts/check_auth_regressions.sh` and refuse to publish when it fails.
 /// Called before any channel symlink moves, so a failure leaves the running build untouched.
+/// Blocking and slow (several `cargo test` runs): call it before taking the build store lock,
+/// and from async code only via `spawn_blocking`.
 pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
     if std::env::var(SKIP_AUTH_GATE_ENV).as_deref() == Ok("1") {
         eprintln!(
@@ -1022,13 +1024,23 @@ pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
         return Ok(());
     }
     let script = repo_dir.join("scripts").join("check_auth_regressions.sh");
+    if !script.is_file() {
+        return Err(AuthGateFailed(format!(
+            "Refusing to publish: this checkout ({}) has no scripts/check_auth_regressions.sh; rebase onto a branch that has it, or set {SKIP_AUTH_GATE_ENV}=1 to deploy anyway.",
+            repo_dir.display()
+        ))
+        .into());
+    }
     eprintln!(
         "Running auth/session regression gate ({})...",
         script.display()
     );
-    let output = Command::new("bash")
-        .arg(&script)
-        .current_dir(repo_dir)
+    let mut command = Command::new("bash");
+    command.arg(&script).current_dir(repo_dir);
+    if let Some(path) = path_with_cargo_bin_dirs() {
+        command.env("PATH", path);
+    }
+    let output = command
         .output()
         .with_context(|| format!("failed to run auth regression gate {}", script.display()))?;
     if !output.status.success() {
@@ -1040,6 +1052,37 @@ pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
         .into());
     }
     Ok(())
+}
+
+/// [`run_auth_regression_gate`], remembered per source fingerprint in this process, so a
+/// build request followed by a reload of the same source runs the gate once.
+pub fn run_auth_regression_gate_for_source(repo_dir: &Path, source: &SourceState) -> Result<()> {
+    static PASSED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let passed = |guard: &Option<String>| guard.as_deref() == Some(source.fingerprint.as_str());
+    if passed(&PASSED.lock().unwrap_or_else(|e| e.into_inner())) {
+        return Ok(());
+    }
+    run_auth_regression_gate(repo_dir)?;
+    if std::env::var(SKIP_AUTH_GATE_ENV).as_deref() != Ok("1") {
+        *PASSED.lock().unwrap_or_else(|e| e.into_inner()) = Some(source.fingerprint.clone());
+    }
+    Ok(())
+}
+
+/// GUI hosts (T3 Code via launchd) can start the daemon with a PATH that lacks the rustup
+/// shims. Appending keeps the caller's cargo first when it has one.
+fn path_with_cargo_bin_dirs() -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    let cargo_home = std::env::var_os("CARGO_HOME").map(|home| PathBuf::from(home).join("bin"));
+    let home_cargo = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo/bin"));
+    for dir in [cargo_home, home_cargo].into_iter().flatten() {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(dirs).ok()
 }
 
 /// Install release binary into immutable versions, promote it to stable, and also make it the

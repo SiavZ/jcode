@@ -309,6 +309,12 @@ impl SelfDevTool {
                             &repo_dir,
                             &source_after_build,
                         )?;
+                        let (gate_repo, gate_source) =
+                            (repo_dir.clone(), source_after_build.clone());
+                        tokio::task::spawn_blocking(move || {
+                            build::run_auth_regression_gate_for_source(&gate_repo, &gate_source)
+                        })
+                        .await??;
                         let published = build::publish_local_current_build_for_source(
                             &repo_dir,
                             &source_after_build,

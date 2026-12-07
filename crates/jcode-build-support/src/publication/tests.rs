@@ -381,6 +381,12 @@ mod processes {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join(binary_name()), b"old").unwrap();
         executable(&tools.join("cargo"), "#!/bin/sh\nexit 0\n");
+        // install_release.sh runs the fixture repo's auth gate; this test is about locking.
+        std::fs::create_dir_all(repo.join("scripts")).unwrap();
+        executable(
+            &repo.join("scripts/check_auth_regressions.sh"),
+            "#!/bin/sh\nexit 0\n",
+        );
         executable(
             &tools.join("git"),
             "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then pwd; else exit 1; fi\n",

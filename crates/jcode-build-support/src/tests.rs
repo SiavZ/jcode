@@ -1025,6 +1025,14 @@ fn failing_auth_gate_leaves_current_build_untouched() {
         let previous_skip = std::env::var_os(SKIP_AUTH_GATE_ENV);
         jcode_core::env::remove_var(SKIP_AUTH_GATE_ENV);
         let repo = tempfile::tempdir().expect("tempdir");
+        let missing = run_auth_regression_gate(repo.path()).expect_err("no gate script");
+        assert!(missing.is::<AuthGateFailed>(), "{missing:#}");
+        assert!(
+            missing
+                .to_string()
+                .contains("has no scripts/check_auth_regressions.sh"),
+            "{missing:#}"
+        );
         let scripts = repo.path().join("scripts");
         std::fs::create_dir_all(&scripts).unwrap();
         std::fs::write(
