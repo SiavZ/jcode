@@ -1300,85 +1300,83 @@ fn render_mermaid_sized_internal(
             };
         }
 
-        // Wrap mermaid library calls in catch_unwind for defense-in-depth
+        // Wrap mermaid library calls in catch_unwind for defense-in-depth. Mark
+        // the panic recoverable on this thread only: swapping the process-wide
+        // hook silenced every other thread's panic for the whole render.
         let content_owned = content.to_string();
 
-        let prev_hook = panic::take_hook();
-        panic::set_hook(Box::new(|_| {
-            // Silently ignore panics from mermaid renderer
-        }));
-
         let render_start = Instant::now();
-        let render_result = panic::catch_unwind(move || -> Result<RenderStageBreakdown, String> {
-            // Configure theme for terminal (dark background friendly)
-            let theme = terminal_theme();
-            let layout_config = build_layout_config(complexity, render_profile);
+        let render_result = jcode_tui_style::catch_recoverable_panic(
+            move || -> Result<RenderStageBreakdown, String> {
+                // Configure theme for terminal (dark background friendly)
+                let theme = terminal_theme();
+                let layout_config = build_layout_config(complexity, render_profile);
 
-            // Layout tier: parse+layout dominate render cost (~580 ms layout vs
-            // ~125 ms PNG in a debug build) and are terminal-width independent,
-            // so a PNG-cache miss caused by a width-bucket-crossing resize can
-            // reuse the computed layout and only re-rasterize.
-            let cache_key = layout_cache_key(hash, &theme, &layout_config, render_profile);
-            let (layout, parse_ms, layout_ms) = if let Some(layout) = layout_cache_get(&cache_key) {
-                (layout, 0.0, 0.0)
-            } else {
-                let parse_start = Instant::now();
-                // Parse mermaid
-                let parsed =
-                    parse_mermaid(&content_owned).map_err(|e| format!("Parse error: {}", e))?;
-                let parse_ms = parse_start.elapsed().as_secs_f32() * 1000.0;
+                // Layout tier: parse+layout dominate render cost (~580 ms layout vs
+                // ~125 ms PNG in a debug build) and are terminal-width independent,
+                // so a PNG-cache miss caused by a width-bucket-crossing resize can
+                // reuse the computed layout and only re-rasterize.
+                let cache_key = layout_cache_key(hash, &theme, &layout_config, render_profile);
+                let (layout, parse_ms, layout_ms) = if let Some(layout) =
+                    layout_cache_get(&cache_key)
+                {
+                    (layout, 0.0, 0.0)
+                } else {
+                    let parse_start = Instant::now();
+                    // Parse mermaid
+                    let parsed =
+                        parse_mermaid(&content_owned).map_err(|e| format!("Parse error: {}", e))?;
+                    let parse_ms = parse_start.elapsed().as_secs_f32() * 1000.0;
 
-                let layout_start = Instant::now();
-                // Compute layout
-                let layout = Arc::new(compute_layout(&parsed.graph, &theme, &layout_config));
-                let layout_ms = layout_start.elapsed().as_secs_f32() * 1000.0;
-                #[cfg(test)]
-                record_layout_computation_for_test(hash);
-                layout_cache_insert(cache_key, Arc::clone(&layout));
-                (layout, parse_ms, layout_ms)
-            };
+                    let layout_start = Instant::now();
+                    // Compute layout
+                    let layout = Arc::new(compute_layout(&parsed.graph, &theme, &layout_config));
+                    let layout_ms = layout_start.elapsed().as_secs_f32() * 1000.0;
+                    #[cfg(test)]
+                    record_layout_computation_for_test(hash);
+                    layout_cache_insert(cache_key, Arc::clone(&layout));
+                    (layout, parse_ms, layout_ms)
+                };
 
-            let svg_start = Instant::now();
-            let output_dimensions = Some((target_width as f32, target_height as f32));
-            // Render and collect size metadata. With the mmdr size API enabled this
-            // comes directly from the renderer; the default compatibility path keeps
-            // the old SVG retargeting behavior until the dependency is updated.
-            let (svg, dimensions) =
-                render_svg_for_png(&layout, &theme, &layout_config, output_dimensions);
-            let svg_ms = svg_start.elapsed().as_secs_f32() * 1000.0;
+                let svg_start = Instant::now();
+                let output_dimensions = Some((target_width as f32, target_height as f32));
+                // Render and collect size metadata. With the mmdr size API enabled this
+                // comes directly from the renderer; the default compatibility path keeps
+                // the old SVG retargeting behavior until the dependency is updated.
+                let (svg, dimensions) =
+                    render_svg_for_png(&layout, &theme, &layout_config, output_dimensions);
+                let svg_ms = svg_start.elapsed().as_secs_f32() * 1000.0;
 
-            // Convert SVG to PNG with adaptive dimensions
-            let render_config = RenderConfig {
-                width: dimensions.width,
-                height: dimensions.height,
-                background: theme.background.clone(),
-            };
+                // Convert SVG to PNG with adaptive dimensions
+                let render_config = RenderConfig {
+                    width: dimensions.width,
+                    height: dimensions.height,
+                    background: theme.background.clone(),
+                };
 
-            // Ensure parent directory exists
-            if let Some(parent) = png_path_clone.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("Failed to create cache directory: {}", e))?;
-            }
+                // Ensure parent directory exists
+                if let Some(parent) = png_path_clone.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("Failed to create cache directory: {}", e))?;
+                }
 
-            let png_start = Instant::now();
-            write_output_png_cached_fonts(&svg, &png_path_clone, &render_config, &theme)
-                .map_err(|e| format!("Render error: {}", e))?;
-            let png_ms = png_start.elapsed().as_secs_f32() * 1000.0;
+                let png_start = Instant::now();
+                write_output_png_cached_fonts(&svg, &png_path_clone, &render_config, &theme)
+                    .map_err(|e| format!("Render error: {}", e))?;
+                let png_ms = png_start.elapsed().as_secs_f32() * 1000.0;
 
-            Ok(RenderStageBreakdown {
-                parse_ms,
-                layout_ms,
-                svg_ms,
-                png_ms,
-                measured_width: svg_dimension_to_u32(dimensions.width),
-                measured_height: svg_dimension_to_u32(dimensions.height),
-                viewbox_width: svg_dimension_to_u32(dimensions.viewbox_width),
-                viewbox_height: svg_dimension_to_u32(dimensions.viewbox_height),
-            })
-        });
-
-        // Restore the original panic hook
-        panic::set_hook(prev_hook);
+                Ok(RenderStageBreakdown {
+                    parse_ms,
+                    layout_ms,
+                    svg_ms,
+                    png_ms,
+                    measured_width: svg_dimension_to_u32(dimensions.width),
+                    measured_height: svg_dimension_to_u32(dimensions.height),
+                    viewbox_width: svg_dimension_to_u32(dimensions.viewbox_width),
+                    viewbox_height: svg_dimension_to_u32(dimensions.viewbox_height),
+                })
+            },
+        );
 
         // Handle the result
         let render_ms = render_start.elapsed().as_secs_f32() * 1000.0;
