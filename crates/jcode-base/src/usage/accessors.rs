@@ -811,6 +811,20 @@ pub fn account_label_usage_exhausted_sync(
 }
 
 #[cfg(test)]
+pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
+    credential_keys::observe_selected_key(key.as_deref());
+    *get_usage().await.write().await = ActiveUsage { key, data };
+}
+#[cfg(test)]
+pub(super) fn set_active_usage_key(key: Option<String>) {
+    if let Some(usage) = USAGE.get()
+        && let Ok(mut snapshot) = usage.try_write()
+    {
+        snapshot.key = key;
+    }
+}
+
+#[cfg(test)]
 mod email_usage_tests {
     use super::*;
 
@@ -919,19 +933,5 @@ mod email_usage_tests {
     fn email_accessor_without_runtime_is_unavailable_for_unknown_identity() {
         assert!(!get_openai_usage_for_email_sync("").has_limits());
         assert!(!get_openai_usage_for_email_sync("unknown-accessor@example.test").has_limits());
-    }
-}
-
-#[cfg(test)]
-pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
-    credential_keys::observe_selected_key(key.as_deref());
-    *get_usage().await.write().await = ActiveUsage { key, data };
-}
-#[cfg(test)]
-pub(super) fn set_active_usage_key(key: Option<String>) {
-    if let Some(usage) = USAGE.get()
-        && let Ok(mut snapshot) = usage.try_write()
-    {
-        snapshot.key = key;
     }
 }
