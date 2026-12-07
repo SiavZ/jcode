@@ -398,6 +398,35 @@ async fn auth_failure_points_at_the_instance_login() {
     provider.shutdown().await;
 }
 
+/// A spent account must read as that account's limit, not a jcode auth break.
+#[tokio::test]
+async fn auth_never_again_usage_limit_error_names_the_account() {
+    let fake = Fake::new();
+    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: "claude-hiq".into(),
+        instances: vec![ClaudeCodeInstance {
+            id: "claude-hiq".into(),
+            ..ClaudeCodeInstance::default()
+        }],
+        ..fake.settings()
+    });
+    let events = run_turn(&provider, &[Message::user("limit")], None).await;
+    let errs = errors(&events);
+    assert_eq!(errs.len(), 1, "{events:?}");
+    assert!(
+        errs[0]
+            .0
+            .starts_with("Claude Code (claude-hiq) 5-hour limit reached; resets in"),
+        "{errs:?}"
+    );
+    assert!(
+        errs[0]
+            .0
+            .contains("[account-usage-limit resets_at=4102444800]")
+    );
+    provider.shutdown().await;
+}
+
 #[tokio::test]
 async fn crash_restarts_with_resume_once() {
     let fake = Fake::new();

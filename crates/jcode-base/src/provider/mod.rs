@@ -60,7 +60,8 @@ use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::Instant;
 
 pub use account_failover::{
-    has_alternate_account_in_pool, has_eligible_alternate_account, window_allows_automatic_switch,
+    claude_code_failover_instances, has_alternate_account_in_pool, has_eligible_alternate_account,
+    window_allows_automatic_switch,
 };
 pub use catalog_routes::{
     append_simplified_anthropic_model_routes, claude_code_routes_for,

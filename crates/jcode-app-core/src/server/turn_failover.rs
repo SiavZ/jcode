@@ -22,7 +22,9 @@ const MAX_SERVER_FAILOVERS: usize = 3;
 
 /// Whether `error` is the kind of failure the account router should handle.
 fn error_wants_failover(error: &str) -> bool {
-    if crate::provider::parse_failover_prompt_message(error).is_some() {
+    if crate::provider::parse_failover_prompt_message(error).is_some()
+        || jcode_provider_core::classify_account_usage_limit(error).is_some()
+    {
         return true;
     }
     matches!(
@@ -56,13 +58,20 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
     if !error_wants_failover(error) {
         return None;
     }
+    let routes = agent.model_routes();
+    // `MultiProvider` names the runtime "Claude Code"; the runtime itself "claude-code".
+    if matches!(
+        agent.provider_handle().name(),
+        "Claude Code" | "claude-code"
+    ) {
+        return pick_claude_code_instance(agent, &routes, error);
+    }
     if !super::provider_control::automatic_failover_source_is_pool_member(agent) {
         return None;
     }
     // The window's same-provider policy, re-read on every decision so a
     // toggle made while a turn was failing still applies.
     let allowed = |spec: &str| window_allows_failover_to(agent, spec);
-    let routes = agent.model_routes();
     let route_for_spec = |spec: &str| {
         routes
             .iter()
@@ -108,6 +117,37 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
             allowed(&spec)
                 && crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
                 && jcode_provider_core::route_pool_key(&route.api_method) != source_key
+        })
+        .map(|route| {
+            let selection = RouteSelection::from_model_route(route);
+            FailoverTarget {
+                spec: selection.routed_model_spec(),
+                selection: Some(selection),
+                label: describe_route(route),
+            }
+        })
+}
+
+/// Claude Code accounts are CLI instances: retry the same model on the next
+/// ready instance in the pool.
+fn pick_claude_code_instance(
+    agent: &Agent,
+    routes: &[crate::provider::ModelRoute],
+    error: &str,
+) -> Option<FailoverTarget> {
+    let current = agent
+        .provider_handle()
+        .resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode)?;
+    let model = agent.provider_model();
+    let default = crate::auth::claude_code::default_instance_id();
+    crate::provider::claude_code_failover_instances(&current, error, agent.account_failover())
+        .into_iter()
+        .find_map(|id| {
+            let method =
+                jcode_provider_core::claude_code_api_method((id != default).then_some(&*id));
+            routes
+                .iter()
+                .find(|route| route.available && route.model == model && route.api_method == method)
         })
         .map(|route| {
             let selection = RouteSelection::from_model_route(route);
@@ -802,6 +842,189 @@ mod tests {
                 assert!(forced.is_err(), "apply rechecks the window policy");
                 assert_eq!(allowed.as_deref(), Some(same));
             });
+    }
+
+    /// Claude Code with one CLI instance (account) per id. `spent` answers
+    /// every turn with the CLI's weekly usage-limit error.
+    #[derive(Clone)]
+    struct ClaudeCodeInstances {
+        instance: Arc<StdMutex<String>>,
+        ids: [&'static str; 2],
+        spent: &'static str,
+        calls: Arc<StdMutex<Vec<String>>>,
+    }
+
+    #[async_trait]
+    impl Provider for ClaudeCodeInstances {
+        async fn complete(
+            &self,
+            _: &[Message],
+            _: &[ToolDefinition],
+            _: &str,
+            _: Option<&str>,
+        ) -> anyhow::Result<EventStream> {
+            let instance = self.instance.lock().unwrap().clone();
+            self.calls.lock().unwrap().push(instance.clone());
+            let events = if instance == self.spent {
+                vec![Ok(StreamEvent::Error {
+                    message: format!(
+                        "Claude Code ({instance}) weekly limit reached; resets in 7h 53m. \
+                         [account-usage-limit resets_at=4102444800]"
+                    ),
+                    retry_after_secs: Some(28_380),
+                })]
+            } else {
+                vec![
+                    Ok(StreamEvent::TextDelta(format!("answered on {instance}"))),
+                    Ok(StreamEvent::MessageEnd { stop_reason: None }),
+                ]
+            };
+            Ok(Box::pin(futures::stream::iter(events)))
+        }
+        fn name(&self) -> &str {
+            "Claude Code"
+        }
+        fn model(&self) -> String {
+            "claude-opus-5-5".into()
+        }
+        fn resolved_account_label(
+            &self,
+            kind: crate::provider::AccountProviderKind,
+        ) -> Option<String> {
+            (kind == crate::provider::AccountProviderKind::ClaudeCode)
+                .then(|| self.instance.lock().unwrap().clone())
+        }
+        fn set_route_selection(&self, selection: &RouteSelection) -> anyhow::Result<()> {
+            if let jcode_provider_core::RuntimeKey::ClaudeCode {
+                instance: Some(instance),
+            } = &selection.runtime_key
+            {
+                *self.instance.lock().unwrap() = instance.clone();
+            }
+            Ok(())
+        }
+        fn model_routes(&self) -> Vec<ModelRoute> {
+            self.ids
+                .iter()
+                .map(|id| ModelRoute {
+                    catalog_metadata: Default::default(),
+                    model: "claude-opus-5-5".into(),
+                    provider: format!("Claude Code ({id})"),
+                    api_method: jcode_provider_core::claude_code_api_method(Some(id)),
+                    available: true,
+                    detail: String::new(),
+                    cheapness: None,
+                    usage: None,
+                })
+                .collect()
+        }
+        fn fork(&self) -> Arc<dyn Provider> {
+            Arc::new(self.clone())
+        }
+    }
+
+    /// One ACP (server-failover) turn on a session whose route bound it to
+    /// Claude Code instance `ids[0]`, which is out of weekly usage. Returns
+    /// the turn result, the instances asked, and the session's final pin.
+    fn claude_code_spent_account_turn(
+        ids: [&'static str; 2],
+        pool: crate::auth::account_pool::AccountPool,
+    ) -> (anyhow::Result<()>, Vec<String>, Option<String>) {
+        let _guard = crate::storage::lock_test_env();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+            .block_on(async {
+                let home = tempfile::tempdir().unwrap();
+                let prev_home = std::env::var_os("JCODE_HOME");
+                crate::env::set_var("JCODE_HOME", home.path());
+                std::fs::write(
+                    home.path().join("config.toml"),
+                    format!(
+                        "[provider.claude_code]\ndefault_instance = \"default\"\n\
+                         [[provider.claude_code.instances]]\nid = \"default\"\n\
+                         [[provider.claude_code.instances]]\nid = \"{}\"\n\
+                         [[provider.claude_code.instances]]\nid = \"{}\"\n",
+                        ids[0], ids[1]
+                    ),
+                )
+                .unwrap();
+                crate::config::Config::invalidate_cache();
+                pool.save().unwrap();
+
+                let provider = ClaudeCodeInstances {
+                    instance: Arc::new(StdMutex::new(ids[0].to_string())),
+                    ids,
+                    spent: ids[0],
+                    calls: Arc::new(StdMutex::new(Vec::new())),
+                };
+                let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
+                let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
+                let session = crate::session::Session::create_with_id(
+                    format!("session_{}", ids[0]),
+                    None,
+                    None,
+                );
+                let agent = Arc::new(Mutex::new(Agent::new_with_session(
+                    provider_dyn,
+                    registry,
+                    session,
+                    None,
+                )));
+                let (tx, _rx) = mpsc::unbounded_channel();
+                let result = process_message_with_server_failover(
+                    Arc::clone(&agent),
+                    "hello",
+                    Vec::new(),
+                    None,
+                    tx,
+                    true,
+                )
+                .await;
+                let calls = provider.calls.lock().unwrap().clone();
+                let pin = provider
+                    .resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode);
+                match prev_home {
+                    Some(value) => crate::env::set_var("JCODE_HOME", value),
+                    None => crate::env::remove_var("JCODE_HOME"),
+                }
+                crate::config::Config::invalidate_cache();
+                (result, calls, pin)
+            })
+    }
+
+    /// The Claude Code account a session's route bound it to ran out of
+    /// weekly usage. The same session retries the turn on another account.
+    #[test]
+    fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
+        let (result, calls, pin) =
+            claude_code_spent_account_turn(["cc-spent-a", "cc-ready-a"], Default::default());
+        assert!(
+            result.is_ok(),
+            "turn should succeed after failover: {result:?}"
+        );
+        assert_eq!(calls, vec!["cc-spent-a", "cc-ready-a"]);
+        assert_eq!(pin.as_deref(), Some("cc-ready-a"));
+    }
+
+    /// An account taken out of the automatic pool is a manual choice: the
+    /// turn keeps its error, and the error names that account.
+    #[test]
+    fn auth_never_again_claude_code_manual_account_keeps_its_named_error() {
+        let pool = crate::auth::account_pool::AccountPool {
+            excluded: vec!["claude-code:cc-spent-b".into()],
+            ..Default::default()
+        };
+        let (result, calls, pin) =
+            claude_code_spent_account_turn(["cc-spent-b", "cc-ready-b"], pool);
+        let error = crate::util::format_error_chain(&result.expect_err("no failover"));
+        assert!(
+            error.contains("Claude Code (cc-spent-b) weekly limit reached"),
+            "{error}"
+        );
+        assert_eq!(calls, vec!["cc-spent-b"]);
+        assert_eq!(pin.as_deref(), Some("cc-spent-b"));
     }
 
     #[test]

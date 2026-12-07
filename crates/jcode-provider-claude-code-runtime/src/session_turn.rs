@@ -37,6 +37,7 @@ impl ClaudeCodeProvider {
         } else {
             format!("Claude Code ({})", instance.display_label())
         };
+        let account = usage_label.clone();
         let on_rate_limits = move |limits: ClaudeCodeRateLimits| {
             if let Some(usage) = limits.account_usage(usage_label.clone()) {
                 jcode_provider_core::cli_usage::record_cli_account_usage(&usage_key, usage);
@@ -218,6 +219,7 @@ impl ClaudeCodeProvider {
                 approver: binding.approver,
                 own_permission_mode,
                 login_hint: login_hint.clone(),
+                account: account.clone(),
                 out: &out,
                 results: &mut results,
                 on_rate_limits: &on_rate_limits,

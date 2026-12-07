@@ -257,6 +257,60 @@ pub(super) fn account_rotation(
         .collect()
 }
 
+/// Account-pool key of Claude Code instance `id`: the saved jcode Claude
+/// account it runs (`claude:<label>`), else `claude-code:<id>`.
+fn claude_code_pool_key(id: &str) -> String {
+    match crate::auth::claude_code::instance(id).and_then(|instance| instance.jcode_account) {
+        Some(label) => crate::auth::account_pool::account_key("claude", Some(&label)),
+        None => crate::auth::account_pool::account_key("claude-code", Some(id)),
+    }
+}
+
+/// Claude Code instances to retry on after instance `current` failed with the
+/// usage limit `reason`, in config order after `current`. Marks `current` out
+/// of usage. Empty when the window's same-provider policy is off or `current`
+/// is outside the account pool: a manual account is never left automatically.
+pub fn claude_code_failover_instances(
+    current: &str,
+    reason: &str,
+    window_policy: Option<bool>,
+) -> Vec<String> {
+    let kind = AccountProviderKind::ClaudeCode;
+    record_account_exhausted(
+        kind,
+        current,
+        jcode_provider_core::classify_account_usage_limit(reason).and_then(|limit| limit.resets_at),
+    );
+    let pool = crate::auth::account_pool::AccountPool::load();
+    let in_pool = |id: &str| pool.is_member(&claude_code_pool_key(id), true);
+    if !window_policy.unwrap_or_else(same_provider_account_failover_config) || !in_pool(current) {
+        return Vec::new();
+    }
+    // shortcut: config order, not pool priority tiers; rank by tier if users
+    // set priorities for Claude Code instances.
+    let ids = crate::auth::claude_code::instance_ids();
+    let start = ids.iter().position(|id| id == current).map_or(0, |i| i + 1);
+    ids.iter()
+        .cycle()
+        .skip(start)
+        .take(ids.len())
+        .filter(|id| {
+            *id != current
+                && in_pool(id)
+                && account_exhausted(kind, id).is_none()
+                && !crate::auth::claude_code::instance(id)
+                    .and_then(|instance| instance.jcode_account)
+                    .is_some_and(|label| {
+                        crate::usage::account_known_exhausted(
+                            crate::usage::MultiAccountProviderKind::Anthropic,
+                            &label,
+                        )
+                    })
+        })
+        .cloned()
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
 // Per-account exhaustion ledger
 // ---------------------------------------------------------------------------
