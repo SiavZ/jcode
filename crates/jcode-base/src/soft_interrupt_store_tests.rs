@@ -122,7 +122,7 @@ fn unreadable_parent_is_an_error_and_preserves_stored_prompts() {
     let path = path_for_session(session).unwrap();
     let parent = path.parent().unwrap();
     let permissions = std::fs::metadata(parent).unwrap().permissions();
-    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o000)).unwrap();
     let loaded = load(session);
     let removed = remove_by_client_ids(session, &["held-image".into()]);
     std::fs::set_permissions(parent, permissions).unwrap();

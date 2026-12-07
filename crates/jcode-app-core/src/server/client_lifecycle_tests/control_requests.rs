@@ -735,7 +735,7 @@ fn unreadable_store_never_confirms_a_live_or_persisted_cancel() {
             .unwrap()
             .join("pending-soft-interrupts");
         let permissions = std::fs::metadata(&parent).unwrap().permissions();
-        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o000)).unwrap();
         let (tx, mut events) = mpsc::unbounded_channel();
         if clear_all {
             crate::server::client_lifecycle::client_processing::clear_soft_interrupts(

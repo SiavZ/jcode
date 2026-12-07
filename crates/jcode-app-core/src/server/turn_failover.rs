@@ -980,21 +980,23 @@ mod tests {
         }
     }
 
-    /// One ACP (server-failover) turn on a session whose route bound it to
-    /// Claude Code instance `ids[0]`, which is out of weekly usage. Returns
-    /// the turn result, the instances asked, the session's final pin, the
+    /// The turn result, the instances asked, the session's final pin, the
     /// events clients received, and the session history.
-    fn claude_code_spent_account_turn(
-        ids: [&'static str; 2],
-        pool: crate::auth::account_pool::AccountPool,
-        before_limit: BeforeLimit,
-    ) -> (
+    type SpentAccountTurn = (
         anyhow::Result<()>,
         Vec<String>,
         Option<String>,
         Vec<ServerEvent>,
         Vec<crate::session::StoredMessage>,
-    ) {
+    );
+
+    /// One ACP (server-failover) turn on a session whose route bound it to
+    /// Claude Code instance `ids[0]`, which is out of weekly usage.
+    fn claude_code_spent_account_turn(
+        ids: [&'static str; 2],
+        pool: crate::auth::account_pool::AccountPool,
+        before_limit: BeforeLimit,
+    ) -> SpentAccountTurn {
         let _guard = crate::storage::lock_test_env();
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
