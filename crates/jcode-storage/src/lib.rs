@@ -161,54 +161,64 @@ fn ensure_private_runtime_dir(path: &Path) {
 }
 
 thread_local! {
-    static PINNED_JCODE_DIR: std::cell::RefCell<Option<(PathBuf, usize)>> =
-        const { std::cell::RefCell::new(None) };
+    /// Pins on this thread, innermost last; each guard removes its own entry.
+    /// The flag marks a pin that stands in for `JCODE_HOME` itself.
+    static PINNED_JCODE_DIRS: std::cell::RefCell<Vec<(u64, PathBuf, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// While alive, [`jcode_dir`] returns the same directory on this thread, so one
 /// store read-modify-write cannot read one home and write another if
-/// `JCODE_HOME` changes mid-operation. Pins nest; the outermost one wins.
+/// `JCODE_HOME` changes mid-operation. The innermost live pin wins.
 pub struct JcodeDirPin {
+    id: u64,
     _not_send: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
 /// Resolve the jcode directory once and pin it for this thread.
 pub fn pin_jcode_dir() -> Result<(PathBuf, JcodeDirPin)> {
     let dir = jcode_dir()?;
-    PINNED_JCODE_DIR.with(|pinned| {
-        let mut pinned = pinned.borrow_mut();
-        match pinned.as_mut() {
-            Some((_, depth)) => *depth += 1,
-            None => *pinned = Some((dir.clone(), 1)),
-        }
-    });
-    Ok((
-        dir,
-        JcodeDirPin {
-            _not_send: std::marker::PhantomData,
-        },
-    ))
+    let replaces_home =
+        PINNED_JCODE_DIRS.with(|pins| pins.borrow().last().is_some_and(|pin| pin.2));
+    Ok((dir.clone(), push_pin(dir, replaces_home)))
+}
+
+/// Use `dir` as this thread's `JCODE_HOME` (for [`jcode_dir`] and every path
+/// derived from the home), overriding outer pins and the environment, until the
+/// guard drops. Tests use it to give each fixture its own home while other
+/// threads swap `JCODE_HOME`.
+pub fn pin_jcode_dir_to(dir: PathBuf) -> JcodeDirPin {
+    push_pin(dir, true)
+}
+
+fn push_pin(dir: PathBuf, replaces_home: bool) -> JcodeDirPin {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    PINNED_JCODE_DIRS.with(|pins| pins.borrow_mut().push((id, dir, replaces_home)));
+    JcodeDirPin {
+        id,
+        _not_send: std::marker::PhantomData,
+    }
+}
+
+/// Whether a [`JcodeDirPin`] is live on this thread.
+pub fn jcode_dir_is_pinned() -> bool {
+    PINNED_JCODE_DIRS
+        .try_with(|pins| !pins.borrow().is_empty())
+        .unwrap_or(false)
 }
 
 impl Drop for JcodeDirPin {
     fn drop(&mut self) {
         // Fails only in thread teardown, when the slot and its pin are already gone.
-        if let Err(std::thread::AccessError { .. }) = PINNED_JCODE_DIR.try_with(|pinned| {
-            let mut pinned = pinned.borrow_mut();
-            if let Some((_, depth)) = pinned.as_mut() {
-                *depth -= 1;
-                if *depth == 0 {
-                    *pinned = None;
-                }
-            }
-        }) {}
+        let _ = PINNED_JCODE_DIRS.try_with(|pins| pins.borrow_mut().retain(|pin| pin.0 != self.id));
     }
 }
 
 pub fn jcode_dir() -> Result<PathBuf> {
     // During thread teardown the slot is gone, so resolve unpinned.
     if let Ok(Some(dir)) =
-        PINNED_JCODE_DIR.try_with(|pinned| pinned.borrow().as_ref().map(|(dir, _)| dir.clone()))
+        PINNED_JCODE_DIRS.try_with(|pins| pins.borrow().last().map(|pin| pin.1.clone()))
     {
         return Ok(dir);
     }
@@ -238,6 +248,14 @@ pub fn user_jcode_dir() -> Result<PathBuf> {
 /// [`app_config_dir`]) stays sandboxed. A test that points `HOME` at a temp dir
 /// keeps its `$HOME/.jcode`. Normal binaries see the plain environment value.
 fn jcode_home_env() -> Option<PathBuf> {
+    if let Ok(Some(dir)) = PINNED_JCODE_DIRS.try_with(|pins| {
+        pins.borrow()
+            .last()
+            .filter(|pin| pin.2)
+            .map(|pin| pin.1.clone())
+    }) {
+        return Some(dir);
+    }
     let configured = std::env::var_os("JCODE_HOME").map(PathBuf::from);
     if !is_test_process() {
         return configured;
@@ -1043,6 +1061,26 @@ mod env_file_tests {
         }
         assert_eq!(during, pinned);
         assert_eq!(after, temp.path());
+    }
+
+    #[test]
+    fn explicit_pin_overrides_outer_pins_and_unpins_out_of_order() {
+        let (a, b) = (PathBuf::from("/pin-a"), PathBuf::from("/pin-b"));
+        let outer = pin_jcode_dir_to(a.clone());
+        let inner = pin_jcode_dir_to(b.clone());
+        assert_eq!(jcode_dir().unwrap(), b);
+        assert_eq!(app_config_dir().unwrap(), b.join("config/jcode"));
+        assert_eq!(
+            pin_jcode_dir().unwrap().0,
+            b,
+            "a resolving pin keeps the innermost"
+        );
+        drop(outer);
+        assert_eq!(jcode_dir().unwrap(), b);
+        assert!(jcode_dir_is_pinned());
+        drop(inner);
+        assert!(!jcode_dir_is_pinned());
+        assert_ne!(jcode_dir().unwrap(), a);
     }
 
     #[test]
