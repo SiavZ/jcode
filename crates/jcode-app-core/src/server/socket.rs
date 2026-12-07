@@ -328,6 +328,35 @@ pub(super) fn mark_close_on_exec<T: std::os::fd::AsRawFd>(io: &T) {
     }
 }
 
+/// Leave a socket file with no listener behind it, as a crashed daemon does.
+/// Tests must not get this by dropping a listener: a process another thread
+/// spawns can inherit the listening fd before close-on-exec is set (macOS has
+/// no atomic SOCK_CLOEXEC) and keep accepting. A bound socket that never
+/// listened refuses connections even when inherited.
+#[cfg(all(test, unix))]
+pub(crate) fn bind_stale_socket(path: &std::path::Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = path.as_os_str().as_bytes();
+    let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    assert!(bytes.len() < addr.sun_path.len(), "socket path too long");
+    for (dst, src) in addr.sun_path.iter_mut().zip(bytes) {
+        *dst = *src as libc::c_char;
+    }
+    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) };
+    assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
+    let rc = unsafe {
+        libc::bind(
+            fd,
+            (&addr as *const libc::sockaddr_un).cast(),
+            std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+        )
+    };
+    let err = std::io::Error::last_os_error();
+    unsafe { libc::close(fd) };
+    assert_eq!(rc, 0, "bind stale socket: {err}");
+}
+
 pub fn set_socket_path(path: &str) {
     crate::env::set_var("JCODE_SOCKET", path);
 }
