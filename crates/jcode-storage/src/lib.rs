@@ -694,9 +694,23 @@ pub fn mark_test_process() {
 pub fn is_test_process() -> bool {
     static HARNESS_EXE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     TEST_PROCESS.load(std::sync::atomic::Ordering::Relaxed)
-        || *HARNESS_EXE.get_or_init(|| {
-            std::env::current_exe()
-                .is_ok_and(|exe| exe.parent().and_then(Path::file_name) == Some("deps".as_ref()))
+        || *HARNESS_EXE
+            .get_or_init(|| std::env::current_exe().is_ok_and(|exe| is_harness_exe(&exe)))
+}
+
+/// A cargo test harness: `deps/<crate>-<16 lowercase hex>[.exe]`. A real binary
+/// someone put in a folder named `deps` lacks the hash and keeps its real home.
+fn is_harness_exe(exe: &Path) -> bool {
+    let in_deps = exe.parent().and_then(Path::file_name) == Some("deps".as_ref());
+    let Some(name) = exe.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let stem = name.strip_suffix(".exe").unwrap_or(name);
+    in_deps
+        && stem.rsplit_once('-').is_some_and(|(krate, hash)| {
+            !krate.is_empty()
+                && hash.len() == 16
+                && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         })
 }
 
@@ -1028,6 +1042,24 @@ pub fn touch_stamp(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod env_file_tests {
     use super::*;
+
+    #[test]
+    fn only_cargo_harness_names_in_deps_count_as_tests() {
+        assert!(!is_harness_exe(Path::new("/opt/deps/jcode")));
+        assert!(!is_harness_exe(Path::new("/opt/deps/jcode-desktop")));
+        assert!(!is_harness_exe(Path::new(
+            "/t/debug/deps/jcode_base-0123456789ABCDEF"
+        )));
+        assert!(!is_harness_exe(Path::new(
+            "/t/debug/jcode_base-0123456789abcdef"
+        )));
+        assert!(is_harness_exe(Path::new(
+            "/t/debug/deps/jcode_base-0123456789abcdef"
+        )));
+        assert!(is_harness_exe(Path::new(
+            "/t/debug/deps/jcode_base-0123456789abcdef.exe"
+        )));
+    }
 
     #[test]
     fn test_process_cannot_write_into_the_real_jcode_home() {
