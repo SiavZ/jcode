@@ -73,7 +73,7 @@ impl AcpRuntime {
         session.cancel_requested.store(false, Ordering::SeqCst);
         let request_id = session.next_id();
         let result = match config_id.as_str() {
-            CONFIG_ID_MODEL => set_session_model(&session, request_id, &value).await,
+            CONFIG_ID_MODEL => set_session_model(&session, request_id, &value, true).await,
             CONFIG_ID_EFFORT => {
                 session
                     .send(&Request::SetReasoningEffort {

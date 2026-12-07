@@ -7,7 +7,8 @@
 //! ├── external: std [test]
 //! ├── external: tokio [test]
 //! ├── src/cli/acp.rs
-//! └── src/cli/acp/control.rs
+//! ├── src/cli/acp/control.rs
+//! └── src/cli/acp/route_restore_tests.rs
 use super::*;
 use std::time::Duration;
 
@@ -385,3 +386,6 @@ async fn failed_catalog_fetch_keeps_known_routes_and_allows_another() {
         Request::GetModelCatalog { id: next, .. } if next != id
     ));
 }
+
+#[path = "route_restore_tests.rs"]
+mod route_restore_tests;

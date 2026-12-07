@@ -933,15 +933,25 @@ async fn route_switch_preserves_selection_on_daemon_failure() {
                 .unwrap();
         }
     });
-    set_session_model(&session, 1, &target).await.unwrap();
+    set_session_model(&session, 1, &target, false)
+        .await
+        .unwrap();
     let selected = session_config_options(&*session.ui_state.lock().await);
     assert_eq!(selected[0]["currentValue"], target);
-    assert!(set_session_model(&session, 2, &target).await.is_err());
+    assert!(
+        set_session_model(&session, 2, &target, false)
+            .await
+            .is_err()
+    );
     assert_eq!(
         session_config_options(&*session.ui_state.lock().await),
         selected
     );
-    assert!(set_session_model(&session, 3, &target).await.is_err());
+    assert!(
+        set_session_model(&session, 3, &target, false)
+            .await
+            .is_err()
+    );
     assert_eq!(
         session_config_options(&*session.ui_state.lock().await),
         selected

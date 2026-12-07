@@ -228,7 +228,7 @@ impl AcpRuntime {
         Ok(())
     }
 }
-fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
+pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
     if let ServerEvent::History {
         provider_name,
         provider_model,
