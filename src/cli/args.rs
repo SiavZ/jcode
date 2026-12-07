@@ -959,3 +959,5 @@ pub(crate) use management::ProviderCommand;
 pub(crate) use management::SessionCommand;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::parse_args;

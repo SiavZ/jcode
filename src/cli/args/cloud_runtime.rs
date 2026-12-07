@@ -56,13 +56,13 @@ pub(crate) enum CloudRuntimeCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::args::{Args, CloudCommand, Command};
-    use clap::Parser;
+    use crate::cli::args::tests::parse_args;
+    use crate::cli::args::{CloudCommand, Command};
 
     #[test]
     fn runtime_push_requires_an_explicit_artifact() {
-        assert!(Args::try_parse_from(["jcode", "cloud", "runtime", "push"]).is_err());
-        let parsed = Args::try_parse_from([
+        assert!(parse_args(["jcode", "cloud", "runtime", "push"]).is_err());
+        let parsed = parse_args([
             "jcode",
             "cloud",
             "runtime",
@@ -78,7 +78,7 @@ mod tests {
             })) if artifact == std::path::Path::new("portable.tar.gz")
         ));
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 "cloud",
                 "runtime",
@@ -89,7 +89,7 @@ mod tests {
             ])
             .is_err()
         );
-        let parsed = Args::try_parse_from([
+        let parsed = parse_args([
             "jcode",
             "cloud",
             "runtime",
@@ -109,13 +109,13 @@ mod tests {
                 }
             }))
         ));
-        assert!(Args::try_parse_from(["jcode", "cloud", "runtime", "reload", "--force"]).is_ok());
+        assert!(parse_args(["jcode", "cloud", "runtime", "reload", "--force"]).is_ok());
     }
 
     #[test]
     fn runtime_policy_switches_require_confirmation() {
-        assert!(Args::try_parse_from(["jcode", "cloud", "runtime", "stable"]).is_err());
-        assert!(Args::try_parse_from(["jcode", "cloud", "runtime", "pin", "v0.99.1"]).is_err());
-        assert!(Args::try_parse_from(["jcode", "cloud", "runtime", "stable", "--yes"]).is_ok());
+        assert!(parse_args(["jcode", "cloud", "runtime", "stable"]).is_err());
+        assert!(parse_args(["jcode", "cloud", "runtime", "pin", "v0.99.1"]).is_err());
+        assert!(parse_args(["jcode", "cloud", "runtime", "stable", "--yes"]).is_ok());
     }
 }

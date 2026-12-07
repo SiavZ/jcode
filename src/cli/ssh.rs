@@ -273,11 +273,11 @@ pub(crate) fn resume_hint(session_id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
+    use crate::cli::args::parse_args;
 
     #[test]
     fn ssh_client_reload_preserves_remote_transport_and_workspace() {
-        let args = Args::try_parse_from([
+        let args = parse_args([
             "jcode",
             "--ssh",
             "dev",
@@ -300,7 +300,7 @@ mod tests {
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
-        let parsed = Args::try_parse_from(std::iter::once("jcode".to_owned()).chain(argv)).unwrap();
+        let parsed = parse_args(std::iter::once("jcode".to_owned()).chain(argv)).unwrap();
         validate(&parsed).unwrap();
         assert_eq!(command.get_program(), "/local/new-jcode");
         assert_eq!(parsed.ssh.as_deref(), Some("dev"));
@@ -374,7 +374,7 @@ mod tests {
                 "self-dev",
             ],
         ] {
-            validate(&Args::try_parse_from(argv).unwrap()).unwrap();
+            validate(&parse_args(argv).unwrap()).unwrap();
         }
     }
 
@@ -390,7 +390,7 @@ mod tests {
         ] {
             let mut argv = vec!["jcode", "--ssh", "dev"];
             argv.extend(tail);
-            assert!(validate(&Args::try_parse_from(argv).unwrap()).is_err());
+            assert!(validate(&parse_args(argv).unwrap()).is_err());
         }
     }
 

@@ -94,8 +94,8 @@ pub(crate) fn set_initial_title(args: &Args) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::args::parse_args;
     use crate::storage::lock_test_env;
-    use clap::Parser;
 
     const SELFDEV_ENV: &str = jcode_selfdev_types::CLIENT_SELFDEV_ENV;
 
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn initial_title_labels_plugin() {
         with_selfdev_env_removed(|| {
-            let args = Args::parse_from(["jcode", "plugin", "list"]);
+            let args = parse_args(["jcode", "plugin", "list"]).unwrap();
             assert_eq!(initial_title(&args), "jcode plugin");
         });
     }
@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn initial_title_labels_server() {
         with_selfdev_env_removed(|| {
-            let args = Args::parse_from(["jcode", "serve"]);
+            let args = parse_args(["jcode", "serve"]).unwrap();
             assert_eq!(initial_title(&args), "jcode:server");
         });
     }
@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn initial_title_labels_resume_client_with_short_name() {
         with_selfdev_env_removed(|| {
-            let args = Args::parse_from(["jcode", "--resume", "session_fox_123"]);
+            let args = parse_args(["jcode", "--resume", "session_fox_123"]).unwrap();
             assert_eq!(initial_title(&args), "jcode:c:fox");
         });
     }
@@ -137,20 +137,20 @@ mod tests {
     #[test]
     fn initial_title_labels_selfdev_command() {
         with_selfdev_env_removed(|| {
-            let args = Args::parse_from(["jcode", "self-dev"]);
+            let args = parse_args(["jcode", "self-dev"]).unwrap();
             assert_eq!(initial_title(&args), "jcode:selfdev");
         });
     }
 
     #[test]
     fn initial_title_labels_windows_hotkey_listener() {
-        let args = Args::parse_from(["jcode", "setup-hotkey", "--listen-windows-hotkey"]);
+        let args = parse_args(["jcode", "setup-hotkey", "--listen-windows-hotkey"]).unwrap();
         assert_eq!(initial_title(&args), "jcode hotkey listener");
     }
 
     #[test]
     fn initial_title_labels_hotkey_uninstall() {
-        let args = Args::parse_from(["jcode", "setup-hotkey", "--uninstall"]);
+        let args = parse_args(["jcode", "setup-hotkey", "--uninstall"]).unwrap();
         assert_eq!(initial_title(&args), "jcode hotkey uninstall");
     }
 }

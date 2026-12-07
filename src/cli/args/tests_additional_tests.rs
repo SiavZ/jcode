@@ -7,13 +7,13 @@ fn cloud_lifecycle_commands_parse_their_contracts() {
         if matches!(command, "send" | "run-detached") {
             argv.push("continue the task");
         }
-        assert!(Args::try_parse_from(argv).is_ok(), "{command}");
+        assert!(parse_args(argv).is_ok(), "{command}");
         assert!(
-            Args::try_parse_from(["jcode", "cloud", command]).is_err(),
+            parse_args(["jcode", "cloud", command]).is_err(),
             "{command} requires a session"
         );
     }
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "wait",
@@ -29,7 +29,7 @@ fn cloud_lifecycle_commands_parse_their_contracts() {
     assert!(
         matches!(args.command, Some(Command::Cloud(CloudCommand::Wait { session, timeout: 0, messages: 3, json: true })) if session == "s")
     );
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "fork",
@@ -45,10 +45,9 @@ fn cloud_lifecycle_commands_parse_their_contracts() {
     assert!(
         matches!(args.command, Some(Command::Cloud(CloudCommand::Fork { session: Some(parent), prompt: Some(prompt), target, json: true })) if parent == "parent" && prompt == "child task" && target.host.as_deref() == Some("my-box"))
     );
-    assert!(Args::try_parse_from(["jcode", "cloud", "fork"]).is_ok());
-    assert!(Args::try_parse_from(["jcode", "cloud", "doctor", "--json"]).is_ok());
-    let args =
-        Args::try_parse_from(["jcode", "cloud", "problems", "--limit", "0", "--json"]).unwrap();
+    assert!(parse_args(["jcode", "cloud", "fork"]).is_ok());
+    assert!(parse_args(["jcode", "cloud", "doctor", "--json"]).is_ok());
+    let args = parse_args(["jcode", "cloud", "problems", "--limit", "0", "--json"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::Cloud(CloudCommand::Problems {

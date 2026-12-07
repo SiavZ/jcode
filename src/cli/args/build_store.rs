@@ -19,6 +19,10 @@ mod tests {
 
     #[test]
     fn publication_is_hidden_but_its_explicit_help_preserves_options() {
+        crate::cli::args::tests::on_large_stack(publication_help);
+    }
+
+    fn publication_help() {
         let mut command = Args::command();
         assert!(!command.render_help().to_string().contains("publish-build"));
         let helper = command.find_subcommand_mut("publish-build").unwrap();

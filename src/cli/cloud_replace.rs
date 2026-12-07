@@ -632,17 +632,15 @@ mod tests {
 
     #[test]
     fn replacement_cli_has_no_session_or_auth_arguments() {
-        use crate::cli::args::{Args, CloudCommand, Command};
-        use clap::Parser;
+        use crate::cli::args::{CloudCommand, Command, parse_args};
         let args =
-            Args::try_parse_from(["jcode", "cloud", "replace", "--host", "test-host", "--json"])
-                .unwrap();
+            parse_args(["jcode", "cloud", "replace", "--host", "test-host", "--json"]).unwrap();
         assert!(matches!(
             args.command,
             Some(Command::Cloud(CloudCommand::Replace { json: true, .. }))
         ));
-        assert!(Args::try_parse_from(["jcode", "cloud", "replace", "--session", "live"]).is_err());
-        assert!(Args::try_parse_from(["jcode", "cloud", "replace", "--allow-active"]).is_err());
+        assert!(parse_args(["jcode", "cloud", "replace", "--session", "live"]).is_err());
+        assert!(parse_args(["jcode", "cloud", "replace", "--allow-active"]).is_err());
     }
 
     fn source() -> (tempfile::TempDir, tempfile::TempDir, RepoManifest) {

@@ -3,26 +3,25 @@ use crate::cli::provider_init::ProviderChoice;
 
 #[test]
 fn jarvis_is_explicitly_opt_in_and_supports_resume() {
-    assert!(!Args::try_parse_from(["jcode"]).unwrap().jarvis);
-    let args = Args::try_parse_from(["jcode", "--jarvis", "--resume", "voice-session"]).unwrap();
+    assert!(!parse_args(["jcode"]).unwrap().jarvis);
+    let args = parse_args(["jcode", "--jarvis", "--resume", "voice-session"]).unwrap();
     assert!(args.jarvis);
     assert_eq!(args.resume.as_deref(), Some("voice-session"));
 }
 
 #[test]
 fn continuous_jarvis_and_screen_feed_are_separate_opt_ins() {
-    let ordinary = Args::try_parse_from(["jcode"]).unwrap();
+    let ordinary = parse_args(["jcode"]).unwrap();
     assert!(!ordinary.jarvis_always_on && !ordinary.jarvis_screen);
-    let voice = Args::try_parse_from(["jcode", "--jarvis-always-on"]).unwrap();
+    let voice = parse_args(["jcode", "--jarvis-always-on"]).unwrap();
     assert!(voice.jarvis_always_on && !voice.jarvis_screen);
-    let both = Args::try_parse_from(["jcode", "--jarvis-always-on", "--jarvis-screen"]).unwrap();
+    let both = parse_args(["jcode", "--jarvis-always-on", "--jarvis-screen"]).unwrap();
     assert!(both.jarvis_always_on && both.jarvis_screen);
 }
 
 #[test]
 fn claude_code_login_flag_parses_and_conflicts_with_no_browser() {
-    let args =
-        Args::try_parse_from(["jcode", "login", "--provider", "claude", "--claude-code"]).unwrap();
+    let args = parse_args(["jcode", "login", "--provider", "claude", "--claude-code"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::Login {
@@ -33,7 +32,7 @@ fn claude_code_login_flag_parses_and_conflicts_with_no_browser() {
 
     for browser_flag in ["--no-browser", "--headless"] {
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 "login",
                 "--provider",
@@ -45,7 +44,7 @@ fn claude_code_login_flag_parses_and_conflicts_with_no_browser() {
         );
     }
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",
@@ -56,7 +55,7 @@ fn claude_code_login_flag_parses_and_conflicts_with_no_browser() {
         .is_err()
     );
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",
@@ -69,32 +68,43 @@ fn claude_code_login_flag_parses_and_conflicts_with_no_browser() {
     );
 }
 
-#[inline(never)]
-fn parse_update_command(argv: &[&str]) -> Result<(Option<String>, bool, bool, bool), clap::Error> {
-    let owned: Vec<String> = argv.iter().map(|s| (*s).to_string()).collect();
+/// Run `f` on a 16 MB thread. Unoptimized, clap's derived parser and help
+/// renderer for the full CLI need more than the default 2 MB test-thread stack.
+pub(crate) fn on_large_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
     std::thread::Builder::new()
-        .name("parse-update-cli".to_string())
+        .name("large-stack-cli".to_string())
         .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            let args = Args::try_parse_from(owned)?;
-            match args.command {
-                Some(Command::Update {
-                    channel,
-                    prerelease,
-                    stable,
-                    set_channel_only,
-                }) => Ok((channel, prerelease, stable, set_channel_only)),
-                other => panic!("expected Command::Update, got {other:?}"),
-            }
-        })
-        .expect("spawn parse-update-cli thread")
+        .spawn(f)
+        .expect("spawn large-stack-cli thread")
         .join()
-        .expect("parse-update-cli thread panicked")
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// `Args::try_parse_from` on a large stack; see [`on_large_stack`].
+pub(crate) fn parse_args<I, T>(argv: I) -> Result<Args, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString>,
+{
+    let owned: Vec<std::ffi::OsString> = argv.into_iter().map(Into::into).collect();
+    on_large_stack(move || Args::try_parse_from(owned))
+}
+
+fn parse_update_command(argv: &[&str]) -> Result<(Option<String>, bool, bool, bool), clap::Error> {
+    match parse_args(argv)?.command {
+        Some(Command::Update {
+            channel,
+            prerelease,
+            stable,
+            set_channel_only,
+        }) => Ok((channel, prerelease, stable, set_channel_only)),
+        other => panic!("expected Command::Update, got {other:?}"),
+    }
 }
 
 #[test]
 fn should_parse_native_enterprise_copilot_login() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--provider",
@@ -111,7 +121,7 @@ fn should_parse_native_enterprise_copilot_login() {
 
 #[test]
 fn should_parse_github_host_alias_for_native_login() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--provider",
@@ -129,7 +139,7 @@ fn should_parse_github_host_alias_for_native_login() {
 fn copilot_cancel_rejects_an_enterprise_host() {
     for flag in ["--enterprise-url", "--github-host"] {
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 "login",
                 "copilot",
@@ -189,7 +199,7 @@ fn update_channel_cli_is_explicit_and_limited_to_preview_and_stable() {
 #[test]
 fn credential_import_cli_requires_stdin_and_preserves_explicit_provider() {
     for provider in ["openai", "claude"] {
-        let args = Args::try_parse_from([
+        let args = parse_args([
             "jcode",
             "auth",
             "import",
@@ -213,13 +223,13 @@ fn credential_import_cli_requires_stdin_and_preserves_explicit_provider() {
         vec!["jcode", "auth", "import", "--stdin", "--token", "secret"],
         vec!["jcode", "auth", "import", "--stdin", "--overwrite"],
     ] {
-        assert!(Args::try_parse_from(args).is_err());
+        assert!(parse_args(args).is_err());
     }
 }
 
 #[test]
 fn native_ssh_attach_arguments_parse_and_do_not_steal_local_socket() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--ssh",
         "dev",
@@ -245,15 +255,14 @@ fn native_ssh_attach_arguments_parse_and_do_not_steal_local_socket() {
         vec!["jcode", "--ssh-binary", "/opt/jcode"],
         vec!["jcode", "--ssh-server-socket", "/remote.sock"],
     ] {
-        assert!(Args::try_parse_from(argv).is_err());
+        assert!(parse_args(argv).is_err());
     }
 }
 
 #[cfg(unix)]
 #[test]
 fn native_server_stdio_preserves_socket_override() {
-    let args =
-        Args::try_parse_from(["jcode", "--socket", "/run/native.sock", "server", "stdio"]).unwrap();
+    let args = parse_args(["jcode", "--socket", "/run/native.sock", "server", "stdio"]).unwrap();
     assert_eq!(args.socket.as_deref(), Some("/run/native.sock"));
     assert!(matches!(
         args.command,
@@ -265,8 +274,8 @@ fn native_server_stdio_preserves_socket_override() {
 
 #[test]
 fn server_start_and_internal_keepalive_parse() {
-    let args = Args::try_parse_from(["jcode", "server", "start", "--json"])
-        .expect("server start should parse");
+    let args =
+        parse_args(["jcode", "server", "start", "--json"]).expect("server start should parse");
     assert!(matches!(
         args.command,
         Some(Command::Server {
@@ -274,7 +283,7 @@ fn server_start_and_internal_keepalive_parse() {
         })
     ));
 
-    let keepalive = Args::try_parse_from(["jcode", "server", "keepalive"])
+    let keepalive = parse_args(["jcode", "server", "keepalive"])
         .expect("internal server keepalive should parse");
     assert!(matches!(
         keepalive.command,
@@ -286,7 +295,7 @@ fn server_start_and_internal_keepalive_parse() {
 
 #[test]
 fn server_promote_parses_default_and_explicit_version() {
-    let current = Args::try_parse_from(["jcode", "server", "promote", "--json"])
+    let current = parse_args(["jcode", "server", "promote", "--json"])
         .expect("server promote should default to current");
     assert!(matches!(
         current.command,
@@ -298,7 +307,7 @@ fn server_promote_parses_default_and_explicit_version() {
         })
     ));
 
-    let explicit = Args::try_parse_from(["jcode", "server", "promote", "abc1234-dirty-deadbeef"])
+    let explicit = parse_args(["jcode", "server", "promote", "abc1234-dirty-deadbeef"])
         .expect("server promote should accept an installed version label");
     assert!(matches!(
         explicit.command,
@@ -313,22 +322,22 @@ fn server_promote_parses_default_and_explicit_version() {
 
 #[test]
 fn telemetry_subcommands_parse() {
-    let status = Args::try_parse_from(["jcode", "telemetry", "status", "--json"])
+    let status = parse_args(["jcode", "telemetry", "status", "--json"])
         .expect("telemetry status should parse");
     assert!(matches!(
         status.command,
         Some(Command::Telemetry(TelemetryCommand::Status { json: true }))
     ));
 
-    let enable = Args::try_parse_from(["jcode", "telemetry", "enable"])
-        .expect("telemetry enable should parse");
+    let enable =
+        parse_args(["jcode", "telemetry", "enable"]).expect("telemetry enable should parse");
     assert!(matches!(
         enable.command,
         Some(Command::Telemetry(TelemetryCommand::Enable))
     ));
 
-    let disable = Args::try_parse_from(["jcode", "telemetry", "disable"])
-        .expect("telemetry disable should parse");
+    let disable =
+        parse_args(["jcode", "telemetry", "disable"]).expect("telemetry disable should parse");
     assert!(matches!(
         disable.command,
         Some(Command::Telemetry(TelemetryCommand::Disable))
@@ -337,43 +346,40 @@ fn telemetry_subcommands_parse() {
 
 #[test]
 fn test_provider_choice_aliases_parse() {
-    let args = Args::try_parse_from(["jcode", "--provider", "z.ai", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "z.ai", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Zai);
 
-    let args =
-        Args::try_parse_from(["jcode", "--provider", "kimi-for-coding", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "kimi-for-coding", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Kimi);
 
-    let args =
-        Args::try_parse_from(["jcode", "--provider", "cerebrascode", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "cerebrascode", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Cerebras);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "compat", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "compat", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::OpenaiCompatible);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "bailian", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "bailian", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::AlibabaCodingPlan);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "together", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "together", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::TogetherAi);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "grok", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "grok", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Xai);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "grok-build"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "grok-build"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::GrokBuild);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "claude-code"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "claude-code"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::ClaudeCode);
 
-    let args = Args::try_parse_from(["jcode", "--provider", "cgc", "run", "smoke"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "cgc", "run", "smoke"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Comtegra);
 }
 
 #[test]
 fn serve_server_name_option_parses() {
-    let args =
-        Args::try_parse_from(["jcode", "serve", "--server-name", "mount-cloud/fabian"]).unwrap();
+    let args = parse_args(["jcode", "serve", "--server-name", "mount-cloud/fabian"]).unwrap();
     match args.command {
         Some(Command::Serve { server_name, .. }) => {
             assert_eq!(server_name.as_deref(), Some("mount-cloud/fabian"));
@@ -384,7 +390,7 @@ fn serve_server_name_option_parses() {
 
 #[test]
 fn remote_working_dir_option_parses() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--socket",
         "/tmp/jcode.sock",
@@ -401,7 +407,7 @@ fn remote_working_dir_option_parses() {
 
 #[test]
 fn model_list_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "model", "list", "--json", "--verbose"]).unwrap();
+    let args = parse_args(["jcode", "model", "list", "--json", "--verbose"]).unwrap();
     match args.command {
         Some(Command::Model(ModelCommand::List { json, verbose })) => {
             assert!(json);
@@ -410,7 +416,7 @@ fn model_list_subcommand_parses() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "sessions",
@@ -447,7 +453,7 @@ fn model_list_subcommand_parses() {
 
 #[test]
 fn session_rename_subcommand_parses() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "session",
         "rename",
@@ -471,7 +477,7 @@ fn session_rename_subcommand_parses() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from(["jcode", "session", "rename", "fox", "--clear"]).unwrap();
+    let args = parse_args(["jcode", "session", "rename", "fox", "--clear"]).unwrap();
     match args.command {
         Some(Command::Session(SessionCommand::Rename {
             session,
@@ -490,7 +496,7 @@ fn session_rename_subcommand_parses() {
 
 #[test]
 fn cloud_sessions_subcommands_parse() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "sessions",
@@ -531,7 +537,7 @@ fn cloud_sessions_subcommands_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from(["jcode", "cloud", "sessions", "status", "--json"]).unwrap();
+    let args = parse_args(["jcode", "cloud", "sessions", "status", "--json"]).unwrap();
     match args.command {
         Some(Command::Cloud(CloudCommand::Sessions {
             action: CloudSessionsCommand::Status { json },
@@ -539,7 +545,7 @@ fn cloud_sessions_subcommands_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "sessions",
@@ -573,7 +579,7 @@ fn cloud_sessions_subcommands_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "sessions",
@@ -602,7 +608,7 @@ fn cloud_sessions_subcommands_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "sessions",
@@ -662,7 +668,7 @@ fn cloud_return_preserves_local_auth_only_when_explicit() {
         if explicit {
             argv.push("--keep-local-auth");
         }
-        let args = Args::try_parse_from(argv).unwrap();
+        let args = parse_args(argv).unwrap();
         match args.command {
             Some(Command::Cloud(CloudCommand::Return {
                 session,
@@ -681,7 +687,7 @@ fn cloud_return_preserves_local_auth_only_when_explicit() {
 
 #[test]
 fn login_no_browser_flag_parses() {
-    let args = Args::try_parse_from(["jcode", "login", "--no-browser"]).unwrap();
+    let args = parse_args(["jcode", "login", "--no-browser"]).unwrap();
     match args.command {
         Some(Command::Login {
             provider,
@@ -728,7 +734,7 @@ fn login_no_browser_flag_parses() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from(["jcode", "login", "--headless"]).unwrap();
+    let args = parse_args(["jcode", "login", "--headless"]).unwrap();
     match args.command {
         Some(Command::Login { no_browser, .. }) => assert!(no_browser),
         other => panic!("unexpected command: {:?}", other),
@@ -737,7 +743,7 @@ fn login_no_browser_flag_parses() {
 
 #[test]
 fn login_accepts_provider_positional() {
-    let args = Args::try_parse_from(["jcode", "login", "google"]).unwrap();
+    let args = parse_args(["jcode", "login", "google"]).unwrap();
     match args.command {
         Some(Command::Login { provider, .. }) => {
             assert_eq!(provider, Some(ProviderChoice::Google));
@@ -749,7 +755,7 @@ fn login_accepts_provider_positional() {
 #[test]
 fn login_scoped_flow_flags_parse_and_reject_unsafe_ids() {
     for action in ["--print-auth-url", "--complete", "--cancel"] {
-        let args = Args::try_parse_from([
+        let args = parse_args([
             "jcode",
             "login",
             "--provider",
@@ -768,16 +774,16 @@ fn login_scoped_flow_flags_parse_and_reject_unsafe_ids() {
         "", ".", "..", "../other", "a/b", "a\\b", "a b", "a\n", "é", "a.json", "%2f", "x;touch",
     ] {
         assert!(
-            Args::try_parse_from(["jcode", "login", "--flow-id", id, "--print-auth-url"]).is_err(),
+            parse_args(["jcode", "login", "--flow-id", id, "--print-auth-url"]).is_err(),
             "accepted {id:?}"
         );
     }
-    assert!(Args::try_parse_from(["jcode", "login", "--flow-id", &"a".repeat(65)]).is_err());
-    assert!(Args::try_parse_from(["jcode", "login", "--flow-id", &"a".repeat(64)]).is_ok());
-    assert!(Args::try_parse_from(["jcode", "login", "openai", "--cancel"]).is_err());
+    assert!(parse_args(["jcode", "login", "--flow-id", &"a".repeat(65)]).is_err());
+    assert!(parse_args(["jcode", "login", "--flow-id", &"a".repeat(64)]).is_ok());
+    assert!(parse_args(["jcode", "login", "openai", "--cancel"]).is_err());
     for action in ["--print-auth-url", "--complete"] {
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 "login",
                 "openai",
@@ -791,7 +797,7 @@ fn login_scoped_flow_flags_parse_and_reject_unsafe_ids() {
     }
     for input in ["--callback-url", "--auth-code"] {
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 "login",
                 "openai",
@@ -803,16 +809,13 @@ fn login_scoped_flow_flags_parse_and_reject_unsafe_ids() {
             ])
             .is_err()
         );
-        assert!(
-            Args::try_parse_from(["jcode", "login", "openai", "--flow-id", "safe", input, "-"])
-                .is_ok()
-        );
+        assert!(parse_args(["jcode", "login", "openai", "--flow-id", "safe", input, "-"]).is_ok());
     }
 }
 
 #[test]
 fn login_openai_compatible_scriptable_flags_parse() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--provider",
         "openai-compatible",
@@ -842,7 +845,7 @@ fn login_openai_compatible_scriptable_flags_parse() {
 
 #[test]
 fn login_openai_compatible_accepts_global_provider_and_model_after_subcommand() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--provider",
@@ -866,7 +869,7 @@ fn login_openai_compatible_accepts_global_provider_and_model_after_subcommand() 
 
 #[test]
 fn login_scriptable_flags_parse() {
-    let args = Args::try_parse_from(["jcode", "login", "--print-auth-url", "--json"]).unwrap();
+    let args = parse_args(["jcode", "login", "--print-auth-url", "--json"]).unwrap();
     match args.command {
         Some(Command::Login {
             print_auth_url,
@@ -887,7 +890,7 @@ fn login_scriptable_flags_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--callback-url",
@@ -904,7 +907,7 @@ fn login_scriptable_flags_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from(["jcode", "login", "--auth-code", "abc123"]).unwrap();
+    let args = parse_args(["jcode", "login", "--auth-code", "abc123"]).unwrap();
     match args.command {
         Some(Command::Login { auth_code, .. }) => {
             assert_eq!(auth_code.as_deref(), Some("abc123"));
@@ -912,7 +915,7 @@ fn login_scriptable_flags_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--complete",
@@ -933,7 +936,7 @@ fn login_scriptable_flags_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--provider",
@@ -957,8 +960,7 @@ fn login_scriptable_flags_parse() {
 
 #[test]
 fn account_subcommands_parse() {
-    let login =
-        Args::try_parse_from(["jcode", "account", "login", "--no-browser"]).expect("account login");
+    let login = parse_args(["jcode", "account", "login", "--no-browser"]).expect("account login");
     assert!(matches!(
         login.command,
         Some(Command::Account {
@@ -966,8 +968,7 @@ fn account_subcommands_parse() {
         })
     ));
 
-    let status =
-        Args::try_parse_from(["jcode", "account", "status", "--json"]).expect("account status");
+    let status = parse_args(["jcode", "account", "status", "--json"]).expect("account status");
     assert!(matches!(
         status.command,
         Some(Command::Account {
@@ -975,7 +976,7 @@ fn account_subcommands_parse() {
         })
     ));
 
-    let manage = Args::try_parse_from(["jcode", "account", "manage"]).expect("account manage");
+    let manage = parse_args(["jcode", "account", "manage"]).expect("account manage");
     assert!(matches!(
         manage.command,
         Some(Command::Account {
@@ -983,7 +984,7 @@ fn account_subcommands_parse() {
         })
     ));
 
-    let logout = Args::try_parse_from(["jcode", "account", "logout"]).expect("account logout");
+    let logout = parse_args(["jcode", "account", "logout"]).expect("account logout");
     assert!(matches!(
         logout.command,
         Some(Command::Account {
@@ -994,13 +995,13 @@ fn account_subcommands_parse() {
 
 #[test]
 fn quiet_global_flag_parses() {
-    let args = Args::try_parse_from(["jcode", "--quiet", "model", "list"]).unwrap();
+    let args = parse_args(["jcode", "--quiet", "model", "list"]).unwrap();
     assert!(args.quiet);
 }
 
 #[test]
 fn acp_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "acp"]).unwrap();
+    let args = parse_args(["jcode", "acp"]).unwrap();
     match args.command {
         Some(Command::Acp) => {}
         other => panic!("unexpected command: {:?}", other),
@@ -1009,7 +1010,7 @@ fn acp_subcommand_parses() {
 
 #[test]
 fn run_json_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "run", "--json", "hello"]).unwrap();
+    let args = parse_args(["jcode", "run", "--json", "hello"]).unwrap();
     match args.command {
         Some(Command::Run {
             json,
@@ -1027,7 +1028,7 @@ fn run_json_subcommand_parses() {
 
 #[test]
 fn run_ndjson_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "run", "--ndjson", "hello"]).unwrap();
+    let args = parse_args(["jcode", "run", "--ndjson", "hello"]).unwrap();
     match args.command {
         Some(Command::Run {
             json,
@@ -1045,7 +1046,7 @@ fn run_ndjson_subcommand_parses() {
 
 #[test]
 fn version_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "version", "--json"]).unwrap();
+    let args = parse_args(["jcode", "version", "--json"]).unwrap();
     match args.command {
         Some(Command::Version { json }) => assert!(json),
         other => panic!("unexpected command: {:?}", other),
@@ -1054,7 +1055,7 @@ fn version_subcommand_parses() {
 
 #[test]
 fn usage_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "usage", "--json"]).unwrap();
+    let args = parse_args(["jcode", "usage", "--json"]).unwrap();
     match args.command {
         Some(Command::Usage { json }) => assert!(json),
         other => panic!("unexpected command: {:?}", other),
@@ -1063,7 +1064,7 @@ fn usage_subcommand_parses() {
 
 #[test]
 fn auth_status_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "auth", "status", "--json"]).unwrap();
+    let args = parse_args(["jcode", "auth", "status", "--json"]).unwrap();
     match args.command {
         Some(Command::Auth(AuthCommand::Status { json })) => assert!(json),
         other => panic!("unexpected command: {:?}", other),
@@ -1072,8 +1073,7 @@ fn auth_status_subcommand_parses() {
 
 #[test]
 fn auth_doctor_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "auth", "doctor", "openai", "--validate", "--json"])
-        .unwrap();
+    let args = parse_args(["jcode", "auth", "doctor", "openai", "--validate", "--json"]).unwrap();
     match args.command {
         Some(Command::Auth(AuthCommand::Doctor {
             provider,
@@ -1090,7 +1090,7 @@ fn auth_doctor_subcommand_parses() {
 
 #[test]
 fn provider_list_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "provider", "list", "--json"]).unwrap();
+    let args = parse_args(["jcode", "provider", "list", "--json"]).unwrap();
     match args.command {
         Some(Command::Provider(ProviderCommand::List { json })) => assert!(json),
         other => panic!("unexpected command: {:?}", other),
@@ -1099,7 +1099,7 @@ fn provider_list_subcommand_parses() {
 
 #[test]
 fn provider_current_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "provider", "current", "--json"]).unwrap();
+    let args = parse_args(["jcode", "provider", "current", "--json"]).unwrap();
     match args.command {
         Some(Command::Provider(ProviderCommand::Current { json })) => assert!(json),
         other => panic!("unexpected command: {:?}", other),
@@ -1108,7 +1108,7 @@ fn provider_current_subcommand_parses() {
 
 #[test]
 fn provider_add_subcommand_parses_agent_friendly_flags() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "provider",
         "add",
@@ -1154,7 +1154,7 @@ fn provider_add_subcommand_parses_agent_friendly_flags() {
 
 #[test]
 fn restart_save_subcommand_parses() {
-    let args = Args::try_parse_from(["jcode", "restart", "save"]).unwrap();
+    let args = parse_args(["jcode", "restart", "save"]).unwrap();
     match args.command {
         Some(Command::Restart {
             action: RestartCommand::Save {
@@ -1167,7 +1167,7 @@ fn restart_save_subcommand_parses() {
 
 #[test]
 fn restart_save_auto_restore_flag_parses() {
-    let args = Args::try_parse_from(["jcode", "restart", "save", "--auto-restore"]).unwrap();
+    let args = parse_args(["jcode", "restart", "save", "--auto-restore"]).unwrap();
     match args.command {
         Some(Command::Restart {
             action: RestartCommand::Save { auto_restore: true },
@@ -1184,20 +1184,19 @@ fn restart_save_auto_restore_flag_parses() {
 #[test]
 fn onboarding_repair_brief_commands_are_valid_cli() {
     // Diagnose.
-    Args::try_parse_from(["jcode", "auth-test", "--provider", "openai", "--json"])
+    parse_args(["jcode", "auth-test", "--provider", "openai", "--json"])
         .expect("auth-test --provider --json must parse");
-    Args::try_parse_from(["jcode", "auth-test", "--all-configured", "--json"])
+    parse_args(["jcode", "auth-test", "--all-configured", "--json"])
         .expect("auth-test --all-configured --json must parse");
-    Args::try_parse_from(["jcode", "auth", "doctor"]).expect("auth doctor must parse");
+    parse_args(["jcode", "auth", "doctor"]).expect("auth doctor must parse");
 
     // Fix: OAuth and API-key logins.
-    Args::try_parse_from(["jcode", "login", "--provider", "openai"])
-        .expect("login --provider must parse");
-    Args::try_parse_from(["jcode", "login", "--provider", "openai", "--api-key", "k"])
+    parse_args(["jcode", "login", "--provider", "openai"]).expect("login --provider must parse");
+    parse_args(["jcode", "login", "--provider", "openai", "--api-key", "k"])
         .expect("login --provider --api-key must parse");
 
     // Fix: custom OpenAI-compatible endpoint via provider add + key on stdin.
-    Args::try_parse_from([
+    parse_args([
         "jcode",
         "provider",
         "add",
@@ -1218,7 +1217,7 @@ fn onboarding_repair_brief_commands_are_valid_cli() {
 #[cfg(unix)]
 #[test]
 fn api_bridge_socket_flags_do_not_collide() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--socket",
         "/tmp/daemon.sock",
@@ -1234,7 +1233,7 @@ fn api_bridge_socket_flags_do_not_collide() {
     ));
 
     // The bare form must resolve both paths from the environment.
-    let bare = Args::try_parse_from(["jcode", "api-bridge"]).expect("bare api-bridge should parse");
+    let bare = parse_args(["jcode", "api-bridge"]).expect("bare api-bridge should parse");
     assert!(matches!(
         bare.command,
         Some(Command::ApiBridge {
@@ -1245,7 +1244,7 @@ fn api_bridge_socket_flags_do_not_collide() {
 
     // `--socket` after the subcommand must not be silently accepted as the
     // API socket, which is the exact confusion this test exists to prevent.
-    let ambiguous = Args::try_parse_from(["jcode", "api-bridge", "--socket", "/tmp/x.sock"]).ok();
+    let ambiguous = parse_args(["jcode", "api-bridge", "--socket", "/tmp/x.sock"]).ok();
     assert!(
         matches!(
             ambiguous.map(|args| (args.socket, args.command)),
@@ -1265,7 +1264,7 @@ fn api_bridge_socket_flags_do_not_collide() {
 #[test]
 fn api_stdio_accepts_alias_and_daemon_socket_but_not_api_socket() {
     for command in ["api", "api-bridge"] {
-        let args = Args::try_parse_from([
+        let args = parse_args([
             "jcode",
             "--no-update",
             "--socket",
@@ -1284,7 +1283,7 @@ fn api_stdio_accepts_alias_and_daemon_socket_but_not_api_socket() {
             })
         ));
         assert!(
-            Args::try_parse_from([
+            parse_args([
                 "jcode",
                 command,
                 "--stdio",
@@ -1299,7 +1298,7 @@ fn api_stdio_accepts_alias_and_daemon_socket_but_not_api_socket() {
 
 #[test]
 fn account_flag_is_repeatable_for_tui_and_run() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--account",
         "claude-fox",
@@ -1309,7 +1308,7 @@ fn account_flag_is_repeatable_for_tui_and_run() {
     .unwrap();
     assert_eq!(args.account, vec!["claude-fox", "openai-otter"]);
 
-    let args = Args::try_parse_from(["jcode", "run", "--account", "claude-fox", "hi"]).unwrap();
+    let args = parse_args(["jcode", "run", "--account", "claude-fox", "hi"]).unwrap();
     let Some(Command::Run { account, .. }) = args.command else {
         panic!("expected run");
     };
@@ -1317,7 +1316,7 @@ fn account_flag_is_repeatable_for_tui_and_run() {
 
     // `jcode login --account` keeps naming the login target, and `--default`
     // makes the new login the default.
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "claude",
@@ -1418,14 +1417,14 @@ fn account_pins_reject_missing_label_with_known_prefix() {
 fn global_account_flag_applies_to_run() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (claude, openai) = store_cli_accounts();
-    let args = Args::try_parse_from(["jcode", "--account", &claude, "run", "hi"]).unwrap();
+    let args = parse_args(["jcode", "--account", &claude, "run", "hi"]).unwrap();
     let Some(Command::Run { account, .. }) = &args.command else {
         panic!("expected run");
     };
     let pins = crate::cli::account_pins::merge_account_values(&args.account, account).unwrap();
     assert_eq!(pins, vec![("claude".to_string(), claude.clone())]);
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "--account",
         &claude,
@@ -1453,7 +1452,7 @@ fn global_account_flag_applies_to_run() {
 
 #[test]
 fn claude_login_oauth_flag_parses_and_conflicts_with_claude_code() {
-    let args = Args::try_parse_from(["jcode", "login", "--provider", "claude", "--oauth"]).unwrap();
+    let args = parse_args(["jcode", "login", "--provider", "claude", "--oauth"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::Login {
@@ -1463,7 +1462,7 @@ fn claude_login_oauth_flag_parses_and_conflicts_with_claude_code() {
         })
     ));
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",
@@ -1478,12 +1477,12 @@ fn claude_login_oauth_flag_parses_and_conflicts_with_claude_code() {
 #[test]
 fn claude_code_provider_and_login_parse() {
     // `claude-code` is its own provider, never the native Claude choice.
-    let args = Args::try_parse_from(["jcode", "--provider", "claude-code", "run", "hi"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "claude-code", "run", "hi"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::ClaudeCode);
-    let args = Args::try_parse_from(["jcode", "--provider", "claude"]).unwrap();
+    let args = parse_args(["jcode", "--provider", "claude"]).unwrap();
     assert_eq!(args.provider, ProviderChoice::Claude);
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "login",
         "--provider",
@@ -1502,7 +1501,7 @@ fn claude_code_provider_and_login_parse() {
         other => panic!("unexpected command: {:?}", other),
     }
 
-    let args = Args::try_parse_from(["jcode", "login", "claude-code"]).unwrap();
+    let args = parse_args(["jcode", "login", "claude-code"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::Login {
@@ -1514,7 +1513,7 @@ fn claude_code_provider_and_login_parse() {
 
 #[test]
 fn prune_builds_parses_keep_and_dry_run() {
-    let args = Args::try_parse_from(["jcode", "prune-builds", "--keep", "5", "--dry-run"]).unwrap();
+    let args = parse_args(["jcode", "prune-builds", "--keep", "5", "--dry-run"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::PruneBuilds {
@@ -1522,7 +1521,7 @@ fn prune_builds_parses_keep_and_dry_run() {
             dry_run: true
         })
     ));
-    let args = Args::try_parse_from(["jcode", "prune-builds"]).unwrap();
+    let args = parse_args(["jcode", "prune-builds"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::PruneBuilds {
@@ -1533,7 +1532,7 @@ fn prune_builds_parses_keep_and_dry_run() {
 }
 #[test]
 fn publish_build_parses_paths_and_validates_channels() {
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "publish-build",
         "--source",
@@ -1564,7 +1563,7 @@ fn publish_build_parses_paths_and_validates_channels() {
         other => panic!("unexpected command: {other:?}"),
     }
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "publish-build",
             "--source",
@@ -1578,23 +1577,23 @@ fn publish_build_parses_paths_and_validates_channels() {
         ])
         .is_err()
     );
-    assert!(Args::try_parse_from(["jcode", "publish-build"]).is_err());
+    assert!(parse_args(["jcode", "publish-build"]).is_err());
 }
 #[test]
 fn agent_profile_name_is_forwarded_as_a_name() {
-    let args = Args::try_parse_from(["jcode", "--agent", "reviewer"]).unwrap();
+    let args = parse_args(["jcode", "--agent", "reviewer"]).unwrap();
     assert_eq!(args.agent_profile_name.as_deref(), Some("reviewer"));
 }
 
 #[test]
 fn agent_profile_conflicts_with_resume() {
-    assert!(Args::try_parse_from(["jcode", "--agent", "reviewer", "--resume", "session"]).is_err());
-    assert!(Args::try_parse_from(["jcode", "--agent", "reviewer", "--resume"]).is_err());
+    assert!(parse_args(["jcode", "--agent", "reviewer", "--resume", "session"]).is_err());
+    assert!(parse_args(["jcode", "--agent", "reviewer", "--resume"]).is_err());
 }
 
 #[test]
 fn agent_profile_is_supported_for_remote_creation() {
-    let args = Args::try_parse_from(["jcode", "--ssh", "host", "--agent", "reviewer"]).unwrap();
+    let args = parse_args(["jcode", "--ssh", "host", "--agent", "reviewer"]).unwrap();
     assert_eq!(args.agent_profile_name.as_deref(), Some("reviewer"));
 }
 
