@@ -169,10 +169,12 @@ pub(super) fn window_allows_failover_to(agent: &Agent, spec: &str) -> bool {
     )
 }
 
-/// Apply `target` to the agent and tell every attached client.
+/// Apply `target` to the agent and tell every attached client. `attempt`
+/// counts this turn's switches from 1.
 pub(super) fn apply_failover_target(
     agent: &mut Agent,
     target: &FailoverTarget,
+    attempt: usize,
     event_tx: &mpsc::UnboundedSender<ServerEvent>,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
@@ -184,6 +186,12 @@ pub(super) fn apply_failover_target(
         None => agent.set_model(&target.spec)?,
     }
     agent.reset_provider_session();
+    // The new account re-streams the whole reply: clients drop what the
+    // failed attempt already showed, as on a network retry.
+    let _ = event_tx.send(ServerEvent::RetryRollback {
+        attempt: attempt as u32,
+        max: MAX_SERVER_FAILOVERS as u32,
+    });
     crate::telemetry::record_model_switch();
     crate::logging::event_info(
         "server_account_failover",
@@ -430,7 +438,7 @@ pub(super) async fn retry_turn_with_server_failover(
         let Some(target) = pick_failover_target(agent, &message) else {
             break;
         };
-        if let Err(switch_error) = apply_failover_target(agent, &target, &event_tx) {
+        if let Err(switch_error) = apply_failover_target(agent, &target, attempts + 1, &event_tx) {
             crate::logging::warn(&format!(
                 "Server account failover to {} failed: {switch_error}",
                 target.spec
@@ -836,6 +844,7 @@ mod tests {
                         spec: same.into(),
                         label: "OpenAI".into(),
                     },
+                    1,
                     &tx,
                 );
                 agent.set_account_failover(Some(true)).unwrap();
@@ -852,6 +861,16 @@ mod tests {
             });
     }
 
+    /// What the spent account streams before it hits the limit.
+    #[derive(Clone, Copy, PartialEq)]
+    enum BeforeLimit {
+        Nothing,
+        /// It runs a CLI tool.
+        Tool,
+        /// It streams part of a text answer.
+        Text,
+    }
+
     /// Claude Code with one CLI instance (account) per id. `spent` answers
     /// every turn with the CLI's weekly usage-limit error.
     #[derive(Clone)]
@@ -859,8 +878,7 @@ mod tests {
         instance: Arc<StdMutex<String>>,
         ids: [&'static str; 2],
         spent: &'static str,
-        /// The spent account runs a CLI tool before it hits the limit.
-        tool_before_limit: bool,
+        before_limit: BeforeLimit,
         calls: Arc<StdMutex<Vec<String>>>,
     }
 
@@ -877,7 +895,10 @@ mod tests {
             self.calls.lock().unwrap().push(instance.clone());
             let events = if instance == self.spent {
                 let mut events: Vec<anyhow::Result<StreamEvent>> = Vec::new();
-                if self.tool_before_limit {
+                if self.before_limit == BeforeLimit::Text {
+                    events.push(Ok(StreamEvent::TextDelta("partial answer, ".into())));
+                }
+                if self.before_limit == BeforeLimit::Tool {
                     events.extend(
                         [
                             StreamEvent::ToolUseStart {
@@ -957,12 +978,19 @@ mod tests {
 
     /// One ACP (server-failover) turn on a session whose route bound it to
     /// Claude Code instance `ids[0]`, which is out of weekly usage. Returns
-    /// the turn result, the instances asked, and the session's final pin.
+    /// the turn result, the instances asked, the session's final pin, the
+    /// events clients received, and the session history.
     fn claude_code_spent_account_turn(
         ids: [&'static str; 2],
         pool: crate::auth::account_pool::AccountPool,
-        tool_before_limit: bool,
-    ) -> (anyhow::Result<()>, Vec<String>, Option<String>) {
+        before_limit: BeforeLimit,
+    ) -> (
+        anyhow::Result<()>,
+        Vec<String>,
+        Option<String>,
+        Vec<ServerEvent>,
+        Vec<crate::session::StoredMessage>,
+    ) {
         let _guard = crate::storage::lock_test_env();
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -990,7 +1018,7 @@ mod tests {
                     instance: Arc::new(StdMutex::new(ids[0].to_string())),
                     ids,
                     spent: ids[0],
-                    tool_before_limit,
+                    before_limit,
                     calls: Arc::new(StdMutex::new(Vec::new())),
                 };
                 let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
@@ -1006,7 +1034,7 @@ mod tests {
                     session,
                     None,
                 )));
-                let (tx, _rx) = mpsc::unbounded_channel();
+                let (tx, mut rx) = mpsc::unbounded_channel();
                 let result = process_message_with_server_failover(
                     Arc::clone(&agent),
                     "hello",
@@ -1016,6 +1044,11 @@ mod tests {
                     true,
                 )
                 .await;
+                let mut events = Vec::new();
+                while let Ok(event) = rx.try_recv() {
+                    events.push(event);
+                }
+                let history = agent.lock().await.messages().to_vec();
                 let calls = provider.calls.lock().unwrap().clone();
                 let pin = provider
                     .resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode);
@@ -1024,7 +1057,7 @@ mod tests {
                     None => crate::env::remove_var("JCODE_HOME"),
                 }
                 crate::config::Config::invalidate_cache();
-                (result, calls, pin)
+                (result, calls, pin, events, history)
             })
     }
 
@@ -1032,8 +1065,11 @@ mod tests {
     /// weekly usage. The same session retries the turn on another account.
     #[test]
     fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
-        let (result, calls, pin) =
-            claude_code_spent_account_turn(["cc-spent-a", "cc-ready-a"], Default::default(), false);
+        let (result, calls, pin, ..) = claude_code_spent_account_turn(
+            ["cc-spent-a", "cc-ready-a"],
+            Default::default(),
+            BeforeLimit::Nothing,
+        );
         assert!(
             result.is_ok(),
             "turn should succeed after failover: {result:?}"
@@ -1050,8 +1086,11 @@ mod tests {
             excluded: vec!["claude-code:cc-spent-b".into()],
             ..Default::default()
         };
-        let (result, calls, pin) =
-            claude_code_spent_account_turn(["cc-spent-b", "cc-ready-b"], pool, false);
+        let (result, calls, pin, ..) = claude_code_spent_account_turn(
+            ["cc-spent-b", "cc-ready-b"],
+            pool,
+            BeforeLimit::Nothing,
+        );
         let error = crate::util::format_error_chain(&result.expect_err("no failover"));
         assert!(
             error.contains("Claude Code (cc-spent-b) weekly limit reached"),
@@ -1066,8 +1105,11 @@ mod tests {
     /// another account would replay the prompt and run the tool again.
     #[test]
     fn auth_never_again_claude_code_limit_after_a_tool_ran_is_not_replayed() {
-        let (result, calls, pin) =
-            claude_code_spent_account_turn(["cc-spent-c", "cc-ready-c"], Default::default(), true);
+        let (result, calls, pin, ..) = claude_code_spent_account_turn(
+            ["cc-spent-c", "cc-ready-c"],
+            Default::default(),
+            BeforeLimit::Tool,
+        );
         let error = crate::util::format_error_chain(&result.expect_err("no failover"));
         assert!(
             error.contains("Claude Code (cc-spent-c) weekly limit reached"),
@@ -1075,6 +1117,58 @@ mod tests {
         );
         assert_eq!(calls, vec!["cc-spent-c"], "the prompt is not replayed");
         assert_eq!(pin.as_deref(), Some("cc-spent-c"));
+    }
+
+    /// The spent account streamed part of an answer before the limit. The
+    /// new account replays the turn from the top, so clients are told to
+    /// drop the partial text first, and history keeps only the new answer.
+    #[test]
+    fn auth_never_again_claude_code_partial_reply_is_rolled_back_on_failover() {
+        let (result, calls, _, events, history) = claude_code_spent_account_turn(
+            ["cc-spent-d", "cc-ready-d"],
+            Default::default(),
+            BeforeLimit::Text,
+        );
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(calls, vec!["cc-spent-d", "cc-ready-d"]);
+
+        // What a client shows: deltas append, a rollback clears.
+        let mut shown = String::new();
+        let mut order = Vec::new();
+        for event in &events {
+            match event {
+                ServerEvent::TextDelta { text } => {
+                    shown.push_str(text);
+                    order.push(text.clone());
+                }
+                ServerEvent::RetryRollback { .. } => {
+                    shown.clear();
+                    order.push("<rollback>".into());
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(
+            order,
+            vec!["partial answer, ", "<rollback>", "answered on cc-ready-d"],
+            "the rollback comes between the partial text and the replay"
+        );
+        assert_eq!(shown, "answered on cc-ready-d");
+
+        let texts: Vec<String> = history
+            .iter()
+            .filter(|message| message.role == crate::message::Role::Assistant)
+            .flat_map(|message| &message.content)
+            .filter_map(|block| match block {
+                crate::message::ContentBlock::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            vec!["answered on cc-ready-d"],
+            "the partial text is never saved"
+        );
     }
 
     #[test]

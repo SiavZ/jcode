@@ -321,6 +321,13 @@ impl AcpRuntime {
                 break;
             }
             outcome.observe(&event, prompt_id);
+            if let Some(note) = mapper.retry_note(&event) {
+                self.write_notification(
+                    "session/update",
+                    json!({"sessionId":session.session_id,"update":note}),
+                )
+                .await?;
+            }
             // Turn ends and provider calls are handled below, not mapped.
             mapper.observe_boundary(&event);
             match event {

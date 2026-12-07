@@ -318,3 +318,33 @@ fn a_turn_error_is_shown_as_agent_text() {
         "\n[Jcode error: provider overloaded]\n"
     );
 }
+
+/// ACP cannot retract chunks: a rollback after visible text closes the
+/// partial message with a note, and the replay gets a new message.
+#[test]
+fn retry_rollback_after_text_closes_the_partial_message_with_a_note() {
+    let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
+    let rollback = || ServerEvent::RetryRollback { attempt: 1, max: 3 };
+    assert!(mapper.map_event(rollback()).is_empty(), "nothing shown yet");
+    let partial = mapper.map_event(ServerEvent::TextDelta {
+        text: "partial".into(),
+    });
+    let note = mapper.map_event(rollback());
+    assert_eq!(note.len(), 1);
+    assert_eq!(note[0]["messageId"], partial[0]["messageId"]);
+    assert!(
+        note[0]["content"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("restarts below")
+    );
+    let replay = mapper.map_event(ServerEvent::TextDelta {
+        text: "full".into(),
+    });
+    assert_ne!(replay[0]["messageId"], partial[0]["messageId"]);
+    assert_eq!(
+        mapper.map_event(rollback()).len(),
+        1,
+        "each restart is noted"
+    );
+}

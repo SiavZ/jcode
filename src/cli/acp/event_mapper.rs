@@ -48,6 +48,19 @@ impl EventMapper {
             self.message_id = None;
         }
     }
+    /// ACP cannot retract streamed chunks. When a retry or an account
+    /// failover restarts a reply that already showed text, close the partial
+    /// message with a note; the replay arrives as a new message. Call before
+    /// `observe_boundary`.
+    pub(super) fn retry_note(&mut self, event: &ServerEvent) -> Option<Value> {
+        (matches!(event, ServerEvent::RetryRollback { .. }) && self.message_id.is_some()).then(
+            || {
+                self.with_message_id(agent_message_chunk(
+                    "\n\n(Interrupted; the reply restarts below.)".into(),
+                ))
+            },
+        )
+    }
     fn with_message_id(&mut self, mut chunk: Value) -> Value {
         let id = self
             .message_id
@@ -57,7 +70,11 @@ impl EventMapper {
     }
     pub(super) fn map_event(&mut self, event: ServerEvent) -> Vec<Value> {
         let event = super::super::commands::unwrap_turn_event(event);
+        let note = self.retry_note(&event);
         self.observe_boundary(&event);
+        if let Some(note) = note {
+            return vec![note];
+        }
         match event {
             ServerEvent::TextDelta { text } | ServerEvent::TextReplace { text } => {
                 vec![self.with_message_id(agent_message_chunk(text))]
