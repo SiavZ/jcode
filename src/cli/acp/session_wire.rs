@@ -47,6 +47,7 @@ impl DaemonSession {
             ext: Default::default(),
             mcp_servers: Default::default(),
             reload_recovery: None,
+            wake: Default::default(),
         }
     }
 

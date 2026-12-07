@@ -5,6 +5,7 @@
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/client_requests.rs
 //! ├── src/cli/acp/event_mapper.rs
+//! ├── src/cli/acp/wake_relay.rs
 //! ├── external: serde_json [runtime]
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
@@ -316,7 +317,11 @@ impl AcpRuntime {
                 _ = tokio::time::sleep(IDLE_RECHECK) => continue,
                 event = session.read_event() => event?,
             };
+            let event = self.hold_for_wake(&session, event).await;
             drop(reading);
+            let Some(event) = event else {
+                continue;
+            };
             if !self.is_attached(&session).await {
                 return Ok(());
             }

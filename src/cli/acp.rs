@@ -31,6 +31,7 @@ mod daemon_events;
 mod prompt_execution;
 mod session_catalog;
 mod subscriptions;
+mod wake_relay;
 use builtins::*;
 mod model_state;
 use model_state::apply_model_catalog;
@@ -185,6 +186,8 @@ struct DaemonSession {
     mcp_servers: AcpMcpServers,
     /// The reload-recovery continuation the daemon offered when this session attached.
     reload_recovery: Option<String>,
+    /// A turn the daemon started between prompts, held for T3; see `wake_relay`.
+    wake: std::sync::Mutex<Option<wake_relay::PendingWake>>,
 }
 #[derive(Clone, Debug, Default)]
 struct SessionUiState {
@@ -208,6 +211,8 @@ struct AcpRuntime {
     client: Arc<ClientRpc>,
     /// `_jcode/*` extensions the client opted into at `initialize`.
     jcode_ext: Arc<std::sync::OnceLock<Vec<String>>>,
+    /// Posts to the T3 Code thread this process serves; `None` outside T3.
+    wake_poster: Option<wake_relay::WakePoster>,
 }
 impl AcpRuntime {
     fn new(
@@ -225,6 +230,12 @@ impl AcpRuntime {
             provider_profile,
             client: Arc::default(),
             jcode_ext: Arc::default(),
+            // Tests inject a poster: a test run inside T3 must not post to it.
+            wake_poster: if cfg!(test) {
+                None
+            } else {
+                wake_relay::t3_poster()
+            },
         }
     }
     async fn run(self) -> Result<()> {

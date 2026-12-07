@@ -263,7 +263,8 @@ fn subscription(
         // ask_user questions become ACP form elicitations (see client_requests).
         supports_ask_user,
         supports_server_failover: true,
-        supports_turn_identity: false,
+        // `turn_started` marks a turn the daemon starts between prompts (wake_relay).
+        supports_turn_identity: true,
         crash_on_disconnect: false,
         continue_on_disconnect: false,
         id,

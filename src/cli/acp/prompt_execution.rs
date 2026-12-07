@@ -4,6 +4,7 @@
 //! src/cli/acp/prompt_execution.rs
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/control.rs
+//! ├── src/cli/acp/wake_relay.rs
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! src/cli/acp/prompt_execution.rs
@@ -31,12 +32,15 @@ impl AcpRuntime {
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
     ) -> Result<()> {
+        // A wake prompt from T3 adopts the daemon turn it announces; see `wake_relay`.
+        let relay = self.claim_wake(&session, &text).await;
         // Claude Code compacts its own transcript when `/compact` reaches it as a prompt.
         let claude_code = matches!(
             session.ui_state.lock().await.provider_name.as_deref(),
             Some("Claude Code" | "claude-code")
         );
         if let Some(command) = parse_acp_slash_command(&text)
+            .filter(|_| relay.is_none())
             .filter(|command| !(claude_code && matches!(command, Ok(AcpSlashCommand::Compact(_)))))
         {
             let response = match command {
@@ -61,6 +65,7 @@ impl AcpRuntime {
         let skills = session.skills();
         let selected = match explicit_skill {
             Some(name) => Some(name),
+            None if relay.is_some() => None,
             None => match resolve_acp_skill_invocation(&skills, &text) {
                 Some((name, prompt)) => {
                     text = prompt.unwrap_or_else(String::new);
@@ -90,7 +95,7 @@ impl AcpRuntime {
         }
         let active_skill = session.active_skill.lock().await.clone();
         let planning = session.ui_state.lock().await.planning_mode;
-        let mut prompt_id = session.next_id();
+        let mut prompt_id = relay.unwrap_or_else(|| session.next_id());
         if session.cancel_requested.load(Ordering::SeqCst) {
             self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
                 .await?;
@@ -111,7 +116,9 @@ impl AcpRuntime {
         let mut queue = PromptQueue::default();
         // A send that found the daemon gone: the loop reattaches, then sends there.
         let mut lost = None;
-        if let Err(error) = session.send_turn(&message(prompt_id)).await {
+        if relay.is_none()
+            && let Err(error) = session.send_turn(&message(prompt_id)).await
+        {
             if !daemon_events::daemon_connection_lost(&error) {
                 return Err(error);
             }

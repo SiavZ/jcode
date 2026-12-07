@@ -379,3 +379,6 @@ async fn plan_mode_todos_and_proposed_plan_are_separate_plans() {
 
 #[path = "prompt_queue_tests.rs"]
 mod prompt_queue;
+
+#[path = "wake_relay_tests.rs"]
+mod wake_relay_tests;
