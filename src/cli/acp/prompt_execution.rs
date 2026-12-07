@@ -318,13 +318,16 @@ impl AcpRuntime {
             mapper.observe_boundary(&event);
             match event {
                 // The turn we wait behind ended (or failed): send ours now.
-                ServerEvent::Done { .. }
+                // Its failure still shows: it may be a wake the client never saw start.
+                event @ (ServerEvent::Done { .. }
                 | ServerEvent::Interrupted
                 | ServerEvent::TurnStopped { .. }
-                | ServerEvent::Error { .. }
+                | ServerEvent::Error { .. })
                     if queue.retry_at.is_some() =>
                 {
                     queue.retry_at = Some(tokio::time::Instant::now());
+                    self.forward_daemon_event(&session, &mut mapper, event)
+                        .await?;
                 }
                 ServerEvent::Ack { .. } | ServerEvent::Done { .. } => {}
                 ServerEvent::Interrupted

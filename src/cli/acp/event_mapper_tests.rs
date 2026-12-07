@@ -301,3 +301,20 @@ fn each_model_response_gets_its_own_message_id() {
         assert_ne!(id(mapper.map_event(text("b"))), before, "{boundary:?}");
     }
 }
+
+#[test]
+fn a_turn_error_is_shown_as_agent_text() {
+    let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
+    let updates = mapper.map_event(ServerEvent::Error {
+        id: 0,
+        message: "provider overloaded".into(),
+        retry_after_secs: None,
+        server_resumes: false,
+    });
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["sessionUpdate"], "agent_message_chunk");
+    assert_eq!(
+        updates[0]["content"]["text"],
+        "\n[Jcode error: provider overloaded]\n"
+    );
+}

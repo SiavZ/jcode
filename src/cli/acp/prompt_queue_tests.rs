@@ -78,6 +78,12 @@ async fn queued_prompt_runs_even_when_the_turn_it_waits_for_fails() {
     let Request::Message { id, .. } = daemon_request(&mut daemon).await else {
         panic!("the queued prompt is sent after the failure");
     };
+    // The failed turn may be a wake the client never saw start: it still shows.
+    let shown = acp_output(&mut output, |v| v["method"] == "session/update").await;
+    assert_eq!(
+        shown["params"]["update"]["content"]["text"],
+        "\n[Jcode error: provider failed]\n"
+    );
     emit(&mut write, ServerEvent::Done { id }).await;
     task.await.unwrap().unwrap();
     let result = acp_output(&mut output, |v| v["id"] == 1).await;

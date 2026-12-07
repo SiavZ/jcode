@@ -171,6 +171,15 @@ impl EventMapper {
             ServerEvent::SessionRenamed { display_title, .. } => {
                 vec![json!({"sessionUpdate":"session_info_update","title":display_title})]
             }
+            // A failed turn the client did not start (a background wake) has no
+            // prompt to fail; without this its error would vanish.
+            ServerEvent::Error { message, .. } => {
+                vec![
+                    self.with_message_id(agent_message_chunk(format!(
+                        "\n[Jcode error: {message}]\n"
+                    ))),
+                ]
+            }
             ServerEvent::McpStatus { servers } if self.profile.is_extended() => {
                 vec![agent_message_chunk(format!(
                     "\n[Jcode MCP status: {}]\n",
