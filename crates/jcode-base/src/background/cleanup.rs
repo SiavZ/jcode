@@ -85,8 +85,12 @@ impl BackgroundTaskManager {
 
                 result.matched_files += 1;
                 if !dry_run {
-                    fs::remove_file(&path).await?;
-                    result.removed_files += 1;
+                    match fs::remove_file(&path).await {
+                        Ok(()) => result.removed_files += 1,
+                        // Another cleanup (the daemon or a client) removed it first.
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.into()),
+                    }
                 }
             }
         }
@@ -111,6 +115,25 @@ mod tests {
         std::fs::create_dir(&unremovable)?;
         assert!(manager.cleanup(0).await.is_err());
         assert!(unremovable.is_dir());
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_cleanups_each_succeed_and_remove_every_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let files = 400;
+        for index in 0..files {
+            std::fs::write(dir.path().join(format!("{index}.output")), "done")?;
+        }
+        let first = BackgroundTaskManager::with_output_dir(dir.path().to_path_buf());
+        let second = BackgroundTaskManager::with_output_dir(dir.path().to_path_buf());
+        let (first, second) = tokio::join!(
+            tokio::spawn(async move { first.cleanup(0).await }),
+            tokio::spawn(async move { second.cleanup(0).await }),
+        );
+        // At least once each: APFS can report success to both racing unlinks.
+        assert!(first?? + second?? >= files);
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
         Ok(())
     }
 
