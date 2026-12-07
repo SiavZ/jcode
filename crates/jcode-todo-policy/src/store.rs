@@ -153,14 +153,31 @@ pub fn validate_session_lane_dependencies(
     crate::stages::validate_lane_dependencies(todos)
 }
 
+/// Background task status and output files, shared by every jcode process of
+/// this OS user. A test process gets one private directory instead, so its
+/// tasks and cleanups never touch the user's live tasks.
+pub fn background_task_dir() -> PathBuf {
+    if !jcode_storage::is_test_process() {
+        return std::env::temp_dir().join("jcode-bg-tasks");
+    }
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        // shortcut: the directory outlives the process; the OS temp cleaner removes it.
+        std::env::temp_dir().join(format!(
+            "jcode-test-bg-tasks-{}-{nanos:x}",
+            std::process::id()
+        ))
+    })
+    .clone()
+}
+
 /// Read everything the follow-up policy needs. Never fails: absent state is
 /// an empty snapshot.
 pub fn load_snapshot(home: &Path, session_id: &str) -> TodoSnapshot {
-    load_snapshot_with_background_dir(
-        home,
-        session_id,
-        &std::env::temp_dir().join("jcode-bg-tasks"),
-    )
+    load_snapshot_with_background_dir(home, session_id, &background_task_dir())
 }
 
 fn load_snapshot_with_background_dir(
@@ -265,6 +282,13 @@ pub fn apply_effects(home: &Path, session_id: &str, effects: TodoEffects) -> std
 mod tests {
     use super::*;
     use crate::{GateObservation, GateObservationKind, TodoItem};
+
+    #[test]
+    fn a_test_process_never_uses_the_shared_background_task_dir() {
+        let dir = background_task_dir();
+        assert_ne!(dir, std::env::temp_dir().join("jcode-bg-tasks"));
+        assert_eq!(dir, background_task_dir());
+    }
 
     #[test]
     fn review_acknowledgement_propagates_corrupt_or_unreadable_state() {
