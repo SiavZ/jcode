@@ -296,35 +296,37 @@ fn test_should_not_failover_on_generic_error() {
 
 #[test]
 fn test_no_provider_error_mentions_tokens_and_details() {
-    let provider = MultiProvider {
-        anthropic: RwLock::new(None),
-        openai: RwLock::new(None),
-        copilot_api: RwLock::new(None),
-        antigravity: RwLock::new(None),
-        gemini: RwLock::new(None),
-        cursor: RwLock::new(None),
-        claude_code: RwLock::new(None),
-        bedrock: RwLock::new(None),
-        openrouter: RwLock::new(None),
-        openai_compatible_profiles: RwLock::new(std::collections::HashMap::new()),
-        active_openai_compatible_profile: RwLock::new(None),
-        session_id: RwLock::new(None),
-        active: RwLock::new(ActiveProvider::OpenAI),
-        startup_notices: RwLock::new(Vec::new()),
-        initial_provider: None,
-        catalog_scope: next_catalog_scope(),
-        routes_memo: std::sync::Mutex::new(None),
-        post_auth_refreshes_pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-        account_failover: Default::default(),
-    };
-    let err = provider.no_provider_available_error(&[
-        "OpenAI: rate limited".to_string(),
-        "GitHub Copilot: not configured".to_string(),
-    ]);
-    let text = err.to_string();
-    assert!(text.contains("No tokens/providers left"));
-    assert!(text.contains("OpenAI: rate limited"));
-    assert!(text.contains("GitHub Copilot: not configured"));
+    with_clean_provider_test_env(|| {
+        let provider = MultiProvider {
+            anthropic: RwLock::new(None),
+            openai: RwLock::new(None),
+            copilot_api: RwLock::new(None),
+            antigravity: RwLock::new(None),
+            gemini: RwLock::new(None),
+            cursor: RwLock::new(None),
+            claude_code: RwLock::new(None),
+            bedrock: RwLock::new(None),
+            openrouter: RwLock::new(None),
+            openai_compatible_profiles: RwLock::new(std::collections::HashMap::new()),
+            active_openai_compatible_profile: RwLock::new(None),
+            session_id: RwLock::new(None),
+            active: RwLock::new(ActiveProvider::OpenAI),
+            startup_notices: RwLock::new(Vec::new()),
+            initial_provider: None,
+            catalog_scope: next_catalog_scope(),
+            routes_memo: std::sync::Mutex::new(None),
+            post_auth_refreshes_pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            account_failover: Default::default(),
+        };
+        let err = provider.no_provider_available_error(&[
+            "OpenAI: rate limited".to_string(),
+            "GitHub Copilot: not configured".to_string(),
+        ]);
+        let text = err.to_string();
+        assert!(text.contains("No tokens/providers left"));
+        assert!(text.contains("OpenAI: rate limited"));
+        assert!(text.contains("GitHub Copilot: not configured"));
+    });
 }
 
 /// Regression for issue #358: after switching to a direct OpenAI-compatible

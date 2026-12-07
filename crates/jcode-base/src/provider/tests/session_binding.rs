@@ -95,27 +95,29 @@ fn session_binding_reaches_prewarm_and_both_dispatch_modes_after_runtime_replace
 
 #[test]
 fn session_binding_fork_retains_identity_and_rebinding_is_local_to_router() {
-    let runtime = enter_test_runtime();
-    runtime.block_on(async {
-        let router = test_multi_provider_with_cursor();
-        *router.cursor.write().unwrap() = None;
-        *router.active.write().unwrap() = ActiveProvider::Copilot;
-        let recording = Arc::new(SessionRecordingProvider::default());
-        *router.copilot_api.write().unwrap() = Some(recording.clone());
-        router.set_session_id("original");
-        let fork = router.fork();
-        router.set_session_id("rebound-parent");
-        fork.prewarm(&[], "static").await;
-        router.prewarm(&[], "static").await;
-        fork.prewarm(&[], "static").await;
-        assert_eq!(
-            *recording.observed.lock().unwrap(),
-            vec![
-                ("prewarm", Some("original".into())),
-                ("prewarm", Some("rebound-parent".into())),
-                ("prewarm", Some("original".into())),
-            ]
-        );
+    with_clean_provider_test_env(|| {
+        let runtime = enter_test_runtime();
+        runtime.block_on(async {
+            let router = test_multi_provider_with_cursor();
+            *router.cursor.write().unwrap() = None;
+            *router.active.write().unwrap() = ActiveProvider::Copilot;
+            let recording = Arc::new(SessionRecordingProvider::default());
+            *router.copilot_api.write().unwrap() = Some(recording.clone());
+            router.set_session_id("original");
+            let fork = router.fork();
+            router.set_session_id("rebound-parent");
+            fork.prewarm(&[], "static").await;
+            router.prewarm(&[], "static").await;
+            fork.prewarm(&[], "static").await;
+            assert_eq!(
+                *recording.observed.lock().unwrap(),
+                vec![
+                    ("prewarm", Some("original".into())),
+                    ("prewarm", Some("rebound-parent".into())),
+                    ("prewarm", Some("original".into())),
+                ]
+            );
+        });
     });
 }
 
