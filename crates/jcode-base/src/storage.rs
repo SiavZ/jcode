@@ -32,6 +32,7 @@ pub fn test_env_lock() -> &'static Mutex<()> {
 
 #[cfg(any(test, feature = "test-support"))]
 pub fn lock_test_env() -> MutexGuard<'static, ()> {
+    jcode_storage::mark_test_process();
     test_env_lock()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

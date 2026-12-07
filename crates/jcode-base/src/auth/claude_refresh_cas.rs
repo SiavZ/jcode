@@ -5,7 +5,7 @@ pub(in crate::auth) fn capture_refresh_pin(
     pin: &jcode_provider_core::AccountPin,
     refresh_token: &str,
 ) -> Result<(String, AnthropicAccount)> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let label = crate::auth::account_pins::resolve_claude(pin)?;
     let expected = capture_refresh_account(&label, refresh_token)?
         .context("Saved Claude refresh record is unavailable")?;
@@ -85,8 +85,7 @@ pub(super) fn commit_external_refresh(
     refresh_token: &str,
     tokens: &crate::auth::oauth::OAuthTokens,
 ) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     anyhow::ensure!(
         !auth
@@ -135,8 +134,7 @@ pub(super) fn commit_refresh_account(
     expected: &AnthropicAccount,
     tokens: &crate::auth::oauth::OAuthTokens,
 ) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     let (label, previous_access) = apply_refresh_account(&mut auth, expected, tokens)?;
     save_auth_file(&auth)?;

@@ -174,7 +174,7 @@ pub(super) fn resolve(
     let key = source_key(source, &credentials)?;
     let original = credentials.clone();
     source.validate(&original)?;
-    let home = crate::storage::jcode_dir()?;
+    let (home, _home_pin) = crate::storage::pin_jcode_dir()?;
     let _account_lock = crate::auth::account_store::lock_store(&home, "auth.json")?;
     let auth = load_auth_file()?;
     let primary = |pin| -> Result<_> {

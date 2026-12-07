@@ -24,7 +24,18 @@ static STORE_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<StoreLock>>>> =
 /// removed, since replacing the inode would split the cross-process lock.
 pub(crate) struct StoreLockGuard {
     lock: Arc<StoreLock>,
+    _home_pin: Option<crate::storage::JcodeDirPin>,
     _not_send: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+/// Lock a store in the jcode home and pin that home for this thread until the
+/// guard drops, so the lock, read, saved-grant home check and write of one
+/// transaction all use the same directory.
+pub(crate) fn lock_home_store(store_name: &str) -> Result<StoreLockGuard> {
+    let (home, pin) = crate::storage::pin_jcode_dir()?;
+    let mut guard = lock_store(&home, store_name)?;
+    guard._home_pin = Some(pin);
+    Ok(guard)
 }
 
 impl Drop for StoreLockGuard {
@@ -83,6 +94,7 @@ pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard
     drop(owner);
     Ok(StoreLockGuard {
         lock,
+        _home_pin: None,
         _not_send: std::marker::PhantomData,
     })
 }

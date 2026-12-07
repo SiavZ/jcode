@@ -268,8 +268,7 @@ pub fn format_record_label(record: &ProviderRefreshRecord) -> String {
 }
 
 fn upsert(provider_id: &str, mut record: ProviderRefreshRecord) -> Result<()> {
-    let _lock =
-        super::account_store::lock_store(&crate::storage::jcode_dir()?, REFRESH_STATUS_FILE)?;
+    let _lock = super::account_store::lock_home_store(REFRESH_STATUS_FILE)?;
     let mut records = load_all();
     // Merge under the store lock so concurrent account refreshes cannot erase
     // each other's terminal rejections, even when their snapshots are stale.

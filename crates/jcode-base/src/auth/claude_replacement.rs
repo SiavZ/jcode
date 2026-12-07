@@ -7,8 +7,7 @@ pub fn replace_account_if_unchanged(
     expected_identity: Option<&str>,
     replacement: AnthropicAccount,
 ) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     replace_saved_login(&mut auth, label, expected_identity, replacement)?;
     save_auth_file(&auth)
@@ -74,8 +73,7 @@ pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
     {
         anyhow::bail!("That name is reserved for legacy account migration; choose a custom name");
     }
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     if new_label == old_label {
         if auth
@@ -121,8 +119,7 @@ pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
 
 /// Add or update an account. Returns the label used.
 pub fn upsert_account(mut account: AnthropicAccount) -> Result<String> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     account.record_id = auth
         .anthropic_accounts

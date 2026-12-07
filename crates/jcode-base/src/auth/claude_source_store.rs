@@ -43,7 +43,7 @@ fn validate(bindings: &Bindings) -> Result<()> {
 }
 
 pub(super) fn save(auth: &JcodeAuthFile, additions: &Bindings) -> Result<()> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let path = jcode_path()?;
     let current: Value = match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes)

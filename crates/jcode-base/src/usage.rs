@@ -352,8 +352,7 @@ async fn fetch_anthropic_usage_data_uncached(
             .all(|ratio| ratio.is_finite() && (0.0..0.99).contains(&ratio))
     {
         let recovered = (|| -> Result<()> {
-            let _lock =
-                auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+            let _lock = auth::account_store::lock_home_store("auth.json")?;
             for account in auth::claude::list_accounts()? {
                 if account.access == access_token {
                     recovery::record_available("claude", &account.label, probe_started);

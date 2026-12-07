@@ -25,8 +25,7 @@ async fn refresh_claude_source_with<F: std::future::Future<Output = Result<OAuth
             .await;
     }
     let (pin, label) = {
-        let _lock =
-            crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+        let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
         let account = claude_auth::list_accounts()?.into_iter().find(|account| {
             (!access.is_empty() && account.access == access)
                 || (!observed.is_empty() && account.refresh == observed)
@@ -57,8 +56,7 @@ pub(super) async fn refresh_claude_account_with<
     request: impl FnOnce(String) -> F,
 ) -> Result<OAuthTokens> {
     let pin = {
-        let _lock =
-            crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+        let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
         if claude_auth::list_accounts()?
             .iter()
             .any(|account| account.label == label)
@@ -257,10 +255,7 @@ async fn refresh_openai_source_at(
     timeout: Duration,
 ) -> Result<OAuthTokens> {
     let pin = {
-        let _lock = crate::auth::account_store::lock_store(
-            &crate::storage::jcode_dir()?,
-            "openai-auth.json",
-        )?;
+        let _lock = crate::auth::account_store::lock_home_store("openai-auth.json")?;
         crate::auth::codex::list_accounts()?
             .into_iter()
             .find(|account| {

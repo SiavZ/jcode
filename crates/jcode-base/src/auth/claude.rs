@@ -363,8 +363,7 @@ pub fn jcode_path() -> Result<PathBuf> {
 
 /// Read the jcode auth file, auto-migrating from legacy format if needed.
 pub fn load_auth_file() -> Result<JcodeAuthFile> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let path = jcode_path()?;
     if !path.exists() {
         crate::usage::update_anthropic_usage_credentials(std::iter::empty());
@@ -463,8 +462,7 @@ pub fn set_active_account(label: &str) -> Result<()> {
 
 /// Persist the stored default account without setting the runtime override.
 pub fn set_default_account(label: &str) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     crate::auth::account_store::set_active_account(
         label,
@@ -478,8 +476,7 @@ pub fn set_default_account(label: &str) -> Result<()> {
 
 /// Remove an account by label.
 pub fn remove_account(label: &str) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     let before = auth.anthropic_accounts.len();
     auth.anthropic_accounts.retain(|a| a.label != label);
@@ -509,8 +506,7 @@ pub fn remove_account(label: &str) -> Result<()> {
 
 /// Remove every stored Anthropic account in one write.
 pub fn clear_accounts() -> Result<usize> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     let removed = auth.anthropic_accounts.len();
     auth.anthropic_accounts.clear();
@@ -522,8 +518,7 @@ pub fn clear_accounts() -> Result<usize> {
 
 /// Update tokens for a specific account (called after token refresh).
 pub fn update_account_tokens(label: &str, access: &str, refresh: &str, expires: i64) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     if let Some(account) = auth
         .anthropic_accounts
@@ -565,8 +560,7 @@ pub fn update_account_profile_metadata(
     email: Option<String>,
     subscription_type: Option<String>,
 ) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
     if let Some(account) = auth
         .anthropic_accounts
@@ -1056,8 +1050,7 @@ pub fn import_native_credentials_into_account_from(creds: ClaudeCredentials) -> 
     // Never use the current login target: native reuse must not overwrite an
     // unrelated active account. Match an existing snapshot or allocate a label
     // from the latest store, skipping holes and arbitrary user labels.
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let source = if native_source_allowed()
         && load_claude_code_env_credentials().is_some_and(|native| {
             native.access_token == creds.access_token && native.refresh_token == creds.refresh_token
