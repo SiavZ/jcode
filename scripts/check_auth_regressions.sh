@@ -12,6 +12,7 @@
 #   JCODE_SKIP_AUTH_GATE=1        skip the gate (loud warning; emergencies only)
 #   JCODE_AUTH_GATE_CARGO         cargo command (default: scripts/dev_cargo.sh)
 #   JCODE_AUTH_GATE_CARGO_ARGS    extra test args (default: --profile selfdev)
+#   JCODE_HOME                    test home (default: a fresh temp dir, never ~/.jcode)
 set -uo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -55,6 +56,34 @@ checks=(
 
 log_dir=$(mktemp -d "${TMPDIR:-/tmp}/jcode-auth-gate.XXXXXX")
 failed=()
+
+# Tests restore JCODE_HOME to the value they started with. Unset, that restore
+# point is the user's live ~/.jcode, so give the whole run a throwaway home.
+if [[ -z "${JCODE_HOME:-}" ]]; then
+  export JCODE_HOME="$log_dir/jcode-home"
+  mkdir -m 700 "$JCODE_HOME"
+fi
+
+# Fingerprint the real auth stores so a test that writes them fails the gate.
+real_auth_files=()
+[[ -n "${HOME:-}" ]] && real_auth_files=("$HOME/.jcode/auth.json" "$HOME/.jcode/openai-auth.json")
+auth_fingerprint() {
+  local file sum mtime
+  for file in ${real_auth_files[@]+"${real_auth_files[@]}"}; do
+    if [[ ! -e "$file" ]]; then
+      printf '%s absent\n' "$file"
+      continue
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+      sum=$(sha256sum <"$file")
+    else
+      sum=$(shasum -a 256 <"$file")
+    fi
+    mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file")
+    printf '%s %s %s\n' "$file" "${sum%% *}" "$mtime"
+  done
+}
+auth_before=$(auth_fingerprint)
 for check in "${checks[@]}"; do
   IFS='|' read -r pkg filter targets <<<"$check"
   targets=${targets:---lib}
@@ -86,6 +115,14 @@ for check in "${checks[@]}"; do
     tail -25 "$log" | sed 's/^/    /'
   fi
 done
+
+auth_after=$(auth_fingerprint)
+if [[ "$auth_before" != "$auth_after" ]]; then
+  failed+=("real ~/.jcode auth untouched")
+  printf '\nauth-gate: FAIL  a test wrote to your real ~/.jcode auth\n'
+  diff <(printf '%s\n' "$auth_before") <(printf '%s\n' "$auth_after") | sed 's/^/    /'
+  printf '    (a running jcode daemon refreshing tokens also changes these; rerun to confirm)\n'
+fi
 
 if (( ${#failed[@]} )); then
   printf '\nauth-gate: %d check(s) failed; the current build was NOT replaced.\n' "${#failed[@]}"

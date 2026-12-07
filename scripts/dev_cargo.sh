@@ -1135,6 +1135,16 @@ done < <(build_cargo_argv "$@")
 
 start_rust_action_log
 
+# Tests restore JCODE_HOME to whatever they found. Without this, "unset" makes
+# every restore point at the user's live ~/.jcode auth. Set after the action
+# log so its path still follows the caller's home.
+if [[ "${cargo_argv[0]:-}" == "test" && -z "${JCODE_HOME:-}" ]]; then
+  JCODE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/jcode-test-home.XXXXXX")
+  export JCODE_HOME
+  dev_cargo_test_home=$JCODE_HOME
+  trap 'rust_action_exit=$?; rm -rf "$dev_cargo_test_home"; record_rust_action_log "$rust_action_exit"; exit "$rust_action_exit"' EXIT
+fi
+
 # Self-dev builds compile the whole jcode binary, which saturates every core
 # for minutes and drains a laptop battery. When `cargo` is the justrust proxy
 # and the caller has not picked a route, force them onto hosted build
