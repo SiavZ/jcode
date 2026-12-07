@@ -1,4 +1,4 @@
-//! Destructive-command gate integration (#604).
+//! Purpose: Destructive-command gate integration (#604).
 //!
 //! The unit-level policy is covered in jcode-command-risk. These tests pin the
 //! wiring: that the gate actually sits in the bash tool's execute path, that it
