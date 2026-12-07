@@ -75,6 +75,9 @@ fn pinned_config_and_app_reset_lock_order_does_not_deadlock() {
     );
     // libtest names omit the crate prefix from module_path!().
     let name = name.split_once("::").unwrap().1;
+    // The child inherits the environment at spawn; hold the env lock so it
+    // never copies another test's temporary provider or home variables.
+    let env = crate::storage::lock_test_env();
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env(CHILD, "1")
@@ -82,6 +85,7 @@ fn pinned_config_and_app_reset_lock_order_does_not_deadlock() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("spawn isolated lock-order regression");
+    drop(env);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(status) = child.try_wait().expect("poll regression child") {

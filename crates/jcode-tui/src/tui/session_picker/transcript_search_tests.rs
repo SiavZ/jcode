@@ -203,7 +203,12 @@ fn warm_hint_cannot_publish_stale_content_after_file_change() {
     std::fs::write(&path, r#"{"text":"oldneedle"}"#).unwrap();
     text_cache::segments(&path, &cancel).unwrap();
     std::fs::write(&path, r#"{"text":"replacement words"}"#).unwrap();
-    assert!(text_cache::is_cached_hint(&path));
+    // The hint only try-locks the cache, so a concurrent test's cache access
+    // reads as "not cached"; only the resident entry can make it true.
+    assert!((0..1000).any(|_| text_cache::is_cached_hint(&path) || {
+        std::thread::yield_now();
+        false
+    }));
     assert_eq!(
         cached_paths_scan(
             std::slice::from_ref(&path),

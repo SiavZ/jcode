@@ -103,6 +103,9 @@ fn tool_fixture() -> Vec<DisplayMessage> {
 #[test]
 fn viewport_preview_matches_old_algorithm_at_boundaries() {
     use crate::config::DiffDisplayMode::*;
+    // Compares styled lines from separate renders; a palette test recoloring
+    // in between changed only the colors. Palette writers hold the env lock.
+    let _env = crate::storage::lock_test_env();
     let fixtures = [
         vec![],
         vec![message("user", "".into())],
