@@ -34,6 +34,9 @@ fn resumes_at_the_reset_plus_jitter_and_counts_attempts() {
         panic!("expected a resume, got {decision:?}");
     };
     assert!(plan.delay >= Duration::from_secs(1205) && plan.delay <= Duration::from_secs(1207));
+    // The wall-clock countdown leaves delay a few ms under 1207 s; rounding
+    // down would tell the client to retry before the server resumes.
+    assert_eq!(plan.delay_secs(), 1207);
     assert_eq!(plan.attempt, 1);
     assert!(
         plan.status_detail()

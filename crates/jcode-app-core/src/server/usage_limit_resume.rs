@@ -94,9 +94,12 @@ pub(super) struct UsageLimitResumePlan {
 }
 
 impl UsageLimitResumePlan {
-    /// Whole seconds until the resume, for `retry_after_secs`.
+    /// Whole seconds until the resume, rounded up like
+    /// `UsageLimitHint::reset_in_secs`, so a client never retries before the
+    /// server resumes. The reset countdown is wall-clock, so `delay` is
+    /// usually a few ms short of whole seconds.
     pub fn delay_secs(&self) -> u64 {
-        self.delay.as_secs().max(1)
+        (self.delay.as_secs() + u64::from(self.delay.subsec_nanos() > 0)).max(1)
     }
 
     pub fn max_resumes(&self) -> u32 {
