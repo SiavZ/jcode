@@ -326,11 +326,18 @@ pub fn config() -> &'static Config {
     let now = Instant::now();
     // A snapshot of another home is never served within the throttle: tests pin
     // per-thread homes, so one thread's reload must not answer another's call.
-    let path = Config::path();
+    // Only a pinned thread or a test can switch homes, so the hot production
+    // path skips resolving the home.
+    let path = (crate::storage::jcode_dir_is_pinned() || crate::storage::is_test_process())
+        .then(Config::path);
+    let same_home = |cache: &ConfigCache| {
+        path.as_ref()
+            .is_none_or(|path| cache.fingerprint.path == *path)
+    };
     if let Ok(cache) = CONFIG_CACHE.read()
         && !cache.force_reload
         && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
-        && cache.fingerprint.path == path
+        && same_home(&cache)
     {
         return cache.config;
     }
@@ -345,7 +352,7 @@ pub fn config() -> &'static Config {
         let now = Instant::now();
         if !cache.force_reload
             && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
-            && cache.fingerprint.path == path
+            && same_home(&cache)
         {
             return cache.config;
         }
