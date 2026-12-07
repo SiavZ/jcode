@@ -11,7 +11,7 @@
     [".github/scripts/run_with_timeout.py", "code", "python", "github-actions", "phase00-ci", "00", "phase00-ci", 66, "pending", "missing"],
     [".github/scripts/verify_windows_install.ps1", "code", "powershell", "github-actions", "phase00-ci", "00", "phase00-ci", 146, "pending", "missing"],
     [".github/workflows/architecture.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 88, "reviewed", "verified"],
-    [".github/workflows/ci.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 941, "reviewed", "verified"],
+    [".github/workflows/ci.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 950, "reviewed", "verified"],
     [".github/workflows/cloud-acceptance.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 136, "not-required", "not-applicable"],
     [".github/workflows/discord-release.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 59, "not-required", "not-applicable"],
     [".github/workflows/freebsd-smoke.yml", "config", "yml", "github-actions", "phase00-ci", "00", "phase00-ci", 97, "not-required", "not-applicable"],

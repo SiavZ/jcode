@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Purpose: refuse to deploy a build that breaks Claude Code auth, account failover or ACP session open.
 # Auth/session regression gate. Every deploy path runs this before it repoints
 # ~/.jcode/builds/current or shared-server, so a build that breaks Claude Code
 # account routing, failover, or ACP session open never becomes the running
