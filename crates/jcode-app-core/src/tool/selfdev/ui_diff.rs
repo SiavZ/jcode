@@ -38,13 +38,8 @@ fn scratch_ui_dir() -> PathBuf {
     {
         return PathBuf::from(scratch).join("selfdev-ui");
     }
-    if let Ok(home) = std::env::var("HOME")
-        && !home.trim().is_empty()
-    {
-        return PathBuf::from(home)
-            .join(".jcode")
-            .join("scratch")
-            .join("selfdev-ui");
+    if let Ok(dir) = crate::storage::user_jcode_dir() {
+        return dir.join("scratch").join("selfdev-ui");
     }
     std::env::temp_dir().join("jcode-selfdev-ui")
 }

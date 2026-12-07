@@ -326,9 +326,8 @@ impl CopilotApiProvider {
     }
 
     fn get_or_create_machine_id() -> String {
-        let machine_id_path = dirs::home_dir()
-            .unwrap_or_default()
-            .join(".jcode")
+        let machine_id_path = jcode_base::storage::user_jcode_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from(".jcode"))
             .join("machine_id");
         if let Ok(id) = std::fs::read_to_string(&machine_id_path) {
             let id = id.trim().to_string();

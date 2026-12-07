@@ -366,7 +366,7 @@ fn global_menubar_dir() -> Option<std::path::PathBuf> {
 #[cfg(target_os = "macos")]
 fn running_in_menubar_sandbox() -> bool {
     is_menubar_sandbox(
-        env_truthy("JCODE_TEST_SESSION"),
+        env_truthy("JCODE_TEST_SESSION") || crate::storage::is_test_process(),
         env_truthy("JCODE_TEMP_SERVER"),
         std::env::var_os("JCODE_HOME").as_deref(),
         std::env::var_os("HOME").as_deref(),

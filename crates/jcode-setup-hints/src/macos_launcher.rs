@@ -69,12 +69,13 @@ fn user_applications_dir() -> Result<PathBuf> {
 /// by Spotlight and Launchpad, yet LaunchServices can still open the bundle by
 /// path. It sits beside the durable inbox the broker drains.
 pub(super) fn macos_notification_broker_dir() -> Result<PathBuf> {
-    let home = dirs::home_dir().context("Could not find home directory")?;
-    Ok(macos_notification_broker_dir_in(&home))
+    Ok(macos_notification_broker_dir_in(
+        &jcode_storage::user_jcode_dir()?,
+    ))
 }
 
-fn macos_notification_broker_dir_in(home: &Path) -> PathBuf {
-    home.join(".jcode")
+fn macos_notification_broker_dir_in(jcode_dir: &Path) -> PathBuf {
+    jcode_dir
         .join("notifications")
         .join("macos")
         .join(MACOS_NOTIFICATION_APP_NAME)

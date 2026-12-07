@@ -85,7 +85,7 @@ fn missing_applications_directory_has_no_legacy_bundles() {
 #[test]
 fn broker_lives_in_a_hidden_directory_outside_applications() {
     let home = Path::new("/Users/test");
-    let dir = macos_notification_broker_dir_in(home);
+    let dir = macos_notification_broker_dir_in(&home.join(".jcode"));
     assert_eq!(
         dir,
         Path::new("/Users/test/.jcode/notifications/macos/Jcode Notifications.app")

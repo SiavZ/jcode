@@ -1704,6 +1704,8 @@ fn contains_scrollbar_glyph(text: &str) -> bool {
 #[test]
 fn test_preview_is_left_aligned_independently_of_chat_markdown_context() {
     let _env_lock = crate::storage::lock_test_env();
+    // The preview header shows the unseen changelog, which other tests override.
+    let _render_lock = crate::tui::ui::render_state_test_lock();
     for width in [60, 100] {
         let mut reference = None;
         for centered in [false, true] {

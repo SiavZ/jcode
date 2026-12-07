@@ -373,9 +373,7 @@ pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
 
 /// Resolve the user's normal jcode home before a private instance overrides it.
 pub fn user_jcode_home() -> PathBuf {
-    std::env::var_os("JCODE_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home_dir().join(".jcode"))
+    jcode_storage::jcode_dir().unwrap_or_else(|_| home_dir().join(".jcode"))
 }
 
 #[path = "launch_credential_links.rs"]

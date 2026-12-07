@@ -29,14 +29,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn sessions_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("JCODE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .or_else(|| std::env::var_os("USERPROFILE"))
-                .map(|home| PathBuf::from(home).join(".jcode"))
-        })?;
-    Some(home.join("sessions"))
+    Some(jcode_storage::jcode_dir().ok()?.join("sessions"))
 }
 
 /// Persist a successful mutation immediately, before tool output truncation or

@@ -2846,10 +2846,7 @@ impl BridgeState {
         {
             return None;
         }
-        let home = match std::env::var_os("JCODE_HOME") {
-            Some(home) => std::path::PathBuf::from(home),
-            None => std::path::Path::new(&std::env::var_os("HOME")?).join(".jcode"),
-        };
+        let home = Self::jcode_home()?;
         Some(home.join("sessions").join(format!("{session_id}.json")))
     }
 
@@ -2971,11 +2968,7 @@ impl BridgeState {
     }
 
     fn jcode_home() -> Option<std::path::PathBuf> {
-        std::env::var_os("JCODE_HOME")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".jcode"))
-            })
+        jcode_storage::jcode_dir().ok()
     }
 
     fn recent_session_index_path() -> Option<std::path::PathBuf> {

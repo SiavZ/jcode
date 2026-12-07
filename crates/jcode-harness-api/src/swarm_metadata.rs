@@ -38,14 +38,9 @@ pub fn enrich_sessions_from_local_swarm_state(sessions: &mut [SessionInfo]) {
     let dir = if let Ok(runtime) = std::env::var("JCODE_RUNTIME_DIR") {
         std::path::PathBuf::from(runtime).join("durable-state")
     } else {
-        let home = std::env::var_os("JCODE_HOME")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .or_else(|| std::env::var_os("USERPROFILE"))
-                    .map(|home| std::path::PathBuf::from(home).join(".jcode"))
-            });
-        let Some(home) = home else { return };
+        let Ok(home) = jcode_storage::jcode_dir() else {
+            return;
+        };
         home.join("state")
     };
     enrich_sessions_from_swarm_state(sessions, dir.join("swarm"));
