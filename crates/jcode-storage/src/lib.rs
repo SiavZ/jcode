@@ -203,15 +203,19 @@ fn push_pin(dir: PathBuf, replaces_home: bool) -> JcodeDirPin {
 
 /// Whether a [`JcodeDirPin`] is live on this thread.
 pub fn jcode_dir_is_pinned() -> bool {
-    PINNED_JCODE_DIRS
-        .try_with(|pins| !pins.borrow().is_empty())
-        .unwrap_or(false)
+    // The pin stack is gone only while the thread exits; nothing is pinned then.
+    matches!(
+        PINNED_JCODE_DIRS.try_with(|pins| !pins.borrow().is_empty()),
+        Ok(true)
+    )
 }
 
 impl Drop for JcodeDirPin {
     fn drop(&mut self) {
         // Fails only in thread teardown, when the slot and its pin are already gone.
-        let _ = PINNED_JCODE_DIRS.try_with(|pins| pins.borrow_mut().retain(|pin| pin.0 != self.id));
+        match PINNED_JCODE_DIRS.try_with(|pins| pins.borrow_mut().retain(|pin| pin.0 != self.id)) {
+            Ok(()) | Err(std::thread::AccessError { .. }) => {}
+        }
     }
 }
 
