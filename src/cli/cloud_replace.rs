@@ -330,6 +330,8 @@ mod tests {
 
     #[test]
     fn replacement_rejects_protected_and_linked_paths() {
+        // validate_destination reads JCODE_HOME and HOME again; hold them still.
+        let _lock = crate::storage::lock_test_env();
         assert!(validate_destination(Path::new("/")).is_err());
         assert!(validate_destination(Path::new("relative/repo")).is_err());
         assert!(validate_destination(Path::new("/tmp/../repo")).is_err());
