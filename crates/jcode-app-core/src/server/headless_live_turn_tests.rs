@@ -64,7 +64,41 @@ type Fixture = (
     SessionAgents,
     Arc<RwLock<HashMap<String, SwarmMember>>>,
     Option<mpsc::UnboundedReceiver<ServerEvent>>,
+    TestHome,
 );
+
+/// A private `JCODE_HOME` held under the env lock for the whole test. The
+/// turns these tests run persist session state; resolved from a shared
+/// `JCODE_HOME` that another test points at its temp dir and then deletes,
+/// a turn fails with "No such file or directory".
+struct TestHome {
+    previous: Option<std::ffi::OsString>,
+    _dir: tempfile::TempDir,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl TestHome {
+    fn new() -> Self {
+        let lock = crate::storage::lock_test_env();
+        let dir = tempfile::tempdir().expect("temp JCODE_HOME");
+        let previous = std::env::var_os("JCODE_HOME");
+        crate::env::set_var("JCODE_HOME", dir.path());
+        Self {
+            previous,
+            _dir: dir,
+            _lock: lock,
+        }
+    }
+}
+
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => crate::env::set_var("JCODE_HOME", value),
+            None => crate::env::remove_var("JCODE_HOME"),
+        }
+    }
+}
 
 async fn fixture(headless: bool, status: &str, attached: bool) -> Fixture {
     fixture_with(Arc::new(UnusedProvider), headless, status, attached).await
@@ -76,6 +110,7 @@ async fn fixture_with(
     status: &str,
     attached: bool,
 ) -> Fixture {
+    let home = TestHome::new();
     let registry = Registry::new(provider.clone()).await;
     let agent = Arc::new(Mutex::new(Agent::new(provider, registry)));
     let id = agent.lock().await.session_id().to_string();
@@ -115,12 +150,13 @@ async fn fixture_with(
         )),
         Arc::new(RwLock::new(HashMap::from([(id, member)]))),
         receiver,
+        home,
     )
 }
 
 #[tokio::test]
 async fn restored_headless_worker_without_client_can_be_reserved_once() {
-    let (id, sessions, members, _) = fixture(true, "ready", false).await;
+    let (id, sessions, members, _, _home) = fixture(true, "ready", false).await;
     let first = idle_live_agent(&id, &sessions, &members).await;
     assert!(first.is_some(), "restored Agent is a live headless runtime");
     assert!(idle_live_agent(&id, &sessions, &members).await.is_none());
@@ -130,7 +166,7 @@ async fn restored_headless_worker_without_client_can_be_reserved_once() {
 
 #[tokio::test]
 async fn detached_client_and_missing_headless_agent_are_not_live() {
-    let (id, sessions, members, _) = fixture(false, "ready", false).await;
+    let (id, sessions, members, _, _home) = fixture(false, "ready", false).await;
     assert!(idle_live_agent(&id, &sessions, &members).await.is_none());
     let (stale_tx, stale_rx) = mpsc::unbounded_channel();
     drop(stale_rx);
@@ -153,7 +189,7 @@ async fn detached_client_and_missing_headless_agent_are_not_live() {
 #[tokio::test]
 async fn automatic_wakes_preserve_terminal_and_suspended_workers() {
     for status in ["stopped", "completed", "done", "suspended", "paused"] {
-        let (id, sessions, members, _receiver) = fixture(true, status, true).await;
+        let (id, sessions, members, _receiver, _home) = fixture(true, status, true).await;
         assert!(
             idle_live_agent(&id, &sessions, &members).await.is_none(),
             "must not wake {status}"
@@ -163,7 +199,7 @@ async fn automatic_wakes_preserve_terminal_and_suspended_workers() {
 
 #[tokio::test]
 async fn usage_limit_wait_owns_continuation_even_when_agent_is_unlocked() {
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let ticket = crate::server::usage_limit_resume::register_pending_resume(&id);
     assert!(idle_live_agent(&id, &sessions, &members).await.is_none());
     assert!(crate::server::usage_limit_resume::has_pending_resume(&id));
@@ -210,7 +246,7 @@ async fn add_unanswered_user(id: &str, sessions: &SessionAgents) {
 #[tokio::test]
 async fn resume_all_does_not_revive_stopped_completed_or_suspended_work() {
     for status in ["stopped", "completed", "done", "suspended", "paused"] {
-        let (id, sessions, members, _receiver) = fixture(true, status, true).await;
+        let (id, sessions, members, _receiver, _home) = fixture(true, status, true).await;
         add_unanswered_user(&id, &sessions).await;
         assert_eq!(
             resume_all_count(&sessions, &members).await,
@@ -222,7 +258,7 @@ async fn resume_all_does_not_revive_stopped_completed_or_suspended_work() {
 
 #[tokio::test]
 async fn resume_all_does_not_bypass_pending_usage_limit_reset() {
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     add_unanswered_user(&id, &sessions).await;
     let _ticket = crate::server::usage_limit_resume::register_pending_resume(&id);
     assert_eq!(resume_all_count(&sessions, &members).await, 0);
@@ -231,7 +267,7 @@ async fn resume_all_does_not_bypass_pending_usage_limit_reset() {
 
 #[tokio::test]
 async fn resume_all_continues_restored_headless_worker_without_attachment() {
-    let (id, sessions, members, _) = fixture(true, "failed", false).await;
+    let (id, sessions, members, _, _home) = fixture(true, "failed", false).await;
     add_unanswered_user(&id, &sessions).await;
     assert_eq!(resume_all_count(&sessions, &members).await, 1);
     assert_eq!(resume_all_count(&sessions, &members).await, 0);
@@ -250,7 +286,7 @@ async fn resume_all_continues_restored_headless_worker_without_attachment() {
 
 #[tokio::test]
 async fn resume_all_does_not_continue_empty_restored_worker() {
-    let (_id, sessions, members, _) = fixture(true, "ready", false).await;
+    let (_id, sessions, members, _, _home) = fixture(true, "ready", false).await;
     assert_eq!(resume_all_count(&sessions, &members).await, 0);
 }
 
@@ -263,7 +299,7 @@ async fn peer_message_queued_as_a_turn_ends_resumes_with_reply_routing() {
         (false, "Do nothing yet. No reply needed."),
         (true, "Do nothing yet. No reply needed."),
     ] {
-        let (id, sessions, members, mut receiver) = fixture(true, "ready", true).await;
+        let (id, sessions, members, mut receiver, _home) = fixture(true, "ready", true).await;
         let agent = sessions.read().await.get(&id).unwrap().clone();
         let queue = agent.lock().await.soft_interrupt_queue();
         let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
@@ -355,7 +391,7 @@ async fn peer_message_queued_as_a_turn_ends_resumes_with_reply_routing() {
 /// A Claude Code wake for a session now on another provider starts no turn.
 #[tokio::test]
 async fn provider_wake_skips_a_session_on_another_provider() {
-    let (id, sessions, members, mut receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, mut receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let before = agent.lock().await.messages().len();
@@ -389,7 +425,7 @@ async fn provider_wake_skips_a_session_on_another_provider() {
 /// switch between the first check and the reservation still starts no turn.
 #[tokio::test]
 async fn refused_agent_under_the_reserving_lock_starts_no_turn() {
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let (swarm_tx, _) = broadcast::channel(16);
     let swarm = LiveTurnSwarmContext::new(
         &members,
@@ -409,7 +445,7 @@ async fn refused_agent_under_the_reserving_lock_starts_no_turn() {
 #[tokio::test]
 async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     for (content, source) in [
@@ -465,7 +501,7 @@ async fn completion_queued_as_a_turn_ends_starts_the_follow_up_turn() {
 #[tokio::test]
 async fn stranded_stale_wake_starts_no_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let before = agent.lock().await.messages().len();
@@ -500,7 +536,7 @@ async fn stranded_stale_wake_starts_no_turn() {
 #[tokio::test]
 async fn stranded_completion_starts_after_the_client_releases_the_finished_turn() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     queue.lock().unwrap().push(SoftInterruptMessage {
@@ -558,7 +594,7 @@ async fn stranded_completion_starts_after_the_client_releases_the_finished_turn(
 #[tokio::test]
 async fn stranded_wake_starts_after_a_client_queued_it_under_the_mutex() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let released = {
@@ -597,7 +633,7 @@ async fn stranded_wake_starts_after_a_client_queued_it_under_the_mutex() {
 /// setting) holds the agent mutex is delivered once that request ends.
 #[tokio::test]
 async fn message_queued_behind_a_settings_lock_is_delivered() {
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
@@ -636,7 +672,7 @@ async fn message_queued_behind_a_settings_lock_is_delivered() {
 #[tokio::test]
 async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     // The finishing turn: past its final drain, still holding its lease.
@@ -684,7 +720,7 @@ async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
 #[tokio::test]
 async fn waiting_runner_does_not_take_the_gate_from_a_client() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let lease = agent.lock().await.claim_server_turn().unwrap();
@@ -729,7 +765,7 @@ async fn waiting_runner_does_not_take_the_gate_from_a_client() {
 #[tokio::test]
 async fn message_queued_during_a_mutation_is_delivered_after_it() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let mutation = agent.lock().await.claim_runtime_mutation().unwrap();
@@ -772,7 +808,7 @@ async fn message_queued_during_a_mutation_is_delivered_after_it() {
 #[tokio::test]
 async fn queued_message_waits_while_a_prompt_replaces_a_retry() {
     use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let ticket = super::super::usage_limit_resume::register_pending_resume(&id);
@@ -810,7 +846,7 @@ async fn queued_message_waits_while_a_prompt_replaces_a_retry() {
 /// completion, which stays queued.
 #[tokio::test]
 async fn completion_retry_leaves_the_active_turn_its_terminal_event() {
-    let (id, sessions, members, _receiver) = fixture(true, "ready", true).await;
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
     let agent = sessions.read().await.get(&id).unwrap().clone();
     let queue = agent.lock().await.soft_interrupt_queue();
     let lease = agent.lock().await.claim_server_turn().unwrap();
@@ -859,7 +895,7 @@ async fn completion_retry_leaves_the_active_turn_its_terminal_event() {
 #[tokio::test]
 async fn server_started_turn_runs_as_the_lane_that_drove_the_session() {
     let probe = LaneProbe::default();
-    let (id, sessions, members, _receiver) =
+    let (id, sessions, members, _receiver, _home) =
         fixture_with(Arc::new(probe.clone()), false, "ready", true).await;
     let pane = |session_id: &str| crate::server::ClientConnectionInfo {
         client_id: "pane".into(),
