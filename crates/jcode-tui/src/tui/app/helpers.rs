@@ -410,38 +410,38 @@ pub(super) fn format_tokens(tokens: u64) -> String {
     }
 }
 
-/// Test-only clipboard sink.
-///
-/// A headless CI runner has no Wayland socket, no X11 display, and a
-/// non-terminal stdout, so every real clipboard path correctly fails and
-/// `copy_to_clipboard` returns false. Tests that only care about shortcut
-/// wiring (does Alt+S reach the copy handler with the right text?) then fail
-/// for an environment reason rather than a code reason. Capturing into this
-/// sink lets those tests assert the wiring *and* the copied text without
-/// depending on a desktop session (refs #596).
 #[cfg(test)]
-static TEST_CLIPBOARD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Test-only clipboard sink.
+    ///
+    /// A headless CI runner has no Wayland socket, no X11 display, and a
+    /// non-terminal stdout, so every real clipboard path correctly fails and
+    /// `copy_to_clipboard` returns false. Tests that only care about shortcut
+    /// wiring (does Alt+S reach the copy handler with the right text?) then fail
+    /// for an environment reason rather than a code reason. Capturing into this
+    /// sink lets those tests assert the wiring *and* the copied text without
+    /// depending on a desktop session (refs #596).
+    /// Per thread: libtest runs each test on its own thread, and a shared sink let
+    /// one test's guard drop clear another test's captured copy.
+    static TEST_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 /// Test-only: route clipboard writes into an in-process sink instead of the OS.
 #[cfg(test)]
 pub(crate) fn capture_clipboard_for_tests() {
-    if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-        *sink = Some(String::new());
-    }
+    TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = Some(String::new()));
 }
 
 /// Test-only: the last text written while capture was enabled.
 #[cfg(test)]
 pub(crate) fn captured_clipboard_for_tests() -> Option<String> {
-    TEST_CLIPBOARD.lock().ok().and_then(|sink| sink.clone())
+    TEST_CLIPBOARD.with(|sink| sink.borrow().clone())
 }
 
 /// Test-only: stop capturing and drop any captured text.
 #[cfg(test)]
 pub(crate) fn stop_capturing_clipboard_for_tests() {
-    if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-        *sink = None;
-    }
+    TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = None);
 }
 
 /// True when this process is running inside an SSH session, i.e. the user's
@@ -674,15 +674,7 @@ pub(crate) fn copy_to_clipboard(text: &str) -> bool {
     // not carry an unreachable tail after this block's `return`.
     #[cfg(test)]
     {
-        if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-            match sink.as_mut() {
-                Some(captured) => {
-                    captured.clear();
-                    captured.push_str(text);
-                }
-                None => *sink = Some(text.to_string()),
-            }
-        }
+        TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = Some(text.to_string()));
         true
     }
 
