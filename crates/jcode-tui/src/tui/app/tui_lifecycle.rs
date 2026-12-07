@@ -1471,6 +1471,8 @@ impl App {
         // output (perf badge in the header, animation gating), which makes
         // frame-snapshot tests flake under parallel cargo builds.
         crate::perf::pin_full_profile_for_tests();
+        #[cfg(test)]
+        super::tests::pin_test_thread_home();
         let mut app = Self::new(provider, registry);
         app.runtime_mode = AppRuntimeMode::TestHarness;
         app.is_remote = false;

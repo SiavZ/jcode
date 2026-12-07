@@ -957,6 +957,8 @@ fn lane_row_shows_agent_emoji_and_activity() {
 
 #[test]
 fn collapsed_overflow_prioritizes_live_lanes_without_reordering_full_plan() {
+    // The band reads `display.pin_todos`; keep other tests' homes out of it.
+    crate::tui::app::tests::pin_test_thread_home();
     let todos = [
         laned("Prepare", "completed", 1, "prep"),
         laned("Audit", "in_progress", 1, "audit"),

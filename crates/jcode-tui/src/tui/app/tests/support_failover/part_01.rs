@@ -414,6 +414,29 @@ fn shared_test_jcode_home() -> &'static std::path::Path {
     })
 }
 
+/// Give this test thread a fresh jcode home of its own unless the test already
+/// pinned one or holds the env lock and so owns `JCODE_HOME`. Tests without
+/// the env lock run while others swap `JCODE_HOME`: following the variable put
+/// a session's rewind checkpoint in another test's temp home, deleted before
+/// the bind read it, and a home shared by all fixtures leaked one test's saved
+/// accounts into another's header. `App::new_for_test_harness` calls this.
+/// libtest runs each test on its own thread, so the home lasts one test.
+pub(crate) fn pin_test_thread_home() {
+    thread_local! {
+        static HOME: std::cell::RefCell<Option<(crate::storage::JcodeDirPin, tempfile::TempDir)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    if crate::storage::jcode_dir_is_pinned() || crate::storage::test_env_locked_by_current_thread()
+    {
+        return;
+    }
+    let temp = tempfile::tempdir().expect("test thread home");
+    // Stores refuse symlinked paths (macOS /var -> /private/var).
+    let path = temp.path().canonicalize().expect("canonical test thread home");
+    let pin = crate::storage::pin_jcode_dir_to(path);
+    HOME.with(|home| *home.borrow_mut() = Some((pin, temp)));
+}
+
 fn ensure_test_jcode_home_if_unset() {
     if std::env::var_os("JCODE_HOME").is_some() {
         return;
