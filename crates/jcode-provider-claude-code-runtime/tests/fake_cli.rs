@@ -759,6 +759,41 @@ async fn wake_from_a_stopped_child_reports_the_loss() {
     provider.shutdown().await;
 }
 
+/// A launch option changes while Claude Code runs its own follow-up. The
+/// adopting turn keeps the child that holds it; the next turn restarts.
+#[tokio::test]
+async fn follow_up_keeps_its_child_when_the_launch_shape_changed() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-shape", "selfturn").await;
+    provider.set_reasoning_effort("high").unwrap();
+    let messages = [
+        Message::user("selfturn"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let shown = text(&events);
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(shown.starts_with("continued"), "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "the follow-up's child is kept");
+    let next = [
+        Message::user("selfturn"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::assistant_text(&shown),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &next, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert_eq!(
+        fake.launches().len(),
+        2,
+        "the changed effort applies next turn"
+    );
+    provider.shutdown().await;
+}
+
 /// A wake drained beside a real follow-up is stripped from the prompt; the
 /// prompt's turn shows the held output.
 #[tokio::test]

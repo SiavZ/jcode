@@ -246,6 +246,11 @@ impl ChildHandle {
         present
     }
 
+    /// Whether it holds a turn Claude Code started on its own, unshown.
+    pub fn holds_self_turn(&self) -> bool {
+        lock(&self.self_turns).holds()
+    }
+
     /// Ask the jcode session for a turn that adopts a self-started one.
     fn wake_session(&self) -> bool {
         let Some(session_id) = lock(&self.launch.jcode_session).clone() else {

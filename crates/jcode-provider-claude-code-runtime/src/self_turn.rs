@@ -125,10 +125,15 @@ impl SelfTurns {
         self.partials_off && self.active && is(line, "stream_event")
     }
 
+    /// Whether a self-started turn is held or still running.
+    pub fn holds(&self) -> bool {
+        self.active || !self.lines.is_empty()
+    }
+
     /// A jcode turn attaches: hand it the held lines. The bool says whether a
     /// self-started turn is held or still running.
     pub fn take_for_attach(&mut self) -> (Vec<Value>, bool) {
-        let present = self.active || !self.lines.is_empty();
+        let present = self.holds();
         self.wake_pending = false;
         self.abandoned = false;
         let mut lines = std::mem::take(&mut self.lines);

@@ -531,25 +531,62 @@ impl ClaudeCodeProvider {
             // A token the live child has not received yet needs a restart.
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
-            let same_shape = launch.spec.expose_mcp == expose_mcp
-                && serves_permission_mode(&launch.spec.permission_mode, permission_mode)
-                && launch.spec.host_file_tools == host_file_tools
-                && launch.spec.effort == effort
-                && launch.cwd == cwd
-                && launch.append_system_prompt == append_system_prompt
-                && launch.spec.session_context == session_context;
-            let mut reusable = child.is_alive() && same_home && same_token && same_shape;
+            let serves_mode = serves_permission_mode(&launch.spec.permission_mode, permission_mode);
+            let checks = [
+                ("alive", child.is_alive()),
+                ("account", same_home),
+                ("token", same_token),
+                ("mcp exposure", launch.spec.expose_mcp == expose_mcp),
+                ("permission mode", serves_mode),
+                (
+                    "host file tools",
+                    launch.spec.host_file_tools == host_file_tools,
+                ),
+                ("effort", launch.spec.effort == effort),
+                ("cwd", launch.cwd == cwd),
+                (
+                    "system prompt",
+                    launch.append_system_prompt == append_system_prompt,
+                ),
+                (
+                    "session context",
+                    launch.spec.session_context == session_context,
+                ),
+            ];
+            let mut failed: Vec<&str> = checks
+                .iter()
+                .filter(|(_, ok)| !ok)
+                .map(|(name, _)| *name)
+                .collect();
+            // A follow-up Claude Code holds dies with its child. Serve it on
+            // this child; the next turn finds nothing held and restarts. A
+            // switch into plan mode still restarts at once.
+            let keep_for_follow_up = child.is_alive()
+                && same_home
+                && child.holds_self_turn()
+                && (serves_mode || permission_mode != "plan");
+            let mut reusable = failed.is_empty() || keep_for_follow_up;
             if reusable && child.model() != model {
                 let request = serde_json::json!({"subtype": "set_model", "model": model});
                 match child.control(request, Duration::from_secs(15)).await {
                     Ok(_) => child.set_model(&model),
                     Err(err) => {
-                        jcode_base::logging::warn(&format!(
-                            "Claude Code: set_model failed, restarting the CLI: {err}"
-                        ));
-                        reusable = false;
+                        jcode_base::logging::warn(&format!("Claude Code: set_model failed: {err}"));
+                        failed.push("model");
+                        reusable = keep_for_follow_up;
                     }
                 }
+            }
+            if !failed.is_empty() {
+                jcode_base::logging::info(&format!(
+                    "Claude Code: {} the CLI, changed: {}",
+                    if reusable {
+                        "keeping its own follow-up on"
+                    } else {
+                        "restarting"
+                    },
+                    failed.join(", ")
+                ));
             }
             if reusable {
                 child.set_tools(tools);
