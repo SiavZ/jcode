@@ -223,3 +223,29 @@ fn own_prompt_provider_gets_only_working_dir_and_custom_prompt() {
         format!("{context}\n\n{CUSTOM_PROMPT}")
     );
 }
+
+#[test]
+fn t3_code_sessions_get_hosting_guidance_for_every_provider() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for own_system_prompt in [false, true] {
+        let provider = PromptCaptureProvider {
+            own_system_prompt,
+            ..Default::default()
+        };
+        let mut agent = Agent::new(Arc::new(provider), Registry::empty());
+        agent.session.working_dir = Some("/work/project".into());
+        let plain = agent.build_system_prompt_split(None).static_part;
+        assert!(!plain.contains(super::T3_HOSTING_GUIDANCE));
+        let session = agent.session.id.clone();
+        crate::session_env::set_session_mcp_servers(
+            &session,
+            std::collections::BTreeMap::from([(
+                "t3-code".to_string(),
+                serde_json::json!({"type": "stdio", "command": "t3", "args": []}),
+            )]),
+        );
+        let hosted = agent.build_system_prompt_split(None).static_part;
+        crate::session_env::set_session_mcp_servers(&session, Default::default());
+        assert_eq!(hosted, format!("{plain}\n\n{}", super::T3_HOSTING_GUIDANCE));
+    }
+}

@@ -29,6 +29,13 @@ use super::Agent;
 use crate::logging;
 use crate::message::{Message, ToolDefinition};
 
+/// For sessions whose client attached T3 Code's `t3-code` MCP server.
+const T3_HOSTING_GUIDANCE: &str = "# T3 Code\n\
+This session runs in T3 Code. Use the t3-code `send_to_user` tool for content the user must read before your turn ends. \
+Ending a turn while a background task runs is fine: jcode posts its completion to this T3 thread and continues there. \
+For a pull request, call `pull_request_create`, then `watch_pull_request`, and end the turn instead of polling `gh` or sleeping. \
+`t3_background_wait` is not available here.";
+
 #[cfg(test)]
 #[path = "prompting_recovery_tests.rs"]
 mod recovery_tests;
@@ -194,6 +201,22 @@ impl Agent {
     /// Build split system prompt for better caching
     /// Returns static (cacheable) and dynamic (not cached) parts separately
     pub(super) fn build_system_prompt_split(
+        &self,
+        memory_prompt: Option<&str>,
+    ) -> crate::prompt::SplitSystemPrompt {
+        let mut split = self.build_system_prompt_split_for_host(memory_prompt);
+        // T3 Code gives its native agents this guidance but not ACP agents.
+        // Claude Code gets it too: its appended prompt keeps the custom part.
+        if crate::session_env::session_mcp_servers(&self.session.id).contains_key("t3-code") {
+            if !split.static_part.is_empty() {
+                split.static_part.push_str("\n\n");
+            }
+            split.static_part.push_str(T3_HOSTING_GUIDANCE);
+        }
+        split
+    }
+
+    fn build_system_prompt_split_for_host(
         &self,
         memory_prompt: Option<&str>,
     ) -> crate::prompt::SplitSystemPrompt {
