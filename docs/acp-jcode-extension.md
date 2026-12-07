@@ -344,10 +344,11 @@ When it is sent:
 3. `completed` or `failed` when it ends.
 
 Delivery: these notifications come from the daemon's session notifications.
-During a `session/prompt` they are always forwarded. Between prompts they are
-forwarded only when the ACP process also reads the session stream between
-turns (that is separate work). Otherwise they arrive at the start of the next
-prompt, in order.
+During a `session/prompt` they are always forwarded. Between prompts the ACP
+process keeps reading the session stream (`spawn_idle_events` in
+`src/cli/acp/daemon_events.rs`) and forwards them as they happen. A client
+that shows `session/update`s only inside a prompt, as T3 Code does, keeps
+them in the thread history only; see "Turns jcode starts on its own".
 
 ### How T3 should render it
 
@@ -365,6 +366,48 @@ Backends: jcode native background tasks (`bash` with `run_in_background`, the
 subagents, monitors and workflows) use the same notification. For Claude Code
 tasks there is no progress or exit code: only start and finish, with Claude
 Code's own summary as the preview.
+
+### Turns jcode starts on its own
+
+When a background task finishes, a peer or worker reports, or a schedule
+fires, the daemon may start a turn with no `session/prompt` open. It sends
+`turn_started` first (the ACP subscription takes turn identity for this) and
+ends the turn with `done` or `error` whose `id` is 0.
+
+Standard ACP has no way to open a prompt from the agent side. When T3 Code
+hosts the process (`T3CODE_THREAD_ID` is set, and so is T3's MCP call command
+or a `t3` CLI is on `PATH`), `src/cli/acp/wake_relay.rs` relays the turn:
+
+1. The between-turn reader holds the turn's events instead of forwarding them.
+2. It posts a short message ending in a marker `[jcode-wake:<id>]` to the
+   thread with T3's MCP tool `t3_thread_send` (`mode: "queue"`), through
+   `$T3_ACP_MCP_NODE [$T3_ACP_MCP_ENTRYPOINT] acp-mcp-call` (on Windows
+   `$T3_ACP_MCP_CALL` with the arguments on stdin). If that fails, for example
+   because T3 revoked the token, it runs `t3 thread send <thread> <message>`.
+3. T3 sends the message back as a `session/prompt`. A prompt whose text
+   contains the pending marker (T3 may wrap it in its own instruction blocks)
+   is not sent to the daemon. It replays the held events, reads the live turn
+   to its end and returns the turn's stop reason and usage, or its error.
+4. If both posts fail, the turn streams between prompts as before.
+
+Other prompts:
+
+- A prompt without the marker that arrives while a turn is held first shows
+  the held events, then runs normally (queued behind the turn if it is still
+  running). The held turn is never lost.
+- A prompt with a marker that is no longer pending (its turn was shown by an
+  earlier prompt, or the daemon restarted) ends at once with `end_turn` and
+  sends nothing.
+- `session/cancel` during a relay prompt cancels the daemon turn, like any
+  prompt.
+
+A turn's `error` that reaches no prompt failure, such as a failed wake, is
+shown as an `agent_message_chunk` (`[Jcode error: ...]`).
+
+Limits: one held turn per session, and a turn that another client of the
+same session starts (a TUI attached to it) is relayed too. A relay prompt for
+such a turn that is still running waits for an `id` 0 end, so cancel it if it
+hangs.
 
 `ServerEvent::BackgroundToolResult` is not forwarded. It is the daemon's reply
 to a client asking to move the running tool to the background (the TUI's
@@ -490,9 +533,24 @@ In T3, implement the flavor's `promptFailure`. When
 `{class: "usage_limit", message, code: "usage_limit", retryable: true, resetAt: resetsAt}`.
 Then refresh the panel with `_jcode/account_usage`.
 
+## T3 Code 0.1.12 status
+
+- T3 picks an ACP flavor by registry id or command name, not by
+  `agentInfo.name`. It has no jcode flavor, so `jcode acp` runs as a generic
+  ACP agent.
+- T3 sends no `_meta.jcode`, so no `_jcode/*` extension is in use there today,
+  and it drops `_jcode/*` notifications.
+- Its generic flavor turns `enablePostSettleContinuation` and
+  `deferFinalizeForBackgroundWork` off: an update sent while no prompt is open
+  goes to the thread history only. The wake relay above works around this.
+- jcode adds a short T3 note to the system prompt of sessions whose client
+  attached the `t3-code` MCP server (`send_to_user`, ending a turn during
+  background work, `watch_pull_request`, no `t3_background_wait`).
+
 ## What T3 must implement
 
-1. A jcode flavor in `provider-acp-registry`, selected by `agentInfo.name`. Its
+1. A jcode flavor in `provider-acp-registry`, selected by registry id or
+   command name (T3 does not read `agentInfo.name`). Its
    `clientCapabilitiesMeta` is
    `{jcode: {extensions: ["steer", "subagents", "background_tasks", "usage"]}}`.
 2. `steering.send` through `_jcode/steer`, and `injectedSteerId` from
