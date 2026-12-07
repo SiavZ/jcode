@@ -45,6 +45,7 @@ impl AcpRuntime {
                     .insert(session_id.clone(), Arc::clone(&session));
                 let mut result = json!({"sessionId":session_id});
                 insert_session_configuration(&mut result, &state);
+                session.note_config_options(&session_config_options(&state));
                 self.write_result(id, result).await?;
                 self.write_available_commands(&session_id).await?;
                 self.spawn_idle_events(session);
@@ -114,6 +115,7 @@ impl AcpRuntime {
                     .insert(session.session_id.clone(), Arc::clone(&session));
                 let mut result = json!({});
                 insert_session_configuration(&mut result, &state);
+                session.note_config_options(&session_config_options(&state));
                 self.write_result(id, result).await?;
                 self.write_available_commands(&session_id).await?;
                 self.spawn_idle_events(session);

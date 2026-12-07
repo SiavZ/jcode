@@ -188,6 +188,8 @@ struct DaemonSession {
     reload_recovery: Option<String>,
     /// A turn the daemon started between prompts, held for T3; see `wake_relay`.
     wake: std::sync::Mutex<Option<wake_relay::PendingWake>>,
+    /// The `configOptions` the client last received, so an unchanged catalog is not resent.
+    sent_config_options: std::sync::Mutex<Option<Vec<Value>>>,
 }
 #[derive(Clone, Debug, Default)]
 struct SessionUiState {

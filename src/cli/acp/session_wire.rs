@@ -48,6 +48,7 @@ impl DaemonSession {
             mcp_servers: Default::default(),
             reload_recovery: None,
             wake: Default::default(),
+            sent_config_options: Default::default(),
         }
     }
 
@@ -144,6 +145,19 @@ impl DaemonSession {
             self.take_catalog_fetch(id);
             crate::logging::warn(&format!("ACP model catalog refresh not sent: {error:#}"));
         }
+    }
+
+    /// Record `options` as what the client holds; false when it already holds them.
+    pub(super) fn note_config_options(&self, options: &[Value]) -> bool {
+        let mut sent = self
+            .sent_config_options
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if sent.as_deref() == Some(options) {
+            return false;
+        }
+        *sent = Some(options.to_vec());
+        true
     }
 
     /// Whether `id` answers the pending catalog fetch; clears it if so.

@@ -91,7 +91,7 @@ impl AcpRuntime {
                 let options = session_config_options(&*session.ui_state.lock().await);
                 self.write_result(id, json!({"configOptions":options}))
                     .await?;
-                self.write_notification("session/update", json!({"sessionId":session.session_id,"update":{"sessionUpdate":"config_option_update","configOptions":options}})).await?;
+                self.write_config_option_update(&session).await?;
             }
             Err(error) => {
                 self.write_error_value(
