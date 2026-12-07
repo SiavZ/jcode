@@ -112,6 +112,18 @@ cargo build --profile selfdev
 Remove the printed directory only after the isolated daemon and its background
 tasks have stopped and you no longer need their output.
 
+### Auth/session deploy gate
+
+No build reaches `builds/current` or `builds/shared-server` unless
+`scripts/check_auth_regressions.sh` passes. The gate runs the Claude Code account
+routing, failover, credential and ACP session/model-route tests, including every
+`auth_never_again_*` regression. `jcode self-dev --build`, selfdev build
+requests and reloads, `/rebuild`, source auto-update and
+`scripts/install_release.sh` all run it before they repoint a channel. CI and
+`scripts/check_guardrails.sh` run it too. A filter that matches zero tests fails
+the gate. If it fails, fix the test and do not skip it. `JCODE_SKIP_AUTH_GATE=1`
+bypasses the gate and prints a warning. Use it only in an emergency.
+
 Two things that waste time otherwise:
 
 - `crate::logging::info` writes to a log file, not stderr, so instrumenting a

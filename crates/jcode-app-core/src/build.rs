@@ -1,6 +1,6 @@
 pub use jcode_build_support::{
-    BinaryChoice, BinaryVersionReport, BuildInfo, BuildManifest, CanaryStatus, CrashInfo,
-    DEFAULT_KEEP_VERSIONS, DevBinarySourceMetadata, KEEP_VERSIONS_ENV, MigrationContext,
+    AuthGateFailed, BinaryChoice, BinaryVersionReport, BuildInfo, BuildManifest, CanaryStatus,
+    CrashInfo, DEFAULT_KEEP_VERSIONS, DevBinarySourceMetadata, KEEP_VERSIONS_ENV, MigrationContext,
     PendingActivation, PreparedBuildChannel, PruneReport, PublishedBuild, SELFDEV_CARGO_PROFILE,
     SelfDevBuildCommand, SelfDevBuildTarget, SharedServerRepair, SourceState,
     advance_shared_server_if_tracking_stable, binary_name, binary_stem, build_log_path,

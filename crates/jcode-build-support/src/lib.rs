@@ -748,6 +748,7 @@ pub fn publish_local_current_build_for_source(
     }
 
     validate_dev_binary_matches_source(repo_dir, &binary, source)?;
+    run_auth_regression_gate(repo_dir)?;
     let _store_lock = acquire_build_store_lock()?;
     let previous_current_version = read_current_version()?;
     let versioned_path = install_binary_at_version(&binary, &source.version_label)?;
@@ -996,6 +997,51 @@ fn shared_server_binary_is_strictly_older_than(
     }
 }
 
+pub const SKIP_AUTH_GATE_ENV: &str = "JCODE_SKIP_AUTH_GATE";
+
+/// The auth/session gate refused a build. Callers that treat other install errors as warnings
+/// must stop on this one instead of reloading the unpublished build.
+#[derive(Debug)]
+pub struct AuthGateFailed(pub String);
+
+impl std::fmt::Display for AuthGateFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for AuthGateFailed {}
+
+/// Run `scripts/check_auth_regressions.sh` and refuse to publish when it fails.
+/// Called before any channel symlink moves, so a failure leaves the running build untouched.
+pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
+    if std::env::var(SKIP_AUTH_GATE_ENV).as_deref() == Ok("1") {
+        eprintln!(
+            "WARNING: {SKIP_AUTH_GATE_ENV}=1 -- auth/session regression gate SKIPPED; publishing an unverified build"
+        );
+        return Ok(());
+    }
+    let script = repo_dir.join("scripts").join("check_auth_regressions.sh");
+    eprintln!(
+        "Running auth/session regression gate ({})...",
+        script.display()
+    );
+    let output = Command::new("bash")
+        .arg(&script)
+        .current_dir(repo_dir)
+        .output()
+        .with_context(|| format!("failed to run auth regression gate {}", script.display()))?;
+    if !output.status.success() {
+        return Err(AuthGateFailed(format!(
+            "Auth/session regression gate failed; the current build was left untouched.\n{}{}\nOverride only in an emergency with {SKIP_AUTH_GATE_ENV}=1.",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        ))
+        .into());
+    }
+    Ok(())
+}
+
 /// Install release binary into immutable versions, promote it to stable, and also make it the
 /// active current/launcher build.
 pub fn install_local_release(repo_dir: &std::path::Path) -> Result<PathBuf> {
@@ -1004,6 +1050,7 @@ pub fn install_local_release(repo_dir: &std::path::Path) -> Result<PathBuf> {
         anyhow::bail!("Binary not found at {:?}", source);
     }
 
+    run_auth_regression_gate(repo_dir)?;
     let version = repo_build_version(repo_dir)?;
     let _store_lock = acquire_build_store_lock()?;
 
