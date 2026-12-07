@@ -411,6 +411,14 @@ pub(super) async fn retry_turn_with_server_failover(
         if agent.last_message_role() != Some(crate::message::Role::User) {
             break;
         }
+        // Tools already ran inside the failed, unsaved stream (a Claude Code
+        // CLI turn runs them itself): a resend would run them again.
+        if error
+            .downcast_ref::<jcode_agent_runtime::StreamError>()
+            .is_some_and(|stream_error| stream_error.side_effects_ran)
+        {
+            break;
+        }
         // A provider wake adopts a turn only that provider's child holds;
         // another account or provider would get the notice as a prompt.
         if agent
@@ -851,6 +859,8 @@ mod tests {
         instance: Arc<StdMutex<String>>,
         ids: [&'static str; 2],
         spent: &'static str,
+        /// The spent account runs a CLI tool before it hits the limit.
+        tool_before_limit: bool,
         calls: Arc<StdMutex<Vec<String>>>,
     }
 
@@ -866,13 +876,35 @@ mod tests {
             let instance = self.instance.lock().unwrap().clone();
             self.calls.lock().unwrap().push(instance.clone());
             let events = if instance == self.spent {
-                vec![Ok(StreamEvent::Error {
+                let mut events: Vec<anyhow::Result<StreamEvent>> = Vec::new();
+                if self.tool_before_limit {
+                    events.extend(
+                        [
+                            StreamEvent::ToolUseStart {
+                                id: "toolu_commit".into(),
+                                name: "Bash".into(),
+                            },
+                            StreamEvent::ToolInputDelta(
+                                r#"{"command":"git commit -am wip"}"#.into(),
+                            ),
+                            StreamEvent::ToolUseEnd,
+                            StreamEvent::ToolResult {
+                                tool_use_id: "toolu_commit".into(),
+                                content: "[master 1234567] wip".into(),
+                                is_error: false,
+                            },
+                        ]
+                        .map(Ok),
+                    );
+                }
+                events.push(Ok(StreamEvent::Error {
                     message: format!(
                         "Claude Code ({instance}) weekly limit reached; resets in 7h 53m. \
                          [account-usage-limit resets_at=4102444800]"
                     ),
                     retry_after_secs: Some(28_380),
-                })]
+                }));
+                events
             } else {
                 vec![
                     Ok(StreamEvent::TextDelta(format!("answered on {instance}"))),
@@ -929,6 +961,7 @@ mod tests {
     fn claude_code_spent_account_turn(
         ids: [&'static str; 2],
         pool: crate::auth::account_pool::AccountPool,
+        tool_before_limit: bool,
     ) -> (anyhow::Result<()>, Vec<String>, Option<String>) {
         let _guard = crate::storage::lock_test_env();
         tokio::runtime::Builder::new_current_thread()
@@ -957,6 +990,7 @@ mod tests {
                     instance: Arc::new(StdMutex::new(ids[0].to_string())),
                     ids,
                     spent: ids[0],
+                    tool_before_limit,
                     calls: Arc::new(StdMutex::new(Vec::new())),
                 };
                 let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
@@ -999,7 +1033,7 @@ mod tests {
     #[test]
     fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
         let (result, calls, pin) =
-            claude_code_spent_account_turn(["cc-spent-a", "cc-ready-a"], Default::default());
+            claude_code_spent_account_turn(["cc-spent-a", "cc-ready-a"], Default::default(), false);
         assert!(
             result.is_ok(),
             "turn should succeed after failover: {result:?}"
@@ -1017,7 +1051,7 @@ mod tests {
             ..Default::default()
         };
         let (result, calls, pin) =
-            claude_code_spent_account_turn(["cc-spent-b", "cc-ready-b"], pool);
+            claude_code_spent_account_turn(["cc-spent-b", "cc-ready-b"], pool, false);
         let error = crate::util::format_error_chain(&result.expect_err("no failover"));
         assert!(
             error.contains("Claude Code (cc-spent-b) weekly limit reached"),
@@ -1025,6 +1059,22 @@ mod tests {
         );
         assert_eq!(calls, vec!["cc-spent-b"]);
         assert_eq!(pin.as_deref(), Some("cc-spent-b"));
+    }
+
+    /// The CLI already ran a tool (a `git commit`) when its next API call hit
+    /// the weekly limit. Nothing of that stream was saved, so a retry on
+    /// another account would replay the prompt and run the tool again.
+    #[test]
+    fn auth_never_again_claude_code_limit_after_a_tool_ran_is_not_replayed() {
+        let (result, calls, pin) =
+            claude_code_spent_account_turn(["cc-spent-c", "cc-ready-c"], Default::default(), true);
+        let error = crate::util::format_error_chain(&result.expect_err("no failover"));
+        assert!(
+            error.contains("Claude Code (cc-spent-c) weekly limit reached"),
+            "{error}"
+        );
+        assert_eq!(calls, vec!["cc-spent-c"], "the prompt is not replayed");
+        assert_eq!(pin.as_deref(), Some("cc-spent-c"));
     }
 
     #[test]

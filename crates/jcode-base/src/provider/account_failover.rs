@@ -268,23 +268,22 @@ fn claude_code_pool_key(id: &str) -> String {
 
 /// Claude Code instances to retry on after instance `current` failed with the
 /// usage limit `reason`, in config order after `current`. Marks `current` out
-/// of usage. Empty when the window's same-provider policy is off or `current`
-/// is outside the account pool: a manual account is never left automatically.
+/// of usage when `reason` carries the account-usage-limit marker. Empty when
+/// the window's same-provider policy is off or `current` is outside the
+/// account pool: a manual account is never left automatically.
 pub fn claude_code_failover_instances(
     current: &str,
     reason: &str,
     window_policy: Option<bool>,
 ) -> Vec<String> {
     let kind = AccountProviderKind::ClaudeCode;
-    record_account_exhausted(
-        kind,
-        current,
-        jcode_provider_core::classify_account_usage_limit(reason).and_then(|limit| limit.resets_at),
-    );
     let pool = crate::auth::account_pool::AccountPool::load();
     let in_pool = |id: &str| pool.is_member(&claude_code_pool_key(id), true);
     if !window_policy.unwrap_or_else(same_provider_account_failover_config) || !in_pool(current) {
         return Vec::new();
+    }
+    if let Some(limit) = jcode_provider_core::classify_account_usage_limit(reason) {
+        record_account_exhausted(kind, current, limit.resets_at);
     }
     // shortcut: config order, not pool priority tiers; rank by tier if users
     // set priorities for Claude Code instances.

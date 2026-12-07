@@ -1275,7 +1275,9 @@ impl Agent {
                             &oauth_email_at_request_start,
                             &oauth_account_label_at_request_start,
                         );
-                        return Err(StreamError::new(message, retry_after_secs).into());
+                        return Err(StreamError::new(message, retry_after_secs)
+                            .with_side_effects(executed_native_tool)
+                            .into());
                     }
                 }
             }
