@@ -212,20 +212,77 @@ pub fn jcode_dir() -> Result<PathBuf> {
     {
         return Ok(dir);
     }
-    if let Ok(path) = std::env::var("JCODE_HOME") {
-        return Ok(PathBuf::from(path));
+    if let Some(path) = jcode_home_env() {
+        return Ok(path);
     }
 
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
     Ok(home.join(".jcode"))
 }
 
+/// `$HOME/.jcode` regardless of `JCODE_HOME`, for state every jcode of this OS
+/// user shares (notification broker, machine id). A test process gets
+/// [`jcode_dir`] instead, which is never the real home.
+pub fn user_jcode_dir() -> Result<PathBuf> {
+    if is_test_process() {
+        return jcode_dir();
+    }
+    let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
+    Ok(home.join(".jcode"))
+}
+
+/// `JCODE_HOME` as this process honors it. A test process never resolves the
+/// OS user's live `~/.jcode`: when `JCODE_HOME` (or, unset, `$HOME/.jcode`)
+/// lies inside it, the process gets one private temp home instead, so every
+/// path derived from it (logs, locks, direct writes, [`user_home_path`],
+/// [`app_config_dir`]) stays sandboxed. A test that points `HOME` at a temp dir
+/// keeps its `$HOME/.jcode`. Normal binaries see the plain environment value.
+fn jcode_home_env() -> Option<PathBuf> {
+    let configured = std::env::var_os("JCODE_HOME").map(PathBuf::from);
+    if !is_test_process() {
+        return configured;
+    }
+    let effective = configured
+        .clone()
+        .or_else(|| dirs::home_dir().map(|home| home.join(".jcode")));
+    match effective {
+        Some(path) if !inside_real_jcode_home(&path) => configured,
+        _ => Some(test_process_jcode_home().clone()),
+    }
+}
+
+/// The temp home of a test process that has no sandboxed `JCODE_HOME`.
+/// Created once, owner-only, and announced once on stderr.
+fn test_process_jcode_home() -> &'static PathBuf {
+    static HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    HOME.get_or_init(|| {
+        // shortcut: the directory outlives the process; the OS temp cleaner removes it.
+        let dir = std::env::temp_dir().join(format!(
+            "jcode-test-home-{}-{:016x}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
+        ensure_private_runtime_dir(&dir);
+        // Resolve symlinked temp roots (macOS /var -> /private/var): stores refuse symlinked paths.
+        let dir = dir.canonicalize().unwrap_or(dir);
+        eprintln!(
+            "jcode: test process has no sandboxed JCODE_HOME; using {} instead of ~/.jcode",
+            dir.display()
+        );
+        dir
+    })
+}
+
 /// Whether `JCODE_HOME` redirects this process away from the user's real
 /// `~/.jcode` directory.
 ///
 /// Sandboxed runs must not consult machine-global resources, such as the macOS
-/// Keychain, that cannot be redirected beneath `JCODE_HOME`.
+/// Keychain, that cannot be redirected beneath `JCODE_HOME`. A test process
+/// always counts as sandboxed.
 pub fn running_with_sandboxed_home() -> bool {
+    if is_test_process() {
+        return true;
+    }
     let Some(configured) = std::env::var_os("JCODE_HOME").map(PathBuf::from) else {
         return false;
     };
@@ -270,8 +327,8 @@ pub fn durable_state_dir() -> PathBuf {
 /// `$JCODE_HOME/config/jcode` so self-dev/tests do not leak into the user's
 /// real config directory.
 pub fn app_config_dir() -> Result<PathBuf> {
-    if let Ok(path) = std::env::var("JCODE_HOME") {
-        return Ok(PathBuf::from(path).join("config").join("jcode"));
+    if let Some(path) = jcode_home_env() {
+        return Ok(path.join("config").join("jcode"));
     }
 
     let config_dir =
@@ -293,8 +350,8 @@ pub fn user_home_path(relative: impl AsRef<Path>) -> Result<PathBuf> {
         );
     }
 
-    if let Ok(path) = std::env::var("JCODE_HOME") {
-        return Ok(PathBuf::from(path).join("external").join(relative));
+    if let Some(path) = jcode_home_env() {
+        return Ok(path.join("external").join(relative));
     }
 
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
@@ -624,27 +681,70 @@ pub fn is_test_process() -> bool {
 /// A test that loses its `JCODE_HOME` sandbox falls back to `~/.jcode` and would
 /// overwrite the user's live credentials. Fail that test instead of writing.
 fn assert_test_process_spares_real_jcode_home(path: &Path) {
-    if !is_test_process() {
-        return;
-    }
-    let Some(real) = dirs::home_dir().map(|home| home.join(".jcode")) else {
-        return;
-    };
+    assert!(
+        !is_test_process() || !inside_real_jcode_home(path),
+        "test process refused to write {} inside the real jcode home; \
+         give the test a temp JCODE_HOME (lock_test_env + sandbox helper)",
+        path.display(),
+    );
+}
+
+/// Whether `path` is the OS user's `~/.jcode` or inside it, following symlinks
+/// of any existing ancestor. The user's home comes from the passwd entry, so a
+/// test that points `HOME` at a temp dir may use that dir's `.jcode`.
+fn inside_real_jcode_home(path: &Path) -> bool {
+    passwd_home_dir()
+        .or_else(dirs::home_dir)
+        .is_some_and(|home| path_inside(path, &home.join(".jcode")))
+}
+
+fn path_inside(path: &Path, real: &Path) -> bool {
     let canonical = |path: &Path| {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         path.ancestors()
             .find_map(|ancestor| {
                 let rest = path.strip_prefix(ancestor).ok()?;
                 Some(ancestor.canonicalize().ok()?.join(rest))
             })
-            .unwrap_or_else(|| path.to_path_buf())
+            .unwrap_or_else(|| path.clone())
     };
-    assert!(
-        !path.starts_with(&real) && !canonical(path).starts_with(canonical(&real)),
-        "test process refused to write {} inside the real jcode home {}; \
-         give the test a temp JCODE_HOME (lock_test_env + sandbox helper)",
-        path.display(),
-        real.display()
-    );
+    path.starts_with(real) || canonical(path).starts_with(canonical(real))
+}
+
+/// The OS user's home from the passwd database, ignoring `$HOME`, so a test
+/// that points `HOME` elsewhere cannot hide the real one.
+#[cfg(unix)]
+fn passwd_home_dir() -> Option<PathBuf> {
+    static HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    HOME.get_or_init(|| {
+        use std::os::unix::ffi::OsStrExt;
+        let mut buf = vec![0 as libc::c_char; 16 * 1024];
+        // SAFETY: zeroed `passwd` is a valid out-parameter for getpwuid_r.
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: all pointers reference live, correctly sized buffers owned here.
+        let rc = unsafe {
+            libc::getpwuid_r(
+                libc::getuid(),
+                &mut pwd,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &mut result,
+            )
+        };
+        if rc != 0 || result.is_null() || pwd.pw_dir.is_null() {
+            return None;
+        }
+        // SAFETY: pw_dir is a NUL-terminated string inside `buf`, which is alive.
+        let dir = unsafe { std::ffi::CStr::from_ptr(pwd.pw_dir) }.to_bytes();
+        (!dir.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(dir)))
+    })
+    .clone()
+}
+
+#[cfg(not(unix))]
+fn passwd_home_dir() -> Option<PathBuf> {
+    None
 }
 
 fn write_bytes_inner(path: &Path, bytes: &[u8], durable: bool, secret: bool) -> Result<()> {
@@ -940,6 +1040,43 @@ mod env_file_tests {
         }
         assert_eq!(during, pinned);
         assert_eq!(after, temp.path());
+    }
+
+    #[test]
+    fn test_process_never_resolves_the_real_jcode_home() {
+        let _guard = crate::test_jcode_home_lock();
+        let previous = std::env::var_os("JCODE_HOME");
+        let real = dirs::home_dir().map(|home| home.join(".jcode"));
+        let mut resolved = Vec::new();
+        for value in [None, real.clone()] {
+            match &value {
+                Some(path) => jcode_core::env::set_var("JCODE_HOME", path),
+                None => jcode_core::env::remove_var("JCODE_HOME"),
+            }
+            resolved.push((
+                jcode_dir().expect("jcode dir"),
+                user_home_path(".claude/.credentials.json").expect("user path"),
+                app_config_dir().expect("config dir"),
+                running_with_sandboxed_home(),
+            ));
+        }
+        match previous {
+            Some(value) => jcode_core::env::set_var("JCODE_HOME", value),
+            None => jcode_core::env::remove_var("JCODE_HOME"),
+        }
+
+        let temp_home = test_process_jcode_home();
+        assert!(temp_home.is_dir());
+        assert!(!inside_real_jcode_home(temp_home));
+        for (dir, user_path, config, sandboxed) in resolved {
+            assert_eq!(&dir, temp_home);
+            assert!(user_path.starts_with(temp_home.join("external")));
+            assert!(config.starts_with(temp_home));
+            assert!(sandboxed, "the keychain must stay off limits to tests");
+            if let Some(real) = &real {
+                assert!(!dir.starts_with(real));
+            }
+        }
     }
 
     #[test]
