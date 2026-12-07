@@ -60,30 +60,64 @@ failed=()
 # Tests restore JCODE_HOME to the value they started with. Unset, that restore
 # point is the user's live ~/.jcode, so give the whole run a throwaway home.
 if [[ -z "${JCODE_HOME:-}" ]]; then
-  export JCODE_HOME="$log_dir/jcode-home"
-  mkdir -m 700 "$JCODE_HOME"
+  mkdir -m 700 "$log_dir/jcode-home"
+  # Stores refuse symlinked paths, and macOS TMPDIR sits under the /var symlink.
+  JCODE_HOME=$(cd "$log_dir/jcode-home" && pwd -P)
+  export JCODE_HOME
 fi
 
-# Fingerprint the real auth stores so a test that writes them fails the gate.
+# Fingerprint what a leaking test changes in the real auth stores but a token
+# refresh by the user's running daemon does not: the set of accounts
+# (provider, label, record_id, email) and whether test-fixture credentials
+# appear. Only counts and a short hash are printed, never a value.
 real_auth_files=()
 [[ -n "${HOME:-}" ]] && real_auth_files=("$HOME/.jcode/auth.json" "$HOME/.jcode/openai-auth.json")
 auth_fingerprint() {
-  local file sum mtime
+  local file
   for file in ${real_auth_files[@]+"${real_auth_files[@]}"}; do
     if [[ ! -e "$file" ]]; then
       printf '%s absent\n' "$file"
-      continue
-    fi
-    if command -v sha256sum >/dev/null 2>&1; then
-      sum=$(sha256sum <"$file")
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -I - "$file" <<'PY'
+import hashlib, json, sys
+
+path = sys.argv[1]
+try:
+    with open(path) as handle:
+        data = json.load(handle)
+except (OSError, ValueError):
+    print(f"{path} unreadable-or-not-json")
+    sys.exit()
+identities, fixtures = [], 0
+# Real OAuth tokens are long; tests use short literals ("oauth-access-token").
+token_fields = ("access", "refresh", "access_token", "refresh_token", "id_token")
+for key, accounts in (data.items() if isinstance(data, dict) else ()):
+    if not key.endswith("_accounts") or not isinstance(accounts, list):
+        continue
+    for account in accounts:
+        if not isinstance(account, dict):
+            continue
+        fields = [str(account.get(name) or "") for name in ("label", "record_id", "email")]
+        identities.append("|".join([key[: -len("_accounts")], *fields]))
+        fixtures += sum(
+            1 for name in token_fields
+            if isinstance(account.get(name), str) and len(account[name]) < 40
+        )
+        fixtures += sum(1 for value in fields if "@example." in value or value.endswith(".test"))
+digest = hashlib.sha256("\n".join(sorted(identities)).encode()).hexdigest()[:12]
+print(f"{path} accounts={len(identities)}:{digest} test-fixture-values={fixtures}")
+PY
     else
-      sum=$(shasum -a 256 <"$file")
+      # No python3: fall back to the whole file, which a token refresh also changes.
+      printf '%s sha256=%s\n' "$file" "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$file" | cut -c1-12)"
     fi
-    mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file")
-    printf '%s %s %s\n' "$file" "${sum%% *}" "$mtime"
   done
 }
 auth_before=$(auth_fingerprint)
+if grep -q 'test-fixture-values=[1-9]' <<<"$auth_before"; then
+  printf 'auth-gate: WARNING your real ~/.jcode auth already holds test-fixture credentials (an earlier test run wrote them); log those accounts in again\n'
+  grep 'test-fixture-values=[1-9]' <<<"$auth_before" | sed 's/^/    /'
+fi
 for check in "${checks[@]}"; do
   IFS='|' read -r pkg filter targets <<<"$check"
   targets=${targets:---lib}
@@ -121,7 +155,7 @@ if [[ "$auth_before" != "$auth_after" ]]; then
   failed+=("real ~/.jcode auth untouched")
   printf '\nauth-gate: FAIL  a test wrote to your real ~/.jcode auth\n'
   diff <(printf '%s\n' "$auth_before") <(printf '%s\n' "$auth_after") | sed 's/^/    /'
-  printf '    (a running jcode daemon refreshing tokens also changes these; rerun to confirm)\n'
+  printf '    (token refreshes are ignored; only the account set and test-fixture values are compared)\n'
 fi
 
 if (( ${#failed[@]} )); then

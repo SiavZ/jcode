@@ -1139,9 +1139,10 @@ start_rust_action_log
 # every restore point at the user's live ~/.jcode auth. Set after the action
 # log so its path still follows the caller's home.
 if [[ "${cargo_argv[0]:-}" == "test" && -z "${JCODE_HOME:-}" ]]; then
-  JCODE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/jcode-test-home.XXXXXX")
+  dev_cargo_test_home=$(mktemp -d "${TMPDIR:-/tmp}/jcode-test-home.XXXXXX")
+  # Stores refuse symlinked paths, and macOS TMPDIR sits under the /var symlink.
+  JCODE_HOME=$(cd "$dev_cargo_test_home" && pwd -P)
   export JCODE_HOME
-  dev_cargo_test_home=$JCODE_HOME
   trap 'rust_action_exit=$?; rm -rf "$dev_cargo_test_home"; record_rust_action_log "$rust_action_exit"; exit "$rust_action_exit"' EXIT
 fi
 
