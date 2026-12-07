@@ -194,7 +194,7 @@ mod tests {
     async fn refused_daemon_socket_has_actionable_error() {
         let temp = tempfile::tempdir().expect("tempdir");
         let socket_path = temp.path().join("refused.sock");
-        crate::server::bind_stale_socket(&socket_path);
+        crate::server::socket::bind_stale_socket(&socket_path);
 
         let err = match connect_swarm_socket(&socket_path).await {
             Ok(_) => panic!("stale socket should refuse the connection"),

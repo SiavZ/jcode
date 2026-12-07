@@ -69,7 +69,7 @@ mod runtime_ssh_host;
 mod runtime_ssh_loops;
 mod runtime_ssh_sessions;
 mod runtime_upgrade;
-mod socket;
+pub(crate) mod socket;
 mod swarm;
 mod swarm_channels;
 mod swarm_labels;
@@ -482,8 +482,6 @@ pub use self::reload_state::{
 use self::reload_state::{clear_reload_marker_if_stale_for_pid, publish_reload_socket_ready};
 
 pub use self::lifecycle::configure_temporary_server;
-#[cfg(all(test, unix))]
-pub(crate) use self::socket::bind_stale_socket;
 #[cfg(unix)]
 pub use self::socket::spawn_server_notify;
 #[cfg(unix)]

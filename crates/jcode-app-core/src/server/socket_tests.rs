@@ -55,7 +55,7 @@ async fn connect_socket_preserves_refused_socket_path() {
     let temp = tempfile::tempdir().expect("tempdir");
     let socket_path = temp.path().join("jcode.sock");
 
-    super::bind_stale_socket(&socket_path);
+    super::socket::bind_stale_socket(&socket_path);
 
     let err = connect_socket(&socket_path)
         .await
