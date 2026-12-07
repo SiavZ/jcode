@@ -36,6 +36,7 @@ fn context(session: &str, root: &std::path::Path) -> ToolContext {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn planning_denies_write_before_parent_creation_and_preserves_normal() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();
@@ -156,6 +157,7 @@ fn native_provider_rejects_restrictions_but_preserves_unconfigured_mode() {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn child_grant_can_only_attenuate_and_registry_enforces_the_ceiling() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();

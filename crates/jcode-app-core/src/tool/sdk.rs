@@ -356,6 +356,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn disconnect_removes_temporary_speech_but_preserves_other_overlays() {
         let _lock = crate::storage::lock_test_env();
         let owner = "speech-disconnect-owner";
@@ -457,6 +458,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn speak_callback_roundtrip_requires_matching_owner_and_session() {
         let _lock = crate::storage::lock_test_env();
         let session = "sdk-speak-roundtrip-test";
@@ -537,6 +539,7 @@ mod tests {
         remove_session("sdk-other-disconnect-test");
     }
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn owner_clear_cancels_pending_callbacks() {
         let _lock = crate::storage::lock_test_env();
         let session = "sdk-clear-busy-test";
@@ -587,6 +590,7 @@ mod tests {
         assert!(config(session).is_none());
     }
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn sdk_callback_timeout_removes_pending() {
         let _lock = crate::storage::lock_test_env();
         let session = "sdk-timeout-test";

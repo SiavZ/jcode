@@ -121,12 +121,15 @@ pub(in crate::auth) enum Phase {
 }
 
 #[cfg(test)]
+type PhaseHook = fn(Phase) -> Result<()>;
+
+#[cfg(test)]
 thread_local! {
-    static HOOK: std::cell::Cell<Option<fn(Phase) -> Result<()>>> = const { std::cell::Cell::new(None) };
+    static HOOK: std::cell::Cell<Option<PhaseHook>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
-pub(in crate::auth) struct TestHook(Option<fn(Phase) -> Result<()>>);
+pub(in crate::auth) struct TestHook(Option<PhaseHook>);
 
 #[cfg(test)]
 impl TestHook {

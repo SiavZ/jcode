@@ -1,6 +1,13 @@
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 
+/// A bare model id from an OpenAI-compatible catalog must route to the profile
+/// that serves it, not to whichever provider happens to be active.
+///
+/// Regression: `/model celeris-1` while Anthropic was active failed with
+/// "Model celeris-1 not supported by Anthropic provider", because bare ids
+/// match none of the built-in model-name heuristics and fell through to the
+/// active provider.
 #[test]
 fn bare_openai_compatible_model_ids_route_to_their_profile_not_the_active_provider() {
     with_clean_provider_test_env(|| {

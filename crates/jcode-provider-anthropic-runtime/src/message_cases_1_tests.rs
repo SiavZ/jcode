@@ -1,6 +1,8 @@
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 
+/// A turn retrying otter's short throttle is waiting when this window is
+/// pinned to fox. The retry must wake and finish on fox.
 #[tokio::test]
 async fn anthropic_retry_after_pin_change_uses_new_account() {
     let _guard = jcode_base::storage::lock_test_env();

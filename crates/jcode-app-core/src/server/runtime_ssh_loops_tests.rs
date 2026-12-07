@@ -200,13 +200,13 @@ impl Provider for RecordingProvider {
                 },
             )])));
         }
-        if call <= self.progress_turns {
-            if let Some(session_id) = self.progress_session.lock().unwrap().as_ref() {
-                let mut snapshot = open_snapshot();
-                snapshot.todos[0].content =
-                    format!("Complete remaining campaign work after step {call}");
-                todo::save_todos(session_id, &snapshot.todos)?;
-            }
+        if call <= self.progress_turns
+            && let Some(session_id) = self.progress_session.lock().unwrap().as_ref()
+        {
+            let mut snapshot = open_snapshot();
+            snapshot.todos[0].content =
+                format!("Complete remaining campaign work after step {call}");
+            todo::save_todos(session_id, &snapshot.todos)?;
         }
         let mut events = vec![
             Ok(StreamEvent::TextDelta(

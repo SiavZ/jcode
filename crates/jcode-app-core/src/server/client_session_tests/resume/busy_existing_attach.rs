@@ -164,7 +164,7 @@ async fn handle_resume_session_allows_live_attach_when_existing_agent_is_busy() 
             "conn_new",
             &None,
             &existing_agent,
-            &mut new_registry,
+            &new_registry,
             true,
             &swarm_members,
             &swarms_by_id,

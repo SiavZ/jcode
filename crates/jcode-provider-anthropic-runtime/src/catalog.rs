@@ -139,6 +139,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn gateway_catalog_discovery_stops_before_http() {
         let _lock = jcode_base::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();

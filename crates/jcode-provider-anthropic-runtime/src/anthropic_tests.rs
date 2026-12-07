@@ -2892,9 +2892,6 @@ async fn two_anthropic_forks_with_different_pins_send_different_bearers() {
     assert!(window_b.account_pin(AccountProviderKind::Claude).is_some());
 }
 
-/// A turn retrying otter's short throttle is waiting when this window is
-/// pinned to fox. The retry must wake and finish on fox.
-
 #[path = "anthropic_tests_additional_tests.rs"]
 mod additional_direct_api_url_supports_standard_and_profile_overrides;
 

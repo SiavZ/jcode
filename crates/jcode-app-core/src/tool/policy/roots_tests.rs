@@ -60,7 +60,7 @@ fn swap_between_stage_and_commit_conflicts_and_keeps_roots() {
     // Same-path replacement by a new directory also changes identity.
     let staged = stage_add(&session, &a, RootAccess::Read).unwrap();
     fs::remove_dir(&a).unwrap();
-    fs::create_dir(&b.join("x")).unwrap();
+    fs::create_dir(b.join("x")).unwrap();
     fs::rename(b.join("x"), &a).unwrap();
     assert!(matches!(
         commit(staged, 0, false),

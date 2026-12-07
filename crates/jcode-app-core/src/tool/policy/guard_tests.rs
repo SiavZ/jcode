@@ -44,6 +44,7 @@ impl crate::provider::Provider for NoModel {
 
 /// A new executable tool cannot ship without a declared admission category.
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn every_registered_builtin_tool_has_an_admission_category() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();

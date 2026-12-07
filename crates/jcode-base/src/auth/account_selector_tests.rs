@@ -40,14 +40,14 @@ fn selectors_reject_multiple_workspace_emails_and_duplicate_families() {
     ] {
         assert!(resolve(&values).is_err(), "{values:?}");
     }
-    let selected = resolve(&[a.clone()]).unwrap();
+    let selected = resolve(std::slice::from_ref(&a)).unwrap();
     assert_eq!(selected["openai"], account_pins::openai_pin(&a).unwrap());
 }
 #[test]
 fn captured_startup_proof_follows_rename_and_rejects_recreated_same_label_identity() {
     let _home = crate::auth::account_pins::tests::TestHome::new();
     let label = claude_account("selected", "same@example.invalid");
-    let captured = resolve(&[label.clone()]).unwrap();
+    let captured = resolve(std::slice::from_ref(&label)).unwrap();
     let record = captured["claude"].record_id.clone();
     claude::rename_account(&label, "Renamed Account").unwrap();
     let normalized = normalize(&captured).unwrap();
@@ -67,7 +67,7 @@ fn qualified_model_must_match_captured_account_but_explicit_api_route_is_preserv
     let _home = crate::auth::account_pins::tests::TestHome::new();
     let selected = claude_account("selected", "first@example.invalid");
     let other = claude_account("other", "second@example.invalid");
-    let pins = resolve(&[selected.clone()]).unwrap();
+    let pins = resolve(std::slice::from_ref(&selected)).unwrap();
     assert_eq!(
         capture_model(&format!("claude-oauth@{selected}:future-model"), &pins).unwrap(),
         "claude-oauth:future-model"
