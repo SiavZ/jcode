@@ -326,6 +326,13 @@ fn retry_rollback_after_text_closes_the_partial_message_with_a_note() {
     let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
     let rollback = || ServerEvent::RetryRollback { attempt: 1, max: 3 };
     assert!(mapper.map_event(rollback()).is_empty(), "nothing shown yet");
+    mapper.map_event(ServerEvent::ReasoningDelta {
+        text: "thinking".into(),
+    });
+    assert!(
+        mapper.map_event(rollback()).is_empty(),
+        "a thought alone leaves no partial reply to close"
+    );
     let partial = mapper.map_event(ServerEvent::TextDelta {
         text: "partial".into(),
     });

@@ -16,6 +16,8 @@ pub(super) struct EventMapper {
     tool_inputs: HashMap<String, String>,
     /// ACP `messageId` of the model response being streamed; see `observe_boundary`.
     message_id: Option<String>,
+    /// Whether the current message showed assistant text, not only thoughts.
+    message_has_text: bool,
 }
 impl EventMapper {
     pub(super) fn new(session_id: String, profile: AcpProfile) -> Self {
@@ -25,6 +27,7 @@ impl EventMapper {
             current_tool_id: None,
             tool_inputs: HashMap::new(),
             message_id: None,
+            message_has_text: false,
         }
     }
     /// A model response ends at a tool call, a new provider call, a retry, an
@@ -46,20 +49,19 @@ impl EventMapper {
                 | ServerEvent::Interrupted
         ) {
             self.message_id = None;
+            self.message_has_text = false;
         }
     }
     /// ACP cannot retract streamed chunks. When a retry or an account
     /// failover restarts a reply that already showed text, close the partial
-    /// message with a note; the replay arrives as a new message. Call before
-    /// `observe_boundary`.
+    /// message with a note; the replay arrives as a new message. Thoughts alone
+    /// get no note: no partial reply precedes it. Call before `observe_boundary`.
     pub(super) fn retry_note(&mut self, event: &ServerEvent) -> Option<Value> {
-        (matches!(event, ServerEvent::RetryRollback { .. }) && self.message_id.is_some()).then(
-            || {
-                self.with_message_id(agent_message_chunk(
-                    "\n\n(Interrupted; the reply restarts below.)".into(),
-                ))
-            },
-        )
+        (matches!(event, ServerEvent::RetryRollback { .. }) && self.message_has_text).then(|| {
+            self.with_message_id(agent_message_chunk(
+                "\n\n(Interrupted; the reply restarts below.)".into(),
+            ))
+        })
     }
     fn with_message_id(&mut self, mut chunk: Value) -> Value {
         let id = self
@@ -77,9 +79,11 @@ impl EventMapper {
         }
         match event {
             ServerEvent::TextDelta { text } | ServerEvent::TextReplace { text } => {
+                self.message_has_text |= !text.is_empty();
                 vec![self.with_message_id(agent_message_chunk(text))]
             }
             ServerEvent::TextSuffixReplace { new_text, .. } => {
+                self.message_has_text = true;
                 vec![self.with_message_id(agent_message_chunk(format!("\n{new_text}")))]
             }
             ServerEvent::ReasoningDelta { text } if !text.is_empty() => {
