@@ -666,14 +666,15 @@ async fn wake_after(provider: &ClaudeCodeProvider, session: &str, prompt: &str) 
 }
 
 /// A wake from a child that died with its follow-up unshown is still known to
-/// the replacement, which reports the loss instead of sending the wake as a
-/// prompt or ending as if there was nothing.
+/// the replacement. The resumed session holds the notification but answers
+/// nothing by itself, so it is asked to continue (never sent the wake).
 #[tokio::test]
-async fn wake_from_an_exited_child_is_not_sent_as_a_prompt() {
+async fn wake_from_an_exited_child_continues_the_resumed_session() {
     wake_from_an_exited_child(false).await;
 }
 
-/// Likewise when the session cannot be resumed and the replacement is new.
+/// When the session cannot be resumed the new one lacks the follow-up, so the
+/// loss is reported.
 #[tokio::test]
 async fn wake_from_an_exited_child_is_not_sent_to_a_new_session() {
     wake_from_an_exited_child(true).await;
@@ -697,18 +698,30 @@ async fn wake_from_an_exited_child(forget_session: bool) {
     assert!(!provider.is_stale_wake(&wake), "the loss is still reported");
     let events = run_turn(&provider, &messages, None).await;
     let errors = errors(&events);
-    assert!(
-        errors
-            .iter()
-            .any(|(message, _)| message.contains("restarted")),
-        "{events:?}"
-    );
-    let prompts = fake
+    let prompts: Vec<String> = fake
         .inputs()
         .iter()
         .filter(|row| row["message"]["type"] == "user")
-        .count();
-    assert_eq!(prompts, 1, "the wake is not sent to the new child");
+        .map(|row| row["message"].to_string())
+        .collect();
+    assert!(
+        prompts.iter().all(|prompt| !prompt.contains("wake")),
+        "the wake is never sent: {prompts:?}"
+    );
+    if forget_session {
+        assert!(
+            errors
+                .iter()
+                .any(|(message, _)| message.contains("restarted")),
+            "{events:?}"
+        );
+        assert_eq!(prompts.len(), 1, "{prompts:?}");
+    } else {
+        assert!(errors.is_empty(), "{events:?}");
+        assert_eq!(prompts.len(), 2, "{prompts:?}");
+        assert!(prompts[1].contains("A background task you started has finished"));
+        assert!(text(&events).contains("unknown command A"), "{events:?}");
+    }
     provider.shutdown().await;
 }
 
@@ -737,9 +750,9 @@ async fn lost_wake_beside_a_prompt_is_reported() {
 }
 
 /// A child stopped with its follow-up still held loses that follow-up; the
-/// next child must not take the wake as its own.
+/// next child must not take the wake as its own, and is asked to continue.
 #[tokio::test]
-async fn wake_from_a_stopped_child_reports_the_loss() {
+async fn wake_from_a_stopped_child_continues_the_resumed_session() {
     let fake = Fake::new();
     let provider = fake.provider();
     let wake = wake_after(&provider, "session-fake-stopped", "selfdone").await;
@@ -750,12 +763,9 @@ async fn wake_from_a_stopped_child_reports_the_loss() {
         Message::user(&wake),
     ];
     let events = run_turn(&provider, &messages, None).await;
-    assert!(
-        errors(&events)
-            .iter()
-            .any(|(message, _)| message.contains("restarted")),
-        "{events:?}"
-    );
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(text(&events).contains("unknown command A"), "{events:?}");
+    assert_eq!(fake.launches().len(), 2, "resumed once");
     provider.shutdown().await;
 }
 

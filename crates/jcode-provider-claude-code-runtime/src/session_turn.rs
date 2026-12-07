@@ -13,6 +13,9 @@ use crate::turn::{self, TurnEnd, TurnRequest};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
+/// Sent to a resumed session whose own follow-up was lost with its old child.
+const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
+
 impl ClaudeCodeProvider {
     pub(super) async fn run_turn(
         &self,
@@ -65,6 +68,8 @@ impl ClaudeCodeProvider {
             }
         };
 
+        // Set once a lost follow-up is resumed by prompt, so a retry resends it.
+        let mut continue_lost = false;
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
@@ -129,8 +134,18 @@ impl ClaudeCodeProvider {
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
             let wakes = child.split_wakes(&mut input.texts);
-            let adopt = wakes.only && input.images.is_empty();
-            if !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
+            let mut adopt = wakes.only && input.images.is_empty();
+            // The child holding the follow-up was replaced before it was
+            // shown. The resumed session has the notification but answers
+            // nothing by itself, so ask it to continue.
+            if continue_lost
+                || adopt && wakes.live.is_empty() && !wakes.lost.is_empty() && state.seeded
+            {
+                continue_lost = true;
+                adopt = false;
+                input.texts = vec![CONTINUE_LOST_FOLLOW_UP.into()];
+            }
+            if !continue_lost && !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
                 // A prompt or a live wake still runs; the resumed session has
                 // the lost follow-up.
                 if out
@@ -144,9 +159,8 @@ impl ClaudeCodeProvider {
                 }
             }
             if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
-                // The child holding the follow-up was replaced before it was
-                // shown. Its session transcript keeps it; say so rather than
-                // end as if there was nothing.
+                // A new session lacks the follow-up; its old transcript keeps
+                // it. Say so rather than end as if there was nothing.
                 let _ = out
                     .send(Ok(StreamEvent::Error {
                         message: LOST_FOLLOW_UP.into(),
