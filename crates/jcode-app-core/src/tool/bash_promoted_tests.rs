@@ -6,6 +6,7 @@ use super::*;
 /// emitted *after* promotion must reach the background task's status.
 #[tokio::test]
 async fn test_timeout_promoted_command_reports_intermediate_progress() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     // Emits 10% before the 300ms foreground timeout, then 80% about 2s in.
     let input = json!({
@@ -65,6 +66,7 @@ async fn test_timeout_promoted_command_reports_intermediate_progress() {
 /// lines into status updates while the task is still running.
 #[tokio::test]
 async fn test_detached_promoted_command_reports_intermediate_progress() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let signal = jcode_agent_runtime::InterruptSignal::new();
     let ctx = make_agent_ctx(signal);
@@ -138,12 +140,14 @@ async fn test_detached_promoted_command_reports_intermediate_progress() {
 #[cfg(unix)]
 #[tokio::test]
 async fn detached_explicit_exit_status_survives_timeout_promotion() {
+    let _env = crate::storage::lock_test_env();
     check_detached_explicit_exit_status(false).await;
 }
 
 #[cfg(unix)]
 #[tokio::test]
 async fn detached_explicit_exit_status_survives_reload_persistence() {
+    let _env = crate::storage::lock_test_env();
     check_detached_explicit_exit_status(true).await;
 }
 

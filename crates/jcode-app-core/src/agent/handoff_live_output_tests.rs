@@ -57,6 +57,7 @@ fn age_outputs_containing(id: &str, labels: &[String]) -> usize {
 
 #[tokio::test]
 async fn handed_off_detached_shell_keeps_its_output_file_live() {
+    let _env = crate::storage::lock_test_env();
     let project = tempfile::tempdir().unwrap();
     let release = project.path().join("release");
     let first = format!("first-output-{}", unique(project.path()));
@@ -113,6 +114,7 @@ async fn handed_off_detached_shell_keeps_its_output_file_live() {
 
 #[tokio::test]
 async fn cleanup_preserves_every_shell_source_of_a_handed_off_batch() {
+    let _env = crate::storage::lock_test_env();
     let project = tempfile::tempdir().unwrap();
     let release = project.path().join("release-batch");
     let labels: Vec<_> = (0..2)

@@ -2,6 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn session_env_foreground_sessions_are_isolated() {
+    let _env = crate::storage::lock_test_env();
     use crate::session_env::{remove_session_env, set_session_env};
     for (sid, value) in [("env-bash-a", "proxy-a"), ("env-bash-b", "proxy-b")] {
         set_session_env(
@@ -30,6 +31,7 @@ async fn session_env_foreground_sessions_are_isolated() {
 #[cfg(unix)]
 #[tokio::test]
 async fn session_env_reload_persistable_command_receives_overrides() {
+    let _env = crate::storage::lock_test_env();
     let mut ctx = make_agent_ctx(jcode_agent_runtime::InterruptSignal::new());
     ctx.session_id = "env-bash-detached".into();
     crate::session_env::set_session_env(
@@ -54,6 +56,7 @@ async fn session_env_reload_persistable_command_receives_overrides() {
 
 #[tokio::test]
 async fn session_env_updates_affect_only_new_launches_and_invalid_updates_keep_bash_working() {
+    let _env = crate::storage::lock_test_env();
     use crate::session_env::{remove_session_env, set_session_env};
     let sid = "env-bash-updates";
     let mut ctx = make_ctx(None);
@@ -90,6 +93,7 @@ async fn session_env_updates_affect_only_new_launches_and_invalid_updates_keep_b
 
 #[tokio::test]
 async fn session_env_background_snapshots_before_deferred_launch() {
+    let _env = crate::storage::lock_test_env();
     use crate::session_env::{remove_session_env, set_session_env};
     for clear in [false, true] {
         let sid = format!("env-bash-race-{clear}");

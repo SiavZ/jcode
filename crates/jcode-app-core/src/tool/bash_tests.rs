@@ -1,3 +1,5 @@
+// Bash-running tests hold the JCODE_HOME lock across awaits: every spawn reads it.
+#![allow(clippy::await_holding_lock)]
 use super::*;
 use crate::bus::{BackgroundTaskProgressSource, BackgroundTaskStatus};
 use crate::tool::ClientInputRequest;
@@ -98,6 +100,7 @@ fn bash_optional_booleans_still_reject_invalid_types() {
 
 #[tokio::test]
 async fn bash_executes_with_null_optional_arguments() {
+    let _env = crate::storage::lock_test_env();
     let output = BashTool::new()
         .execute(
             json!({
@@ -143,6 +146,7 @@ fn cargo_wrapper_path_is_shell_quoted() {
 
 #[tokio::test]
 async fn background_command_stdin_is_null() {
+    let _env = crate::storage::lock_test_env();
     let mut command =
         build_shell_command("if IFS= read -r _; then printf inherited; else printf eof; fi");
 
@@ -254,6 +258,7 @@ fn cloud_environment_hydrates_commands_without_transcript_values() {
 
 #[tokio::test]
 async fn background_handoff_names_reason_task_and_productive_wait_without_bg_tutorial() {
+    let _env = crate::storage::lock_test_env();
     let result = BashTool::new()
         .execute(
             json!({"command": "printf done", "run_in_background": true}),
@@ -304,6 +309,7 @@ fn make_agent_ctx(signal: jcode_agent_runtime::InterruptSignal) -> ToolContext {
 
 #[tokio::test]
 async fn test_basic_command_no_stdin() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let input = json!({"command": "echo hello"});
     let ctx = make_ctx(None);
@@ -313,6 +319,7 @@ async fn test_basic_command_no_stdin() {
 
 #[tokio::test]
 async fn test_basic_command_with_unused_stdin_channel() {
+    let _env = crate::storage::lock_test_env();
     let (tx, _rx) = mpsc::unbounded_channel();
     let tool = BashTool::new();
     let input = json!({"command": "echo world"});
@@ -323,6 +330,7 @@ async fn test_basic_command_with_unused_stdin_channel() {
 
 #[tokio::test]
 async fn test_stdin_reader_gets_eof_immediately() {
+    let _env = crate::storage::lock_test_env();
     let (tx, mut rx) = mpsc::unbounded_channel::<ClientInputRequest>();
     let tool = BashTool::new();
 
@@ -341,6 +349,7 @@ async fn test_stdin_reader_gets_eof_immediately() {
 #[cfg(unix)]
 #[tokio::test]
 async fn test_command_has_no_controlling_tty_and_no_prompt_env() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let input = json!({
         "command": "(exec 3</dev/tty) 2>/dev/null && echo has_tty || echo no_tty; echo GTP=$GIT_TERMINAL_PROMPT",
@@ -353,6 +362,7 @@ async fn test_command_has_no_controlling_tty_and_no_prompt_env() {
 
 #[tokio::test]
 async fn test_stdin_not_triggered_for_non_blocking_command() {
+    let _env = crate::storage::lock_test_env();
     let (tx, mut rx) = mpsc::unbounded_channel::<ClientInputRequest>();
     let tool = BashTool::new();
 
@@ -372,6 +382,7 @@ async fn test_stdin_not_triggered_for_non_blocking_command() {
 
 #[tokio::test]
 async fn test_command_timeout_with_stdin_channel() {
+    let _env = crate::storage::lock_test_env();
     let (tx, _rx) = mpsc::unbounded_channel::<ClientInputRequest>();
     let tool = BashTool::new();
 
@@ -405,6 +416,7 @@ async fn test_command_timeout_with_stdin_channel() {
 
 #[tokio::test]
 async fn test_foreground_timeout_promotes_and_command_keeps_running() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     // No stdin channel and Direct mode -> plain foreground path. The command runs
     // longer than the timeout, so it should be promoted to background and keep
@@ -462,6 +474,7 @@ async fn test_foreground_timeout_promotes_and_command_keeps_running() {
 
 #[tokio::test]
 async fn test_reload_persistable_bash_continues_in_background() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let signal = jcode_agent_runtime::InterruptSignal::new();
     let ctx = make_agent_ctx(signal.clone());
@@ -517,6 +530,7 @@ async fn test_reload_persistable_bash_continues_in_background() {
 
 #[tokio::test]
 async fn test_reload_persistable_bash_timeout_promotes_to_background() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let signal = jcode_agent_runtime::InterruptSignal::new();
     let ctx = make_agent_ctx(signal);
@@ -597,6 +611,7 @@ async fn test_reload_persistable_bash_timeout_promotes_to_background() {
 
 #[tokio::test]
 async fn test_stderr_captured_with_stdin() {
+    let _env = crate::storage::lock_test_env();
     let (tx, _rx) = mpsc::unbounded_channel::<ClientInputRequest>();
     let tool = BashTool::new();
 
@@ -613,6 +628,7 @@ async fn test_stderr_captured_with_stdin() {
 
 #[tokio::test]
 async fn unanswered_stdin_request_closes_stdin_instead_of_hanging() {
+    let _env = crate::storage::lock_test_env();
     // Client receives the request but never answers, like the TUI does.
     let (tx, mut rx) = mpsc::unbounded_channel::<ClientInputRequest>();
     let held = tokio::spawn(async move {
@@ -639,6 +655,7 @@ mod progress_parsing;
 
 #[tokio::test]
 async fn test_background_command_progress_marker_updates_status_and_stays_out_of_output() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let ctx = make_ctx(None);
 
@@ -701,6 +718,7 @@ async fn test_background_command_progress_marker_updates_status_and_stays_out_of
 
 #[tokio::test]
 async fn test_background_command_ratio_output_updates_progress() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let ctx = make_ctx(None);
 
@@ -753,6 +771,7 @@ async fn test_background_command_ratio_output_updates_progress() {
 
 #[tokio::test]
 async fn test_background_command_byte_ratio_output_updates_progress() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let ctx = make_ctx(None);
 
@@ -803,6 +822,7 @@ async fn test_background_command_byte_ratio_output_updates_progress() {
 
 #[tokio::test]
 async fn test_background_command_respects_timeout() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let ctx = make_ctx(None);
 
@@ -873,6 +893,7 @@ async fn test_background_command_respects_timeout() {
 
 #[tokio::test]
 async fn test_background_command_without_timeout_keeps_running_past_default_foreground_timeout() {
+    let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();
     let ctx = make_ctx(None);
 
@@ -938,6 +959,7 @@ async fn test_background_command_without_timeout_keeps_running_past_default_fore
 #[cfg(unix)]
 #[tokio::test]
 async fn process_group_kill_guard_terminates_descendants() {
+    let _env = crate::storage::lock_test_env();
     // build_shell_command runs the child in its own session (setsid), which
     // also makes it a process group leader.
     let mut cmd = build_shell_command("sleep 60 & echo $!; wait");
@@ -1012,6 +1034,7 @@ fn gate_ctx(working_dir: &str) -> ToolContext {
 
 #[tokio::test]
 async fn bash_refuses_to_delete_the_home_directory() {
+    let _env = crate::storage::lock_test_env();
     // The #604 incident, at the real tool boundary.
     let temp = tempfile::tempdir().expect("temp home");
     let home = temp.path().to_string_lossy().to_string();
@@ -1047,6 +1070,7 @@ async fn bash_refuses_to_delete_the_home_directory() {
 
 #[tokio::test]
 async fn bash_holds_a_risky_delete_until_justified_then_runs_it() {
+    let _env = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("temp dir");
     let workdir = temp.path().join("work");
     let target = temp.path().join("outside");
@@ -1100,6 +1124,7 @@ async fn bash_holds_a_risky_delete_until_justified_then_runs_it() {
 
 #[tokio::test]
 async fn bash_does_not_interfere_with_ordinary_commands() {
+    let _env = crate::storage::lock_test_env();
     // If the gate fires on routine work it will be worked around, so this is a
     // load-bearing test, not a formality.
     let temp = tempfile::tempdir().expect("temp dir");
@@ -1116,6 +1141,7 @@ async fn bash_does_not_interfere_with_ordinary_commands() {
 
 #[tokio::test]
 async fn indirect_dispatch_paths_cannot_bypass_the_gate() {
+    let _env = crate::storage::lock_test_env();
     // batch, and every other caller, dispatch through Tool::execute rather than
     // reimplementing it, so the gate lives at the only chokepoint. Assert that
     // directly: calling execute for a background job (the one path that returns
@@ -1205,6 +1231,7 @@ fn background_timeout_honors_values_above_the_foreground_cap() {
 /// second task at its own timeout: one shell, one task, one completion.
 #[tokio::test]
 async fn handed_off_bash_reports_its_real_exit_instead_of_promoting_again() {
+    let _env = crate::storage::lock_test_env();
     for ctx in [
         make_ctx(None),
         make_agent_ctx(jcode_agent_runtime::InterruptSignal::new()),
@@ -1252,6 +1279,7 @@ async fn handed_off_bash_reports_its_real_exit_instead_of_promoting_again() {
 #[cfg(unix)]
 #[tokio::test]
 async fn cancelling_a_handed_off_call_stops_all_of_its_shells() {
+    let _env = crate::storage::lock_test_env();
     let (stdin_tx, _stdin_rx) = mpsc::unbounded_channel();
     for ctx in [
         make_ctx(Some(stdin_tx)),
@@ -1329,6 +1357,7 @@ async fn cancelling_a_handed_off_call_stops_all_of_its_shells() {
 #[cfg(unix)]
 #[tokio::test]
 async fn handed_off_detached_shell_shows_live_output() {
+    let _env = crate::storage::lock_test_env();
     let ctx = make_agent_ctx(jcode_agent_runtime::InterruptSignal::new());
     let handoff = std::sync::Arc::new(crate::background::ToolHandoff::default());
     let call = tokio::spawn(handoff.scope(async move {
@@ -1365,6 +1394,7 @@ async fn handed_off_detached_shell_shows_live_output() {
 /// code, as a background bash records it, not a success.
 #[tokio::test]
 async fn handed_off_bash_records_a_nonzero_exit_as_failed() {
+    let _env = crate::storage::lock_test_env();
     for ctx in [
         make_ctx(None),
         make_agent_ctx(jcode_agent_runtime::InterruptSignal::new()),
@@ -1401,6 +1431,7 @@ async fn handed_off_bash_records_a_nonzero_exit_as_failed() {
 #[cfg(unix)]
 #[tokio::test]
 async fn cancelling_a_timeout_promoted_shell_stops_its_children() {
+    let _env = crate::storage::lock_test_env();
     let (stdin_tx, _stdin_rx) = mpsc::unbounded_channel();
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("child.pid");

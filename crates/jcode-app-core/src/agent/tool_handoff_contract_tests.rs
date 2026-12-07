@@ -71,11 +71,13 @@ async fn custom_sdk_shell_names_keep_default_completion_delivery() {
 
 #[tokio::test]
 async fn cancelling_outer_owned_detached_bash_stops_the_actual_command() {
+    let _env = crate::storage::lock_test_env();
     check_cancelled_shell(true).await;
 }
 
 #[tokio::test]
 async fn cancelling_outer_owned_piped_bash_stops_the_actual_command() {
+    let _env = crate::storage::lock_test_env();
     check_cancelled_shell(false).await;
 }
 
@@ -163,16 +165,19 @@ async fn check_cancelled_shell(detached: bool) {
 
 #[tokio::test]
 async fn explicit_shell_timeout_hands_off_with_zero_outer_budget() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("bash", false).await;
 }
 
 #[tokio::test]
 async fn explicit_detached_timeout_hands_off_with_zero_outer_budget() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("bash", true).await;
 }
 
 #[tokio::test]
 async fn nested_batch_shell_timeout_hands_off_its_outer_call() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("batch", false).await;
 }
 
@@ -253,6 +258,7 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
 
 #[tokio::test]
 async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths() {
+    let _env = crate::storage::lock_test_env();
     for (name, detached, code) in [
         ("bash", false, Some(7)),
         ("functions.shell", false, Some(23)),
@@ -326,6 +332,7 @@ async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths
 
 #[tokio::test]
 async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
+    let _env = crate::storage::lock_test_env();
     let directory = tempfile::tempdir().unwrap();
     let started = directory.path().join("started");
     let release = directory.path().join("release");
