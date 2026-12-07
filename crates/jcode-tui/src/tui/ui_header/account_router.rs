@@ -10,8 +10,10 @@ use inventory::remaining_bars;
 use inventory::remote_inventory_lines;
 
 use crate::auth::account_pool::{AccountPool, OAuthLogin, account_key};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(not(test))]
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -39,6 +41,8 @@ struct AntigravityQuota {
 }
 
 #[derive(Default)]
+// Tests cache per thread (see the test `cached_inventory`) and use only `inventory`.
+#[cfg_attr(test, allow(dead_code))]
 struct InventoryCache {
     inventory: Arc<Inventory>,
     updated: Option<Instant>,
@@ -59,6 +63,7 @@ impl InventoryCache {
     }
 }
 
+#[cfg(not(test))]
 fn cached_inventory() -> Arc<Inventory> {
     static CACHE: OnceLock<Mutex<InventoryCache>> = OnceLock::new();
     static EMPTY: OnceLock<Arc<Inventory>> = OnceLock::new();
@@ -91,6 +96,31 @@ fn cached_inventory() -> Arc<Inventory> {
         }
     }
     inventory
+}
+
+/// Tests load on the caller's thread and cache per thread: the shared
+/// background refresh read whichever home `JCODE_HOME` named at that moment,
+/// so one test's saved accounts changed another test's header height.
+#[cfg(test)]
+fn cached_inventory() -> Arc<Inventory> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Option<(Arc<Inventory>, Instant)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((inventory, updated)) = cache.as_ref()
+            && updated.elapsed() < Duration::from_secs(2)
+        {
+            return Arc::clone(inventory);
+        }
+        let inventory = Arc::new(load_inventory());
+        if cache.as_ref().is_none_or(|(old, _)| **old != *inventory) {
+            GENERATION.fetch_add(1, Ordering::Release);
+        }
+        *cache = Some((Arc::clone(&inventory), Instant::now()));
+        inventory
+    })
 }
 
 fn masked_identity(email: Option<&str>) -> String {
