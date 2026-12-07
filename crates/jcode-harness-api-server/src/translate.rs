@@ -2968,7 +2968,13 @@ impl BridgeState {
     }
 
     fn jcode_home() -> Option<std::path::PathBuf> {
-        jcode_storage::jcode_dir().ok()
+        match jcode_storage::jcode_dir() {
+            Ok(dir) => Some(dir),
+            Err(error) => {
+                eprintln!("harness API bridge: cannot resolve jcode home: {error}");
+                None
+            }
+        }
     }
 
     fn recent_session_index_path() -> Option<std::path::PathBuf> {

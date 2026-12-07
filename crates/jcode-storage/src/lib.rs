@@ -192,7 +192,8 @@ pub fn pin_jcode_dir() -> Result<(PathBuf, JcodeDirPin)> {
 
 impl Drop for JcodeDirPin {
     fn drop(&mut self) {
-        let _ = PINNED_JCODE_DIR.try_with(|pinned| {
+        // Fails only in thread teardown, when the slot and its pin are already gone.
+        if let Err(std::thread::AccessError { .. }) = PINNED_JCODE_DIR.try_with(|pinned| {
             let mut pinned = pinned.borrow_mut();
             if let Some((_, depth)) = pinned.as_mut() {
                 *depth -= 1;
@@ -200,15 +201,14 @@ impl Drop for JcodeDirPin {
                     *pinned = None;
                 }
             }
-        });
+        }) {}
     }
 }
 
 pub fn jcode_dir() -> Result<PathBuf> {
-    if let Some(dir) = PINNED_JCODE_DIR
-        .try_with(|pinned| pinned.borrow().as_ref().map(|(dir, _)| dir.clone()))
-        .ok()
-        .flatten()
+    // During thread teardown the slot is gone, so resolve unpinned.
+    if let Ok(Some(dir)) =
+        PINNED_JCODE_DIR.try_with(|pinned| pinned.borrow().as_ref().map(|(dir, _)| dir.clone()))
     {
         return Ok(dir);
     }
@@ -702,10 +702,13 @@ fn path_inside(path: &Path, real: &Path) -> bool {
     let canonical = |path: &Path| {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         path.ancestors()
-            .find_map(|ancestor| {
-                let rest = path.strip_prefix(ancestor).ok()?;
-                Some(ancestor.canonicalize().ok()?.join(rest))
-            })
+            // A missing ancestor cannot be canonicalized; the next one up is tried.
+            .find_map(
+                |ancestor| match (ancestor.canonicalize(), path.strip_prefix(ancestor)) {
+                    (Ok(real), Ok(rest)) => Some(real.join(rest)),
+                    _ => None,
+                },
+            )
             .unwrap_or_else(|| path.clone())
     };
     path.starts_with(real) || canonical(path).starts_with(canonical(real))

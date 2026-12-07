@@ -188,10 +188,14 @@ pub(super) fn apply_failover_target(
     agent.reset_provider_session();
     // The new account re-streams the whole reply: clients drop what the
     // failed attempt already showed, as on a network retry.
-    let _ = event_tx.send(ServerEvent::RetryRollback {
+    if let Err(error) = event_tx.send(ServerEvent::RetryRollback {
         attempt: attempt as u32,
         max: MAX_SERVER_FAILOVERS as u32,
-    });
+    }) {
+        crate::logging::debug(&format!(
+            "Client disconnected before failover rollback delivery: {error}"
+        ));
+    }
     crate::telemetry::record_model_switch();
     crate::logging::event_info(
         "server_account_failover",

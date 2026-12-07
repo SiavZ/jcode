@@ -49,7 +49,13 @@ impl MemoryLogger {
 }
 
 fn log_dir() -> Option<PathBuf> {
-    crate::storage::logs_dir().ok()
+    match crate::storage::logs_dir() {
+        Ok(dir) => Some(dir),
+        Err(error) => {
+            crate::logging::warn(&format!("Memory log disabled: {error}"));
+            None
+        }
+    }
 }
 
 fn ensure_logger(date: &str) -> bool {
