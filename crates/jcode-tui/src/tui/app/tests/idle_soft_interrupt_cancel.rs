@@ -349,7 +349,7 @@ fn soft_interrupt_clear_ack_unnamed_snapshot_and_failed_write_preserve_pending()
             app.pending_soft_interrupts.push("restored prompt".into());
             app.queued_messages.push("later request".into());
             if fail_write {
-                drop(remote.take_dummy_peer().unwrap());
+                remote.close_dummy_peer();
             }
             rt.block_on(remote::process_remote_followups(&mut app, &mut remote));
             assert_eq!(app.pending_soft_interrupts, ["restored prompt"]);

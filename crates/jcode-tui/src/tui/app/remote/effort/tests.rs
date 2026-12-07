@@ -125,7 +125,7 @@ fn remote_effort_transport_failure_preserves_confirmed_default() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let mut remote = RemoteConnection::dummy();
-        drop(remote.take_dummy_peer().unwrap());
+        remote.close_dummy_peer();
         assert!(
             super::request_remote_effort(&mut app, &mut remote, "high")
                 .await

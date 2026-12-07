@@ -1311,6 +1311,34 @@ impl RemoteConnection {
         self._dummy_peer.take()
     }
 
+    /// Drop the dummy peer and wait until this end reads EOF, so the next write
+    /// fails. A process another test thread is spawning holds a copy of the
+    /// peer's descriptor until its exec, and until then writes still succeed.
+    #[cfg(test)]
+    pub(crate) fn close_dummy_peer(&mut self) {
+        drop(self._dummy_peer.take().expect("dummy peer"));
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let fd = self.reader.get_ref().as_ref().as_raw_fd();
+            let deadline = Instant::now() + Duration::from_secs(1);
+            let mut byte = 0u8;
+            // SAFETY: peeks at most one byte into a local on a descriptor this connection owns.
+            while unsafe {
+                libc::recv(
+                    fd,
+                    (&raw mut byte).cast(),
+                    1,
+                    libc::MSG_PEEK | libc::MSG_DONTWAIT,
+                )
+            } != 0
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn next_request_id_for_test(&self) -> u64 {
         self.next_request_id

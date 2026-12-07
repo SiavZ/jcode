@@ -173,7 +173,7 @@ fn remote_effort_hotkey_restores_confirmed_state_on_rejection_and_send_failure()
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         remote.mark_history_loaded();
         if send_failure {
-            drop(remote.take_dummy_peer().unwrap());
+            remote.close_dummy_peer();
             assert!(
                 rt.block_on(super::key_handling::apply_remote_effort_direction(
                     &mut app,
@@ -262,7 +262,7 @@ fn staged_effort_send_failure_preserves_confirmed_chip() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    drop(remote.take_dummy_peer().unwrap());
+    remote.close_dummy_peer();
     rt.block_on(super::forward_pending_reasoning_effort(
         &mut app,
         &mut remote,
