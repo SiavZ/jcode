@@ -1,3 +1,4 @@
+// Purpose: prove only cargo test-harness binaries count as test processes, never a real jcode in a `deps` folder.
 use super::*;
 
 #[test]
