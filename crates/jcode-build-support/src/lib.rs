@@ -1073,8 +1073,9 @@ pub fn run_auth_regression_gate_for_source(repo_dir: &Path, source: &SourceState
 /// shims. Appending keeps the caller's cargo first when it has one.
 fn path_with_cargo_bin_dirs() -> Option<std::ffi::OsString> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
+        .iter()
+        .flat_map(std::env::split_paths)
+        .collect();
     let cargo_home = std::env::var_os("CARGO_HOME").map(|home| PathBuf::from(home).join("bin"));
     let home_cargo = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo/bin"));
     for dir in [cargo_home, home_cargo].into_iter().flatten() {
@@ -1082,7 +1083,15 @@ fn path_with_cargo_bin_dirs() -> Option<std::ffi::OsString> {
             dirs.push(dir);
         }
     }
-    std::env::join_paths(dirs).ok()
+    match std::env::join_paths(dirs) {
+        Ok(path) => Some(path),
+        Err(error) => {
+            jcode_logging::warn(&format!(
+                "Auth gate keeps the inherited PATH: cannot add the cargo bin dirs: {error}"
+            ));
+            None
+        }
+    }
 }
 
 /// Install release binary into immutable versions, promote it to stable, and also make it the

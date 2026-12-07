@@ -118,9 +118,16 @@ impl AcpRuntime {
 /// How to reach the T3 thread this process serves; `None` outside T3 Code.
 /// shortcut: assumes one T3 thread per ACP process (T3 starts one per thread); key by session if that changes.
 pub(super) fn t3_poster() -> Option<WakePoster> {
-    let thread = std::env::var("T3CODE_THREAD_ID")
-        .ok()
-        .filter(|id| !id.is_empty())?;
+    let thread = match std::env::var("T3CODE_THREAD_ID") {
+        Ok(id) if !id.is_empty() => id,
+        Ok(_) | Err(std::env::VarError::NotPresent) => return None,
+        Err(error) => {
+            crate::logging::warn(&format!(
+                "ACP: no wake relay to T3: T3CODE_THREAD_ID is unusable: {error}"
+            ));
+            return None;
+        }
+    };
     let reachable = std::env::var_os(if cfg!(windows) {
         "T3_ACP_MCP_CALL"
     } else {
