@@ -1980,6 +1980,10 @@ impl crate::tui::TuiState for App {
         members
     }
 
+    fn native_tasks(&self) -> &[jcode_provider_core::ProviderTask] {
+        &self.task_stop.native_tasks
+    }
+
     fn swarm_members_for_transcript(&self) -> Vec<crate::protocol::SwarmMemberStatus> {
         if !self.swarm_enabled {
             return Vec::new();

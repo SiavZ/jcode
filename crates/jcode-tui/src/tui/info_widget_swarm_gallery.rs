@@ -49,6 +49,24 @@ fn age_marker(age: u64) -> String {
     }
 }
 
+pub(crate) fn render_agent_footer_rows(
+    members: &[SwarmMemberStatus],
+    width: usize,
+    spinner_frame: usize,
+) -> Vec<Line<'static>> {
+    jcode_tui_render::swarm_gallery::render_swarm_strip_vertical(
+        &badged_gallery(members),
+        0,
+        false,
+        &[],
+        None,
+        spinner_frame,
+        width,
+        members.len(),
+        members.len(),
+    )
+}
+
 /// Display-only status. Explicit waits do not change worker lifecycle state.
 pub(super) fn member_display_status(member: &SwarmMemberStatus) -> &str {
     if is_active_status(&member.status) && member.runtime.wait_reason.is_some() {

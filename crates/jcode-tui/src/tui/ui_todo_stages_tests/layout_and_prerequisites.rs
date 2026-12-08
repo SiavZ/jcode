@@ -25,7 +25,7 @@ fn pinned_todo_band_stays_left_anchored_with_centered_code_blocks() {
             let first = lines[0].to_string();
             assert_eq!(
                 first.len() - first.trim_start().len(),
-                0,
+                2,
                 "pinned todo header must stay at the left gutter: centered={centered}, width={width}, {first:?}"
             );
         }
@@ -83,4 +83,50 @@ fn explicit_lane_prerequisites_replace_phase_dimming_and_fit_cells() {
     assert_eq!(lane_prerequisite_progress(&[&lane], &[&lane]), Some((0, 1)));
     lane.lane_after = None;
     assert_eq!(lane_prerequisite_progress(&[&lane], &[&lane]), None);
+}
+
+#[test]
+fn pinned_columns_keep_task_titles_across_activity_and_name_changes() {
+    let mut item = laned("Stable task title", "in_progress", 1, "Build");
+    item.assigned_to = Some("fox".into());
+    let mut worker = agent("fox", "running", None, Some(1));
+    for width in [80, 100, 120, 180, 240] {
+        for (phase, intent, name, count) in [
+            ("thinking", "", "Build", 1),
+            ("running_tool", "Run tests", "Build", 3),
+            (
+                "running_tool",
+                "Inspect 界 artifact ",
+                "Very long worker lane name that must be truncated",
+                20,
+            ),
+            ("waiting", "Waiting for background task", "Build", 1),
+        ] {
+            item.group = Some(name.into());
+            worker.todo_statuses = vec!["in_progress".into(); count];
+            worker.wait_reason = (phase == "waiting").then(|| intent.into());
+            worker.live_status = Some(crate::protocol::SwarmLiveStatus {
+                phase: phase.into(),
+                tool_name: Some("bash".into()),
+                tool_intent: Some(intent.repeat(10)),
+                input_tokens: Some(999_999),
+                elapsed_ms: 999_000,
+                ..Default::default()
+            });
+            let rows = render(&[item.clone()], std::slice::from_ref(&worker), width);
+            assert_fits(&rows, width);
+            let row = &rows[1];
+            assert!(!row.contains('│'), "{width}: {row}");
+            assert!(row.contains("Stable task title"), "{width}: {row}");
+            let divider = row.find("Stable task title").expect("task title column");
+            assert!(row[..divider].ends_with("  "), "{width}: {row}");
+            assert!(
+                row[..divider].contains('🦊') || row[..divider].contains('…'),
+                "owner is visible or explicitly clipped: {width}: {row}"
+            );
+            if count == 20 && width == 80 {
+                assert!(row.contains('…'), "overflow must ellipsize: {row}");
+            }
+        }
+    }
 }

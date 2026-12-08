@@ -5,7 +5,6 @@ pub(crate) use copy_badge_layout::{
 };
 
 use super::*;
-use ratatui::widgets::{Block, BorderType, Borders};
 #[path = "ui_viewport_todo_margins.rs"]
 mod todo_margins;
 pub(crate) use todo_margins::compute_visible_margins;
@@ -184,6 +183,7 @@ pub(super) fn draw_messages(
     area: Rect,
     prepared: Arc<PreparedChatFrame>,
     show_native_scrollbar: bool,
+    pinned_todo_band: PinnedTodoBand,
 ) -> (info_widget::Margins, Option<super::NativeScrollbar>) {
     let (render_area, scrollbar_area) =
         super::split_native_scrollbar_area(area, show_native_scrollbar);
@@ -207,9 +207,8 @@ pub(super) fn draw_messages(
 
     let total_lines = prepared.total_wrapped_lines();
     let viewport_height = render_area.height as usize;
-    // Pinned todo band (display.pin_todos): the full todo card rendered beneath
-    // the sticky previous-prompt preview, including at the top of the transcript.
-    let pinned_todo_band = pinned_todo_band(app, text_render_area.width, render_area.height);
+    // Reuse the band reserved before packing; a shorter packed area must not
+    // recompute the checklist's budget from its own content height.
     let max_scroll = compute_max_scroll_with_prompt_preview(
         total_lines,
         wrapped_user_prompt_starts,
@@ -295,23 +294,12 @@ pub(super) fn draw_messages(
         pinned_todo_band
             .more_line
             .filter(|&line| {
-                line < pinned_todo_band
-                    .card_height()
-                    .min(pinned_todo_area.height)
-                    .saturating_sub(if pinned_todo_band.framed { 2 } else { 0 })
-                    as usize
+                line < pinned_todo_band.card_height().min(pinned_todo_area.height) as usize
             })
             .map(|line| Rect {
-                x: pinned_todo_area
-                    .x
-                    .saturating_add(if pinned_todo_band.framed { 2 } else { 0 }),
-                y: pinned_todo_area
-                    .y
-                    .saturating_add(u16::from(pinned_todo_band.framed))
-                    .saturating_add(line as u16),
-                width: pinned_todo_area
-                    .width
-                    .saturating_sub(if pinned_todo_band.framed { 4 } else { 0 }),
+                x: pinned_todo_area.x,
+                y: pinned_todo_area.y.saturating_add(line as u16),
+                width: pinned_todo_area.width,
                 height: 1,
             }),
     );
@@ -1332,7 +1320,7 @@ mod todo_band;
 pub(crate) use todo_band::pinned_todo_band;
 #[cfg(test)]
 use todo_band::pinned_todo_band_for_payload;
-use todo_band::render_pinned_todo_band;
+use todo_band::{PinnedTodoBand, render_pinned_todo_band};
 
 static PINNED_TODO_SCROLL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static PINNED_TODO_MAX_SCROLL: std::sync::atomic::AtomicUsize =
@@ -1550,21 +1538,9 @@ pub(crate) fn pinned_todo_band_lines_for_payload(
         width,
         viewport_height,
         Vec::new(),
+        0,
     );
-    let more = band.more_line.map(|line| line + usize::from(band.framed));
-    let lines = if band.card.is_empty() {
-        Vec::new()
-    } else if !band.framed {
-        band.card
-    } else {
-        super::box_utils::render_rounded_box(
-            band.title.trim(),
-            band.card,
-            width as usize,
-            Style::default().fg(super::messages::todo_border_color()),
-        )
-    };
-    (lines, more)
+    (band.card, band.more_line)
 }
 
 #[cfg(test)]
@@ -1573,20 +1549,9 @@ pub(crate) fn pinned_todo_band_lines(
     width: u16,
     height: u16,
 ) -> (Vec<Line<'static>>, Option<usize>) {
-    let band = pinned_todo_band(app, width, height);
-    let more = band.more_line.map(|line| line + usize::from(band.framed));
-    let mut lines = if band.card.is_empty() {
-        Vec::new()
-    } else if !band.framed {
-        band.card
-    } else {
-        super::box_utils::render_rounded_box(
-            band.title.trim(),
-            band.card,
-            width as usize,
-            Style::default().fg(super::messages::todo_border_color()),
-        )
-    };
+    let band = pinned_todo_band(app, width, height, 0);
+    let more = band.more_line;
+    let mut lines = band.card;
     lines.extend(band.tasks);
     (lines, more)
 }

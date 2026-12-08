@@ -767,7 +767,7 @@ fn pinned_todo_band_uses_full_width_on_wide_terminals() {
     app.refresh_pinned_todos_now();
 
     let width = 200u16;
-    let band = crate::tui::ui::viewport::pinned_todo_band(&app, width, 40);
+    let band = crate::tui::ui::viewport::pinned_todo_band(&app, width, 40, 0);
     let row = band
         .card
         .iter()
@@ -1290,77 +1290,65 @@ fn render_pinned_band_fixture(
 }
 
 #[test]
-fn pinned_todo_band_has_rounded_border_with_title() {
+fn pinned_todo_band_keeps_upstream_checklist_without_border_rows() {
     let _env_lock = crate::storage::lock_test_env();
     let _render_lock = crate::tui::ui::render_state_test_lock();
     let _pin = PinTodosEnvGuard::enable();
     let todos = [
-        pinned_band_todo("t1", "first boxed item", "completed"),
-        pinned_band_todo("t2", "second boxed item", "in_progress"),
-        pinned_band_todo("t3", "third boxed item", "pending"),
+        pinned_band_todo("t1", "first checklist item", "completed"),
+        pinned_band_todo("t2", "second checklist item", "in_progress"),
+        pinned_band_todo("t3", "third checklist item", "pending"),
     ];
-    let (_app, text) = render_pinned_band_fixture(
-        &todos, 70,
-        // Leave room for the expanded onboarding header without its jump
-        // badge covering the first transcript row.
-        50,
-    );
+    let (_app, text) = render_pinned_band_fixture(&todos, 70, 50);
     let rows: Vec<&str> = text.lines().collect();
-    let top = rows
+    let first = rows
         .iter()
-        .position(|r| r.contains('╭'))
-        .unwrap_or_else(|| panic!("missing top border:\n{text}"));
-    assert!(rows[top].contains('╮'), "{text}");
-    assert!(rows[top].contains(" Todos 1/3 "), "missing title:\n{text}");
-    let bottom = rows
-        .iter()
-        .position(|r| r.contains('╰'))
-        .unwrap_or_else(|| panic!("missing bottom border:\n{text}"));
-    assert!(rows[bottom].contains('╯'), "{text}");
-    for row in &rows[top + 1..bottom] {
-        let trimmed = row.trim_end();
-        assert!(
-            trimmed.trim_start().starts_with('│'),
-            "left border: {row:?}\n{text}"
-        );
-        assert!(trimmed.ends_with('│'), "right border: {row:?}\n{text}");
-    }
-    let item = rows
-        .iter()
-        .position(|r| r.contains("second boxed item"))
-        .expect("todo row");
-    assert!(top < item && item < bottom, "{text}");
+        .position(|row| row.contains("first checklist item"))
+        .unwrap();
+    assert!(rows[first + 1].contains("second checklist item"), "{text}");
+    assert!(rows[first + 2].contains("third checklist item"), "{text}");
+    assert!(
+        !rows[first..first + 3]
+            .iter()
+            .any(|row| row.trim_start().starts_with('│')),
+        "{text}"
+    );
     let transcript = rows
         .iter()
-        .position(|r| r.contains("TRANSCRIPT_START"))
-        .unwrap_or_else(|| panic!("transcript hidden under band:\n{text}"));
-    assert!(
-        transcript > bottom,
-        "transcript must start below the box:\n{text}"
-    );
+        .position(|row| row.contains("TRANSCRIPT_START"))
+        .unwrap();
+    assert!(transcript > first + 2, "{text}");
     let payload = serde_json::json!({"todos": todos}).to_string();
-    for width in [16, 17] {
-        let (lines, _) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
+    for width in [16, 17, 40, 70] {
+        let (lines, more) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
             Some(&payload),
             false,
             crate::config::DiffDisplayMode::Off,
             width,
             50,
         );
-        let narrow = lines
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(
-            narrow.contains("Todos 1/3"),
-            "missing todo card at width {width}:\n{narrow}"
-        );
-        assert!(
-            narrow.contains('╰') && narrow.contains('╯'),
-            "missing bottom border at width {width}:\n{narrow}"
-        );
+        assert_eq!(lines.len(), 4);
+        assert!(more.is_none());
+        assert!(lines.iter().all(|line| line.width() <= width as usize));
+        assert!(lines.iter().all(|line| !line.to_string().contains('│')));
     }
+    let many: Vec<_> = (0..20)
+        .map(|i| pinned_band_todo(&i.to_string(), &format!("Task {i}"), "pending"))
+        .collect();
+    let payload = serde_json::json!({"todos": many}).to_string();
+    let (lines, more) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
+        Some(&payload),
+        false,
+        crate::config::DiffDisplayMode::Off,
+        70,
+        24,
+    );
+    assert_eq!(
+        lines.len(),
+        8,
+        "upstream reserves one third of the viewport"
+    );
+    assert_eq!(more, Some(7));
 }
 
 #[test]
@@ -1377,25 +1365,9 @@ fn pinned_todo_more_row_click_rect_matches_rendered_row() {
         .iter()
         .position(|r| r.contains("more (todo)"))
         .unwrap_or_else(|| panic!("missing more row:\n{text}"));
-    let bottom = rows
-        .iter()
-        .position(|r| r.contains('╰'))
-        .expect("bottom border");
-    assert!(
-        more_row < bottom,
-        "more row must be inside the box:\n{text}"
-    );
     let area = crate::tui::ui::viewport::pinned_todo_more_area().expect("more area");
     assert_eq!(area.y as usize, more_row, "{area:?}\n{text}");
     let row_chars: Vec<char> = rows[more_row].chars().collect();
-    let border_x = row_chars
-        .iter()
-        .position(|c| *c == '│')
-        .expect("left border");
-    assert!(
-        area.x as usize > border_x,
-        "click rect must be inside the box: {area:?}\n{text}"
-    );
     let ellipsis_x = row_chars.iter().position(|c| *c == '…').expect("ellipsis");
     assert!(
         (area.x as usize) <= ellipsis_x && ellipsis_x < (area.x + area.width) as usize,

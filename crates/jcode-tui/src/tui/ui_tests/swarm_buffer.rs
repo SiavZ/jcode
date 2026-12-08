@@ -80,7 +80,7 @@ fn fact_test_state(input: String, scheduled: bool) -> TestState {
 }
 
 #[test]
-fn swarm_full_draw_has_no_bottom_worker_strip_even_when_focused_without_todos() {
+fn swarm_full_draw_keeps_workers_below_the_prompt_without_todos() {
     let _lock = viewport_snapshot_test_lock();
     clear_flicker_frame_history_for_tests();
     // Clear process-global placement state so this frame is self-contained.
@@ -102,14 +102,29 @@ fn swarm_full_draw_has_no_bottom_worker_strip_even_when_focused_without_todos() 
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("test terminal");
         terminal
             .draw(|frame| crate::tui::ui::draw(frame, &state))
-            .expect("full draw without bottom swarm strip should not panic");
-        let rows = buffer_rows(&terminal).join("\n");
-        for retired_content in ["🐝", "researcher", "reviewer", "2/5"] {
+            .expect("full draw with agent footer should not panic");
+        let rows = buffer_rows(&terminal);
+        let prompt = rows
+            .iter()
+            .position(|row| row.contains("1>"))
+            .expect("prompt row");
+        for worker in ["researcher", "reviewer"] {
+            let matches: Vec<_> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| row.contains(worker))
+                .collect();
+            assert_eq!(
+                matches.len(),
+                1,
+                "worker appears once focused={focused}: {rows:?}"
+            );
             assert!(
-                !rows.contains(retired_content),
-                "bottom worker strip must stay absent focused={focused}: {rows:?}"
+                matches[0].0 > prompt,
+                "agent activity belongs below the prompt: {rows:?}"
             );
         }
+        assert!(rows.iter().any(|row| row.contains("2/5")));
     }
 }
 
@@ -234,7 +249,7 @@ fn notification_full_draw_survives_overwide_swarm_plan_notice() {
     }
 }
 
-/// Passive managed-agent status belongs in todo lanes, never in a second HUD.
+/// Passive managed-agent status stays separate from the todo checklist.
 /// Repeated placement passes and covered margins must not engage the retired dock.
 #[test]
 fn retired_swarm_dock_never_stands_down_strip_through_margin_changes() {

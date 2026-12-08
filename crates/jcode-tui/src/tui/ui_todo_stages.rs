@@ -985,6 +985,13 @@ fn push_lane_status_lines_inner(
         else {
             continue;
         };
+        if agent.live_status.is_none()
+            && agent.activity.is_none()
+            && agent.age_secs.is_none()
+            && agent.wait_reason.is_none()
+        {
+            continue;
+        }
         if agent.live_status.is_none() && todo.status != "in_progress" {
             continue;
         }
