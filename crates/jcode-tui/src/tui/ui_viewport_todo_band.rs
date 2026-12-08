@@ -1,12 +1,14 @@
 //! Purpose: fit the existing pinned todo and status band to short terminal viewports.
 use super::*;
 
-/// Pinned status band: the upstream checklist followed by exactly one
+/// Pinned status band: an optional bordered todo card followed by exactly one
 /// compact row per relevant background task (unboxed, below the card).
 #[derive(Default)]
 pub(crate) struct PinnedTodoBand {
-    /// Todo rows, without a border consuming the checklist's viewport budget.
+    /// Todo rows inside the frame when space permits.
     pub(crate) card: Vec<Line<'static>>,
+    pub(super) title: String,
+    pub(super) framed: bool,
     /// Index of the expand/collapse control row within `card`.
     pub(super) more_line: Option<usize>,
     pub(super) tasks: Vec<Line<'static>>,
@@ -14,7 +16,11 @@ pub(crate) struct PinnedTodoBand {
 
 impl PinnedTodoBand {
     pub(super) fn card_height(&self) -> u16 {
-        self.card.len() as u16
+        if self.card.is_empty() {
+            0
+        } else {
+            self.card.len() as u16 + if self.framed { 2 } else { 0 }
+        }
     }
 
     pub(crate) fn height(&self) -> u16 {
@@ -29,7 +35,26 @@ pub(super) fn render_pinned_todo_band(frame: &mut Frame, area: Rect, band: Pinne
             height: card_height,
             ..area
         };
-        frame.render_widget(Paragraph::new(band.card), card_area);
+        let body = Paragraph::new(band.card);
+        if band.framed {
+            let border_style = Style::default().fg(super::super::messages::todo_border_color());
+            let block = ratatui::widgets::Block::default()
+                .borders(ratatui::widgets::Borders::ALL)
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .border_style(border_style)
+                .padding(ratatui::widgets::Padding::horizontal(1))
+                .title(Span::styled(
+                    super::super::truncate_line_with_ellipsis_to_width(
+                        &Line::raw(band.title),
+                        usize::from(area.width.saturating_sub(2)),
+                    )
+                    .to_string(),
+                    border_style.add_modifier(Modifier::BOLD),
+                ));
+            frame.render_widget(body.block(block), card_area);
+        } else {
+            frame.render_widget(body, card_area);
+        }
     }
     if !band.tasks.is_empty() && area.height > card_height {
         let tasks_area = Rect {
@@ -41,7 +66,7 @@ pub(super) fn render_pinned_todo_band(frame: &mut Frame, area: Rect, band: Pinne
     }
 }
 
-/// Build the pinned status band. Todos retain the upstream checklist layout;
+/// Build the pinned status band. Todos use a frame when the viewport has room;
 /// completed tasks are shown briefly as confirmation, while running and failed
 /// tasks remain actionable.
 pub(crate) fn pinned_todo_band(
@@ -145,8 +170,19 @@ pub(super) fn pinned_todo_band_for_payload(
     let available = viewport_height
         .saturating_sub(preview_rows)
         .max(viewport_height.min(3));
-    let max_body = usize::from(available).saturating_sub(tasks.len());
-    // Keep upstream's checklist budget; background rows only cap available space.
+    // Keep at least three content rows when adding a frame to a short viewport.
+    let framed = usize::from(available) >= tasks.len().saturating_add(5);
+    let border_rows = if framed { 2 } else { 0 };
+    let inner_width = width.saturating_sub(if framed { 4 } else { 0 });
+    let max_body = usize::from(available)
+        .saturating_sub(tasks.len())
+        .saturating_sub(border_rows);
+    let title = payload
+        .and_then(super::super::messages::todo_payload_counts)
+        .map_or_else(
+            || " Todos ".to_string(),
+            |(done, total)| format!(" Todos {done}/{total} "),
+        );
     let todo_viewport_height = viewport_height.saturating_add(agent_footer_rows) as usize;
     let budget = if todo_viewport_height <= 3 {
         todo_viewport_height
@@ -157,7 +193,7 @@ pub(super) fn pinned_todo_band_for_payload(
     let mut card_lines = todo_margins::project_pinned_todo_card(
         payload,
         diff_mode,
-        width,
+        inner_width,
         false,
         <[Line<'static>]>::to_vec,
     );
@@ -165,7 +201,7 @@ pub(super) fn pinned_todo_band_for_payload(
         card_lines = todo_margins::project_pinned_todo_card(
             payload,
             diff_mode,
-            width,
+            inner_width,
             true,
             <[Line<'static>]>::to_vec,
         );
@@ -178,6 +214,7 @@ pub(super) fn pinned_todo_band_for_payload(
     if expanded && !card_lines.is_empty() {
         // Keep the expanded list bounded so the transcript remains visible.
         let expanded_budget = (todo_viewport_height * 2 / 3)
+            .saturating_sub(border_rows)
             .max(content_budget)
             .min(max_body);
         let window = expanded_budget.saturating_sub(1).max(1);
@@ -199,7 +236,7 @@ pub(super) fn pinned_todo_band_for_payload(
         };
         card.push(super::super::truncate_line_with_ellipsis_to_width(
             &Line::from(Span::styled(label, Style::default().fg(dim_color()))),
-            usize::from(width),
+            usize::from(inner_width),
         ));
     } else if card_lines.len() > content_budget {
         let shown = content_budget.saturating_sub(1);
@@ -211,7 +248,7 @@ pub(super) fn pinned_todo_band_for_payload(
                 format!("… +{} more (todo)", hidden),
                 Style::default().fg(dim_color()),
             )),
-            usize::from(width),
+            usize::from(inner_width),
         ));
     } else {
         card.extend(card_lines);
@@ -222,6 +259,8 @@ pub(super) fn pinned_todo_band_for_payload(
     }
     PinnedTodoBand {
         card,
+        title,
+        framed,
         more_line,
         tasks,
     }

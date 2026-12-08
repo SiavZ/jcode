@@ -294,12 +294,23 @@ pub(super) fn draw_messages(
         pinned_todo_band
             .more_line
             .filter(|&line| {
-                line < pinned_todo_band.card_height().min(pinned_todo_area.height) as usize
+                line < pinned_todo_band
+                    .card_height()
+                    .min(pinned_todo_area.height)
+                    .saturating_sub(if pinned_todo_band.framed { 2 } else { 0 })
+                    as usize
             })
             .map(|line| Rect {
-                x: pinned_todo_area.x,
-                y: pinned_todo_area.y.saturating_add(line as u16),
-                width: pinned_todo_area.width,
+                x: pinned_todo_area
+                    .x
+                    .saturating_add(if pinned_todo_band.framed { 2 } else { 0 }),
+                y: pinned_todo_area
+                    .y
+                    .saturating_add(u16::from(pinned_todo_band.framed))
+                    .saturating_add(line as u16),
+                width: pinned_todo_area
+                    .width
+                    .saturating_sub(if pinned_todo_band.framed { 4 } else { 0 }),
                 height: 1,
             }),
     );
@@ -1540,7 +1551,18 @@ pub(crate) fn pinned_todo_band_lines_for_payload(
         Vec::new(),
         0,
     );
-    (band.card, band.more_line)
+    let more = band.more_line.map(|line| line + usize::from(band.framed));
+    let lines = if band.card.is_empty() || !band.framed {
+        band.card
+    } else {
+        super::box_utils::render_rounded_box(
+            band.title.trim(),
+            band.card,
+            usize::from(width),
+            Style::default().fg(super::messages::todo_border_color()),
+        )
+    };
+    (lines, more)
 }
 
 #[cfg(test)]
@@ -1550,8 +1572,17 @@ pub(crate) fn pinned_todo_band_lines(
     height: u16,
 ) -> (Vec<Line<'static>>, Option<usize>) {
     let band = pinned_todo_band(app, width, height, 0);
-    let more = band.more_line;
-    let mut lines = band.card;
+    let more = band.more_line.map(|line| line + usize::from(band.framed));
+    let mut lines = if band.card.is_empty() || !band.framed {
+        band.card
+    } else {
+        super::box_utils::render_rounded_box(
+            band.title.trim(),
+            band.card,
+            usize::from(width),
+            Style::default().fg(super::messages::todo_border_color()),
+        )
+    };
     lines.extend(band.tasks);
     (lines, more)
 }

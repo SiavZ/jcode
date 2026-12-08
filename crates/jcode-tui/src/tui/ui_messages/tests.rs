@@ -1512,7 +1512,10 @@ fn render_todos_message_shows_grouped_card_with_status_glyphs() {
     assert!(!plain.contains("plausible"), "{plain}");
     // Priority remains metadata and is not repeated in the visible item label.
     assert!(!plain.contains("(high)"), "{plain}");
-    assert!(!plain.contains('╭') && !plain.contains('╰'), "{plain}");
+    assert!(
+        plain.contains("Todos 1/3") && plain.contains('╰'),
+        "{plain}"
+    );
 }
 
 #[test]
@@ -1744,9 +1747,15 @@ fn finished_chat_todo_cards_show_lane_names_and_dots_without_changing_saved_data
             };
             let msg = DisplayMessage::todos(content.clone());
             let lines = render_todos_message(&msg, 100, crate::config::DiffDisplayMode::Off);
-            assert_eq!(lines.len(), 2);
-            assert_eq!(extract_line_text(&lines[0]).trim(), "✓ Implementation  ●");
-            assert_eq!(extract_line_text(&lines[1]).trim(), "○ Validation      ○");
+            assert_eq!(lines.len(), 4);
+            assert_eq!(
+                extract_line_text(&lines[1]).trim().trim_matches('│').trim(),
+                "✓ Implementation  ●"
+            );
+            assert_eq!(
+                extract_line_text(&lines[2]).trim().trim_matches('│').trim(),
+                "○ Validation      ○"
+            );
             for width in 0..110 {
                 let lines = render_todos_message(&msg, width, crate::config::DiffDisplayMode::Off);
 
@@ -2121,7 +2130,7 @@ fn render_todos_message_bad_payload_falls_back_to_system() {
 }
 
 #[test]
-fn render_todo_tool_result_keeps_upstream_checklist_with_goal_scores() {
+fn render_todo_tool_result_keeps_frame_with_goal_scores() {
     let todos = vec![crate::todo::TodoItem {
         lane_after: None,
         lane_owner: None,
@@ -2186,8 +2195,8 @@ fn render_todo_tool_result_keeps_upstream_checklist_with_goal_scores() {
     assert!(plain.contains("● Render the todo result"), "{plain}");
     assert!(!plain.contains("(high)"), "{plain}");
     assert!(
-        !plain.contains('╭'),
-        "todo tool result should retain the upstream checklist:\n{plain}"
+        plain.contains('╭') && plain.contains("Todos 0/1"),
+        "todo tool result should retain its frame and counts:\n{plain}"
     );
     assert!(
         !plain.contains("todo 1 items"),
@@ -3558,7 +3567,7 @@ include!("gmail_drafts_tests.rs");
 mod discovery_cards;
 
 #[test]
-fn render_todos_message_keeps_upstream_checklist_without_border_rows() {
+fn render_todos_message_restores_frame_and_counts() {
     let todos = vec![
         crate::todo::TodoItem {
             id: "1".to_string(),
@@ -3593,8 +3602,12 @@ fn render_todos_message_keeps_upstream_checklist_without_border_rows() {
         .map(extract_line_text)
         .collect();
     let plain = rows.join("\n");
-    assert_eq!(rows.len(), 3, "{plain}");
-    assert!(!plain.contains('╭') && !plain.contains('╰'), "{plain}");
+    assert_eq!(rows.len(), 5, "{plain}");
+    assert!(
+        rows[0].contains("Todos 1/2") && rows[0].contains('╭'),
+        "{plain}"
+    );
+    assert!(rows.last().unwrap().contains('╰'), "{plain}");
     assert!(plain.contains("✓ boxed done"), "{plain}");
     assert!(plain.contains("boxed pending"), "{plain}");
     assert!(

@@ -1290,7 +1290,7 @@ fn render_pinned_band_fixture(
 }
 
 #[test]
-fn pinned_todo_band_keeps_upstream_checklist_without_border_rows() {
+fn pinned_todo_band_restores_frame_without_spending_task_rows() {
     let _env_lock = crate::storage::lock_test_env();
     let _render_lock = crate::tui::ui::render_state_test_lock();
     let _pin = PinTodosEnvGuard::enable();
@@ -1308,11 +1308,12 @@ fn pinned_todo_band_keeps_upstream_checklist_without_border_rows() {
     assert!(rows[first + 1].contains("second checklist item"), "{text}");
     assert!(rows[first + 2].contains("third checklist item"), "{text}");
     assert!(
-        !rows[first..first + 3]
+        rows[first..first + 3]
             .iter()
-            .any(|row| row.trim_start().starts_with('│')),
+            .all(|row| row.trim_start().starts_with('│')),
         "{text}"
     );
+    assert!(text.contains("Todos 1/3"), "{text}");
     let transcript = rows
         .iter()
         .position(|row| row.contains("TRANSCRIPT_START"))
@@ -1327,10 +1328,10 @@ fn pinned_todo_band_keeps_upstream_checklist_without_border_rows() {
             width,
             50,
         );
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 6);
         assert!(more.is_none());
         assert!(lines.iter().all(|line| line.width() <= width as usize));
-        assert!(lines.iter().all(|line| !line.to_string().contains('│')));
+        assert!(lines[0].to_string().contains("Todos 1/3"));
     }
     let many: Vec<_> = (0..20)
         .map(|i| pinned_band_todo(&i.to_string(), &format!("Task {i}"), "pending"))
@@ -1345,10 +1346,10 @@ fn pinned_todo_band_keeps_upstream_checklist_without_border_rows() {
     );
     assert_eq!(
         lines.len(),
-        8,
-        "upstream reserves one third of the viewport"
+        10,
+        "frame keeps the checklist's content budget"
     );
-    assert_eq!(more, Some(7));
+    assert_eq!(more, Some(8));
 }
 
 #[test]

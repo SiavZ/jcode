@@ -1058,13 +1058,36 @@ pub(crate) fn render_todos_message(
     width: u16,
     diff_mode: crate::config::DiffDisplayMode,
 ) -> Vec<Line<'static>> {
-    let Some(mut lines) = render_todo_card_body(&msg.content, width, true) else {
+    let Some(body) = render_todo_card_body(&msg.content, width.saturating_sub(4), true) else {
         return render_system_message(msg, width, diff_mode);
     };
+    let (done, total) = todo_payload_counts(&msg.content).unwrap_or_default();
+    let mut lines = render_rounded_box(
+        &format!("Todos {done}/{total}"),
+        body,
+        usize::from(width),
+        Style::default().fg(todo_border_color()),
+    );
     if markdown::center_code_blocks() {
         left_pad_lines_for_centered_mode(&mut lines, width);
     }
     lines
+}
+
+pub(crate) fn todo_border_color() -> Color {
+    rgb(130, 115, 175)
+}
+
+pub(crate) fn todo_payload_counts(content: &str) -> Option<(usize, usize)> {
+    let payload = cached_todo_payload(content)?;
+    let todos = payload.todos();
+    Some((
+        todos
+            .iter()
+            .filter(|todo| todo.status == "completed")
+            .count(),
+        todos.len(),
+    ))
 }
 
 /// Dedicated composer chrome, one non-wrapping row per todo awaiting the
@@ -1173,17 +1196,15 @@ fn render_todo_card_body_with_order(
         }
     }
 
-    let centered = cap_width && markdown::center_code_blocks();
+    let centered = false;
     let meta_style = Style::default().fg(todo_meta_color());
-    let card_width = match (centered, cap_width) {
-        (true, true) => (width.saturating_sub(4) as usize).min(120),
-        (true, false) => width.saturating_sub(4) as usize,
-        (false, true) => (width.saturating_sub(2) as usize).min(100),
-        (false, false) => width.saturating_sub(2) as usize,
-    }
-    .max(1);
-    let base_indent = if centered { "" } else { "  " };
-    let inner_width = card_width.saturating_sub(base_indent.width()).max(1);
+    let card_width = if cap_width {
+        usize::from(width).clamp(1, 120)
+    } else {
+        usize::from(width).max(1)
+    };
+    let base_indent = "";
+    let inner_width = card_width;
     // Long assessment prose is useful in a wide transcript, but wrapping it
     // with a hanging label quickly overwhelms the actual task list in a narrow
     // terminal. Keep those details to one ellipsized line at small widths.

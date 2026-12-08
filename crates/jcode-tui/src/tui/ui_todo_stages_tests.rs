@@ -956,13 +956,13 @@ fn collapsed_overflow_prioritizes_live_lanes_without_reordering_full_plan() {
     };
     let short = band(false, 15);
     assert!(
-        short[0].contains("phase 1")
-            && short[1].contains("compiler")
-            && short[2].contains("checks")
-            && short[3].contains("audit"),
+        short[1].contains("phase 1")
+            && short[2].contains("compiler")
+            && short[3].contains("checks")
+            && short[4].contains("audit"),
         "{short:?}"
     );
-    assert!(short[4].contains("+2 more"));
+    assert!(short[5].contains("+2 more"));
     for rows in [band(true, 60), band(false, 60)] {
         let lanes: Vec<_> = rows
             .iter()

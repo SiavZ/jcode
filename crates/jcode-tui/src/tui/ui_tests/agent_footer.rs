@@ -114,6 +114,71 @@ fn agent_footer_is_below_multiline_prompt_and_todo_titles_survive_live_agents() 
 }
 
 #[test]
+fn todos_frame_counts_and_titles_survive_above_the_prompt() {
+    super::pinned_todo_regressions::with_pinned_todos_config(|| {
+        let mut state = state();
+        let mut payload: serde_json::Value =
+            serde_json::from_str(state.pinned_todos_payload.as_deref().unwrap()).unwrap();
+        payload["todos"][0]["content"] =
+            serde_json::json!(format!("TASK_A {}", "界面验证".repeat(20)));
+        payload["todos"].as_array_mut().unwrap().push(serde_json::json!({
+            "id":"done", "content":"TASK_DONE", "status":"completed", "priority":"high", "stage":1
+        }));
+        state.pinned_todos_payload = Some(payload.to_string());
+        for width in [40, 80, 120] {
+            let rows = render(&state, width, 40);
+            let text = rows.join("\n");
+            let top = rows
+                .iter()
+                .position(|row| row.contains("Todos 1/3"))
+                .expect(&text);
+            let bottom = rows.iter().position(|row| row.contains('╰')).expect(&text);
+            let prompt = rows
+                .iter()
+                .position(|row| row.contains("PROMPT_LAST"))
+                .expect(&text);
+            assert!(rows[top].contains('╭') && rows[top].contains('╮'), "{text}");
+            assert!(
+                rows[bottom].contains('╯') && top < bottom && bottom < prompt,
+                "{text}"
+            );
+            for title in ["TASK_A", "TASK_B", "TASK_DONE"] {
+                assert!(
+                    rows[top + 1..bottom]
+                        .iter()
+                        .any(|row| row.contains(title) && row.matches('│').count() == 2),
+                    "{text}"
+                );
+            }
+            assert!(
+                !rows[top..=bottom]
+                    .iter()
+                    .any(|row| row.contains("worker-") || row.contains("AGENT_ACTIVITY")),
+                "{text}"
+            );
+            assert!(
+                rows[prompt + 1..]
+                    .iter()
+                    .any(|row| row.contains("worker-1")),
+                "{text}"
+            );
+        }
+        for (width, height) in [(16, 8), (24, 12), (40, 18)] {
+            let rows = render(&state, width, height);
+            let text = rows.join("\n");
+            assert!(text.contains("PROMPT_LAST"), "{text}");
+            let band = crate::tui::ui::viewport::pinned_todo_band(&state, width, height, 0);
+            assert!(band.height() <= height, "{text}");
+            assert!(
+                band.card
+                    .iter()
+                    .all(|line| line.width() <= usize::from(width))
+            );
+        }
+    });
+}
+
+#[test]
 fn agent_footer_keeps_active_native_before_completed_agents_and_clips_cells() {
     super::pinned_todo_regressions::with_pinned_todos_config(|| {
         let mut state = state();
@@ -163,6 +228,7 @@ fn agent_footer_does_not_spend_todo_budget_on_agent_rows() {
                 }
                 rows.into_iter()
                     .filter(|row| row.contains("VISIBLE_TASK_"))
+                    .map(|row| row.trim().trim_matches('│').trim().to_string())
                     .collect::<Vec<_>>()
             };
             state.swarm_members = vec![member(1, "running")];

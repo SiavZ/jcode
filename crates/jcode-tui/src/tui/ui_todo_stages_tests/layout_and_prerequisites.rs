@@ -25,8 +25,8 @@ fn pinned_todo_band_stays_left_anchored_with_centered_code_blocks() {
             let first = lines[0].to_string();
             assert_eq!(
                 first.len() - first.trim_start().len(),
-                2,
-                "pinned todo header must stay at the left gutter: centered={centered}, width={width}, {first:?}"
+                0,
+                "pinned todo body must stay at the frame's inner gutter: centered={centered}, width={width}, {first:?}"
             );
         }
     }
