@@ -21,6 +21,7 @@ write_auth work "$original_access" "$(long_token B)"
 cat >"$tmp/fake-cargo" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "${JCODE_HOME:-<unset>}" >>"$FAKE_SEEN_HOMES"
+[[ -z "${JCODE_SOCKET+x}" ]] || { echo 'inherited daemon socket reached a gate test' >&2; exit 1; }
 case "${FAKE_AUTH_ACTION:-}" in
   refresh) write_auth work "$(long_token C)" "$(long_token D)"; touch "$HOME/.jcode/auth.json" ;;
   clobber) write_auth claude-fox "$(long_token E)" "$(long_token F)" ;;
@@ -33,7 +34,7 @@ export -f long_token write_auth
 export tmp
 
 run_gate() {
-  env -u JCODE_HOME -u JCODE_SKIP_AUTH_GATE HOME="$tmp/home" TMPDIR="$tmp" \
+  env -u JCODE_HOME -u JCODE_SKIP_AUTH_GATE HOME="$tmp/home" TMPDIR="$tmp" JCODE_SOCKET="$tmp/inherited-daemon.sock" \
     JCODE_AUTH_GATE_CARGO="$tmp/fake-cargo" FAKE_SEEN_HOMES="$tmp/seen" "$@" \
     bash "$repo_root/scripts/check_auth_regressions.sh"
 }

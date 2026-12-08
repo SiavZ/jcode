@@ -66,6 +66,9 @@ if [[ -z "${JCODE_HOME:-}" ]]; then
   export JCODE_HOME
 fi
 
+# Queued builds inherit the daemon's socket; tests must use their own fixtures.
+unset JCODE_SOCKET
+
 # Fingerprint what a leaking test changes in the real auth stores but a token
 # refresh by the user's running daemon does not: the set of accounts
 # (provider, label, record_id, email) and whether test-fixture credentials
