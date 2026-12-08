@@ -83,8 +83,7 @@ impl Agent {
         }
     }
 
-    /// A swarm worker on Claude Code tracks its lane with TodoWrite, its only
-    /// todo tool. Mirror each successful write into the jcode lane.
+    /// Keep a successful native TodoWrite visible in jcode's shared todo views.
     pub(super) fn mirror_native_todo_write(
         &self,
         tool_calls: &[crate::message::ToolCall],

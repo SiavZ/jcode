@@ -34,10 +34,9 @@ pub const DENY_CLAUDE_PEERS_SETTINGS: &str =
     r#"{"deniedMcpServers":[{"serverName":"claude-peers"}]}"#;
 
 /// Claude Code 2.1 offers its todo tools only to models on its legacy list, so
-/// a Claude 5 session has none, while jcode withholds its own `todo` as a
-/// duplicate. Opt back in to TodoWrite (not the incremental Task tools), whose
-/// full-list input the ACP adapter turns into a plan. Inherited or instance
-/// settings win.
+/// a Claude 5 session can have none. Keep native TodoWrite compatible alongside
+/// jcode's richer `todo`; native writes also feed the shared todo views.
+/// Inherited or instance settings win.
 pub const TODO_TOOL_ENV: &[(&str, &str)] = &[
     ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
     ("CLAUDE_CODE_ENABLE_TASKS", "0"),

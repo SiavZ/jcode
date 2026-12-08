@@ -26,7 +26,6 @@ pub const NATIVE_DUPLICATE_TOOLS: &[&str] = &[
     "ls",
     "webfetch",
     "websearch",
-    "todo",
     "todowrite",
     "todoread",
     "subagent",
@@ -382,7 +381,7 @@ mod tests {
             .iter()
             .map(|t| t.name.as_str())
             .collect();
-        assert_eq!(names, vec!["memory", "swarm"]);
+        assert_eq!(names, vec!["memory", "todo", "swarm"]);
     }
 
     #[test]

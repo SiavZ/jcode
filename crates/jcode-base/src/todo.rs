@@ -13,6 +13,10 @@ use jcode_todo_policy::store::{TodoFile, TodoReviewState, todo_file_path};
 const TODO_LONG_SESSION_REVIEW_AFTER: chrono::Duration =
     chrono::Duration::seconds(jcode_todo_policy::store::LONG_SESSION_REVIEW_AFTER_SECS);
 
+#[cfg(test)]
+#[path = "todo_native_tests.rs"]
+mod native_tests;
+
 fn todo_state_path(session_id: &str, file: TodoFile) -> Result<PathBuf> {
     Ok(todo_file_path(&storage::jcode_dir()?, session_id, file))
 }
@@ -501,15 +505,11 @@ fn is_lane_worker(session_id: &str) -> bool {
         .any(|link| link.worker == session_id)
 }
 
-/// Save a lane worker's list rewritten by `update`, then publish it like a
-/// todo-tool save so swarm progress and lane plans follow.
-fn update_worker_todos(
+/// Publish native rewrites like a todo-tool save so every client follows.
+fn update_native_todos(
     session_id: &str,
     update: impl FnOnce(&[TodoItem]) -> Option<Vec<TodoItem>>,
 ) -> Result<()> {
-    if !is_lane_worker(session_id) {
-        return Ok(());
-    }
     if let Some(todos) = update(&load_todos(session_id)?) {
         save_todos(session_id, &todos)?;
         publish_todos(session_id, load_todos(session_id)?);
@@ -517,11 +517,9 @@ fn update_worker_todos(
     Ok(())
 }
 
-/// A lane worker's backend has its own full-list todo tool (Claude Code's
-/// TodoWrite) instead of jcode's: mirror each write into its lane. Other
-/// sessions keep that list private to the backend.
+/// Mirror a backend's full-list TodoWrite into the session's shared todo views.
 pub fn mirror_native_todo_write(session_id: &str, input: &serde_json::Value) -> Result<()> {
-    update_worker_todos(session_id, |todos| {
+    update_native_todos(session_id, |todos| {
         stages::merge_native_todo_write(todos, input)
     })
 }
@@ -530,7 +528,10 @@ pub fn mirror_native_todo_write(session_id: &str, input: &serde_json::Value) -> 
 /// complete the seeded lane tasks it cannot see, so the lane closes when the
 /// worker's work does and neither side is poked about them.
 pub fn complete_unmirrored_worker_lane(session_id: &str) -> Result<()> {
-    update_worker_todos(session_id, |todos| {
+    if !is_lane_worker(session_id) {
+        return Ok(());
+    }
+    update_native_todos(session_id, |todos| {
         let mut todos = todos.to_vec();
         stages::complete_unmirrored(&mut todos).then_some(todos)
     })
