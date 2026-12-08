@@ -34,6 +34,7 @@
 //! ├── crates/jcode-app-core/src/tool/jcode_docs.rs
 //! ├── crates/jcode-app-core/src/tool/load_tools.rs
 //! ├── crates/jcode-app-core/src/tool/lsp.rs
+//! ├── crates/jcode-app-core/src/tool/manual_subagent.rs
 //! ├── crates/jcode-app-core/src/tool/mcp.rs
 //! ├── crates/jcode-app-core/src/tool/memory.rs
 //! ├── crates/jcode-app-core/src/tool/name_policy.rs
@@ -87,7 +88,6 @@
 //! ├── crates/jcode-app-core/src/tool/policy/session.rs
 //! └── crates/jcode-app-core/src/tool/policy/tests.rs
 pub(crate) const BACKGROUND_WAIT_GUIDANCE: &str = "Meanwhile, work on anything that does not depend on its result. Do not start a second copy or change inputs it is still using.";
-
 /// What a backgrounded task's reply tells the model about its completion.
 pub(crate) fn background_delivery_notice(wake: bool) -> &'static str {
     if wake {
