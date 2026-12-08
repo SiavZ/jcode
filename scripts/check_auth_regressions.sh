@@ -41,6 +41,7 @@ checks=(
   # New never-again regressions (weekly-limit failover, saved ACP route IDs).
   "jcode-provider-claude-code-runtime|auth_never_again_|--tests"
   "jcode|auth_never_again_"
+  "jcode-app-core|auth_never_again_"
   # Claude Code runtime: account pin, rate limits, account refresh.
   "jcode-provider-claude-code-runtime|"
   # Account routing, pins, same-provider failover, claude-code provider.
