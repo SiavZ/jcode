@@ -3638,7 +3638,11 @@ impl App {
         let command = expand_paste_placeholders(self, &self.input)
             .trim()
             .to_string();
-        if command.split_whitespace().next() == Some("/rewind") && !self.pending_images.is_empty() {
+        if matches!(
+            command.split_whitespace().next(),
+            Some("/rewind" | "/subagent")
+        ) && !self.pending_images.is_empty()
+        {
             self.set_status_notice("Send or stash attached images before opening this dialog");
             return;
         }

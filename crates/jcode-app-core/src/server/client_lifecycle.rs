@@ -2646,6 +2646,9 @@ server_resumes: false,
                     if let Some(result) = super::runtime_ssh_loops::control(&client_session_id, &command, &args)? {
                         return Ok(result);
                     }
+                    if command == "provider_tasks" {
+                        return super::runtime_commands::provider_tasks(session_control.provider_handle(), &args).await;
+                    }
                     // The tasks dialog stops a shell mid-turn, so this cannot wait for the Agent lock.
                     if command == "background_cancel" {
                         return super::runtime_commands::background_cancel(&client_session_id, &args).await;

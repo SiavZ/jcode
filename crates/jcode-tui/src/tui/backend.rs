@@ -560,6 +560,31 @@ impl RemoteConnection {
         Ok(id)
     }
 
+    /// Deliver directly to a worker while the parent keeps processing.
+    pub async fn message_swarm_member(&mut self, target: String, message: String) -> Result<u64> {
+        let from_session = self
+            .session_id()
+            .ok_or_else(|| anyhow::anyhow!("no session yet"))?
+            .to_string();
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+        self.send_request(Request::CommMessage {
+            id,
+            from_session,
+            message,
+            to_session: Some(target),
+            channel: None,
+            delivery: Some(crate::protocol::CommDeliveryMode::Wake),
+            wake: None,
+            tldr: None,
+            to_swarm: None,
+            require_target: true,
+        })
+        .await?;
+        self.pending_runtime_commands.insert(id);
+        Ok(id)
+    }
+
     /// Runtime failures share the Error wire variant with chat failures. Keep
     /// request ownership so the client can render them without ending a turn.
     pub fn finish_runtime_command(&mut self, id: u64) -> bool {

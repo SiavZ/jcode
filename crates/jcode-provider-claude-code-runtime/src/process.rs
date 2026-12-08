@@ -126,6 +126,7 @@ pub struct ChildHandle {
     pub launch: LaunchConfig,
     pub(crate) account_pin: Option<jcode_provider_core::AccountPin>,
     pub(crate) account_token: Mutex<Option<String>>,
+    pub(crate) usage_generation: std::sync::atomic::AtomicU64,
     pub init: StdMutex<InitInfo>,
     exited: Arc<std::sync::atomic::AtomicBool>,
     /// jcode tools offered over the SDK MCP server (latest turn's list).
@@ -134,6 +135,7 @@ pub struct ChildHandle {
     model: StdMutex<String>,
     /// Claude Code background tasks mirrored into jcode's task rows.
     background: crate::background::BackgroundTasks,
+    pub(crate) tasks: crate::tasks::NativeTasks,
     /// Lines of turns Claude Code started while no turn was attached.
     /// Lock order: this, then `turn_tx`.
     self_turns: StdMutex<SelfTurns>,
@@ -149,6 +151,14 @@ pub struct ChildHandle {
 }
 
 impl ChildHandle {
+    pub(crate) fn release_usage(&self) {
+        jcode_provider_core::cli_usage::clear_cli_account_usage(
+            &self.launch.instance.id,
+            self.usage_generation
+                .swap(0, std::sync::atomic::Ordering::AcqRel),
+        );
+    }
+
     pub fn is_alive(&self) -> bool {
         !self.exited.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -357,6 +367,7 @@ impl ChildHandle {
 
     /// Stop the child: close stdin, SIGTERM, then SIGKILL.
     pub async fn shutdown(&self) {
+        self.release_usage();
         self.exited.store(true, std::sync::atomic::Ordering::SeqCst);
         self.stdin.lock().await.take();
         let mut guard = self.child.lock().await;
@@ -395,6 +406,12 @@ impl ChildHandle {
             Err(_) => jcode_base::logging::warn("Claude Code child did not exit after kill"),
         }
         guard.take();
+    }
+}
+
+impl Drop for ChildHandle {
+    fn drop(&mut self) {
+        self.release_usage();
     }
 }
 
@@ -491,11 +508,13 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let handle = Arc::new(ChildHandle {
         account_pin,
         account_token: Mutex::new(launch.instance.env.get(settings::OAUTH_TOKEN_ENV).cloned()),
+        usage_generation: std::sync::atomic::AtomicU64::new(0),
         stdin: Mutex::new(Some(stdin)),
         child: Mutex::new(Some(child)),
         turn_tx: StdMutex::new(None),
         pending: StdMutex::new(HashMap::new()),
         stderr_tail: stderr_tail.clone(),
+        tasks: crate::tasks::NativeTasks::default(),
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
         self_turns: StdMutex::new(SelfTurns::default()),
         labels_results: std::sync::atomic::AtomicBool::new(false),
@@ -553,9 +572,11 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
             route_line(&handle, value).await;
         }
         if let Some(handle) = weak.upgrade() {
+            handle.release_usage();
             handle
                 .exited
                 .store(true, std::sync::atomic::Ordering::SeqCst);
+            handle.tasks.exited();
             let tail = handle.stderr_tail();
             for (_, tx) in handle
                 .pending
@@ -676,6 +697,7 @@ async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
             if kind == "system" {
                 handle.background.observe(&value);
             }
+            handle.tasks.observe(&value);
             let (idle, armed) = handle.route(value);
             if let Some(generation) = armed {
                 spawn_adopt_timeout(handle, generation);

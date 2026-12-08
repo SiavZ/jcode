@@ -41,6 +41,25 @@ pub(super) async fn background_cancel(
     Ok((json!({"task_id": task_id, "cancelled": cancelled}), message))
 }
 
+/// Native task controls use the session's provider handle, never its busy Agent lock.
+pub(super) async fn provider_tasks(
+    provider: Option<std::sync::Arc<dyn crate::provider::Provider>>,
+    args: &[String],
+) -> Result<(Value, String)> {
+    let provider = provider.ok_or_else(|| anyhow::anyhow!("Session provider is unavailable"))?;
+    match args {
+        [] => Ok((
+            serde_json::to_value(provider.native_tasks().await?)?,
+            String::new(),
+        )),
+        [action, task_id, run_id] if action == "stop" => {
+            provider.stop_native_task(task_id, run_id).await?;
+            Ok((json!({"task_id":task_id}), "Stop requested".into()))
+        }
+        _ => bail!("Usage: provider_tasks [stop <task_id> <run_id>]"),
+    }
+}
+
 fn status_only(args: &[String]) -> Result<()> {
     match args {
         [] => Ok(()),

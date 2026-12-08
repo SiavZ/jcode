@@ -130,6 +130,7 @@ async fn account_usage_answers_while_the_idle_reader_runs() {
             openai: Vec::new(),
             recoveries: Vec::new(),
             cli_accounts: vec![jcode_provider_core::cli_usage::CliAccountUsage {
+                instance_id: "default".into(),
                 provider: "anthropic".into(),
                 label: "Claude Code".into(),
                 exhausted: false,

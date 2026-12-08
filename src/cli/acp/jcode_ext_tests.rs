@@ -585,6 +585,7 @@ fn account_usage_maps_to_usage_windows() {
         openai: Vec::new(),
         recoveries: Vec::new(),
         cli_accounts: vec![jcode_provider_core::cli_usage::CliAccountUsage {
+            instance_id: "default".into(),
             provider: "anthropic".into(),
             label: "Claude Code".into(),
             exhausted: false,
@@ -611,7 +612,7 @@ fn account_usage_maps_to_usage_windows() {
                     "usedPercent":12.5},
                 {"id":"Opus / month","kind":"monthly","label":"Opus / month","usedPercent":61.0,
                     "resetsAt":"2099-01-01T00:00:00Z"}]},
-            {"provider":"anthropic","label":"Claude Code","exhausted":false,
+            {"instanceId":"default","provider":"anthropic","label":"Claude Code","exhausted":false,
                 "checkedAt":"2099-01-01T00:00:00Z","windows":[
                 {"id":"five_hour","kind":"session","label":"5h","usedPercent":79.0,
                     "resetsAt":"2099-01-01T05:00:00Z","windowDurationMins":300}]}])

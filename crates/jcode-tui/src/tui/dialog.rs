@@ -63,6 +63,7 @@ pub enum Route {
     Tasks,
     TaskShell(String),
     TaskAgent(String),
+    TaskProvider(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -235,6 +236,8 @@ pub enum DialogKey {
     StopTask(TaskTarget),
     /// Switch this terminal to a spawned agent's session.
     EnterAgent(String),
+    /// Compose a direct message in the existing prompt editor.
+    MessageAgent(String),
 }
 
 pub struct Dialog {
@@ -599,6 +602,7 @@ impl Dialog {
             Route::Tasks => self.tasks_list_view(),
             Route::TaskShell(id) => self.task_shell_view(id),
             Route::TaskAgent(id) => self.task_agent_view(id),
+            Route::TaskProvider(id) => self.task_provider_view(id),
             Route::McpList => self.mcp_list_view(),
             Route::McpServer(name) => self
                 .mcp_server(name)
@@ -796,8 +800,8 @@ impl Dialog {
                 Route::Tasks if !view.items.is_empty() => {
                     "↑/↓ to navigate · Enter to view · x to stop · Esc to close"
                 }
-                Route::TaskShell(_) => "x to stop · Esc to go back",
-                Route::TaskAgent(_) => "Enter to open agent · x to stop · Esc to go back",
+                Route::TaskShell(_) | Route::TaskProvider(_) => "x to stop · Esc to go back",
+                Route::TaskAgent(_) => "Enter to open · m to message · x to stop · Esc back",
                 _ if view.items.is_empty() => "Esc to go back",
                 _ => "↑/↓ to navigate · Enter to select · Esc to back",
             }
@@ -896,7 +900,10 @@ impl Dialog {
             .unwrap_or(0)
             + 2;
         // A task's status and command stay one row each, truncated.
-        let single_row = matches!(view.route, Route::TaskShell(_) | Route::TaskAgent(_));
+        let single_row = matches!(
+            view.route,
+            Route::TaskShell(_) | Route::TaskAgent(_) | Route::TaskProvider(_)
+        );
         for (label, value) in &view.info {
             let prefix = format!("{label}:");
             let prefix = format!("{prefix:<info_width$}");

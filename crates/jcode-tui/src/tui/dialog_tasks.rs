@@ -29,6 +29,7 @@ pub struct ShellTask {
 pub struct TasksSnapshot {
     pub shells: Vec<ShellTask>,
     pub agents: Vec<SwarmMemberStatus>,
+    pub native: Vec<jcode_provider_core::ProviderTask>,
     pub taken_at: Option<std::time::Instant>,
 }
 
@@ -36,6 +37,7 @@ pub struct TasksSnapshot {
 pub enum TaskTarget {
     Shell(String),
     Agent(String),
+    Provider(String, String),
 }
 
 /// An agent still working, as opposed to finished or idle.
@@ -69,12 +71,26 @@ pub fn pill_text(shells: usize, agents: usize) -> Option<String> {
 pub fn task_pill(rows: &[BackgroundTaskRow], agents: &[SwarmMemberStatus]) -> Option<String> {
     pill_text(
         rows.iter()
-            .filter(|row| row.status == BackgroundTaskRowStatus::Running)
+            .filter(|row| {
+                row.status == BackgroundTaskRowStatus::Running
+                    && !["subagent:", "workflow:", "teammate:"]
+                        .iter()
+                        .any(|prefix| row.label.starts_with(prefix))
+            })
             .count(),
         agents
             .iter()
             .filter(|agent| agent_is_live(&agent.status))
-            .count(),
+            .count()
+            + rows
+                .iter()
+                .filter(|row| {
+                    row.status == BackgroundTaskRowStatus::Running
+                        && ["subagent:", "workflow:", "teammate:"]
+                            .iter()
+                            .any(|prefix| row.label.starts_with(prefix))
+                })
+                .count(),
     )
 }
 
@@ -248,6 +264,16 @@ impl Dialog {
         let target = match &view.route {
             Route::TaskShell(id) => TaskTarget::Shell(id.clone()),
             Route::TaskAgent(id) => TaskTarget::Agent(id.clone()),
+            Route::TaskProvider(id) => TaskTarget::Provider(
+                id.clone(),
+                self.tasks
+                    .as_ref()?
+                    .native
+                    .iter()
+                    .find(|task| task.task_id == *id)?
+                    .run_id
+                    .clone(),
+            ),
             Route::Tasks => match view
                 .visible()
                 .get(view.selected)
@@ -255,6 +281,16 @@ impl Dialog {
             {
                 Some(ItemAction::Open(Route::TaskShell(id))) => TaskTarget::Shell(id.clone()),
                 Some(ItemAction::Open(Route::TaskAgent(id))) => TaskTarget::Agent(id.clone()),
+                Some(ItemAction::Open(Route::TaskProvider(id))) => TaskTarget::Provider(
+                    id.clone(),
+                    self.tasks
+                        .as_ref()?
+                        .native
+                        .iter()
+                        .find(|task| task.task_id == *id)?
+                        .run_id
+                        .clone(),
+                ),
                 _ => return None,
             },
             _ => return None,
@@ -263,6 +299,9 @@ impl Dialog {
             (KeyCode::Char('x'), _) if self.task_running(&target) => {
                 self.status = Some("Stopping…".to_string());
                 Some(DialogKey::StopTask(target))
+            }
+            (KeyCode::Char('m'), TaskTarget::Agent(id)) => {
+                Some(DialogKey::MessageAgent(id.clone()))
             }
             (KeyCode::Enter, TaskTarget::Agent(id))
                 if matches!(view.route, Route::TaskAgent(_)) =>
@@ -281,6 +320,13 @@ impl Dialog {
             TaskTarget::Shell(id) => tasks.shells.iter().any(|shell| {
                 shell.task_id == *id && shell.status == BackgroundTaskRowStatus::Running
             }),
+            TaskTarget::Provider(id, run) => {
+                !run.is_empty()
+                    && tasks
+                        .native
+                        .iter()
+                        .any(|task| task.task_id == *id && task.run_id == *run && task.is_running())
+            }
             TaskTarget::Agent(id) => tasks
                 .agents
                 .iter()
@@ -301,7 +347,8 @@ impl Dialog {
                 .agents
                 .iter()
                 .filter(|agent| agent_is_live(&agent.status))
-                .count(),
+                .count()
+                + tasks.native.iter().filter(|task| task.is_running()).count(),
         )
         .unwrap_or_default();
         let shell_item = |group: &str, shell: &ShellTask| Item {
@@ -320,6 +367,27 @@ impl Dialog {
             search_text: String::new(),
             action: Some(ItemAction::Open(Route::TaskAgent(agent.session_id.clone()))),
         };
+        let native_item = |group: &str, task: &jcode_provider_core::ProviderTask| Item {
+            group: Some(group.into()),
+            icon: Some(if task.is_running() {
+                Tone::Running
+            } else if task.status == "failed" {
+                Tone::Error
+            } else {
+                Tone::Success
+            }),
+            label: single_line(&task.description),
+            meta: vec![task.status.clone()],
+            search_text: String::new(),
+            action: Some(ItemAction::Open(Route::TaskProvider(task.task_id.clone()))),
+        };
+        view.items.extend(
+            tasks
+                .native
+                .iter()
+                .filter(|task| task.is_running())
+                .map(|task| native_item("Claude Code", task)),
+        );
         // Newest first within each section.
         for shell in tasks.shells.iter().rev().filter(shell_running) {
             view.items.push(shell_item("Shells", shell));
@@ -332,6 +400,13 @@ impl Dialog {
         let completed: Vec<Item> = finished_shells
             .map(|shell| shell_item("Completed", shell))
             .chain(finished_agents.map(|agent| agent_item("Completed", agent)))
+            .chain(
+                tasks
+                    .native
+                    .iter()
+                    .filter(|task| !task.is_running())
+                    .map(|task| native_item("Completed", task)),
+            )
             .take(COMPLETED_CAP)
             .collect();
         view.items.extend(completed);
@@ -381,6 +456,48 @@ impl Dialog {
             }
             .to_string(),
         ));
+        view
+    }
+
+    pub(super) fn task_provider_view(&self, id: &str) -> View {
+        let route = Route::TaskProvider(id.into());
+        let Some(task) = self
+            .tasks
+            .iter()
+            .flat_map(|tasks| &tasks.native)
+            .find(|task| task.task_id == id)
+        else {
+            return View::new(route, "");
+        };
+        let mut view = View::new(route, single_line(&task.description));
+        view.subtitle = format!("Claude Code · {}", single_line(&task.kind));
+        view.info.push(("Status".into(), task.status.clone()));
+        view.info.push(("Task".into(), task.task_id.clone()));
+        if task.run_id.is_empty() {
+            view.info.push((
+                "Stop".into(),
+                "Run identity unavailable; ask the parent to stop this task.".into(),
+            ));
+        }
+        let lines: Vec<String> = crate::message::strip_ansi_escape_sequences(&task.output)
+            .lines()
+            .map(output_line)
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        view.boxed = Some((
+            "Output".into(),
+            lines[lines.len().saturating_sub(TAIL_LINES)..].to_vec(),
+            "Waiting for streamed output".into(),
+        ));
+        if matches!(
+            task.kind.as_str(),
+            "agent" | "local_agent" | "local_workflow"
+        ) {
+            view.info.push((
+                "Input".into(),
+                format!("In the parent chat, ask to send a message to task {id}."),
+            ));
+        }
         view
     }
 

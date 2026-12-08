@@ -3021,17 +3021,27 @@ impl Provider for MultiProvider {
     }
 
     fn enforces_planning_mode(&self) -> bool {
-        self.active_provider() == ActiveProvider::ClaudeCode
-            && self
-                .claude_code_provider()
-                .is_some_and(|p| p.enforces_planning_mode())
+        self.active_runtime_provider()
+            .is_some_and(|p| p.enforces_planning_mode())
     }
 
     fn offers_todo_tool(&self) -> bool {
-        self.active_provider() != ActiveProvider::ClaudeCode
-            || self
-                .claude_code_provider()
-                .is_none_or(|p| p.offers_todo_tool())
+        self.active_runtime_provider()
+            .is_none_or(|p| p.offers_todo_tool())
+    }
+
+    async fn native_tasks(&self) -> Result<Vec<jcode_provider_core::ProviderTask>> {
+        match self.active_runtime_provider() {
+            Some(provider) => provider.native_tasks().await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    async fn stop_native_task(&self, task_id: &str, run_id: &str) -> Result<()> {
+        self.active_runtime_provider()
+            .ok_or_else(|| anyhow!("Active provider is unavailable"))?
+            .stop_native_task(task_id, run_id)
+            .await
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
@@ -3055,12 +3065,6 @@ impl Provider for MultiProvider {
 
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
         match self.active_provider() {
-            // Direct API doesn't use native result sender
-            ActiveProvider::Claude => None,
-            ActiveProvider::OpenAI => None,
-            ActiveProvider::Copilot => None,
-            ActiveProvider::Antigravity => None,
-            ActiveProvider::Gemini => None,
             // Cursor's AgentService keeps its bidirectional stream open until
             // the MCP tool result is sent back over the same stream. Dropping
             // the sender here made every Cursor tool call hang after the tool
@@ -3073,8 +3077,7 @@ impl Provider for MultiProvider {
             ActiveProvider::ClaudeCode => self
                 .claude_code_provider()
                 .and_then(|provider| provider.native_result_sender()),
-            ActiveProvider::Bedrock => None,
-            ActiveProvider::OpenRouter => None,
+            _ => None,
         }
     }
 

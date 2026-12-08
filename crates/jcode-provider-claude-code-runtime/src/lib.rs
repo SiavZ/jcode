@@ -22,6 +22,9 @@ pub mod prompt;
 mod self_turn;
 mod session_turn;
 pub mod settings;
+mod tasks;
+#[cfg(all(test, unix))]
+mod tasks_process_tests;
 pub mod translate;
 pub mod turn;
 pub mod usage;
@@ -226,6 +229,7 @@ pub struct ClaudeCodeProvider {
     effort: Arc<RwLock<Option<String>>>,
     pin: AccountPinSlot,
     state: Arc<Mutex<SessionState>>,
+    control_child: Arc<StdMutex<Option<std::sync::Weak<ChildHandle>>>>,
     /// Turn lock: one in-flight turn per provider instance.
     turn_lock: Arc<Mutex<()>>,
     result_tx: mpsc::Sender<NativeToolResult>,
@@ -311,6 +315,7 @@ impl ClaudeCodeProvider {
             effort: Arc::new(RwLock::new(None)),
             pin: AccountPinSlot::default(),
             state: Arc::new(Mutex::new(SessionState::default())),
+            control_child: Default::default(),
             turn_lock: Arc::new(Mutex::new(())),
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
@@ -491,6 +496,8 @@ impl ClaudeCodeProvider {
     /// instead of ending quietly. Forks share the child, so every live wake
     /// is this child's.
     async fn retire_child(&self, child: &ChildHandle) {
+        child.release_usage();
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) = None;
         child.retire_wakes();
         child.shutdown().await;
     }
@@ -596,6 +603,8 @@ impl ClaudeCodeProvider {
             if reusable {
                 child.set_tools(tools);
                 state.child = Some(child.clone());
+                *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+                    Some(Arc::downgrade(&child));
                 return Ok(child);
             }
             if same_home {
@@ -669,10 +678,34 @@ impl ClaudeCodeProvider {
             }
         };
         let info = child.init.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let usage_env: std::collections::BTreeMap<_, _> = instance
+            .env
+            .iter()
+            .filter(|(key, _)| {
+                key.starts_with("ANTHROPIC_")
+                    || key.as_str() == "CLAUDE_CONFIG_DIR"
+                    || (key.as_str() == settings::OAUTH_TOKEN_ENV && child.account_pin.is_none())
+            })
+            .collect();
+        // Only RAM holds this scope; neither credentials nor login identity enter the wire report.
+        let scope = serde_json::json!({"home":instance.resolved_home(), "env":usage_env, "pin":&child.account_pin,
+            "email":&info.email, "organization":&info.organization, "plan":&info.subscription})
+        .to_string();
+        let usage_generation =
+            jcode_provider_core::cli_usage::begin_cli_account_usage(&instance.id, &scope);
+        child
+            .usage_generation
+            .store(usage_generation, Ordering::Release);
+        if !child.is_alive() {
+            child.release_usage();
+        }
+        *self.rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = None;
         self.cache_models(&plain_instance, info.model_ids());
         self.pin.set_resolved_label(Some(instance.id.clone()));
         state.resume_id = Some(child.session_id().to_string());
         state.child = Some(child.clone());
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some(Arc::downgrade(&child));
         Ok(child)
     }
 
@@ -687,6 +720,7 @@ impl ClaudeCodeProvider {
             effort: Arc::new(RwLock::new(read(&self.effort))),
             pin: self.pin.fork(),
             state: Arc::new(Mutex::new(SessionState::default())),
+            control_child: Default::default(),
             turn_lock: Arc::new(Mutex::new(())),
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
@@ -924,6 +958,49 @@ impl Provider for ClaudeCodeProvider {
         control::is_exposed_tool("todo")
     }
 
+    async fn native_tasks(&self) -> Result<Vec<jcode_provider_core::ProviderTask>> {
+        let child = self
+            .control_child
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        Ok(child.map_or_else(Vec::new, |child| child.tasks.snapshot()))
+    }
+
+    async fn stop_native_task(&self, task_id: &str, run_id: &str) -> Result<()> {
+        let child = self
+            .control_child
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+            .ok_or_else(|| anyhow!("Claude Code is not running"))?;
+        let task = child
+            .tasks
+            .snapshot()
+            .into_iter()
+            .find(|task| task.task_id == task_id)
+            .ok_or_else(|| anyhow!("Task does not belong to this Claude Code session"))?;
+        if run_id.is_empty() {
+            bail!("Claude Code did not report this task run identity; ask the parent to stop it")
+        }
+        if task.run_id != run_id {
+            bail!("This task has started another run; refresh before stopping it")
+        }
+        if !task.is_running() {
+            return Ok(());
+        }
+        child
+            .control(
+                serde_json::json!({"subtype":"stop_task", "task_id":task_id}),
+                Duration::from_secs(10),
+            )
+            .await?;
+        child.tasks.stopped(task_id, &task.run_id);
+        Ok(())
+    }
+
     fn is_stale_wake(&self, text: &str) -> bool {
         self.wake_tokens
             .lock()
@@ -1044,6 +1121,7 @@ impl ClaudeCodeProvider {
             effort: self.effort.clone(),
             pin: self.pin.clone(),
             state: self.state.clone(),
+            control_child: self.control_child.clone(),
             turn_lock: self.turn_lock.clone(),
             result_tx: self.result_tx.clone(),
             result_rx: self.result_rx.clone(),

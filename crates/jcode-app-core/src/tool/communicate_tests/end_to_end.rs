@@ -408,6 +408,43 @@ async fn communicate_spawn_reports_completion_back_to_spawner() {
 }
 
 #[tokio::test]
+async fn manual_subagent_command_spawns_and_continue_wakes_the_same_worker() {
+    let _env_lock = crate::storage::lock_test_env();
+    let runtime_dir = tempfile::TempDir::new().unwrap();
+    let repo_dir = std::env::current_dir().unwrap();
+    let socket_path = runtime_dir.path().join("manual-subagent.sock");
+    let _runtime = EnvGuard::set("JCODE_RUNTIME_DIR", runtime_dir.path());
+    let _home = EnvGuard::set("JCODE_HOME", runtime_dir.path());
+    let _tmp = EnvGuard::set("TMPDIR", runtime_dir.path());
+    let _test = EnvGuard::set("JCODE_TEST_SESSION", "1");
+    let _socket = EnvGuard::set("JCODE_SOCKET", &socket_path);
+    let server = Arc::new(Server::new(Arc::new(DelayedTestProvider { delay:Duration::from_millis(100) })));
+    let mut server_task = tokio::spawn(async move { server.run().await });
+    wait_for_server_socket(&socket_path, &mut server_task).await.unwrap();
+    let mut client = RawClient::connect(&socket_path).await.unwrap();
+    client.subscribe(&repo_dir).await.unwrap();
+    let parent = client.session_id().await.unwrap();
+    client.send_request(Request::RunSubagent { id:100, prompt:"Review these changes".into(),
+        subagent_type:"general".into(), model:None, session_id:None }).await.unwrap();
+    let done = client.read_until(Duration::from_secs(10),|event| matches!(event,ServerEvent::ToolDone {name,..} if name=="subagent")).await.unwrap();
+    let ServerEvent::ToolDone {output,error,..} = done else {unreachable!()};
+    assert!(error.is_none(),"{output}");
+    let worker = output.strip_prefix("Spawned new agent: ").and_then(|text| text.lines().next()).unwrap().to_string();
+    client.wait_for_done(100).await.unwrap();
+    wait_for_member_status(&mut client, &parent, &worker, "ready").await.unwrap();
+    let before = client.comm_list(&parent).await.unwrap().len();
+    client.send_request(Request::RunSubagent { id:101, prompt:"Also inspect the tests".into(),
+        subagent_type:"general".into(), model:None, session_id:Some(worker.clone()) }).await.unwrap();
+    let done = client.read_until(Duration::from_secs(10),|event| matches!(event,ServerEvent::ToolDone {name,..} if name=="subagent")).await.unwrap();
+    let ServerEvent::ToolDone {output,error,..} = done else {unreachable!()};
+    assert!(error.is_none(),"{output}");
+    client.wait_for_done(101).await.unwrap();
+    assert_eq!(client.comm_list(&parent).await.unwrap().len(),before);
+    assert!(client.comm_list(&parent).await.unwrap().iter().any(|member| member.session_id==worker));
+    server_task.abort();
+}
+
+#[tokio::test]
 async fn communicate_spawn_with_seeded_lane_and_summary_work_end_to_end() {
     let _env_lock = crate::storage::lock_test_env();
     let runtime_dir = tempfile::TempDir::new().expect("runtime tempdir");

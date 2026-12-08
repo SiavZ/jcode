@@ -101,7 +101,7 @@ impl App {
     /// Shell rows come from this session's task events; runtime and output
     /// come from the task's status and output files, which the daemon writes
     /// on this machine.
-    fn tasks_snapshot(&self) -> TasksSnapshot {
+    pub(super) fn tasks_snapshot(&self) -> TasksSnapshot {
         // SSH task IDs name files on the host, never files on this computer.
         let manager = if crate::tui::is_ssh_remote() {
             None
@@ -113,9 +113,17 @@ impl App {
             shells: self
                 .background_task_rows
                 .iter()
+                .filter(|row| {
+                    !self
+                        .task_stop
+                        .native_tasks
+                        .iter()
+                        .any(|task| task.task_id == row.task_id)
+                })
                 .map(|row| shell_snapshot(row, &owner, manager))
                 .collect(),
             agents: self.inline_swarm_members(),
+            native: self.task_stop.native_tasks.clone(),
             taken_at: Some(Instant::now()),
         }
     }
@@ -127,8 +135,8 @@ impl App {
 
     /// Called on every tick; re-reads task state once a second while open.
     pub(super) fn refresh_tasks_dialog(&mut self) -> bool {
-        let stop_changed = self.poll_local_task_stop();
-        if !self.dialog.as_ref().is_some_and(Dialog::tasks_refresh_due) {
+        let stop_changed = self.poll_local_task_stop() | self.refresh_local_provider_tasks();
+        if !stop_changed && !self.dialog.as_ref().is_some_and(Dialog::tasks_refresh_due) {
             return stop_changed;
         }
         let snapshot = self.tasks_snapshot();

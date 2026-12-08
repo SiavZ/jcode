@@ -52,6 +52,19 @@ impl App {
             action @ (DialogKey::Mcp(_) | DialogKey::Rewind { .. } | DialogKey::StopTask(_)) => {
                 Some(action)
             }
+            DialogKey::MessageAgent(session_id) => {
+                if self.input.is_empty() && self.pending_images.is_empty() {
+                    self.input = format!("/subagent --continue {session_id} ");
+                    self.cursor_pos = self.input.len();
+                    self.dialog = None;
+                    self.set_status_notice("Type a message to the agent and press Enter");
+                } else {
+                    self.set_status_notice(
+                        "Send or stash your draft before composing an agent message",
+                    );
+                }
+                None
+            }
             DialogKey::EnterAgent(session_id) => {
                 self.dialog = None;
                 self.enter_swarm_agent(&session_id);
@@ -224,5 +237,40 @@ pub(super) async fn send_mcp_command(
         Err(error) => {
             app.apply_mcp_reply(Err(format!("Failed to reach the jcode server: {error}")))
         }
+    }
+}
+
+#[cfg(test)]
+mod task_message_tests {
+    use super::*;
+
+    #[test]
+    fn composing_an_agent_message_preserves_text_and_image_drafts() {
+        let mut app = crate::tui::app::tests::create_test_app();
+        let member =
+            serde_json::from_value(serde_json::json!({"session_id":"worker","status":"running"}))
+                .unwrap();
+        app.dialog = Some(Dialog::tasks(crate::tui::dialog::TasksSnapshot {
+            agents: vec![member],
+            ..Default::default()
+        }));
+        app.pending_images = vec![("image/png".into(), "image data".into())];
+        app.handle_dialog_key(KeyCode::Char('m'), KeyModifiers::NONE);
+        assert!(app.input.is_empty());
+        assert_eq!(app.pending_images.len(), 1);
+        assert!(app.dialog.is_some());
+        app.pending_images.clear();
+        app.input = "draft".into();
+        app.handle_dialog_key(KeyCode::Char('m'), KeyModifiers::NONE);
+        assert_eq!(app.input, "draft");
+        app.input.clear();
+        app.handle_dialog_key(KeyCode::Char('m'), KeyModifiers::NONE);
+        assert_eq!(app.input, "/subagent --continue worker ");
+        assert!(app.dialog.is_none());
+        app.pending_images = vec![("image/png".into(), "image data".into())];
+        app.input.push_str("check these changes");
+        app.submit_input();
+        assert_eq!(app.pending_images.len(), 1);
+        assert!(app.input.ends_with("check these changes"));
     }
 }

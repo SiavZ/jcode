@@ -118,6 +118,7 @@ impl ClaudeCodeRateLimits {
         }
         let exhausted = self.is_rejected();
         (exhausted || !windows.is_empty()).then(|| CliAccountUsage {
+            instance_id: String::new(),
             provider: "anthropic".to_string(),
             label,
             // shortcut: stays set until the next event, even past the reset; the

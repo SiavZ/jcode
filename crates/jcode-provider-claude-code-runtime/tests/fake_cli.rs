@@ -24,6 +24,8 @@ mod file_routing;
 mod history_continuity;
 #[path = "cases/rewind.rs"]
 mod rewind;
+#[path = "cases/usage_lifecycle.rs"]
+mod usage_lifecycle;
 
 struct Fake {
     _dir: tempfile::TempDir,

@@ -315,6 +315,14 @@ impl Provider for JcodeProvider {
         self.inner.offers_todo_tool()
     }
 
+    async fn native_tasks(&self) -> Result<Vec<jcode_provider_core::ProviderTask>> {
+        self.inner.native_tasks().await
+    }
+
+    async fn stop_native_task(&self, task_id: &str, run_id: &str) -> Result<()> {
+        self.inner.stop_native_task(task_id, run_id).await
+    }
+
     fn is_stale_wake(&self, text: &str) -> bool {
         self.inner.is_stale_wake(text)
     }

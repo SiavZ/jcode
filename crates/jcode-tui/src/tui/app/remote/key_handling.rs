@@ -309,11 +309,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         if !prepared.images.is_empty()
             && matches!(
                 trimmed.split_whitespace().next(),
-                Some("/plugin" | "/tasks" | "/mcp" | "/rewind")
+                Some("/plugin" | "/tasks" | "/mcp" | "/rewind" | "/subagent")
             )
         {
             super::input_dispatch::restore_prepared_remote_input(app, prepared);
-            app.set_status_notice("Send or stash attached images before opening this dialog");
+            app.set_status_notice("Send or stash attached images before using this command");
             return Ok(());
         }
 
@@ -684,6 +684,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             }
             match app_mod::commands::parse_manual_subagent_spec(rest) {
                 Ok(spec) => {
+                    if let Some(target) = spec.session_id {
+                        remote.message_swarm_member(target, spec.prompt).await?;
+                        app.set_status_notice("Message sent to agent");
+                        return Ok(());
+                    }
                     remote
                         .run_subagent(spec.prompt, spec.subagent_type, spec.model, spec.session_id)
                         .await?;

@@ -408,17 +408,18 @@ pub(super) fn handle_run_subagent(
             name: tool_name.clone(),
         });
 
-        let (registry, session_id, working_dir) = {
+        let (registry, owner_session_id, working_dir, default_model) = {
             let agent_guard = agent.lock().await;
             (
                 agent_guard.registry(),
                 agent_guard.session_id().to_string(),
                 agent_guard.working_dir().map(std::path::PathBuf::from),
+                agent_guard.subagent_model(),
             )
         };
 
         let ctx = crate::tool::ToolContext {
-            session_id,
+            session_id: owner_session_id,
             message_id,
             tool_call_id: tool_call_id.clone(),
             working_dir,
@@ -428,9 +429,15 @@ pub(super) fn handle_run_subagent(
         };
 
         let started = Instant::now();
-        let tool_name_for_exec = tool_name.clone();
+        let model = model.or(default_model);
+        let input = crate::tool::manual_subagent_input(
+            &prompt,
+            &subagent_type,
+            model.as_deref(),
+            session_id.as_deref(),
+        );
         let result = match crate::runtime_activity::spawn(async move {
-            registry.execute(&tool_name_for_exec, tool_input, ctx).await
+            registry.execute("swarm", input, ctx).await
         }) {
             Some(handle) => match handle.await {
                 Ok(result) => result,
