@@ -432,7 +432,6 @@ fn headless_reload_continuation_message(reload_ctx: Option<ReloadContext>) -> Op
 
 #[path = "server/server_name_config.rs"]
 mod server_name_config;
-use server_name_config::configured_server_name;
 
 #[derive(Default)]
 struct HeadlessRecoveryStats {
@@ -624,8 +623,15 @@ impl Server {
     }
 
     pub fn new_with_name(provider: Arc<dyn Provider>, server_name: Option<String>) -> Self {
-        use crate::id::{new_id, new_memorable_server_id, server_icon};
+        Self::new_with_name_and_paths(provider, server_name, socket_path(), debug_socket_path())
+    }
 
+    fn new_with_name_and_paths(
+        provider: Arc<dyn Provider>,
+        server_name: Option<String>,
+        socket_path: PathBuf,
+        debug_socket_path: PathBuf,
+    ) -> Self {
         // Register the live provider so background helpers (the memory sidecar)
         // can make cheap model calls on whatever provider the user is running.
         // Without this, the sidecar only works on OpenAI/Claude OAuth and
@@ -636,20 +642,7 @@ impl Server {
         let (event_tx, _) = broadcast::channel(1024);
         let (client_debug_response_tx, _) = broadcast::channel(64);
 
-        // Generate a memorable server name unless the operator configured a
-        // stable one for long-lived remote runtimes.
-        let (id, name) = match configured_server_name(server_name) {
-            Some(name) => (new_id(&format!("server_{name}")), name),
-            None => new_memorable_server_id(),
-        };
-        let icon = server_icon(&name).to_string();
-        let identity = ServerIdentity {
-            id,
-            name,
-            icon,
-            git_hash: jcode_build_meta::git_hash().to_string(),
-            version: jcode_build_meta::version().to_string(),
-        };
+        let identity = server_name_config::server_identity(&socket_path, server_name);
         crate::process_title::set_server_title(&identity.name);
 
         // Initialize the background runner even when ambient mode is disabled so
@@ -670,8 +663,8 @@ impl Server {
 
         Self {
             provider,
-            socket_path: socket_path(),
-            debug_socket_path: debug_socket_path(),
+            socket_path,
+            debug_socket_path,
             gateway_config_override: None,
             identity,
             event_tx,
@@ -710,10 +703,7 @@ impl Server {
         socket_path: PathBuf,
         debug_socket_path: PathBuf,
     ) -> Self {
-        let mut server = Self::new(provider);
-        server.socket_path = socket_path;
-        server.debug_socket_path = debug_socket_path;
-        server
+        Self::new_with_name_and_paths(provider, None, socket_path, debug_socket_path)
     }
 
     pub fn with_gateway_config(mut self, gateway_config: crate::gateway::GatewayConfig) -> Self {
@@ -731,6 +721,8 @@ impl Server {
     }
 
     fn build_registry_info(&self) -> crate::registry::ServerInfo {
+        let previous = crate::registry::find_server_by_socket_sync(&self.socket_path)
+            .filter(|info| info.id == self.identity.id && info.pid == std::process::id());
         crate::registry::ServerInfo {
             id: self.identity.id.clone(),
             name: self.identity.name.clone(),
@@ -740,8 +732,11 @@ impl Server {
             git_hash: self.identity.git_hash.clone(),
             version: self.identity.version.clone(),
             pid: std::process::id(),
-            started_at: chrono::Utc::now().to_rfc3339(),
-            sessions: Vec::new(),
+            started_at: previous
+                .as_ref()
+                .map(|info| info.started_at.clone())
+                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
+            sessions: previous.map(|info| info.sessions).unwrap_or_default(),
         }
     }
 
@@ -900,12 +895,12 @@ impl Server {
         // On SIGTERM: log, unregister, let in-flight session saves finish, exit.
         #[cfg(unix)]
         {
-            let sigterm_server_name = self.identity.name.clone();
+            let sigterm_server_id = self.identity.id.clone();
             tokio::spawn(async move {
                 use tokio::signal::unix::{SignalKind, signal};
                 if let Ok(mut sigterm) = signal(SignalKind::terminate()) {
                     sigterm.recv().await;
-                    let _ = crate::registry::unregister_server(&sigterm_server_name).await;
+                    let _ = crate::registry::unregister_server(&sigterm_server_id).await;
                     lifecycle::drain_session_saves_before_exit().await;
                     std::process::exit(0);
                 }
@@ -1438,7 +1433,7 @@ impl Server {
                 self.swarm_state.clone(),
                 self.socket_path.clone(),
                 self.debug_socket_path.clone(),
-                self.identity.name.clone(),
+                self.identity.id.clone(),
                 policy,
             );
         } else if debug_control_allowed() {
@@ -1447,7 +1442,7 @@ impl Server {
             let idle_client_count = Arc::clone(&self.client_count);
             let idle_sessions = Arc::clone(&self.sessions);
             let idle_swarm_state = self.swarm_state.clone();
-            let idle_server_name = self.identity.name.clone();
+            let idle_server_id = self.identity.id.clone();
             tokio::spawn(async move {
                 let mut idle_since: Option<std::time::Instant> = None;
                 let mut check_interval = tokio::time::interval(std::time::Duration::from_secs(10));
@@ -1476,7 +1471,7 @@ impl Server {
                                     "Server idle for {} minutes with no clients. Shutting down.",
                                     idle_duration / 60
                                 ));
-                                let _ = crate::registry::unregister_server(&idle_server_name).await;
+                                let _ = crate::registry::unregister_server(&idle_server_id).await;
                                 std::process::exit(EXIT_IDLE_TIMEOUT);
                             }
                         }
@@ -1502,19 +1497,15 @@ impl Server {
                 ));
             }
 
-            let mut registry = crate::registry::ServerRegistry::load()
-                .await
-                .unwrap_or_default();
-            registry.register(registry_info);
-            let _ = registry.save().await;
-            crate::logging::info(&format!(
-                "Registered as {} in server registry",
-                registry_identity,
-            ));
-
-            if let Ok(mut registry) = crate::registry::ServerRegistry::load().await {
-                let _ = registry.cleanup_stale().await;
-                let _ = registry.save().await;
+            match crate::registry::register_server(registry_info).await {
+                Ok(()) => crate::logging::info(&format!(
+                    "Registered as {} in server registry",
+                    registry_identity,
+                )),
+                Err(error) => crate::logging::warn(&format!(
+                    "Failed to register {}: {}",
+                    registry_identity, error,
+                )),
             }
         });
     }

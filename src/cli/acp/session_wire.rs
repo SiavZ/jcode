@@ -177,7 +177,9 @@ impl DaemonSession {
         let mut writer = tokio::time::timeout_at(deadline, async {
             if !matches!(
                 request,
-                Request::Cancel { .. } | Request::CancelSoftInterrupts { .. }
+                Request::Cancel { .. }
+                    | Request::CancelSoftInterrupts { .. }
+                    | Request::SetToolApproval { enabled: false, .. }
             ) && self.cancel_requested.load(Ordering::SeqCst)
             {
                 anyhow::bail!("ACP request cancelled before send");

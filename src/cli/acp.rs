@@ -95,7 +95,8 @@ const JSONRPC_INVALID_REQUEST: i64 = -32600;
 const JSONRPC_METHOD_NOT_FOUND: i64 = -32601;
 const JSONRPC_INVALID_PARAMS: i64 = -32602;
 const JSONRPC_INTERNAL_ERROR: i64 = -32603;
-const JSONRPC_SERVER_ERROR: i64 = -32000;
+// ACP reserves -32000 for auth_required, not busy or untyped provider errors.
+const JSONRPC_SERVER_ERROR: i64 = JSONRPC_INTERNAL_ERROR;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AcpProfile {
     Standard,

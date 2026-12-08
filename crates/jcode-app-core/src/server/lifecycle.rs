@@ -155,7 +155,7 @@ pub(crate) fn spawn_temporary_lifecycle_monitor(
     swarm_state: super::SwarmState,
     socket_path: PathBuf,
     debug_socket_path: PathBuf,
-    server_name: String,
+    server_id: String,
     policy: TemporaryServerPolicy,
 ) {
     tokio::spawn(async move {
@@ -173,7 +173,7 @@ pub(crate) fn spawn_temporary_lifecycle_monitor(
                     "Temporary server owner pid {} is gone. Shutting down.",
                     owner_pid
                 ));
-                shutdown_temporary_server(&server_name, &socket_path, &debug_socket_path).await;
+                shutdown_temporary_server(&server_id, &socket_path, &debug_socket_path).await;
             }
 
             let count = *client_count.read().await;
@@ -195,7 +195,7 @@ pub(crate) fn spawn_temporary_lifecycle_monitor(
                         "Temporary server idle for {} seconds. Shutting down.",
                         since.elapsed().as_secs()
                     ));
-                    shutdown_temporary_server(&server_name, &socket_path, &debug_socket_path).await;
+                    shutdown_temporary_server(&server_id, &socket_path, &debug_socket_path).await;
                 }
             } else {
                 if idle_since.is_some() {
@@ -210,11 +210,11 @@ pub(crate) fn spawn_temporary_lifecycle_monitor(
 }
 
 async fn shutdown_temporary_server(
-    server_name: &str,
+    server_id: &str,
     socket_path: &Path,
     debug_socket_path: &Path,
 ) -> ! {
-    let _ = crate::registry::unregister_server(server_name).await;
+    let _ = crate::registry::unregister_server(server_id).await;
     crate::transport::remove_socket(socket_path);
     crate::transport::remove_socket(debug_socket_path);
     cleanup_temporary_metadata(socket_path);

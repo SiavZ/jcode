@@ -131,11 +131,11 @@ async fn set_mode_toggles_daemon_planning_and_reports_the_mode() {
         assert_eq!(enabled, planning);
         emit(&mut write, ServerEvent::Done { id }).await;
         task.await.unwrap().unwrap();
+        let update = acp_output(&mut output, |v| v["method"] == "session/update").await;
         assert_eq!(
             acp_output(&mut output, |v| v["id"] == 7).await["result"],
             json!({})
         );
-        let update = acp_output(&mut output, |v| v["method"] == "session/update").await;
         assert_eq!(
             update["params"]["update"],
             json!({"sessionUpdate": "current_mode_update", "currentModeId": mode})
@@ -321,11 +321,11 @@ async fn set_mode_gets_its_reply_while_the_idle_reader_runs() {
     emit(&mut write, text("meanwhile")).await;
     emit(&mut write, ServerEvent::Done { id }).await;
     task.await.unwrap().unwrap();
+    let mode = acp_output(&mut output, |v| v["method"] == "session/update").await;
     assert_eq!(
         acp_output(&mut output, |v| v["id"] == 7).await["result"],
         json!({})
     );
-    let mode = acp_output(&mut output, |v| v["method"] == "session/update").await;
     assert_eq!(mode["params"]["update"]["currentModeId"], "plan");
     let later = acp_output(&mut output, |v| v["method"] == "session/update").await;
     assert_eq!(later["params"]["update"]["content"]["text"], "meanwhile");

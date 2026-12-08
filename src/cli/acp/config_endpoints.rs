@@ -86,6 +86,8 @@ impl AcpRuntime {
             }
             other => Err(anyhow::anyhow!("Unknown config option id: {other}")),
         };
+        // A host may send its next config request as soon as it sees our reply.
+        drop(_guard);
         match result {
             Ok(()) => {
                 let options = session_config_options(&*session.ui_state.lock().await);

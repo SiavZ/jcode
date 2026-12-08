@@ -20,9 +20,12 @@ impl AcpRuntime {
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
     ) -> Result<()> {
-        let _guard = control::PromptGuard(Arc::clone(&session));
-        self.run_prompt_inner(rpc_id, session, text, images, explicit_skill)
-            .await
+        let mut guard = control::PromptGuard(Arc::clone(&session));
+        let response = self
+            .run_prompt_inner(rpc_id, session, text, images, explicit_skill, &mut guard)
+            .await;
+        drop(guard);
+        self.write_value(response?).await
     }
     pub(super) async fn run_prompt_inner(
         &self,
@@ -31,7 +34,8 @@ impl AcpRuntime {
         text: String,
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
-    ) -> Result<()> {
+        guard: &mut control::PromptGuard,
+    ) -> Result<Value> {
         // A wake prompt from T3 adopts the daemon turn it announces; see `wake_relay`.
         let relay = self.claim_wake(&session, &text).await;
         // Claude Code compacts its own transcript when `/compact` reaches it as a prompt.
@@ -48,18 +52,18 @@ impl AcpRuntime {
                 Err(error) => Err(error),
             };
             if session.cancel_requested.load(Ordering::SeqCst) {
-                self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-                    .await?;
-                return Ok(());
+                return Ok(
+                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &TurnUsage::default())}),
+                );
             }
             self.write_notification(
                 "session/update",
                 json!({"sessionId":session.session_id,"update":agent_message_chunk(response?)}),
             )
             .await?;
-            self.write_result(rpc_id, prompt_response("end_turn", &TurnUsage::default()))
-                .await?;
-            return Ok(());
+            return Ok(
+                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("end_turn", &TurnUsage::default())}),
+            );
         }
         let mut text = text;
         let skills = session.skills();
@@ -76,30 +80,25 @@ impl AcpRuntime {
         };
         if let Some(name) = selected {
             let Some(skill) = skills.get(&name) else {
-                self.write_error_value(
-                    rpc_id,
-                    JSONRPC_INVALID_PARAMS,
-                    format!("Unknown skill: {name}"),
-                )
-                .await?;
-                return Ok(());
+                return Ok(json!({"jsonrpc":"2.0","id":rpc_id,"error":{
+                    "code":JSONRPC_INVALID_PARAMS,"message":format!("Unknown skill: {name}")}}));
             };
             let notice = format!("Activated skill: {} - {}", skill.name, skill.description);
             *session.active_skill.lock().await = Some(name);
             self.write_notification("session/update",json!({"sessionId":session.session_id,"update":agent_message_chunk(format!("{notice}\n\n"))})).await?;
             if text.trim().is_empty() && images.is_empty() {
-                self.write_result(rpc_id, prompt_response("end_turn", &TurnUsage::default()))
-                    .await?;
-                return Ok(());
+                return Ok(
+                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("end_turn", &TurnUsage::default())}),
+                );
             }
         }
         let active_skill = session.active_skill.lock().await.clone();
         let planning = session.ui_state.lock().await.planning_mode;
         let mut prompt_id = relay.unwrap_or_else(|| session.next_id());
         if session.cancel_requested.load(Ordering::SeqCst) {
-            self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-                .await?;
-            return Ok(());
+            return Ok(
+                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &TurnUsage::default())}),
+            );
         }
         let message = |id| Request::Message {
             id,
@@ -137,8 +136,6 @@ impl AcpRuntime {
         let mut reloading = false;
         let mut held = Vec::new();
         let mut held_until = tokio::time::Instant::now();
-        // Admission of the session this prompt moved to after a daemon restart.
-        let mut _reattached = None;
         loop {
             let read = match (lost.take(), queue.retry_at) {
                 (Some(error), _) => Err(error),
@@ -197,9 +194,9 @@ impl AcpRuntime {
                         session.end_own_turn();
                         self.close_steering(&session).await?;
                         if session.cancel_requested.load(Ordering::SeqCst) {
-                            return self
-                                .write_result(rpc_id, prompt_response("cancelled", &usage))
-                                .await;
+                            return Ok(
+                                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                            );
                         }
                         return Err(error.context(
                             "the Jcode daemon went away during the turn and did not come back",
@@ -207,7 +204,7 @@ impl AcpRuntime {
                     };
                     // After the swap above, a cancel reaches `next`; before it, the old session.
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
-                    _reattached = Some(control::PromptGuard(Arc::clone(&next)));
+                    *guard = control::PromptGuard(Arc::clone(&next));
                     self.move_steering(&session, &next).await?;
                     session = next;
                     self.spawn_idle_events(Arc::clone(&session));
@@ -215,9 +212,9 @@ impl AcpRuntime {
                         // Cancelled while reattaching: do not resume the turn.
                         session.end_own_turn();
                         self.close_steering(&session).await?;
-                        return self
-                            .write_result(rpc_id, prompt_response("cancelled", &usage))
-                            .await;
+                        return Ok(
+                            json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                        );
                     }
                     reloading = false;
                     let held = std::mem::take(&mut held);
@@ -259,9 +256,9 @@ impl AcpRuntime {
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {
                                 session.end_own_turn();
                                 self.close_steering(&session).await?;
-                                return self
-                                    .write_result(rpc_id, prompt_response("cancelled", &usage))
-                                    .await;
+                                return Ok(
+                                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                                );
                             }
                             // That daemon went away too: reattach to the next one.
                             Err(error) if daemon_events::daemon_connection_lost(&error) => {
@@ -371,9 +368,10 @@ impl AcpRuntime {
                 } if self.owns_turn(&session, id).await => {
                     session.end_own_turn();
                     self.close_steering(&session).await?;
+                    self.push_account_usage(&session.session_id);
                     if session.cancel_requested.load(Ordering::SeqCst) {
-                        self.write_result(rpc_id, prompt_response("cancelled", &usage))
-                            .await?;
+                        return Ok(json!({"jsonrpc":"2.0","id":rpc_id,
+                            "result":prompt_response("cancelled", &usage)}));
                     } else {
                         let mut error = json!({"code":JSONRPC_SERVER_ERROR,"message":message});
                         if let Some(data) =
@@ -381,11 +379,8 @@ impl AcpRuntime {
                         {
                             error["data"] = data;
                         }
-                        self.write_value(json!({"jsonrpc":"2.0","id":rpc_id,"error":error}))
-                            .await?;
+                        return Ok(json!({"jsonrpc":"2.0","id":rpc_id,"error":error}));
                     }
-                    self.push_account_usage(&session.session_id);
-                    return Ok(());
                 }
                 ServerEvent::KvCacheRequest { .. } | ServerEvent::RetryRollback { .. } => {
                     usage.begin_call()
@@ -422,10 +417,8 @@ impl AcpRuntime {
             )
             .await?;
         }
-        self.write_result(rpc_id, prompt_response(stop, &usage))
-            .await?;
         self.push_account_usage(&session.session_id);
-        Ok(())
+        Ok(json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response(stop, &usage)}))
     }
 }
 
@@ -478,10 +471,10 @@ async fn wait_queued(session: &DaemonSession, retry_at: tokio::time::Instant) ->
 
 impl AcpRuntime {
     /// A queued prompt was cancelled before the daemon ran it: nothing to stop there.
-    async fn end_queued_cancelled(&self, session: &DaemonSession, rpc_id: Value) -> Result<()> {
+    async fn end_queued_cancelled(&self, session: &DaemonSession, rpc_id: Value) -> Result<Value> {
         session.end_own_turn();
         self.close_steering(session).await?;
-        self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-            .await
+        Ok(json!({"jsonrpc":"2.0","id":rpc_id,
+            "result":prompt_response("cancelled", &TurnUsage::default())}))
     }
 }
