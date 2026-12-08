@@ -335,6 +335,37 @@ pub fn get_openai_usage_for_label_sync(label: &str) -> OpenAIUsageData {
         .unwrap_or_default()
 }
 
+/// Read the session's saved Anthropic login and warm a missing cache off-thread.
+pub fn get_anthropic_usage_for_label_sync(label: &str) -> Option<AccountUsageSnapshot> {
+    let label = label.trim();
+    if label.is_empty() {
+        return None;
+    }
+    let snapshot = cached_account_usage_status_snapshot(MultiAccountProviderKind::Anthropic, label);
+    if snapshot.is_none()
+        && let Ok(runtime) = tokio::runtime::Handle::try_current()
+    {
+        static ATTEMPTS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, Instant>>> =
+            std::sync::OnceLock::new();
+        let attempts = ATTEMPTS.get_or_init(Default::default);
+        let refresh = attempts.try_lock().is_ok_and(|mut attempts| {
+            attempts.retain(|_, started| started.elapsed() < CACHE_DURATION);
+            if attempts.contains_key(label) {
+                return false;
+            }
+            attempts.insert(label.to_string(), Instant::now());
+            true
+        });
+        if refresh {
+            let label = label.to_string();
+            runtime.spawn(async move {
+                let _ = super::fetch_saved_account_usage("claude", &label).await;
+            });
+        }
+    }
+    snapshot
+}
+
 #[derive(Default)]
 struct EmailScopedOpenAiUsage {
     generation: u64,

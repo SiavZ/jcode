@@ -370,9 +370,16 @@ mod account_snapshot_tests {
         let snapshot = cached_account_usage_snapshot(provider, label).unwrap();
         assert_eq!(snapshot.five_hour_ratio, Some(0.42));
         assert_eq!(snapshot.label, label);
+        assert_eq!(
+            super::super::get_anthropic_usage_for_label_sync(label)
+                .unwrap()
+                .five_hour_ratio,
+            Some(0.42)
+        );
         assert!(cached_account_usage_snapshot(provider, "router-other-account").is_none());
         assert!(cached_account_usage_status_snapshot(provider, "router-other-account").is_none());
         assert!(cached_account_usage_status_snapshot(provider, " ").is_none());
+        assert!(super::super::get_anthropic_usage_for_label_sync(" ").is_none());
         assert!(cached_account_usage_snapshot(MultiAccountProviderKind::OpenAI, label).is_none());
         {
             let _guard = anthropic_usage_cache().lock().unwrap();

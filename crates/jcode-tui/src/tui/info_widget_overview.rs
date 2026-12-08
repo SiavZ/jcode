@@ -121,7 +121,6 @@ pub(super) fn render_overview_usage(
     }
     data.usage_info
         .as_ref()
-        .filter(|info| info.available || info.limit_reached)
         .map(|info| compact_usage_rows(info, width, data.usage_display_used))
         .unwrap_or_default()
 }
@@ -137,7 +136,10 @@ fn compact_usage_height(data: &InfoWidgetData) -> u16 {
         return 1;
     }
     if !info.available {
-        return 0;
+        return u16::from(matches!(
+            info.provider,
+            super::info_widget::UsageProvider::Anthropic
+        ));
     }
     if matches!(info.provider, super::info_widget::UsageProvider::CostBased) {
         return 1;

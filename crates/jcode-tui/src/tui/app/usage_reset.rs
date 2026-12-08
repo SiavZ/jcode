@@ -137,6 +137,7 @@ pub(super) struct ResetState<P = Pending> {
     pub(super) limit_probe_at: Option<std::time::Instant>,
     /// A request rejection outranks a usage endpoint still reporting headroom.
     pub(super) openai_quota_rejected: bool,
+    pub(super) remote_cli_accounts: Vec<jcode_provider_core::cli_usage::CliAccountUsage>,
     quota_refresh: Option<oneshot::Receiver<()>>,
     // Outer Some means invalidation is needed, inner None means the default account.
     pub(super) invalidate_account: Option<(Provider, Option<String>)>,
@@ -157,6 +158,7 @@ impl<P> Default for ResetState<P> {
             remote_limit_wait: None,
             limit_probe_at: None,
             openai_quota_rejected: false,
+            remote_cli_accounts: Vec::new(),
             quota_refresh: None,
             invalidate_account: None,
             invalidate_requests: Default::default(),

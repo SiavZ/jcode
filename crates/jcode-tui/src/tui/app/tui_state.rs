@@ -25,6 +25,7 @@ const REMOTE_LOADING_HEADER_GRACE: Duration = Duration::from_secs(3);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WidgetProviderKind {
     Anthropic,
+    ClaudeCode,
     OpenAI,
     OpenCode,
     OpenRouter,
@@ -37,6 +38,14 @@ enum WidgetProviderKind {
 impl WidgetProviderKind {
     fn from_provider_key(raw: Option<&str>) -> Self {
         match raw.map(|provider| provider.trim().to_ascii_lowercase()) {
+            Some(provider)
+                if matches!(
+                    provider.as_str(),
+                    "claude-code" | "claude_code" | "claudecode" | "claude code"
+                ) =>
+            {
+                Self::ClaudeCode
+            }
             Some(provider) if provider == "openrouter" => Self::OpenRouter,
             Some(provider) if matches!(provider.as_str(), "opencode" | "opencode-go") => {
                 Self::OpenCode
@@ -513,6 +522,7 @@ impl App {
                 }
             }
             WidgetProviderKind::Unknown => crate::tui::info_widget::AuthMethod::Unknown,
+            WidgetProviderKind::ClaudeCode => crate::tui::info_widget::AuthMethod::Unknown,
         }
     }
 

@@ -75,10 +75,13 @@ use swarm_background::{render_background_compact, render_background_widget, rend
 use text::clip;
 pub(crate) use tips::occasional_status_tip;
 use tips::render_tips_widget;
+pub(super) use usage_render::compact_usage_rows;
 pub(crate) use usage_render::render_inline_limit_bar;
 pub(crate) use usage_render::render_labeled_bar as render_usage_limit_bar;
+#[cfg(test)]
+use usage_render::render_usage_compact;
+use usage_render::render_usage_widget;
 pub(crate) use usage_render::{LimitBar, limit_color as usage_limit_color};
-use usage_render::{render_usage_compact, render_usage_widget};
 
 /// Overview rows used by the Changes section, mirroring [`render_sections`].
 pub(super) fn changes_section_height(data: &InfoWidgetData) -> u16 {
@@ -112,8 +115,7 @@ pub enum WidgetKind {
     UsageLimits,
     /// Session-level KV cache hit ratio
     KvCache,
-    /// Runtime details: service tier, route, transport, throughput, session
-    /// (the status line owns model, effort, provider, and auth)
+    /// Session identity, account and runtime details.
     ModelInfo,
     /// Mermaid diagrams
     Diagrams,
@@ -820,8 +822,6 @@ impl InfoWidgetData {
             WidgetKind::WorkspaceMap => !self.workspace_rows.is_empty(),
             WidgetKind::Overview => {
                 let mut sections = 0usize;
-                // Status-line facts (model, context %, branch) never count:
-                // the overview only joins detail sections.
                 if runtime_has_data(self) {
                     sections += 1;
                 }
@@ -840,7 +840,9 @@ impl InfoWidgetData {
                     || self
                         .usage_info
                         .as_ref()
-                        .map(|u| u.available || u.limit_reached)
+                        .map(|u| {
+                            u.available || u.limit_reached || u.provider == UsageProvider::Anthropic
+                        })
                         .unwrap_or(false)
                 {
                     sections += 1;
@@ -886,7 +888,9 @@ impl InfoWidgetData {
                     || self
                         .usage_info
                         .as_ref()
-                        .map(|u| u.available || u.limit_reached)
+                        .map(|u| {
+                            u.available || u.limit_reached || u.provider == UsageProvider::Anthropic
+                        })
                         .unwrap_or(false)
             }
             WidgetKind::KvCache => self.cache_hit_info.is_some(),
@@ -2080,14 +2084,6 @@ fn render_page(kind: InfoPageKind, data: &InfoWidgetData, inner: Rect) -> Vec<Li
     }
 }
 
-pub(super) fn compact_usage_rows(
-    info: &UsageInfo,
-    width: u16,
-    display_used: bool,
-) -> Vec<Line<'static>> {
-    render_usage_compact(info, width, display_used)
-}
-
 pub(super) fn startup_usage_lines(width: u16) -> Vec<Line<'static>> {
     ["OpenAI limits", "Loading…"]
         .into_iter()
@@ -2107,8 +2103,7 @@ fn render_sections(
 ) -> Vec<Line<'static>> {
     let mut lines: Vec<Line<'static>> = Vec::new();
 
-    // Detail layer only: model identity, context %, and branch/counts live on
-    // the overscroll status line and are never repeated here.
+    // Keep the selected route visible even while the session is idle.
     lines.extend(render_model_info(data, inner));
 
     // Memory info

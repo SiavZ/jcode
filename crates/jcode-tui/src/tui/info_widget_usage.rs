@@ -183,6 +183,17 @@ fn usage_unavailable_line() -> Line<'static> {
     ))
 }
 
+pub(crate) fn compact_usage_rows(
+    info: &UsageInfo,
+    width: u16,
+    display_used: bool,
+) -> Vec<Line<'static>> {
+    render_usage_compact(info, width, display_used)
+        .iter()
+        .map(|line| jcode_tui_render::truncate_line_with_ellipsis_to_width(line, width as usize))
+        .collect()
+}
+
 pub(super) fn render_usage_compact(
     info: &UsageInfo,
     width: u16,

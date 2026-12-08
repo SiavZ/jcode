@@ -68,13 +68,11 @@ fn overview_lines(data: &InfoWidgetData, inner: Rect) -> Vec<Line<'static>> {
     let mut overview = data.clone();
     overview.memory_info = None;
     overview.diagrams.clear();
-    let mut lines = identity_lines(data, inner.width);
-    lines.extend(render_sections(&overview, inner, None));
-    lines
+    render_sections(&overview, inner, None)
 }
 
 /// Model and effort, provider and auth, context bar, and branch.
-fn identity_lines(data: &InfoWidgetData, width: u16) -> Vec<Line<'static>> {
+pub(super) fn identity_lines(data: &InfoWidgetData, width: u16) -> Vec<Line<'static>> {
     let max = usize::from(width);
     let mut lines = Vec::new();
     if let Some(model) = data.model.as_deref().filter(|m| !m.trim().is_empty()) {
@@ -127,6 +125,13 @@ fn identity_lines(data: &InfoWidgetData, width: u16) -> Vec<Line<'static>> {
         lines.push(Line::from(detail));
     }
 
+    if let Some(account) = &data.window_account {
+        lines.push(Line::from(Span::styled(
+            format!("Account {}", account.display()),
+            Style::default().fg(rgb(140, 140, 150)),
+        )));
+    }
+
     if let Some(line) = context_line(data, width) {
         lines.push(line);
     }
@@ -139,6 +144,9 @@ fn identity_lines(data: &InfoWidgetData, width: u16) -> Vec<Line<'static>> {
         lines.push(branch_line(info, max));
     }
     lines
+        .iter()
+        .map(|line| jcode_tui_render::truncate_line_with_ellipsis_to_width(line, max))
+        .collect()
 }
 
 fn auth_label(method: AuthMethod) -> Option<&'static str> {

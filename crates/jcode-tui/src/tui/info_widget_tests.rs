@@ -712,7 +712,7 @@ fn contextual_subgraph_prefers_memory_hub() {
 
 #[test]
 fn overview_requires_multiple_sections() {
-    // Status-line facts (model identity) are never an overview section.
+    // Identity and queue state are independent overview sections.
     let identity_only = InfoWidgetData {
         model: Some("gpt-test".to_string()),
         session_name: Some("sauropod".to_string()),
@@ -720,8 +720,8 @@ fn overview_requires_multiple_sections() {
         queue_mode: Some(true),
         ..Default::default()
     };
-    assert!(!identity_only.has_data_for(WidgetKind::Overview));
-    assert!(!identity_only.has_data_for(WidgetKind::ModelInfo));
+    assert!(identity_only.has_data_for(WidgetKind::Overview));
+    assert!(identity_only.has_data_for(WidgetKind::ModelInfo));
 
     let one_section = InfoWidgetData {
         tokens_per_second: Some(42.0),

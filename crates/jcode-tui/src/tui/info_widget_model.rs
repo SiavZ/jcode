@@ -1,9 +1,4 @@
-//! Runtime widget: the detail layer behind the status line's model segment.
-//!
-//! The overscroll status line owns the identity facts: model, reasoning
-//! effort, provider, auth method, directory, and branch. This widget never
-//! repeats those. It shows only the runtime facts the line has no room for:
-//! the OpenAI service tier, the upstream route, and live throughput.
+//! Session identity, selected account and runtime details for the info panel.
 
 use super::InfoWidgetData;
 use super::frame::{self, Framed};
@@ -13,23 +8,24 @@ use ratatui::prelude::*;
 /// Content rows the Runtime widget renders, mirroring [`render_model_widget`].
 #[cfg(test)]
 pub(super) fn runtime_height(data: &InfoWidgetData) -> u16 {
-    runtime_frame_rows(data).0.len() as u16
+    super::dock::identity_lines(data, 200).len() as u16 + runtime_frame_rows(data).0.len() as u16
 }
 
 /// Content rows in the unframed overview, which retains every runtime fact.
 pub(super) fn overview_runtime_height(data: &InfoWidgetData) -> u16 {
-    runtime_rows(data).len() as u16
+    super::dock::identity_lines(data, 200).len() as u16 + runtime_rows(data).len() as u16
 }
 
 pub(super) fn runtime_has_data(data: &InfoWidgetData) -> bool {
-    !runtime_rows(data).is_empty()
+    overview_runtime_height(data) > 0
 }
 
 /// Keep a distinct runtime fact on the border without duplicating body facts.
 pub(super) fn render_model_widget(data: &InfoWidgetData, inner: Rect) -> Framed {
     let max_len = inner.width as usize;
     let (rows, footer) = runtime_frame_rows(data);
-    let lines = rows.into_iter().map(|row| row.into_line(max_len)).collect();
+    let mut lines = super::dock::identity_lines(data, inner.width);
+    lines.extend(rows.into_iter().map(|row| row.into_line(max_len)));
     let framed = Framed::body(lines).title(frame::label("Runtime"));
     match footer {
         Some(footer) => framed.footer_right(footer.into_line(max_len)),
@@ -40,10 +36,13 @@ pub(super) fn render_model_widget(data: &InfoWidgetData, inner: Rect) -> Framed 
 /// Overview section: every runtime fact as a row, no border.
 pub(super) fn render_model_info(data: &InfoWidgetData, inner: Rect) -> Vec<Line<'static>> {
     let max_len = inner.width.saturating_sub(2) as usize;
-    runtime_rows(data)
-        .into_iter()
-        .map(|row| row.into_line(max_len))
-        .collect()
+    let mut lines = super::dock::identity_lines(data, inner.width);
+    lines.extend(
+        runtime_rows(data)
+            .into_iter()
+            .map(|row| row.into_line(max_len)),
+    );
+    lines
 }
 
 const TPS_ICON: &str = "⏱";
@@ -203,17 +202,15 @@ mod tests {
     }
 
     #[test]
-    fn runtime_widget_never_repeats_status_line_identity() {
+    fn runtime_widget_retains_model_provider_and_auth_while_idle() {
         let mut d = data();
         d.connection_type = Some("websocket".to_string());
         d.tokens_per_second = Some(61.7);
         let out = text(render_model_widget(&d, Rect::new(0, 0, 30, 8)).all_lines());
-        for owned in ["GPT", "codex", "high", "(hi)", "openai", "OAuth", "jcode"] {
-            assert!(
-                !out.contains(owned),
-                "{owned:?} belongs to the status line: {out}"
-            );
-        }
+        assert!(out.contains("Codex"), "{out}");
+        assert!(out.contains("high"), "{out}");
+        assert!(out.contains("openai"), "{out}");
+        assert!(out.contains("OAuth"), "{out}");
         assert!(out.contains("fast tier"), "{out}");
         assert!(!out.contains("websocket"), "{out}");
         assert!(out.contains("62 tok/s"), "{out}");
@@ -251,16 +248,16 @@ mod tests {
         for tier in [None, Some("off"), Some("default")] {
             let mut d = data();
             d.service_tier = tier.map(str::to_string);
-            assert!(!runtime_has_data(&d), "tier {tier:?}");
+            assert!(runtime_rows(&d).is_empty(), "tier {tier:?}");
         }
     }
 
     #[test]
-    fn identity_only_session_has_no_runtime_widget() {
+    fn identity_only_session_keeps_runtime_widget() {
         let mut d = data();
         d.service_tier = None;
-        assert!(!runtime_has_data(&d));
-        assert_eq!(runtime_height(&d), 0);
+        assert!(runtime_has_data(&d));
+        assert_eq!(runtime_height(&d), 2);
     }
 
     #[test]
@@ -297,7 +294,7 @@ mod tests {
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].icon, icon);
             assert!(footer.is_none());
-            assert_eq!(runtime_height(&d), 1);
+            assert_eq!(runtime_height(&d), 3);
         }
     }
 
@@ -309,7 +306,7 @@ mod tests {
             d.startup_runtime_pending = true;
             let (rows, footer) = runtime_frame_rows(&d);
             assert_eq!(rows.len(), 2);
-            assert_eq!(runtime_height(&d), 2);
+            assert_eq!(runtime_height(&d), 4);
             assert!(footer.is_none());
         }
     }
@@ -341,7 +338,7 @@ mod tests {
             render_model_info(&d, Rect::new(0, 0, 80, 8)).len() as u16,
             overview_runtime_height(&d)
         );
-        assert_eq!(overview_runtime_height(&d), 2);
+        assert_eq!(overview_runtime_height(&d), 4);
     }
 
     #[test]
@@ -358,5 +355,68 @@ mod tests {
         assert!(!rendered.contains("websocket"), "{rendered}");
         assert!(!rendered.contains("sauropod"), "{rendered}");
         assert!(!rendered.contains("3 sessions"), "{rendered}");
+    }
+}
+
+#[cfg(test)]
+mod identity_limit_tests {
+    use super::*;
+    use crate::tui::info_widget::{AuthMethod, UsageInfo, UsageProvider, WindowAccount};
+
+    #[test]
+    fn idle_panel_keeps_selected_model_account_limits_and_fits_unicode_cells() {
+        let mut data = InfoWidgetData {
+            model: Some("claude-sonnet-4-6".into()),
+            provider_name: Some("Anthropic".into()),
+            auth_method: AuthMethod::AnthropicOAuth,
+            window_account: Some(WindowAccount {
+                label: "work".into(),
+                pinned: true,
+                is_default: false,
+            }),
+            usage_info: Some(UsageInfo {
+                provider: UsageProvider::Anthropic,
+                available: true,
+                primary_limit_label: Some("5h".into()),
+                five_hour: 0.75,
+                secondary_limit_label: Some("Weekly".into()),
+                seven_day: 0.2,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
+        for fact in [
+            "Sonnet",
+            "anthropic",
+            "OAuth",
+            "Account work",
+            "25% left",
+            "80% left",
+        ] {
+            assert!(text.contains(fact), "{fact}: {text}");
+        }
+        data.model = Some("gpt-5.3-codex".into());
+        data.provider_name = Some("OpenAI".into());
+        data.auth_method = AuthMethod::OpenAIOAuth;
+        data.window_account.as_mut().unwrap().label = "personal".into();
+        data.usage_info.as_mut().unwrap().provider = UsageProvider::OpenAI;
+        data.usage_info.as_mut().unwrap().five_hour = 0.1;
+        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
+        for fact in ["Codex", "openai", "Account personal", "90% left"] {
+            assert!(text.contains(fact), "{fact}: {text}");
+        }
+        assert!(!text.contains("work"), "{text}");
+        assert!(!text.contains("25% left"), "{text}");
+        data.provider_name = Some("提供者 with a very long provider name".into());
+        data.window_account.as_mut().unwrap().label = "職場👩‍💻account with a very long label".into();
+        for width in [1, 4, 9, 20, 32, 44] {
+            for row in crate::tui::info_widget::dock_text_lines(&data, width + 2) {
+                assert!(
+                    unicode_width::UnicodeWidthStr::width(row.as_str()) <= width as usize,
+                    "width {width}: {row}"
+                );
+            }
+        }
     }
 }

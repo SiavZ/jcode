@@ -215,3 +215,115 @@ fn remote_anthropic_widget_missing_usage_never_falls_back_to_local_getter() {
         .unwrap();
     assert_eq!(api.provider, UsageProvider::CostBased);
 }
+
+#[test]
+fn native_sidebar_switches_account_identity_and_usage_with_daemon_binding() {
+    use crate::protocol::{ServerEvent, SessionAccountInfo};
+    use crate::tui::TuiState;
+    let mut app = super::super::tests::create_test_app();
+    app.is_remote = true;
+    app.remote_provider_name = Some("Anthropic".into());
+    app.remote_provider_model = Some("claude-sonnet-4-6".into());
+    app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
+    app.window_accounts = vec![SessionAccountInfo {
+        provider: "claude".into(),
+        label: Some("personal".into()),
+        pinned: true,
+        is_default: true,
+    }];
+    let account = |label: &str, ratio| crate::protocol::AccountUsageSnapshot {
+        label: label.into(),
+        email: None,
+        exhausted: false,
+        primary_label: Some("5h".into()),
+        five_hour_ratio: Some(ratio),
+        secondary_label: None,
+        seven_day_ratio: None,
+        resets_at: None,
+        error: None,
+        additional_windows: Vec::new(),
+        banked_resets: None,
+        banked_expires_at: None,
+        banked_next_at: None,
+    };
+    app.apply_remote_account_usage(ServerEvent::AccountUsage {
+        id: 1,
+        anthropic: vec![account("personal", 0.1), account("work", 0.8)],
+        openai: Vec::new(),
+        recoveries: Vec::new(),
+        cli_accounts: Vec::new(),
+    });
+    for (label, ratio) in [("personal", 0.1), ("work", 0.8)] {
+        app.remote_provider_oauth_account_label = Some(label.into());
+        let data = app.info_widget_data();
+        assert_eq!(data.window_account.as_ref().unwrap().label, label);
+        assert_eq!(data.usage_info.as_ref().unwrap().five_hour, ratio);
+        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
+        assert!(text.contains(&format!("Account {label}")), "{text}");
+        if label == "work" {
+            assert!(!data.window_account.as_ref().unwrap().is_default);
+            assert!(text.contains("20% left"), "{text}");
+            assert!(!text.contains("90% left"), "{text}");
+        }
+    }
+}
+
+#[derive(Clone)]
+struct LocalAccountProvider;
+
+#[async_trait::async_trait]
+impl crate::provider::Provider for LocalAccountProvider {
+    async fn complete(
+        &self,
+        _: &[crate::message::Message],
+        _: &[crate::message::ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> anyhow::Result<crate::provider::EventStream> {
+        unreachable!("rendering must not issue a completion")
+    }
+    fn name(&self) -> &str {
+        "anthropic"
+    }
+    fn active_explicit_credential(&self) -> Option<jcode_provider_core::ResolvedCredential> {
+        Some(jcode_provider_core::ResolvedCredential::Oauth)
+    }
+    fn account_pin(
+        &self,
+        _: jcode_provider_core::AccountProviderKind,
+    ) -> Option<jcode_provider_core::AccountPin> {
+        Some(jcode_provider_core::AccountPin::new("home", None))
+    }
+    fn resolved_account_label(
+        &self,
+        _: jcode_provider_core::AccountProviderKind,
+    ) -> Option<String> {
+        Some("current-after-failover".into())
+    }
+    fn fork(&self) -> std::sync::Arc<dyn crate::provider::Provider> {
+        std::sync::Arc::new(self.clone())
+    }
+}
+
+#[test]
+fn local_sidebar_account_uses_resolved_login_instead_of_the_home_pin() {
+    let mut app = super::super::tests::create_test_app();
+    app.provider = std::sync::Arc::new(LocalAccountProvider);
+    let account = app
+        .widget_window_account(AuthMethod::AnthropicOAuth)
+        .unwrap();
+    assert_eq!(account.label, "current-after-failover");
+    assert!(!account.pinned);
+    assert!(!account.is_default);
+    let route = WidgetRouteInfo {
+        provider: WidgetProviderKind::Anthropic,
+        is_remote: false,
+    };
+    let info = app
+        .widget_usage_info(route, AuthMethod::AnthropicOAuth)
+        .unwrap();
+    assert!(
+        !info.available,
+        "must not borrow the global or home login's quota"
+    );
+}

@@ -49,17 +49,17 @@ fn right_kinds(placements: &[WidgetPlacement]) -> Vec<WidgetKind> {
 }
 
 #[test]
-fn compact_overview_fits_four_row_pockets() {
+fn overview_with_identity_fits_seven_row_pockets() {
     let data = model_and_context_data();
     let area = Rect::new(0, 0, 140, 40);
     assert_eq!(
         calculate_widget_height(WidgetKind::Overview, &data, 40, 40),
-        4
+        7
     );
-    let out = calculate_placements_anchored(area, &ragged_margins(5, 0), &data, true, &[]);
-    assert_placements_sane("four-row overview", area, &out.visible);
+    let out = calculate_placements_anchored(area, &ragged_margins(8, 0), &data, true, &[]);
+    assert_placements_sane("seven-row overview", area, &out.visible);
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::Overview]);
-    assert_eq!(out.visible[0].rect.height, 4);
+    assert_eq!(out.visible[0].rect.height, 7);
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn lookahead_pockets_do_not_hide_compact_overview() {
     let area = Rect::new(0, 0, 140, 32);
     assert_eq!(
         calculate_widget_height(WidgetKind::Overview, &data, 40, 32),
-        4
+        7
     );
     let margins = Margins {
         right_widths: (0..32)
@@ -111,7 +111,7 @@ fn lookahead_pockets_do_not_hide_compact_overview() {
     let out = calculate_placements_anchored(area, &margins, &data, true, &[]);
     assert_placements_sane("look-ahead fallback", area, &out.visible);
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::Overview]);
-    assert_eq!(out.visible[0].rect.height, 4);
+    assert_eq!(out.visible[0].rect.height, 7);
 }
 
 #[test]

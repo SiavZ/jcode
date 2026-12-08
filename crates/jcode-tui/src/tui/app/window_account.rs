@@ -291,7 +291,27 @@ impl App {
             // API keys have no stored account.
             _ => return None,
         };
-        let info = match self.window_accounts.iter().find(|i| i.provider == family) {
+        let reported = self.window_accounts.iter().find(|i| i.provider == family);
+        let runtime_label = if self.is_remote {
+            matches!(
+                auth_method,
+                AuthMethod::AnthropicOAuth | AuthMethod::OpenAIOAuth
+            )
+            .then(|| self.remote_provider_oauth_account_label.clone())
+            .flatten()
+        } else {
+            AccountProviderKind::from_key(family)
+                .and_then(|kind| self.provider.resolved_account_label(kind))
+        };
+        if let Some(label) = runtime_label {
+            let matching = reported.filter(|info| info.label.as_ref() == Some(&label));
+            return Some(crate::tui::info_widget::WindowAccount {
+                label,
+                pinned: matching.is_some_and(|info| info.pinned),
+                is_default: matching.is_some_and(|info| info.is_default),
+            });
+        }
+        let info = match reported {
             Some(info) => info.clone(),
             None if !self.is_remote => {
                 let kind = AccountProviderKind::from_key(family)?;
@@ -322,6 +342,7 @@ impl App {
     /// answered, and the bootstrap History is authoritative.
     pub(crate) fn reset_account_requests_for_new_connection(&mut self) {
         self.pending_account_requests.clear();
+        self.usage_reset.remote_cli_accounts.clear();
     }
 
     /// Server says this window's account changed. A `reason` means the server

@@ -17,10 +17,12 @@ impl App {
             anthropic,
             openai,
             recoveries,
+            cli_accounts,
             ..
         } = usage
         {
             crate::usage::set_remote_account_usage(anthropic, openai);
+            self.usage_reset.remote_cli_accounts = cli_accounts;
             for recovery in recoveries {
                 self.resume_after_remote_usage_recovery(&recovery);
             }
