@@ -873,79 +873,45 @@ fn test_handle_server_event_notification_background_task_scope_uses_failed_row()
 }
 
 #[test]
-fn test_swarm_completion_notification_inserts_agent_snapshot_without_report_prose() {
+fn swarm_report_renders_on_receipt_and_model_delivery_does_not_duplicate_it() {
     let _render_lock = scroll_render_test_lock();
     let mut app = create_test_app();
-    let session_id = "session_cow_snapshot";
-    app.remote_swarm_members = vec![crate::protocol::SwarmMemberStatus {
-        session_id: session_id.to_string(),
-        friendly_name: Some("cow".to_string()),
-        status: "completed".to_string(),
-        detail: None,
-        task_label: Some("card demo".to_string()),
-        role: Some("agent".to_string()),
-        is_headless: Some(true),
-        live_attachments: Some(0),
-        status_age_secs: Some(0),
-        output_tail: None,
-        report_back_to_session_id: Some("coordinator".to_string()),
-        todo_progress: Some((3, 3)),
-        todo_items: Vec::new(),
-        runtime: crate::protocol::SwarmMemberRuntime {
-            model: Some("openai:gpt-5.6-sol".to_string()),
-            provider: Some("OpenAI".to_string()),
-            auth_method: Some("OAuth".to_string()),
-            effort: Some("high".to_string()),
-            elapsed_secs: Some(35),
-            activity_age_secs: None,
-            ..Default::default()
-        },
-    }];
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
-
+    let report = "Agent cow finished their work and is ready for more.\n\nLane plan:\nPhase 1 · Parser: 1/2 completed\n- [pending] Check docs\n\nFinal response:\nParser tests pass.".to_string();
     app.handle_server_event(
         crate::protocol::ServerEvent::Notification {
-            from_session: session_id.to_string(),
-            from_name: Some("cow".to_string()),
+            from_session: "session_cow_report".into(),
+            from_name: Some("cow".into()),
             notification_type: crate::protocol::NotificationType::Message {
-                scope: Some("swarm".to_string()),
+                scope: Some("swarm".into()),
                 channel: None,
-                tldr: Some("Demo completed".to_string()),
+                tldr: None,
             },
-            message: "Demo completed; README first heading is jcode.".to_string(),
+            message: report.clone(),
         },
         &mut remote,
     );
 
-    let last = app
-        .display_messages()
-        .last()
-        .expect("missing completed agent snapshot");
-    assert_eq!(
-        last.title.as_deref(),
-        Some(crate::tui::ui::SWARM_AGENT_SNAPSHOT_TITLE)
-    );
-    assert!(!last.content.contains("Demo completed"));
+    let before = app.display_messages().len();
+    let last = app.display_messages().last().unwrap();
+    let parsed = jcode_tui_messages::parse_collapsible_swarm_content(&last.content).unwrap();
+    assert!(parsed.tldr.contains("Parser 1/2"));
+    assert!(parsed.tldr.contains("Parser tests pass."));
+    assert!(parsed.body.contains("Check docs"));
 
-    let rendered =
-        crate::tui::ui::render_swarm_message(last, 100, crate::config::DiffDisplayMode::Off)
-            .iter()
-            .map(|line| {
-                line.spans
-                    .iter()
-                    .map(|span| span.content.as_ref())
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-    assert_eq!(
-        rendered.trim(),
-        "🐄 ✓ card demo · Completed · GPT-5.6 · OpenAI OAuth",
-        "completed transcript snapshots should stay stable and one-line"
+    app.handle_server_event(
+        crate::protocol::ServerEvent::SoftInterruptInjected {
+            content: report,
+            display_role: None,
+            point: "D".into(),
+            tools_skipped: None,
+            client_ids: Vec::new(),
+        },
+        &mut remote,
     );
-    assert!(!rendered.contains("README first heading"));
+    assert_eq!(app.display_messages().len(), before);
 }
 
 #[test]

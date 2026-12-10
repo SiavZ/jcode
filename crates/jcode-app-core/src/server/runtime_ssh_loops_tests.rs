@@ -1061,3 +1061,20 @@ async fn deliberate_empty_reply_fires_no_turn_end_hook() {
     }
     assert_eq!(lines, 1, "only the real turn fires turn_end");
 }
+
+#[test]
+fn worker_lanes_wait_for_dispatch_without_poking_the_coordinator() {
+    let mut snapshot = open_snapshot();
+    snapshot.todos[0].lane_owner = Some("worker".into());
+    snapshot.defer_worker_lanes = true;
+
+    let mut state = enabled_state();
+    assert!(next_followup(&mut state, &snapshot).follow_up.is_none());
+
+    let mut independent = open_snapshot().todos.remove(0);
+    independent.content = "Review the worker report".into();
+    snapshot.todos.push(independent);
+    let poke = next_followup(&mut state, &snapshot).follow_up.unwrap();
+    assert!(poke.message.contains("Review the worker report"));
+    assert!(!poke.message.contains("finish remote work"));
+}

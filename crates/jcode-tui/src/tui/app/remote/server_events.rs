@@ -2961,8 +2961,19 @@ fn handle_server_event_inner(
             } else if let Some(swarm) =
                 super::super::remote_notifications::swarm_delivery_display_message(&content)
             {
-                // Receipt and model delivery are distinct events.
-                app.push_display_message(swarm);
+                // Worker reports are shown on receipt, even if the coordinator is busy.
+                let already_shown = content.starts_with("Agent ")
+                    && app.display_messages().iter().rev().take(32).any(|message| {
+                        if message.role != "swarm" || message.title != swarm.title {
+                            return false;
+                        }
+                        jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
+                            .and_then(|parsed| content.trim().strip_prefix(parsed.body.trim()))
+                            .is_some_and(|tail| tail.is_empty() || tail.starts_with("\n\n"))
+                    });
+                if !already_shown {
+                    app.push_display_message(swarm);
+                }
             } else if let Some(reminder) =
                 super::super::turn::system_reminder::system_reminder_body(&content)
             {
@@ -3182,45 +3193,18 @@ fn handle_server_event_inner(
                 app.set_status_notice(format!("{} · {}", presentation.title, presentation.message));
                 return false;
             }
-            let swarm_report_scope = matches!(
+            if matches!(
                 &notification_type,
-                crate::protocol::NotificationType::Message {
-                    scope: Some(scope),
-                    ..
-                } if scope == "swarm"
-            );
-            if swarm_report_scope {
-                // A report is the terminal snapshot of an agent, not another
-                // prose message to read. Keep the live card under the spawn call
-                // and insert a duplicate snapshot where the report arrived.
-                if let Some(mut member) = app
-                    .remote_swarm_members
-                    .iter()
-                    .find(|member| member.session_id == from_session)
-                    .cloned()
-                {
-                    if matches!(member.status.as_str(), "running" | "streaming" | "thinking") {
-                        member.status = "completed".to_string();
-                    }
-                    if let Some(snapshot) = crate::tui::ui::encode_swarm_agent_snapshot(&member) {
-                        app.push_display_message(DisplayMessage::swarm(
-                            crate::tui::ui::SWARM_AGENT_SNAPSHOT_TITLE,
-                            snapshot.clone(),
-                        ));
-                        persist_replay_display_message(
-                            app,
-                            "swarm",
-                            Some(crate::tui::ui::SWARM_AGENT_SNAPSHOT_TITLE.to_string()),
-                            &snapshot,
-                        );
-                    }
-                }
-                app.set_status_notice(format!(
-                    "{} {} finished",
-                    crate::id::session_icon(&sender),
-                    sender
-                ));
-                return false;
+                crate::protocol::NotificationType::Message { scope: Some(scope), .. }
+                    if scope == "swarm"
+            ) && message.starts_with("Agent ")
+                && let Some(report) =
+                    super::super::remote_notifications::swarm_delivery_display_message(&message)
+            {
+                persist_replay_display_message(app, "swarm", report.title.clone(), &report.content);
+                app.push_display_message(report);
+                app.set_status_notice(presentation.status_notice);
+                return true;
             }
             if let Some(edit) =
                 super::super::remote_notifications::FileActivityEdit::from_notification(

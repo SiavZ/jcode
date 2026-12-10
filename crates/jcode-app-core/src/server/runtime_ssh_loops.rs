@@ -536,6 +536,13 @@ pub(super) async fn run_reserved_followups(
             ));
         }
         let mut snapshot = snapshot(&session_id)?;
+        // A worker can still be waiting for this turn to release the agent
+        // lock before dispatch can assign its lane.
+        snapshot.defer_worker_lanes = snapshot
+            .todos
+            .iter()
+            .any(todo::stages::lane_requests_worker)
+            && !todo::is_lane_worker(&session_id);
         snapshot.running_workers = snapshot
             .todos
             .iter()

@@ -81,6 +81,9 @@ pub struct TodoSnapshot {
     /// Assigned worker sessions confirmed to have a live turn, never the root itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running_workers: Vec<String>,
+    /// The daemon dispatches this coordinator's explicitly worker-owned lanes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defer_worker_lanes: bool,
 }
 
 /// A dependency blocks a todo only while the referenced task is running.
@@ -323,6 +326,7 @@ impl FollowUpPolicy {
             .copied()
             .filter(|todo| {
                 !todo_requires_user_auth(todo)
+                    && !(snapshot.defer_worker_lanes && crate::stages::lane_requests_worker(todo))
                     && !todo
                         .assigned_to
                         .as_ref()

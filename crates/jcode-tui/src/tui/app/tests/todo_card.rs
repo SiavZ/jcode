@@ -525,6 +525,37 @@ fn pinned_todos_session_switch_bypasses_previous_snapshot_and_throttle() {
 }
 
 #[test]
+fn pushed_worker_todos_update_the_short_card_completion_count() {
+    let _env_lock = crate::storage::lock_test_env();
+    let _pin = PinTodosEnvGuard::enable();
+    let mut app = create_test_app();
+    let session_id = "live-todo-count".to_string();
+    app.is_remote = true;
+    app.remote_session_id = Some(session_id.clone());
+    let mut task = pinned_band_todo("inspect", "Inspect parser", "in_progress");
+    task.stage = Some(1);
+    task.group = Some("Parser lane".into());
+    task.assigned_to = Some("worker".into());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _guard = runtime.enter();
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+
+    for (status, count) in [("in_progress", "0/1"), ("completed", "1/1")] {
+        task.status = status.into();
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Todos {
+                session_id: session_id.clone(),
+                payload: serde_json::json!({"todos": [&task], "plan": {}, "goals": []}).to_string(),
+                pushes: true,
+            },
+            &mut remote,
+        );
+        let rows = crate::tui::ui::viewport::pinned_todo_band(&app, 42, 4, 0).card;
+        assert!(rows[0].to_string().contains(&format!("Todos {count}")));
+    }
+}
+
+#[test]
 fn pinned_todos_payload_refreshes_and_clears_with_config_and_todos() {
     let _env_lock = crate::storage::lock_test_env();
     let _pin = PinTodosEnvGuard::enable();

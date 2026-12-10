@@ -499,7 +499,7 @@ pub fn link_worker_lane(coordinator: &str, worker: &str, lane: &str) -> Result<V
     Ok(seeded)
 }
 
-fn is_lane_worker(session_id: &str) -> bool {
+pub fn is_lane_worker(session_id: &str) -> bool {
     load_lane_links(session_id)
         .iter()
         .any(|link| link.worker == session_id)

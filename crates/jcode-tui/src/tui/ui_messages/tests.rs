@@ -3627,3 +3627,13 @@ mod additional_pinned_dependency_label_uses_available_width_and_palette;
 
 #[path = "tests_tool_output_visibility.rs"]
 mod tool_output_visibility;
+
+#[test]
+fn todo_count_accepts_saved_completion_aliases() {
+    let payload = r#"{"todos":[
+        {"id":"a","content":"old","status":"finished","priority":"high"},
+        {"id":"b","content":"new","status":"completed","priority":"high"},
+        {"id":"c","content":"next","status":"pending","priority":"high"}
+    ]}"#;
+    assert_eq!(todo_payload_counts(payload), Some((2, 3)));
+}

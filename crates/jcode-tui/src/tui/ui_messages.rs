@@ -1084,7 +1084,7 @@ pub(crate) fn todo_payload_counts(content: &str) -> Option<(usize, usize)> {
     Some((
         todos
             .iter()
-            .filter(|todo| todo.status == "completed")
+            .filter(|todo| crate::todo::todo_status_is_completed(&todo.status))
             .count(),
         todos.len(),
     ))
@@ -3199,7 +3199,7 @@ pub(crate) const SWARM_EXPAND_BADGE: &str = "⊞";
 pub(crate) const SWARM_COLLAPSE_BADGE: &str = "⊟";
 pub(crate) const SWARM_DIFF_EXPAND_BADGE: &str = "▸ diff";
 pub(crate) const SWARM_DIFF_COLLAPSE_BADGE: &str = "▾ hide";
-pub(crate) const SWARM_AGENT_SNAPSHOT_TITLE: &str = "swarm-agent-snapshot";
+const SWARM_AGENT_SNAPSHOT_TITLE: &str = "swarm-agent-snapshot";
 
 pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
     let body = message
@@ -3301,18 +3301,6 @@ pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
         }
         Some(wait_outcome) => format!("{wait_outcome} · {member_outcome}"),
         None => member_outcome,
-    }
-}
-
-pub(crate) fn encode_swarm_agent_snapshot(
-    member: &crate::protocol::SwarmMemberStatus,
-) -> Option<String> {
-    match serde_json::to_string(member) {
-        Ok(snapshot) => Some(snapshot),
-        Err(error) => {
-            crate::logging::warn(&format!("Could not encode swarm agent snapshot: {error}"));
-            None
-        }
     }
 }
 

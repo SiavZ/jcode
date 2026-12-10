@@ -272,3 +272,31 @@ fn agent_footer_keeps_ordinary_workflow_named_shells_in_the_task_band() {
         );
     });
 }
+
+#[test]
+fn short_viewport_keeps_todo_count_before_the_live_agent_footer() {
+    super::pinned_todo_regressions::with_pinned_todos_config(|| {
+        let mut state = state();
+        state.input = "COMPOSER".into();
+        state.cursor_pos = state.input.len();
+        state.swarm_members.truncate(1);
+        state.native_tasks.clear();
+        state.background_task_rows.clear();
+
+        let rows = render(&state, 42, 9);
+        let text = rows.join("\n");
+        let title = rows
+            .iter()
+            .position(|row| row.contains("Todos 0/2"))
+            .expect(&text);
+        let prompt = rows
+            .iter()
+            .position(|row| row.contains("COMPOSER"))
+            .expect(&text);
+        let worker = rows
+            .iter()
+            .position(|row| row.contains("worker-1"))
+            .expect(&text);
+        assert!(title < prompt && prompt < worker, "{text}");
+    });
+}

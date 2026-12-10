@@ -304,6 +304,9 @@ fn model_facing_descriptions_stay_compact() {
         );
     }
     assert_eq!(phase_item.as_object().unwrap().len(), 4);
+    for field in ["status", "confidence"] {
+        assert_eq!(phase_item[field]["enum"], add[field]["enum"]);
+    }
     assert_eq!(
         schema["properties"]["phases"]["items"]["properties"]["lanes"]["items"]["properties"]["items"]
             ["items"]["additionalProperties"],

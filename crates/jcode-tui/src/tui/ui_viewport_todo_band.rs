@@ -174,15 +174,16 @@ pub(super) fn pinned_todo_band_for_payload(
     let framed = usize::from(available) >= tasks.len().saturating_add(5);
     let border_rows = if framed { 2 } else { 0 };
     let inner_width = width.saturating_sub(if framed { 4 } else { 0 });
-    let max_body = usize::from(available)
+    let remaining_rows = usize::from(available)
         .saturating_sub(tasks.len())
         .saturating_sub(border_rows);
-    let title = payload
-        .and_then(super::super::messages::todo_payload_counts)
-        .map_or_else(
-            || " Todos ".to_string(),
-            |(done, total)| format!(" Todos {done}/{total} "),
-        );
+    let counts = payload.and_then(super::super::messages::todo_payload_counts);
+    let title = counts.map_or_else(
+        || " Todos ".to_string(),
+        |(done, total)| format!(" Todos {done}/{total} "),
+    );
+    let title_row = !framed && counts.is_some() && remaining_rows >= 2;
+    let max_body = remaining_rows.saturating_sub(usize::from(title_row));
     let todo_viewport_height = viewport_height.saturating_add(agent_footer_rows) as usize;
     let budget = if todo_viewport_height <= 3 {
         todo_viewport_height
@@ -257,6 +258,21 @@ pub(super) fn pinned_todo_band_for_payload(
     if more_line.is_some_and(|line| line >= card.len()) {
         more_line = None;
     }
+    if title_row && !card.is_empty() {
+        card.insert(
+            0,
+            super::super::truncate_line_with_ellipsis_to_width(
+                &Line::styled(
+                    title.trim().to_owned(),
+                    Style::default()
+                        .fg(super::super::messages::todo_border_color())
+                        .bold(),
+                ),
+                usize::from(inner_width),
+            ),
+        );
+        more_line = more_line.map(|line| line + 1);
+    }
     PinnedTodoBand {
         card,
         title,
@@ -307,7 +323,7 @@ fn active_background_task_line(task: &crate::tui::BackgroundTaskRow, width: u16)
     );
     let max_label_width = (width as usize).saturating_sub(fixed_width).max(1);
     let label = truncate_background_task_label(&task.label, max_label_width);
-    Line::from(vec![
+    let line = Line::from(vec![
         Span::styled(icon, Style::default().fg(task_color)),
         Span::styled(" bg ", Style::default().fg(dim_color())),
         Span::raw(label),
@@ -318,7 +334,8 @@ fn active_background_task_line(task: &crate::tui::BackgroundTaskRow, width: u16)
             format!(" {}", status_label),
             Style::default().fg(dim_color()),
         ),
-    ])
+    ]);
+    super::super::truncate_line_with_ellipsis_to_width(&line, usize::from(width))
 }
 
 fn truncate_background_task_label(label: &str, max_width: usize) -> String {
