@@ -230,6 +230,31 @@ fn effective_context_infers_split_accounting_from_counter_shape() {
 }
 
 #[test]
+fn uncached_input_drops_cache_only_from_subset_accounting() {
+    // OpenAI Responses/Chat Completions: input 100 already contains 80 cached.
+    for provider in ["OpenAI", "openai-api", "codex", "openrouter"] {
+        assert_eq!(
+            uncached_input_tokens_from_usage(provider, 100, Some(80), None),
+            20,
+            "{provider}"
+        );
+    }
+    assert_eq!(
+        uncached_input_tokens_from_usage("openai", 100, Some(60), Some(30)),
+        10
+    );
+    // Anthropic reports the uncached remainder directly.
+    assert_eq!(
+        uncached_input_tokens_from_usage("anthropic", 20, Some(80), Some(5)),
+        20
+    );
+    assert_eq!(
+        uncached_input_tokens_from_usage("openai", 100, None, None),
+        100
+    );
+}
+
+#[test]
 fn effective_context_zero_uncached_input_preserves_cached_prompt() {
     assert_eq!(
         effective_context_tokens_from_usage("anthropic", 0, Some(300_000), Some(5_000)),

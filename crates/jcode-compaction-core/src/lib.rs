@@ -431,6 +431,25 @@ pub fn effective_context_tokens_from_usage(
     }
 }
 
+/// Uncached input from a provider usage report, using the same split/subset
+/// rule as [`effective_context_tokens_from_usage`]: subset (OpenAI-style)
+/// inputs drop the cache counters they contain, split inputs already exclude them.
+pub fn uncached_input_tokens_from_usage(
+    provider_name: &str,
+    input_tokens: u64,
+    cache_read_input_tokens: Option<u64>,
+    cache_creation_input_tokens: Option<u64>,
+) -> u64 {
+    effective_context_tokens_from_usage(
+        provider_name,
+        input_tokens,
+        cache_read_input_tokens,
+        cache_creation_input_tokens,
+    )
+    .saturating_sub(cache_read_input_tokens.unwrap_or(0))
+    .saturating_sub(cache_creation_input_tokens.unwrap_or(0))
+}
+
 /// Previously reusable cache boundary, not the full context size. With split
 /// accounting the uncached input tail was never written and cannot be expected
 /// as a cache read on the next request. Cache creations, however, are reusable.
