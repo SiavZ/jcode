@@ -1273,8 +1273,7 @@ impl Tool for TodoTool {
         // and point the other two routes at it.
         let phase_items = &mut schema["properties"]["phases"]["items"]["properties"]["lanes"]["items"]
             ["properties"]["items"];
-        phase_items["description"] =
-            json!("See add for other fields. Set phase and lane on containers.");
+        phase_items["description"] = json!("See add.");
         schema
     }
 

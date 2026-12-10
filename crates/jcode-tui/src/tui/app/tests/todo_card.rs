@@ -1607,6 +1607,7 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
     let _render_lock = crate::tui::ui::render_state_test_lock();
     let _pin = PinTodosEnvGuard::enable();
     let mut app = create_test_app();
+    app.swarm_enabled = true;
     let session_id = app.session.id.clone();
     let mut a = pinned_band_todo("a", "stage one alpha", "in_progress");
     a.stage = Some(1);
@@ -1625,13 +1626,15 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
         serde_json::from_value(serde_json::json!({
             "session_id": "session_skunk_1792409785894_1068c05fb6cec63b",
             "friendly_name": "skunk", "status": "running", "status_age_secs": 7,
+            "report_back_to_session_id": session_id,
             "todo_items": [{"content": "count", "status": "in_progress",
                 "tool_intents": [{"tool_name": "bash", "intent": "counting to 40", "status": "running"}]}]
         }))
         .unwrap(),
         serde_json::from_value(serde_json::json!({
             "session_id": "session_raccoon_1792409785942_de9eb8af240e42b7",
-            "friendly_name": "raccoon", "status": "completed"
+            "friendly_name": "raccoon", "status": "completed",
+            "report_back_to_session_id": session_id
         }))
         .unwrap(),
     ];
@@ -1674,9 +1677,18 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
             beta.contains("beta lane 🦝"),
             "lane row at {width}:\n{text}"
         );
-        if width == 140 {
-            assert!(alpha.contains("counting to 40"), "live activity:\n{text}");
-        }
+        let prompt = text
+            .lines()
+            .position(|row| row.trim_start().starts_with("2>"))
+            .unwrap();
+        let activity = text
+            .lines()
+            .position(|row| row.contains("counting to 40"))
+            .unwrap();
+        assert!(
+            activity > prompt,
+            "live worker activity must be below the prompt:\n{text}"
+        );
     }
 
     // Activity changes trigger a redraw of the band.
