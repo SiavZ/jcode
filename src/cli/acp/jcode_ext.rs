@@ -631,7 +631,9 @@ impl AcpRuntime {
         match worker_history(&child).await {
             Ok(messages) => {
                 if replay {
-                    self.replay_history(&child, messages).await?;
+                    // A swarm worker gets no client mcpServers.
+                    self.replay_history(&child, messages, &AcpMcpServers::new())
+                        .await?;
                 }
                 self.write_result(rpc_id, json!({"_meta":{"jcode":{"readOnly":true}}}))
                     .await

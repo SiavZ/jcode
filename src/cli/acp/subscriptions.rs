@@ -159,7 +159,8 @@ impl AcpRuntime {
                         reasoning_effort,
                     );
                     if replay {
-                        self.replay_history(&session_id, messages).await?;
+                        self.replay_history(&session_id, messages, &mcp_servers)
+                            .await?;
                     }
                 }
                 ServerEvent::Done { id: 1 } => break,
@@ -184,13 +185,15 @@ impl AcpRuntime {
         &self,
         id: &str,
         messages: Vec<crate::protocol::HistoryMessage>,
+        mcp_servers: &AcpMcpServers,
     ) -> Result<()> {
         for (index, message) in messages.into_iter().enumerate() {
             // A tool replays as the updates it streamed live: call, input, result.
             if message.role == "tool"
                 && let Some(call) = message.tool_data
             {
-                let mut mapper = EventMapper::new(id.to_owned(), self.profile);
+                let mut mapper =
+                    EventMapper::new(id.to_owned(), self.profile).with_mcp_servers(mcp_servers);
                 let events = [
                     ServerEvent::ToolStart {
                         id: call.id.clone(),

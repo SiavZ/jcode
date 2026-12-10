@@ -290,7 +290,8 @@ impl AcpRuntime {
     }
 
     async fn read_idle_events(&self, session: Arc<DaemonSession>) -> Result<()> {
-        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
+        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_mcp_servers(&session.mcp_servers);
         loop {
             // Enabled before the checks below, so a handoff between them still wakes us.
             let handoff = session.reader_handoff.notified();
