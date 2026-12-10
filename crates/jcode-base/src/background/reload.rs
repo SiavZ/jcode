@@ -146,7 +146,11 @@ impl BackgroundTaskManager {
         let persist = async {
             let mut existing = read_pending_completions(&pending_path).await?;
             existing.extend(completions);
-            crate::storage::write_json(&pending_path, &existing)
+            // Sessions that never resume (or other daemons sharing this dir)
+            // never drain theirs: keep only the newest entries.
+            let excess = existing.len().saturating_sub(PENDING_COMPLETIONS_CAP);
+            existing.drain(..excess);
+            write_pending_completions(pending_path.clone(), existing).await
         }
         .await;
         if let Err(error) = persist {
@@ -187,7 +191,7 @@ impl BackgroundTaskManager {
                 .await
                 .map_err(anyhow::Error::from)
         } else {
-            crate::storage::write_json(&pending_path, &remaining)
+            write_pending_completions(pending_path.clone(), remaining).await
         };
         if let Err(error) = update {
             crate::logging::warn(&format!("Cannot drain reload completions: {error:#}"));
@@ -195,6 +199,16 @@ impl BackgroundTaskManager {
         }
         matched
     }
+}
+
+const PENDING_COMPLETIONS_CAP: usize = 256;
+
+/// Off the async workers: the file can hold `PENDING_COMPLETIONS_CAP` entries.
+async fn write_pending_completions(
+    path: PathBuf,
+    entries: Vec<BackgroundTaskCompleted>,
+) -> Result<()> {
+    tokio::task::spawn_blocking(move || crate::storage::write_json(&path, &entries)).await?
 }
 
 async fn read_pending_completions(path: &std::path::Path) -> Result<Vec<BackgroundTaskCompleted>> {
