@@ -578,7 +578,12 @@ fn store_cache(snapshot: Snapshot) {
 /// Models from the last successful picker observation. Their availability
 /// decides which routes can be selected. Every browser turn still proves the
 /// exact model and Power choice in the live page before sending.
+/// Known `[web]` models. Empty while the opt-in is off, so pickers and routes
+/// hide them even when an older catalog cache is still on disk.
 pub fn cached_models() -> Vec<ChatGptWebModel> {
+    if !super::chatgpt_web_instance::enabled() {
+        return Vec::new();
+    }
     snapshot_models(&load_cache().snapshot)
 }
 
@@ -645,6 +650,11 @@ pub fn cached_reasoning_options(model: &str) -> Vec<ChatGptWebReasoningOption> {
 pub async fn refresh_models_with(
     sign_in: super::chatgpt_web_instance::SignIn,
 ) -> Result<Vec<ChatGptWebModel>> {
+    // Checked before the cache is touched, so a disabled refresh is not recorded as a failure.
+    anyhow::ensure!(
+        super::chatgpt_web_instance::enabled(),
+        super::chatgpt_web_instance::DISABLED_MESSAGE
+    );
     tokio::spawn(async move {
         let _session = lock_session().await;
         record_refresh(async move {
@@ -826,6 +836,9 @@ mod tests {
             let temp = tempfile::tempdir().unwrap();
             let previous = std::env::var_os("JCODE_HOME");
             crate::env::set_var("JCODE_HOME", temp.path());
+            // These tests cover an opted-in user; the opt-out has its own test.
+            crate::config::Config::set_chatgpt_web_enabled(true).unwrap();
+            crate::config::Config::invalidate_cache();
             Self {
                 previous,
                 _temp: temp,
@@ -871,6 +884,27 @@ mod tests {
                 Some(family)
             );
         }
+    }
+
+    #[tokio::test]
+    async fn chatgpt_web_turned_off_hides_cached_models_and_never_starts_a_browser() {
+        let _home = HomeGuard::new();
+        let snapshot = parse_discovery(json!({"models":[{"label":"GPT-6","available":true,"detail":"","reasoning_options":[]}]})).unwrap();
+        store_cache(snapshot);
+        assert!(find_model("gpt-6[web]").is_some());
+
+        crate::config::Config::set_chatgpt_web_enabled(false).unwrap();
+        crate::config::Config::invalidate_cache();
+        assert!(cached_models().is_empty());
+        assert!(find_model("gpt-6[web]").is_none());
+        let error = refresh_models().await.unwrap_err().to_string();
+        assert_eq!(error, super::super::chatgpt_web_instance::DISABLED_MESSAGE);
+        // The refused refresh is not recorded as a failure against the cache.
+        assert!(load_cache().snapshot.last_refresh_error.is_none());
+
+        crate::config::Config::set_chatgpt_web_enabled(true).unwrap();
+        crate::config::Config::invalidate_cache();
+        assert!(find_model("gpt-6[web]").unwrap().available);
     }
 
     #[test]

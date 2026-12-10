@@ -431,6 +431,13 @@ fn parse_account_command(trimmed: &str) -> Option<Result<AccountCommand, String>
                     return Some(Err("Usage: /accounts openai fast <on|off>".to_string()));
                 }
             },
+            "web" if provider.id == "openai" => match value.to_ascii_lowercase().as_str() {
+                "on" => AccountCommand::SetChatGptWeb(true),
+                "off" => AccountCommand::SetChatGptWeb(false),
+                _ => {
+                    return Some(Err("Usage: /accounts openai web <on|off>".to_string()));
+                }
+            },
             "premium" if provider.id == "copilot" => {
                 if value.is_empty() {
                     return Some(Err(
@@ -779,6 +786,7 @@ pub(crate) fn execute_account_command_local(app: &mut App, command: AccountComma
             save_openai_effort_setting_local(app, value.as_deref())
         }
         AccountCommand::SetOpenAiFast(enabled) => save_openai_fast_setting_local(app, enabled),
+        AccountCommand::SetChatGptWeb(enabled) => save_chatgpt_web_setting_local(app, enabled),
         AccountCommand::SetClaudeCodeCli { label, enabled } => {
             save_claude_code_cli_setting(app, &label, enabled)
         }
@@ -917,6 +925,11 @@ fn ssh_account_runtime_args(command: &AccountCommand) -> Option<Vec<String>> {
         AccountCommand::SetOpenAiFast(v) => vec![
             "openai".into(),
             "fast".into(),
+            if *v { "on" } else { "off" }.into(),
+        ],
+        AccountCommand::SetChatGptWeb(v) => vec![
+            "openai".into(),
+            "web".into(),
             if *v { "on" } else { "off" }.into(),
         ],
         AccountCommand::SetClaudeCodeCli { label, enabled } => vec![
@@ -1187,6 +1200,23 @@ pub(crate) fn save_openai_fast_setting_local(app: &mut App, enabled: bool) {
     }
 }
 
+pub(crate) fn save_chatgpt_web_setting_local(app: &mut App, enabled: bool) {
+    match crate::provider::chatgpt_web_instance::set_enabled(enabled) {
+        Ok(()) => {
+            let label = if enabled { "on" } else { "off" };
+            app.set_status_notice(format!("ChatGPT web models: {label}"));
+            app.push_display_message(DisplayMessage::system(if enabled {
+                "Saved ChatGPT web models: on. jcode may now start its private browser for [web] models. Sign in once with `jcode browser chatgpt-login`.".to_string()
+            } else {
+                "Saved ChatGPT web models: off. jcode will not start its private browser, and [web] models are hidden.".to_string()
+            }));
+        }
+        Err(err) => app.push_display_message(DisplayMessage::error(format!(
+            "Failed to save ChatGPT web models setting: {err}"
+        ))),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum OpenAiCompatSetting {
     ApiBase,
@@ -1371,6 +1401,18 @@ mod tests {
             ssh_account_runtime_args(&AccountCommand::SetOpenAiFast(true)).unwrap(),
             vec!["openai", "fast", "on"]
         );
+        assert_eq!(
+            ssh_account_runtime_args(&AccountCommand::SetChatGptWeb(false)).unwrap(),
+            vec!["openai", "web", "off"]
+        );
+        assert!(matches!(
+            parse_account_command("/accounts openai web on"),
+            Some(Ok(AccountCommand::SetChatGptWeb(true)))
+        ));
+        assert!(matches!(
+            parse_account_command("/accounts openai web maybe"),
+            Some(Err(_))
+        ));
         assert_eq!(
             ssh_account_runtime_args(&AccountCommand::SetClaudeCodeCli {
                 label: "Work Max".into(),

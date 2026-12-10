@@ -1853,6 +1853,10 @@ pub async fn run_browser(action: &str, requested: Option<&str>) -> Result<()> {
         "chatgpt-status" => {
             use crate::provider::chatgpt_web_instance as web;
             println!("ChatGPT web models");
+            if !web::enabled() {
+                println!("  turned off: {}", web::DISABLED_MESSAGE);
+                return Ok(());
+            }
             match web::find_chrome() {
                 Some(chrome) => println!("  browser: {}", chrome.display()),
                 None => {

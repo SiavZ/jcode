@@ -275,6 +275,8 @@ pub(crate) enum AccountCommand {
     SetOpenAiTransport(Option<String>),
     SetOpenAiEffort(Option<String>),
     SetOpenAiFast(bool),
+    /// Opt in to ChatGPT `[web]` models (they start a private browser).
+    SetChatGptWeb(bool),
     /// Run a saved Claude account through the Claude Code CLI, or not.
     SetClaudeCodeCli {
         label: String,

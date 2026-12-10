@@ -157,6 +157,14 @@ impl Config {
         Ok(())
     }
 
+    pub fn set_chatgpt_web_enabled(enabled: bool) -> anyhow::Result<()> {
+        let mut cfg = Self::load_for_update()?;
+        cfg.provider.chatgpt_web_enabled = enabled;
+        cfg.save()?;
+        crate::logging::info(&format!("Saved chatgpt_web_enabled to config: {enabled}"));
+        Ok(())
+    }
+
     pub fn set_claude_account_native(
         label: &str,
         native: bool,

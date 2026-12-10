@@ -244,6 +244,21 @@ impl App {
                             }
                         )),
                     ));
+                    let web = cfg.provider.chatgpt_web_enabled;
+                    items.push(AccountPickerItem::action(
+                        provider.id,
+                        provider.display_name,
+                        "ChatGPT web models",
+                        if web {
+                            "on - [web] models run in a private browser"
+                        } else {
+                            "off - no private browser is started"
+                        },
+                        AccountPickerCommand::SubmitInput(format!(
+                            "/accounts openai web {}",
+                            if web { "off" } else { "on" }
+                        )),
+                    ));
                 }
                 "openai-compatible" => {
                     let compat = crate::provider_catalog::resolve_openai_compatible_profile(
