@@ -3,7 +3,9 @@
 //! Post a background-task completion to the T3 Code thread of a session that
 //! no client is attached to. T3 shuts down the `jcode acp` process, and its
 //! wake relay, when it closes a session; its `t3` CLI still reaches the thread.
-//! Mirrors the CLI fallback of `src/cli/acp/wake_relay.rs`.
+//! Uses the `t3 thread send` CLI, like the fallback in
+//! `src/cli/acp/wake_relay.rs`, but not that relay's `acp-mcp-call` first try:
+//! the MCP token it needs dies with the session.
 
 use std::collections::HashMap;
 use std::process::Stdio;
@@ -23,32 +25,66 @@ pub(super) enum PostOutcome {
     Uncertain,
 }
 
+/// What `t3` needs to run. Everything else in the daemon's env stays out: it
+/// may hold the T3 MCP token and `T3CODE_*` of the thread whose `jcode acp`
+/// started the daemon, and provider API keys.
+const PASSED_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "SystemRoot",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+];
+
 /// `t3 thread send <thread> -` with the message on stdin. Prefers the T3
 /// binary T3 named for its MCP calls (the running version; it is the `t3` CLI
-/// when no entrypoint is set) over whichever `t3` is on the daemon's PATH.
+/// when no entrypoint is set, else Electron running T3's server entrypoint,
+/// which takes the same commands) over whichever `t3` is on the daemon's PATH.
 pub(super) async fn post(
     session_id: &str,
     env: &HashMap<String, String>,
     message: &str,
 ) -> PostOutcome {
-    let node = env.get("T3_ACP_MCP_NODE").filter(|_| !cfg!(windows));
-    let mut command = Command::new(node.map_or("t3", String::as_str));
-    if node.is_some() {
-        command.env("ELECTRON_RUN_AS_NODE", "1");
-        if let Some(entry) = env.get("T3_ACP_MCP_ENTRYPOINT").filter(|e| !e.is_empty()) {
-            command.arg(entry);
+    let t3_command = |node: Option<&String>| {
+        let mut command = Command::new(node.map_or("t3", String::as_str));
+        command.env_clear();
+        for key in PASSED_ENV {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
         }
-    }
-    command
-        .args(["thread", "send", &env[THREAD_KEY], "-"])
-        // Not the MCP bearer token or other T3_* values: the CLI needs none.
-        .envs(env.iter().filter(|(key, _)| key.starts_with("T3CODE_")))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        if node.is_some() {
+            command.env("ELECTRON_RUN_AS_NODE", "1");
+            if let Some(entry) = env.get("T3_ACP_MCP_ENTRYPOINT").filter(|e| !e.is_empty()) {
+                command.arg(entry);
+            }
+        }
+        command
+            .args(["thread", "send", &env[THREAD_KEY], "-"])
+            .envs(env.iter().filter(|(key, _)| key.starts_with("T3CODE_")))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        command
+    };
+    let node = env.get("T3_ACP_MCP_NODE").filter(|_| !cfg!(windows));
     let run = async {
-        let mut child = command.spawn()?;
+        let mut child = match t3_command(node).spawn() {
+            // The stored path is per T3 version and goes away when T3 updates.
+            Err(error) if node.is_some() && error.kind() == std::io::ErrorKind::NotFound => {
+                crate::logging::warn(&format!(
+                    "T3's binary is gone ({error}); posting with the t3 on PATH"
+                ));
+                t3_command(None).spawn()?
+            }
+            spawned => spawned?,
+        };
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(message.as_bytes()).await?;
         }

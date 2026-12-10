@@ -139,7 +139,7 @@ pub(super) async fn dispatch_background_task_completion(
     if !attached && let Some(t3) = crate::session_env::t3_host_env(&task.session_id) {
         let session_id = task.session_id.clone();
         let (sessions, queues) = (Arc::clone(sessions), Arc::clone(soft_interrupt_queues));
-        tokio::spawn(async move {
+        let post = tokio::spawn(async move {
             if super::t3_thread_post::post(&session_id, &t3, &notification).await
                 == super::t3_thread_post::PostOutcome::Failed
             {
@@ -153,6 +153,13 @@ pub(super) async fn dispatch_background_task_completion(
                 .await;
             }
         });
+        #[cfg(test)]
+        DETACHED_T3_POSTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(task.session_id.clone(), post);
+        #[cfg(not(test))]
+        drop(post);
         return;
     }
     wake_for_background_completion(
@@ -164,6 +171,12 @@ pub(super) async fn dispatch_background_task_completion(
     )
     .await;
 }
+
+/// Detached T3 posts by session, so tests can await one instead of sleeping.
+#[cfg(test)]
+pub(super) static DETACHED_T3_POSTS: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
+> = std::sync::LazyLock::new(Default::default);
 
 async fn wake_for_background_completion(
     session_id: &str,
@@ -1064,14 +1077,11 @@ mod tests {
             &swarm_tx,
         )
         .await;
-        // The post runs detached: wait for it, then a little longer for a repeat.
-        for _ in 0..100 {
-            if out.exists() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        // The post runs detached; dispatch returns after starting it or not.
+        let post = DETACHED_T3_POSTS.lock().unwrap().remove(session);
+        if let Some(post) = post {
+            post.await.expect("the detached post must not panic");
         }
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         crate::session_env::record_t3_host_env(session, &HashMap::new());
         std::fs::read_to_string(&out).ok()
     }
