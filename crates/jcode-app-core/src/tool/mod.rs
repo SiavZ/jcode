@@ -1187,6 +1187,11 @@ impl Registry {
             .map(|(alias, _)| alias.clone())
     }
 
+    /// Whether `server` currently registers its tool `raw`.
+    pub(crate) fn has_mcp_tool(&self, server: &str, raw: &str) -> bool {
+        self.mcp_alias(server, raw).is_some()
+    }
+
     fn mcp_policy_names(&self, server: &str, raw: &str) -> HashSet<String> {
         let index = self.mcp_policy.read().unwrap_or_else(|e| e.into_inner());
         let mut names = index
