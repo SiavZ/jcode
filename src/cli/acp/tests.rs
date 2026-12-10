@@ -377,7 +377,13 @@ fn initialize_standard_announces_only_opt_in_extensions() {
     let jcode = &result["agentCapabilities"]["_meta"]["jcode"];
     assert_eq!(
         jcode["extensions"],
-        json!(["steer", "subagents", "background_tasks", "usage"])
+        json!([
+            "steer",
+            "subagents",
+            "background_tasks",
+            "usage",
+            "uncached_prompt_usage"
+        ])
     );
     assert_eq!(result["agentCapabilities"]["loadSession"], true);
 }

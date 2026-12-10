@@ -7,7 +7,7 @@ background tasks or report account usage. `jcode acp` adds these as vendor
 extensions, the same way Grok uses `_x.ai/*` and Kiro uses `_kiro/*`. Clients
 that do not opt in see nothing new.
 
-The extension has four parts:
+The extension has four parts, plus one marker:
 
 | Extension          | Client → agent request | Agent → client notification |
 |--------------------|------------------------|-----------------------------|
@@ -15,6 +15,11 @@ The extension has four parts:
 | `subagents`        | none                   | `_jcode/subagent`           |
 | `background_tasks` | none                   | `_jcode/background_task`    |
 | `usage`            | `_jcode/account_usage` | `_jcode/account_usage`      |
+
+`uncached_prompt_usage` is a marker with no messages: when listed,
+`PromptResponse.usage.inputTokens` leaves out cached tokens on every provider,
+including OpenAI-family ones whose raw input already counts them. Builds that do
+not list it pass OpenAI-family input through with the cache included.
 
 A usage or rate-limit failure of a prompt also carries structured `data` on its
 JSON-RPC error (see "Rate-limit errors"). That needs no opt-in.
@@ -36,7 +41,7 @@ JSON-RPC error (see "Rate-limit errors"). That needs no opt-in.
       "jcode": {
         "profile": "standard",
         "extensionVersion": 1,
-        "extensions": ["steer", "subagents", "background_tasks", "usage"]
+        "extensions": ["steer", "subagents", "background_tasks", "usage", "uncached_prompt_usage"]
       }
     }
   }

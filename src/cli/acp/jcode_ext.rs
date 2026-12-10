@@ -18,7 +18,15 @@ pub(super) const STEER: &str = "steer";
 pub(super) const SUBAGENTS: &str = "subagents";
 pub(super) const BACKGROUND_TASKS: &str = "background_tasks";
 pub(super) const USAGE: &str = "usage";
-const EXTENSIONS: [&str; 4] = [STEER, SUBAGENTS, BACKGROUND_TASKS, USAGE];
+/// Marker only: `PromptResponse.usage.inputTokens` excludes cached tokens on every provider.
+const UNCACHED_PROMPT_USAGE: &str = "uncached_prompt_usage";
+const EXTENSIONS: [&str; 5] = [
+    STEER,
+    SUBAGENTS,
+    BACKGROUND_TASKS,
+    USAGE,
+    UNCACHED_PROMPT_USAGE,
+];
 const VERSION: u64 = 1;
 
 /// Tool names whose call runs a subagent: jcode's `/subagent` and Claude Code's Task/Agent.
