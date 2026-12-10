@@ -174,7 +174,7 @@ pub(super) fn pinned_todo_band_for_payload(
     let framed = usize::from(available) >= tasks.len().saturating_add(5);
     let border_rows = if framed { 2 } else { 0 };
     let inner_width = width.saturating_sub(if framed { 4 } else { 0 });
-    let remaining_rows = usize::from(available)
+    let max_body = usize::from(available)
         .saturating_sub(tasks.len())
         .saturating_sub(border_rows);
     let counts = payload.and_then(super::super::messages::todo_payload_counts);
@@ -182,8 +182,6 @@ pub(super) fn pinned_todo_band_for_payload(
         || " Todos ".to_string(),
         |(done, total)| format!(" Todos {done}/{total} "),
     );
-    let title_row = !framed && counts.is_some() && remaining_rows >= 2;
-    let max_body = remaining_rows.saturating_sub(usize::from(title_row));
     let todo_viewport_height = viewport_height.saturating_add(agent_footer_rows) as usize;
     let budget = if todo_viewport_height <= 3 {
         todo_viewport_height
@@ -258,20 +256,21 @@ pub(super) fn pinned_todo_band_for_payload(
     if more_line.is_some_and(|line| line >= card.len()) {
         more_line = None;
     }
-    if title_row && !card.is_empty() {
-        card.insert(
+    if !framed
+        && counts.is_some()
+        && let Some(first) = card.first_mut()
+    {
+        first.spans.insert(
             0,
-            super::super::truncate_line_with_ellipsis_to_width(
-                &Line::styled(
-                    title.trim().to_owned(),
-                    Style::default()
-                        .fg(super::super::messages::todo_border_color())
-                        .bold(),
-                ),
-                usize::from(inner_width),
+            Span::styled(
+                format!("{} · ", title.trim()),
+                Style::default()
+                    .fg(super::super::messages::todo_border_color())
+                    .bold(),
             ),
         );
-        more_line = more_line.map(|line| line + 1);
+        *first =
+            super::super::truncate_line_with_ellipsis_to_width(first, usize::from(inner_width));
     }
     PinnedTodoBand {
         card,
