@@ -355,3 +355,38 @@ fn retry_rollback_after_text_closes_the_partial_message_with_a_note() {
         "each restart is noted"
     );
 }
+
+/// G4: T3 shows a call through jcode's `mcp` wrapper as the MCP tool it names.
+#[test]
+fn mcp_wrapper_calls_are_flagged_as_mcp_tool_calls() {
+    let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
+    let mut run = |id: &str, input: Value| {
+        mapper.map_event(ServerEvent::ToolStart {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+        });
+        mapper.map_event(ServerEvent::ToolInput {
+            id: Some(id.to_string()),
+            delta: input.to_string(),
+        });
+        let exec = mapper.map_event(ServerEvent::ToolExec {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+        });
+        let done = mapper.map_event(ServerEvent::ToolDone {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+            output: "ok".to_string(),
+            error: None,
+        });
+        (exec[0].clone(), done[0].clone())
+    };
+    let call =
+        json!({"action": "call", "server": "t3-code", "tool": "send_to_user", "arguments": {}});
+    let (exec, done) = run("c", call.clone());
+    assert_eq!(exec["_meta"], json!({"is_mcp_tool_call": true}));
+    assert_eq!(exec["rawInput"], call);
+    assert_eq!(done["_meta"], json!({"is_mcp_tool_call": true}));
+    let (exec, done) = run("l", json!({"action": "list"}));
+    assert!(exec.get("_meta").is_none() && done.get("_meta").is_none());
+}
