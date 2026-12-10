@@ -533,31 +533,29 @@ In T3, implement the flavor's `promptFailure`. When
 `{class: "usage_limit", message, code: "usage_limit", retryable: true, resetAt: resetsAt}`.
 Then refresh the panel with `_jcode/account_usage`.
 
-## T3 Code 0.1.12 status
+## T3 fork ≥ 0.1.12-fork.20261210: all four extensions in use
 
-- T3 picks an ACP flavor by registry id or command name, not by
-  `agentInfo.name`. It has no jcode flavor, so `jcode acp` runs as a generic
-  ACP agent.
-- T3 sends no `_meta.jcode`, so no `_jcode/*` extension is in use there today,
-  and it drops `_jcode/*` notifications.
-- Its generic flavor turns `enablePostSettleContinuation` and
-  `deferFinalizeForBackgroundWork` off: an update sent while no prompt is open
-  goes to the thread history only. The wake relay above works around this.
-- jcode adds a short T3 note to the system prompt of sessions whose client
-  attached the `t3-code` MCP server (`send_to_user`, ending a turn during
-  background work, `watch_pull_request`, no `t3_background_wait`).
+The SiavZ T3 fork (checked at `16a11ba013`) has a jcode flavor in
+`provider-acp-registry` (`jcodeAcp.ts`):
 
-## What T3 must implement
+- It selects the flavor by command basename, not by `agentInfo.name`.
+- It sends `_meta.jcode.extensions` with `steer`, `subagents`,
+  `background_tasks` and `usage`, and checks that `initialize` lists them.
+- It handles every `_jcode/*` method in this document: `_jcode/steer` and
+  `_jcode/steer_update`, `_jcode/subagent` (including `session/load` backfill
+  of a swarm child), `_jcode/background_task` and `_jcode/account_usage`.
+- Its `promptFailure` maps `data.jcode.kind === "usage_limit"`.
+- It enables `deferFinalizeForBackgroundWork` and `enablePostSettleContinuation`
+  when jcode offers `background_tasks`.
 
-1. A jcode flavor in `provider-acp-registry`, selected by registry id or
-   command name (T3 does not read `agentInfo.name`). Its
-   `clientCapabilitiesMeta` is
-   `{jcode: {extensions: ["steer", "subagents", "background_tasks", "usage"]}}`.
-2. `steering.send` through `_jcode/steer`, and `injectedSteerId` from
-   `_jcode/steer_update`, plus the steering capability flags.
-3. In `registerExtensions`, handlers for `_jcode/subagent` (emitSubagent),
-   `_jcode/background_task` (applyBackgroundTaskMutation) and
-   `_jcode/account_usage` (the usage-limits snapshot).
-4. `promptFailure` that maps `data.jcode.kind === "usage_limit"`.
-5. Optionally, `session/load` of a swarm child's `childSessionId` to backfill
-   its transcript.
+jcode adds a short T3 note to the system prompt of sessions whose client
+attached the `t3-code` MCP server. It covers `send_to_user`, ending a turn
+during background work, background commands already reporting to T3, and
+`watch_pull_request`. It tells the model to call `t3_background_wait` when
+t3-code lists that tool, and says the tool is unavailable once t3-code's tools
+are known and lack it.
+
+Upstream T3 Code may differ; it was not checked. A client without the jcode
+flavor runs `jcode acp` as a generic ACP agent, sends no `_meta.jcode`, and
+shows an update sent while no prompt is open only in the thread history. The
+wake relay above covers that case.
