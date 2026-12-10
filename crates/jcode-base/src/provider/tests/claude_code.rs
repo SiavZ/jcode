@@ -360,15 +360,20 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         provider.set_model("claude:claude-opus-4-8").unwrap();
         assert_eq!(provider.active_provider(), ActiveProvider::ClaudeCode);
 
-        // Selecting another account from the saved-account picker works from the CLI.
+        // Restoring an inactive native pin keeps the active CLI instance.
+        let native = crate::auth::claude::pin_for_label("claude-fox").unwrap();
+        provider
+            .set_account_pin(AccountProviderKind::Claude, Some(native))
+            .unwrap();
+        assert_eq!(provider.active_provider(), ActiveProvider::ClaudeCode);
+        assert_eq!(pinned(&provider).as_deref(), Some("claude-otter"));
+
+        // An explicit saved-login switch from the CLI honors its transport.
         for (label, active) in [
             ("claude-panda", ActiveProvider::ClaudeCode),
             ("claude-fox", ActiveProvider::Claude),
         ] {
-            let pin = crate::auth::claude::pin_for_label(label).unwrap();
-            provider
-                .set_account_pin(AccountProviderKind::Claude, Some(pin))
-                .unwrap();
+            provider.set_oauth_account(Some(label)).unwrap();
             assert_eq!(provider.active_provider(), active);
             if active == ActiveProvider::ClaudeCode {
                 assert_eq!(pinned(&provider).as_deref(), Some(label));

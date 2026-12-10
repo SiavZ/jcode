@@ -221,33 +221,28 @@ impl MultiProvider {
         Some(self.select_claude_via_cli(&instance, model))
     }
 
-    /// Honor the saved Claude account's transport when switching within Claude.
+    /// Pinning a CLI-mode Claude account in a native Claude session moves the
+    /// session to that account's Claude Code instance.
     pub(super) fn claude_pin_via_cli(
         &self,
         kind: AccountProviderKind,
         pin: &Option<AccountPin>,
     ) -> Option<Result<()>> {
-        let current = self.active_provider();
         if kind != AccountProviderKind::Claude
-            || !matches!(current, ActiveProvider::Claude | ActiveProvider::ClaudeCode)
-            || (current == ActiveProvider::Claude
-                && self
-                    .anthropic_provider()
-                    .is_some_and(|runtime| runtime.credential_mode() == CredentialMode::ApiKey))
+            || self.active_provider() != ActiveProvider::Claude
+            || self
+                .anthropic_provider()
+                .is_some_and(|runtime| runtime.credential_mode() == CredentialMode::ApiKey)
         {
             return None;
         }
         let label = crate::auth::claude::resolve_pin(pin.as_ref()?)?;
-        let model = self.model();
-        let Some(instance) = self.claude_cli_instance(Some(&label)) else {
-            return (current == ActiveProvider::ClaudeCode)
-                .then(|| self.set_model_on_saved_account("claude-oauth", &label, &model));
-        };
+        let instance = self.claude_cli_instance(Some(&label))?;
         Some((|| {
             if let Some(provider) = self.account_runtime(kind) {
                 provider.set_account_pin(kind, pin.clone())?;
             }
-            self.select_claude_via_cli(&instance, &model)
+            self.select_claude_via_cli(&instance, &self.model())
         })())
     }
 

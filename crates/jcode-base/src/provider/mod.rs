@@ -1914,7 +1914,7 @@ impl Provider for MultiProvider {
         let active = self.active_provider();
         if let Some(label) = label {
             let method = match active {
-                ActiveProvider::Claude => "claude-oauth",
+                ActiveProvider::Claude | ActiveProvider::ClaudeCode => "claude-oauth",
                 ActiveProvider::OpenAI => "openai-oauth",
                 _ => anyhow::bail!("This provider does not support saved OAuth accounts"),
             };
