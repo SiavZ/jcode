@@ -298,14 +298,14 @@ async fn t3_background_wait_guidance_follows_the_t3_code_tool_list() {
     let registry = agent.registry.clone();
     registry
         .register(
-            "mcp__t3-code__send_to_user".into(),
+            crate::mcp::dispatch_name("t3-code", "send_to_user"),
             Arc::new(T3Tool("send_to_user")),
         )
         .await;
     assert!(prompt(&agent).ends_with(super::T3_NO_BACKGROUND_WAIT));
     registry
         .register(
-            "mcp__t3-code__t3_background_wait".into(),
+            crate::mcp::dispatch_name("t3-code", "t3_background_wait"),
             Arc::new(T3Tool("t3_background_wait")),
         )
         .await;

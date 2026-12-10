@@ -219,7 +219,9 @@ impl Agent {
             }
             split.static_part.push_str(T3_HOSTING_GUIDANCE);
             // Until t3-code's tools register, whether T3 offers the wait is unknown.
-            if self.registry.has_mcp_tool("t3-code", "t3_background_wait") {
+            let wait = crate::mcp::dispatch_name("t3-code", "t3_background_wait");
+            // shortcut: misses a collision-suffixed alias, which only a second t3-code server could cause.
+            if self.registry.mcp_identity_for_alias(&wait).is_some() {
                 split.static_part.push(' ');
                 split.static_part.push_str(T3_BACKGROUND_WAIT_GUIDANCE);
             } else if self.registry.has_mcp_tools_for_server("t3-code") {
