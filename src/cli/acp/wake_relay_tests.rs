@@ -151,6 +151,145 @@ async fn another_prompt_shows_the_held_turn_and_its_late_wake_prompt_does_nothin
     no_daemon_request(&mut daemon).await;
 }
 
+/// What `ToolApproval` request `r{n}` the daemon got back: (allow, defer).
+async fn approval_answer(daemon: &mut BufReader<ReadHalf>, n: u32) -> (bool, bool) {
+    let Request::ToolApprovalResponse {
+        request_id,
+        allow,
+        defer,
+        ..
+    } = daemon_request(daemon).await
+    else {
+        panic!("expected an approval answer");
+    };
+    assert_eq!(request_id, format!("r{n}"));
+    (allow, defer)
+}
+
+fn allow_once(request: &Value) -> String {
+    json!({"jsonrpc":"2.0","id":request["id"],
+        "result":{"outcome":{"outcome":"selected","optionId":"allow_once"}}})
+    .to_string()
+}
+
+#[tokio::test]
+async fn an_opted_in_client_sees_the_turn_stream_with_no_post() {
+    let (runtime, _session, _daemon, mut write, mut output, mut thread) = hosted(true).await;
+    runtime
+        .jcode_ext
+        .set(vec!["background_tasks".into()])
+        .unwrap();
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, text("Build passed.")).await;
+    let update = acp_output(&mut output, |v| v["method"] == "session/update").await;
+    assert_eq!(update_text(&update), "Build passed.");
+    assert!(thread.try_recv().is_err(), "no wake posted to T3");
+}
+
+#[tokio::test]
+async fn an_opted_in_client_still_gets_a_wake_while_a_reported_task_runs() {
+    let (runtime, _session, _daemon, mut write, _output, mut thread) = hosted(true).await;
+    runtime
+        .jcode_ext
+        .set(vec!["background_tasks".into()])
+        .unwrap();
+    emit(
+        &mut write,
+        ServerEvent::Notification {
+            from_session: "jcode".into(),
+            from_name: None,
+            notification_type: crate::protocol::NotificationType::Message {
+                scope: Some("background".into()),
+                channel: None,
+                tldr: None,
+            },
+            message: "**Background task started** `bg1` · `shell: npm run dev`".into(),
+        },
+    )
+    .await;
+    emit(&mut write, turn_started()).await;
+    // T3 drops reply text while a task it tracks runs: the relay shows the turn.
+    assert!(posted(&mut thread).await.contains("[jcode-wake:"));
+}
+
+#[tokio::test]
+async fn an_approval_held_with_a_wake_is_asked_in_its_wake_prompt() {
+    let (runtime, session, mut daemon, mut write, mut output, mut thread) = hosted(true).await;
+    emit(&mut write, turn_started()).await;
+    let message = posted(&mut thread).await;
+    emit(&mut write, write_approval(1)).await;
+    no_daemon_request(&mut daemon).await;
+    let task = prompt(&runtime, &session, &t3_prompt(&message));
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert_eq!(request["params"]["toolCall"]["toolCallId"], "call-1");
+    assert!(runtime.route_client_response(&allow_once(&request)));
+    assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
+    emit(&mut write, ServerEvent::Done { id: 0 }).await;
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn an_approval_held_with_a_wake_nobody_takes_defers() {
+    let (_runtime, session, mut daemon, mut write, _output, mut thread) = hosted(true).await;
+    emit(&mut write, turn_started()).await;
+    posted(&mut thread).await;
+    emit(&mut write, write_approval(1)).await;
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, true));
+    // The late wake prompt does not ask again.
+    let held = session.wake.lock().unwrap();
+    assert!(
+        held.as_ref()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| !matches!(event, ServerEvent::ToolApproval { .. }))
+    );
+}
+
+#[tokio::test]
+async fn an_opted_in_client_is_asked_between_prompts_until_t3_takes_it() {
+    let (runtime, _session, mut daemon, mut write, mut output, _thread) = hosted(true).await;
+    runtime
+        .jcode_ext
+        .set(vec!["background_tasks".into()])
+        .unwrap();
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, write_approval(1)).await;
+    // No continuation run yet: T3 has no turn to show it in.
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    let no_turn = json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32603,
+        "message":"ACP agent requested input without an active turn"}});
+    assert!(runtime.route_client_response(&no_turn.to_string()));
+    let retry = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert!(runtime.route_client_response(&allow_once(&retry)));
+    assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
+    // A T3 that never takes it leaves the call to the session's own policy.
+    emit(&mut write, write_approval(2)).await;
+    loop {
+        let request =
+            acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+        let failed =
+            json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32603,"message":"no turn"}});
+        assert!(runtime.route_client_response(&failed.to_string()));
+        if request["params"]["toolCall"]["toolCallId"] == "call-2"
+            && tokio::time::timeout(Duration::from_millis(250), daemon_request(&mut daemon))
+                .await
+                .is_ok_and(|answer| {
+                    matches!(
+                        answer,
+                        Request::ToolApprovalResponse {
+                            allow: false,
+                            defer: true,
+                            ..
+                        }
+                    )
+                })
+        {
+            break;
+        }
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_failed_post_reports_the_mcp_reason() {

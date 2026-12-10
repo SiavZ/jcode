@@ -10,11 +10,18 @@
 //! ├── src/cli/acp/daemon_events.rs
 //! └── src/cli/acp/prompt_execution.rs
 //!
-//! T3 shows ACP output only inside an open `session/prompt`. When the daemon
-//! starts a turn on its own, the idle reader holds its events and posts a
-//! message carrying a marker to the T3 thread (`t3_thread_send`). T3 sends
-//! that message back as a prompt; the prompt replays the held events and
-//! reads the live turn to its end instead of sending a new message.
+//! A client that opted in to `_jcode/background_tasks` (T3's jcode flavor)
+//! has post-settle continuation: T3 buffers `session/update`s that arrive
+//! after its prompt settled and opens a continuation run that shows them. Such
+//! a turn streams as it runs. T3 drops reply text while a background task it
+//! tracks still runs, so the relay below still covers that case.
+//!
+//! Other T3 clients show ACP output only inside an open `session/prompt`. When
+//! the daemon starts a turn on its own, the idle reader holds its events and
+//! posts a message carrying a marker to the T3 thread (`t3_thread_send`). T3
+//! sends that message back as a prompt; the prompt replays the held events and
+//! reads the live turn to its end instead of sending a new message. A held
+//! tool approval waits `permission::ADOPT_WAIT` for that prompt, then defers.
 use super::*;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -29,7 +36,7 @@ const POST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 /// A daemon turn held until the prompt carrying `marker` arrives.
 pub(super) struct PendingWake {
     marker: String,
-    events: Vec<ServerEvent>,
+    pub(super) events: Vec<ServerEvent>,
     /// Request id of the turn's end once seen; the daemon ends its own turns with 0.
     end: Option<u64>,
 }
@@ -41,7 +48,7 @@ impl AcpRuntime {
     /// in the thread history only.
     pub(super) async fn hold_for_wake(
         &self,
-        session: &DaemonSession,
+        session: &Arc<DaemonSession>,
         event: ServerEvent,
     ) -> Option<ServerEvent> {
         if let Some(wake) = session
@@ -55,12 +62,19 @@ impl AcpRuntime {
             {
                 wake.end = Some(*id);
             }
+            if let ServerEvent::ToolApproval { request_id, .. } = &event {
+                self.expire_held_approval(Arc::clone(session), request_id.clone());
+            }
             wake.events.push(event);
             return None;
         }
         let (ServerEvent::TurnStarted { .. }, Some(post)) = (&event, &self.wake_poster) else {
             return Some(event);
         };
+        if self.ext_enabled(jcode_ext::BACKGROUND_TASKS) && !session.ext.reports_running_task() {
+            // T3's post-settle continuation shows it; see the module docs.
+            return Some(event);
+        }
         let marker = format!("{MARKER}{}]", crate::id::new_id("wake"));
         let message = format!(
             "jcode resumed on its own (a background task finished or a message arrived) and continues here. {marker}"
@@ -83,6 +97,40 @@ impl AcpRuntime {
                 Some(event)
             }
         }
+    }
+
+    /// A wake prompt that has not come in `ADOPT_WAIT` leaves the approval to
+    /// the session's own policy, so the daemon turn does not wait forever.
+    fn expire_held_approval(&self, session: Arc<DaemonSession>, request_id: String) {
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(permission::ADOPT_WAIT).await;
+            let expired = session
+                .wake
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+                .is_some_and(|wake| {
+                    let held = wake.events.len();
+                    wake.events.retain(|event| {
+                        !matches!(event, ServerEvent::ToolApproval { request_id: id, .. } if *id == request_id)
+                    });
+                    wake.events.len() < held
+                });
+            if !expired {
+                return;
+            }
+            crate::logging::warn(&format!(
+                "ACP: no T3 prompt took the wake holding approval {request_id}; deferring"
+            ));
+            let answer = Request::ToolApprovalResponse {
+                id: session.next_id(),
+                request_id,
+                allow: false,
+                defer: true,
+            };
+            runtime.answer_daemon(&session, answer).await;
+        });
     }
 
     /// A prompt starts: queue the held turn ahead of the wire. Returns the turn

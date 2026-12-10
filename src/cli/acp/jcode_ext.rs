@@ -93,6 +93,8 @@ struct Observer {
     /// Claude Code agents launched in the background: agentId -> (call id, tool name).
     /// They finish as a background task with the same id.
     background_agents: HashMap<String, (String, String)>,
+    /// Background tasks reported running and not yet ended: T3's running roster.
+    running_tasks: std::collections::HashSet<String>,
 }
 
 /// One notification: the extension that gates it, its method and params.
@@ -106,6 +108,16 @@ impl SessionExt {
             .unwrap_or_else(|e| e.into_inner())
             .members
             .contains_key(child)
+    }
+
+    /// Whether a background task this session reported running has not ended.
+    pub(super) fn reports_running_task(&self) -> bool {
+        !self
+            .observer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running_tasks
+            .is_empty()
     }
 
     /// Derive subagent and background-task notifications from one daemon event.
@@ -226,6 +238,13 @@ impl SessionExt {
                 };
                 let mut notes = Vec::new();
                 let status = task["status"].as_str().unwrap_or("");
+                if let Some(id) = task["taskId"].as_str() {
+                    if status == "running" {
+                        observer.running_tasks.insert(id.to_owned());
+                    } else {
+                        observer.running_tasks.remove(id);
+                    }
+                }
                 if matches!(status, "completed" | "failed")
                     && let Some((call, name)) = task["taskId"]
                         .as_str()

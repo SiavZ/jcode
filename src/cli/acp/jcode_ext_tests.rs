@@ -653,3 +653,28 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
         }
     ));
 }
+
+#[test]
+fn running_background_tasks_are_tracked_until_they_end() {
+    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus};
+    let ext = SessionExt::default();
+    let started = "**Background task started** `bg1` · `shell: sleep probe`";
+    ext.observe("parent", &notification(started.into()));
+    assert!(ext.reports_running_task());
+    let done =
+        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
+            task_id: "bg1".into(),
+            tool_name: "bash".into(),
+            display_name: None,
+            session_id: "parent".into(),
+            status: BackgroundTaskStatus::Completed,
+            exit_code: Some(0),
+            output_preview: String::new(),
+            output_file: "/tmp/bg1.output".into(),
+            duration_secs: 1.0,
+            notify: true,
+            wake: true,
+        });
+    ext.observe("parent", &notification(done));
+    assert!(!ext.reports_running_task());
+}

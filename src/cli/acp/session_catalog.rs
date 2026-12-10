@@ -119,8 +119,8 @@ impl AcpRuntime {
             "fork attached as '{}', expected '{new_session_id}'",
             session.session_id
         );
-        // Like session/new and load: a prompt of ours routes the copy's approvals.
-        let planning = permission::set_tool_approval(&session, false).await;
+        // Like session/new and load: a prompt of ours, or a T3 host between prompts, takes the copy's approvals.
+        let planning = permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
         session.ui_state.lock().await.planning_mode = planning;
         Ok(session)
     }
