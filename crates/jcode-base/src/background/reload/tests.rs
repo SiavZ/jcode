@@ -70,3 +70,23 @@ async fn draining_reload_completions_preserves_other_sessions() -> Result<()> {
     assert!(!path.exists());
     Ok(())
 }
+
+#[tokio::test]
+async fn pending_completions_keep_only_the_newest_entries() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(dir.path().into());
+    let path = dir.path().join("reload-pending-completions.json");
+    let all: Vec<_> = (0..PENDING_COMPLETIONS_CAP + 3)
+        .map(|n| completion(&format!("s{n}")))
+        .collect();
+    manager.append_pending_completions(all[..10].to_vec()).await;
+    manager.append_pending_completions(all[10..].to_vec()).await;
+    let kept = read_pending_completions(&path).await?;
+    assert_eq!(kept.len(), PENDING_COMPLETIONS_CAP);
+    assert_eq!(kept[0].session_id, "s3", "the three oldest are dropped");
+    assert_eq!(
+        kept.last().unwrap().session_id,
+        all.last().unwrap().session_id
+    );
+    Ok(())
+}

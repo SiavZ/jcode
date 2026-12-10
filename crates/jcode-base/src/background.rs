@@ -222,6 +222,10 @@ pub struct BackgroundTaskManager {
     /// finished task never runs again, so the periodic sweep skips them.
     settled: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     held_deliveries: HeldDeliveries,
+    /// The startup orphan sweep, run once per process. A session resume waits
+    /// for it, so it cannot drain pending completions before the sweep adds
+    /// its own.
+    startup_sweep: Arc<tokio::sync::OnceCell<usize>>,
     output_dir: PathBuf,
 }
 
@@ -263,6 +267,7 @@ impl BackgroundTaskManager {
             stall_watchdogs: Arc::new(RwLock::new(HashMap::new())),
             settled: Arc::new(Mutex::new(std::collections::HashSet::new())),
             held_deliveries: Arc::default(),
+            startup_sweep: Arc::default(),
             output_dir,
         }
     }
@@ -442,6 +447,14 @@ impl BackgroundTaskManager {
                 fallback
             }
         }
+    }
+
+    /// [`Self::reconcile_orphaned_tasks`], run at most once in this process.
+    pub async fn reconcile_orphaned_tasks_once(&self) -> usize {
+        *self
+            .startup_sweep
+            .get_or_init(|| self.reconcile_orphaned_tasks())
+            .await
     }
 
     /// Startup/reload sweep: mark orphaned non-detached `Running` status
