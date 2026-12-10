@@ -1603,6 +1603,30 @@ impl Provider for AnthropicProvider {
         self.account_pin.get().map(|pin| pin.label)
     }
 
+    /// Saved login this runtime actually serves for display and usage
+    /// attribution. Unlike [`Self::oauth_account_label`], an unbound OAuth
+    /// session still resolves the login it loaded (pin -> stored default), so
+    /// the info panel can attribute the daemon's per-account usage snapshot
+    /// to this window instead of rendering nothing. Mirrors the [OI] runtime.
+    fn serving_oauth_account_label(&self) -> Option<String> {
+        if self.active_resolved_credential()
+            == Some(jcode_provider_core::ResolvedCredential::ApiKey)
+        {
+            return None;
+        }
+        if let Some(label) = self.oauth_account_label() {
+            return Some(label);
+        }
+        self.account_pin
+            .resolved_label()
+            .or_else(|| {
+                self.account_pin
+                    .get()
+                    .and_then(|pin| auth::claude::resolve_pin(&pin))
+            })
+            .or_else(auth::claude::default_account_label)
+    }
+
     fn active_oauth_account_email(&self) -> Option<String> {
         if self.active_resolved_credential() != Some(jcode_provider_core::ResolvedCredential::Oauth)
         {
