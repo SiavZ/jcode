@@ -869,7 +869,9 @@ impl Server {
         // until timeout. Detached tasks are untouched (they survive reloads
         // and reconcile via their real pid).
         tokio::spawn(async move {
-            let reconciled = crate::background::global().reconcile_orphaned_tasks().await;
+            let reconciled = crate::background::global()
+                .reconcile_orphaned_tasks_once()
+                .await;
             if reconciled > 0 {
                 crate::logging::info(&format!(
                     "Marked {} orphaned background task(s) from a previous server process as failed",

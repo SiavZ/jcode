@@ -113,7 +113,13 @@ impl BackgroundTaskManager {
             terminal_event_record(BackgroundTaskStatus::Failed, None, Some(&error)),
         );
         self.write_status_file(status_path, &status).await;
-        self.publish_completion(&status, status.wake).await;
+        // The owning process is gone, and so are its sessions and clients: a
+        // bus event now reaches no client and no T3 relay. Deliver it once,
+        // like a reload-interrupted task, when the session next resumes.
+        if status.notify || status.wake {
+            let completion = self.completion_event(&status, status.wake).await;
+            self.append_pending_completions(vec![completion]).await;
+        }
 
         status
     }

@@ -129,28 +129,45 @@ impl BackgroundTaskManager {
         }
 
         if !pending_completions.is_empty() {
-            let pending_path = self.output_dir.join("reload-pending-completions.json");
-            let persist = async {
-                let mut existing = read_pending_completions(&pending_path).await?;
-                existing.extend(pending_completions);
-                crate::storage::write_json(&pending_path, &existing)
-            }
-            .await;
-            if let Err(error) = persist {
-                crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
-            }
+            let _status_guard = self.progress_updates.lock().await;
+            self.append_pending_completions(pending_completions).await;
         }
 
         finalized
     }
 
+    /// Save completions for delivery when their session next resumes. The
+    /// caller holds `progress_updates`, which also serializes the drain.
+    pub(super) async fn append_pending_completions(
+        &self,
+        completions: Vec<BackgroundTaskCompleted>,
+    ) {
+        let pending_path = self.pending_completions_path();
+        let persist = async {
+            let mut existing = read_pending_completions(&pending_path).await?;
+            existing.extend(completions);
+            crate::storage::write_json(&pending_path, &existing)
+        }
+        .await;
+        if let Err(error) = persist {
+            crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
+        }
+    }
+
+    fn pending_completions_path(&self) -> PathBuf {
+        self.output_dir.join("reload-pending-completions.json")
+    }
+
     /// Drain any reload-interrupted background task completions persisted for
-    /// `session_id` before `exec` replaced the previous server process.
+    /// `session_id` before `exec` replaced the previous server process, or
+    /// found orphaned by this process's startup sweep.
     pub async fn take_reload_pending_completions(
         &self,
         session_id: &str,
     ) -> Vec<BackgroundTaskCompleted> {
-        let pending_path = self.output_dir.join("reload-pending-completions.json");
+        self.reconcile_orphaned_tasks_once().await;
+        let _status_guard = self.progress_updates.lock().await;
+        let pending_path = self.pending_completions_path();
         let entries = match read_pending_completions(&pending_path).await {
             Ok(entries) => entries,
             Err(error) => {

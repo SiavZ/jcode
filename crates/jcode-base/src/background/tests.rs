@@ -723,6 +723,70 @@ async fn reconcile_marks_orphan_from_reloaded_process_failed() -> Result<()> {
     Ok(())
 }
 
+fn reload_orphan_fixture(task_id: &str, session_id: &str) -> TaskStatusFile {
+    let mut orphan = running_status_fixture(task_id, session_id);
+    orphan.owner_pid = Some(std::process::id());
+    orphan.owner_instance = Some("previous-process-image".to_string());
+    orphan.notify = true;
+    orphan.wake = true;
+    orphan
+}
+
+#[tokio::test]
+async fn orphan_reconciled_after_restart_yields_one_failed_completion() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-once";
+    write_status_fixture(&manager, &reload_orphan_fixture("orphan5eeee", session)).await;
+    let mut events = Bus::global().subscribe();
+
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 1);
+    // Later reads and sweeps find it settled and add nothing.
+    assert_eq!(manager.reconcile_orphaned_tasks().await, 0);
+    manager.list().await;
+    manager.status("orphan5eeee").await;
+
+    let pending = manager.take_reload_pending_completions(session).await;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].task_id, "orphan5eeee");
+    assert_eq!(pending[0].status, BackgroundTaskStatus::Failed);
+    assert!(pending[0].wake && pending[0].notify);
+    assert!(pending[0].output_preview.contains("orphaned"));
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    // Delivery is the resume's republish, not a startup event nobody receives.
+    while let Ok(event) = events.try_recv() {
+        if let BusEvent::BackgroundTaskCompleted(event) = event {
+            assert_ne!(event.task_id, "orphan5eeee");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_before_startup_sweep_still_gets_orphan_completion() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-early-resume";
+    write_status_fixture(&manager, &reload_orphan_fixture("orphan6ffff", session)).await;
+
+    let pending = manager.take_reload_pending_completions(session).await;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].status, BackgroundTaskStatus::Failed);
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 1);
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn reconcile_marks_orphan_from_dead_process_failed() -> Result<()> {
     let tmp = tempdir()?;
