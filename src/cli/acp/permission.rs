@@ -54,9 +54,22 @@ impl AcpRuntime {
                 ));
                 None
             } else if session.drives_running_turn() {
-                ask().await.map_err(|error| crate::logging::warn(&format!(
-                    "ACP permission request failed, deferring to the session's policy: {error:#}"
-                ))).ok()
+                match ask().await {
+                    Ok(allow) => Some(allow),
+                    // T3 must ask, never let policy run it: reject.
+                    Err(error) if runtime.routes_idle_approvals() => {
+                        crate::logging::warn(&format!(
+                            "ACP permission request failed; rejecting {tool_name}: {error:#}"
+                        ));
+                        Some(false)
+                    }
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "ACP permission request failed, deferring to the session's policy: {error:#}"
+                        ));
+                        None
+                    }
+                }
             } else if runtime.routes_idle_approvals() {
                 // A daemon-started turn in a T3 thread, between prompts or with
                 // a prompt queued behind it: asked, never run unasked.

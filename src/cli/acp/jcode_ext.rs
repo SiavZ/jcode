@@ -761,8 +761,12 @@ impl AcpRuntime {
             .unwrap_or_else(|| crate::id::new_id("steer"));
         let urgent = message.params["urgent"].as_bool().unwrap_or(false);
         let mut state = session.ext.steer.lock().await;
+        // A prompt queued behind another turn would steer that turn, whose
+        // approvals are not ours to ask: decline, so it runs as the next prompt.
         if !state.open
             || !session.prompt_running.load(Ordering::SeqCst)
+            || session.prompt_queued.load(Ordering::SeqCst)
+            || session.in_peer_turn()
             || session.cancel_requested.load(Ordering::SeqCst)
         {
             drop(state);
