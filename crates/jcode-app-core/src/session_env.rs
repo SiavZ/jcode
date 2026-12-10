@@ -25,6 +25,40 @@ type ClientTerminalEnv = Vec<(String, String)>;
 static SESSION_CLIENT_TERMINAL_ENV: LazyLock<RwLock<HashMap<String, ClientTerminalEnv>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+pub(crate) const T3_THREAD_KEY: &str = "T3CODE_THREAD_ID";
+
+/// The T3 part (`T3_*`, `T3CODE_*`) of the env an ACP client set on a session,
+/// kept only when it names a T3 thread, so a completion that finds no client
+/// attached can still reach that thread. Not inherited by child sessions: a
+/// swarm worker must not post to its parent's thread.
+static SESSION_T3_HOST_ENV: LazyLock<RwLock<HashMap<String, HashMap<String, String>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// A client replaced the session env: record its T3 thread, or forget it.
+pub(crate) fn record_t3_host_env(session_id: &str, env: &HashMap<String, String>) {
+    let t3: HashMap<String, String> = env
+        .iter()
+        .filter(|(key, _)| key.starts_with("T3_") || key.starts_with("T3CODE_"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let mut entries = SESSION_T3_HOST_ENV
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    if t3.get(T3_THREAD_KEY).is_some_and(|id| !id.is_empty()) {
+        entries.insert(session_id.to_owned(), t3);
+    } else {
+        entries.remove(session_id);
+    }
+}
+
+pub(crate) fn t3_host_env(session_id: &str) -> Option<HashMap<String, String>> {
+    SESSION_T3_HOST_ENV
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(session_id)
+        .cloned()
+}
+
 /// Record the env of the client now driving `session_id`. An empty snapshot
 /// keeps the previous one: a client that names no terminal is not a new lane.
 pub fn set_session_client_terminal_env(session_id: &str, env: Vec<(String, String)>) {
@@ -188,6 +222,10 @@ pub fn inherit_session_env(parent: &str, child: &str) {
 
 /// Forget a destroyed session. Already-launched jobs retain their snapshots.
 pub fn remove_session_env(session_id: &str) {
+    SESSION_T3_HOST_ENV
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(session_id);
     SESSION_MCP
         .write()
         .unwrap_or_else(|e| e.into_inner())
