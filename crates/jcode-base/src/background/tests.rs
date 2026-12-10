@@ -788,6 +788,46 @@ async fn resume_before_startup_sweep_still_gets_orphan_completion() -> Result<()
 }
 
 #[tokio::test]
+async fn orphan_found_after_startup_sweep_is_published_not_queued() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-late";
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 0);
+    let mut events = Bus::global().subscribe();
+
+    // Its owner dies after this process started: it belongs to no startup sweep.
+    let mut child = std::process::Command::new("true")
+        .spawn()
+        .map_err(|err| anyhow!("spawn child: {err}"))?;
+    let dead_pid = child.id();
+    child.wait().map_err(|err| anyhow!("wait child: {err}"))?;
+    let mut orphan = reload_orphan_fixture("orphan7aaaa", session);
+    orphan.owner_pid = Some(dead_pid);
+    write_status_fixture(&manager, &orphan).await;
+
+    manager.status("orphan7aaaa").await;
+    manager.list().await;
+
+    let mut published = 0;
+    while let Ok(event) = events.try_recv() {
+        if let BusEvent::BackgroundTaskCompleted(event) = event
+            && event.task_id == "orphan7aaaa"
+        {
+            assert_eq!(event.status, BackgroundTaskStatus::Failed);
+            published += 1;
+        }
+    }
+    assert_eq!(published, 1);
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn reconcile_marks_orphan_from_dead_process_failed() -> Result<()> {
     let tmp = tempdir()?;
     let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
