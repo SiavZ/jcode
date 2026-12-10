@@ -1021,9 +1021,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("t3.sh");
         let out = dir.path().join("posts");
+        // The record keeps no test-only keys, so the output path is baked in.
         std::fs::write(
             &script,
-            "{ printf '%s ' \"$@\"; printf '| '; cat; printf '\\n'; } >> \"$T3_TEST_OUT\"\n",
+            format!(
+                "{{ printf '%s ' \"$@\"; printf '| '; cat; printf '\\n'; }} >> '{}'\n",
+                out.display()
+            ),
         )
         .unwrap();
         let mut env: HashMap<String, String> = t3_env
@@ -1033,7 +1037,6 @@ mod tests {
         env.extend([
             ("T3_ACP_MCP_NODE".into(), "/bin/sh".into()),
             ("T3_ACP_MCP_ENTRYPOINT".into(), script.display().to_string()),
-            ("T3_TEST_OUT".into(), out.display().to_string()),
         ]);
         crate::session_env::record_t3_host_env(session, &env);
         let task = crate::bus::BackgroundTaskCompleted {
@@ -1069,7 +1072,7 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        crate::session_env::remove_session_env(session);
+        crate::session_env::record_t3_host_env(session, &HashMap::new());
         std::fs::read_to_string(&out).ok()
     }
 

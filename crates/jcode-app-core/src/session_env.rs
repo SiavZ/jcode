@@ -27,27 +27,58 @@ static SESSION_CLIENT_TERMINAL_ENV: LazyLock<RwLock<HashMap<String, ClientTermin
 
 pub(crate) const T3_THREAD_KEY: &str = "T3CODE_THREAD_ID";
 
-/// The T3 part (`T3_*`, `T3CODE_*`) of the env an ACP client set on a session,
-/// kept only when it names a T3 thread, so a completion that finds no client
-/// attached can still reach that thread. Not inherited by child sessions: a
-/// swarm worker must not post to its parent's thread.
-static SESSION_T3_HOST_ENV: LazyLock<RwLock<HashMap<String, HashMap<String, String>>>> =
-    LazyLock::new(|| RwLock::new(HashMap::new()));
+/// The T3 part of the env an ACP client set on a session (`T3CODE_*` and the
+/// T3 binary path), kept only when it names a T3 thread, so a completion that
+/// finds no client attached can still reach that thread. It outlives
+/// `remove_session_env`: T3 closing a session removes the live session before
+/// its background tasks finish. A client replacing the env replaces it; the
+/// oldest record goes past `T3_HOST_ENV_CAP`. Not inherited by child
+/// sessions: a swarm worker must not post to its parent's thread.
+static SESSION_T3_HOST_ENV: LazyLock<RwLock<T3HostEnvs>> =
+    LazyLock::new(|| RwLock::new(T3HostEnvs::default()));
+const T3_HOST_ENV_CAP: usize = 256;
+
+#[derive(Default)]
+struct T3HostEnvs {
+    next: u64,
+    entries: HashMap<String, (u64, HashMap<String, String>)>,
+}
+
+fn is_t3_host_key(key: &str) -> bool {
+    key.starts_with("T3CODE_") || key == "T3_ACP_MCP_NODE" || key == "T3_ACP_MCP_ENTRYPOINT"
+}
 
 /// A client replaced the session env: record its T3 thread, or forget it.
 pub(crate) fn record_t3_host_env(session_id: &str, env: &HashMap<String, String>) {
     let t3: HashMap<String, String> = env
         .iter()
-        .filter(|(key, _)| key.starts_with("T3_") || key.starts_with("T3CODE_"))
+        .filter(|(key, _)| is_t3_host_key(key))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
-    let mut entries = SESSION_T3_HOST_ENV
+    let mut records = SESSION_T3_HOST_ENV
         .write()
         .unwrap_or_else(|e| e.into_inner());
     if t3.get(T3_THREAD_KEY).is_some_and(|id| !id.is_empty()) {
-        entries.insert(session_id.to_owned(), t3);
+        records.insert(session_id, t3);
     } else {
-        entries.remove(session_id);
+        records.entries.remove(session_id);
+    }
+}
+
+impl T3HostEnvs {
+    fn insert(&mut self, session_id: &str, env: HashMap<String, String>) {
+        self.next += 1;
+        self.entries.insert(session_id.to_owned(), (self.next, env));
+        if self.entries.len() > T3_HOST_ENV_CAP {
+            let oldest = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (seq, _))| *seq)
+                .map(|(id, _)| id.clone());
+            if let Some(oldest) = oldest {
+                self.entries.remove(&oldest);
+            }
+        }
     }
 }
 
@@ -55,8 +86,9 @@ pub(crate) fn t3_host_env(session_id: &str) -> Option<HashMap<String, String>> {
     SESSION_T3_HOST_ENV
         .read()
         .unwrap_or_else(|e| e.into_inner())
+        .entries
         .get(session_id)
-        .cloned()
+        .map(|(_, env)| env.clone())
 }
 
 /// Record the env of the client now driving `session_id`. An empty snapshot
@@ -222,10 +254,6 @@ pub fn inherit_session_env(parent: &str, child: &str) {
 
 /// Forget a destroyed session. Already-launched jobs retain their snapshots.
 pub fn remove_session_env(session_id: &str) {
-    SESSION_T3_HOST_ENV
-        .write()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(session_id);
     SESSION_MCP
         .write()
         .unwrap_or_else(|e| e.into_inner())
@@ -286,6 +314,50 @@ mod tests {
         assert!(!SESSION_ENV.read().unwrap().contains_key(child));
         assert_eq!(snapshot, vars("parent"));
         remove_session_env(other);
+    }
+
+    #[test]
+    fn t3_host_env_keeps_only_cli_keys_outlives_removal_and_is_not_inherited() {
+        let (sid, child) = ("t3-host-env-parent", "t3-host-env-child");
+        let env = HashMap::from([
+            ("T3CODE_THREAD_ID".into(), "thread-1".into()),
+            ("T3_ACP_MCP_NODE".into(), "/bin/t3".into()),
+            ("T3_ACP_MCP_AUTHORIZATION".into(), "Bearer secret".into()),
+            ("HTTPS_PROXY".into(), "proxy".into()),
+        ]);
+        set_session_env(sid, env.clone()).unwrap();
+        record_t3_host_env(sid, &env);
+        inherit_session_env(sid, child);
+        assert_eq!(t3_host_env(child), None);
+        remove_session_env(sid);
+        let kept = t3_host_env(sid).expect("record must outlive the live session");
+        assert_eq!(
+            kept,
+            HashMap::from([
+                ("T3CODE_THREAD_ID".into(), "thread-1".into()),
+                ("T3_ACP_MCP_NODE".into(), "/bin/t3".into()),
+            ])
+        );
+        record_t3_host_env(sid, &HashMap::new());
+        assert_eq!(t3_host_env(sid), None);
+        remove_session_env(child);
+    }
+
+    #[test]
+    fn t3_host_env_drops_the_oldest_record_past_the_cap() {
+        let mut records = T3HostEnvs::default();
+        for i in 0..=T3_HOST_ENV_CAP {
+            records.insert(&format!("s{i}"), HashMap::new());
+        }
+        records.insert("s1", HashMap::new());
+        records.insert("new", HashMap::new());
+        assert_eq!(records.entries.len(), T3_HOST_ENV_CAP);
+        assert!(!records.entries.contains_key("s0"));
+        assert!(
+            !records.entries.contains_key("s2"),
+            "s1 was refreshed, s2 is oldest"
+        );
+        assert!(records.entries.contains_key("s1"));
     }
 
     #[test]

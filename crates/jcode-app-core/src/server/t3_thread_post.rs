@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use crate::session_env::T3_THREAD_KEY as THREAD_KEY;
-const POST_TIMEOUT: Duration = Duration::from_secs(30);
+const POST_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum PostOutcome {
@@ -41,7 +41,8 @@ pub(super) async fn post(
     }
     command
         .args(["thread", "send", &env[THREAD_KEY], "-"])
-        .envs(env)
+        // Not the MCP bearer token or other T3_* values: the CLI needs none.
+        .envs(env.iter().filter(|(key, _)| key.starts_with("T3CODE_")))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
