@@ -1286,6 +1286,10 @@ pub(super) async fn handle_resume_session(
     supports_turn_identity: bool,
 ) -> Result<Arc<Mutex<Agent>>> {
     let resume_start = Instant::now();
+    // Subscribe to a target and ResumeSession both attach here. A T3 client
+    // re-records its thread with SetSessionEnv right after; any other client
+    // means T3 no longer drives the session.
+    crate::session_env::record_t3_host_env(&session_id, &HashMap::new());
     let incoming_client_instance_id = client_instance_id.map(str::to_string);
     crate::logging::event_info(
         "SESSION_LIFECYCLE",

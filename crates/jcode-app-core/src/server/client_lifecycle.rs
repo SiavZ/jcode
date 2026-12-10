@@ -1742,9 +1742,6 @@ server_resumes: false,
                     _ => client_session_id.clone(),
                 };
                 crate::session_env::set_session_mcp_servers(&mcp_session_id, mcp_servers);
-                // A T3 client re-records its thread with SetSessionEnv right
-                // after attaching; any other client means T3 no longer drives it.
-                crate::session_env::record_t3_host_env(&mcp_session_id, &HashMap::new());
                 current_client_instance_id = client_instance_id.clone();
                 {
                     let mut connections = client_connections.write().await;
@@ -2051,8 +2048,6 @@ server_resumes: false,
                 client_name: _,
             } => {
                 let pre_resume_session_id = client_session_id.clone();
-                // As on Subscribe: only a T3 client's SetSessionEnv keeps it.
-                crate::session_env::record_t3_host_env(&session_id, &HashMap::new());
                 let resume_working_dir = {
                     let agent_guard = agent.lock().await;
                     agent_guard.working_dir().map(str::to_string)
