@@ -1,3 +1,5 @@
+//! Purpose: post a background-task completion to a detached session's T3 Code thread.
+//!
 //! Post a background-task completion to the T3 Code thread of a session that
 //! no client is attached to. T3 shuts down the `jcode acp` process, and its
 //! wake relay, when it closes a session; its `t3` CLI still reaches the thread.
