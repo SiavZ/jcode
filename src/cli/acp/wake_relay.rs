@@ -21,11 +21,11 @@
 //! posts a message carrying a marker to the T3 thread (`t3_thread_send`). T3
 //! sends that message back as a prompt; the prompt replays the held events and
 //! reads the live turn to its end instead of sending a new message. A held
-//! tool approval waits `permission::ADOPT_WAIT` for that prompt, then defers.
+//! tool approval waits `permission::ADOPT_WAIT` for that prompt, then is
+//! rejected: a T3 thread wants its gated calls asked, never run unasked.
 //!
-//! An opted-in client's approval that T3 cannot show (no continuation run is
-//! open) starts the same hold mid-turn: it is asked in the wake prompt, and
-//! rejected, never run unasked, if that prompt does not come.
+//! An opted-in client's approval that T3 cannot show (an older T3 without
+//! `wakeOnDetachedRequest` for jcode, no run open) starts the same hold mid-turn.
 use super::*;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -71,7 +71,7 @@ impl AcpRuntime {
                     // Another client's turn: `answer_tool_approval` defers it.
                     return Some(event);
                 }
-                self.expire_held_approval(Arc::clone(session), request_id.clone(), true);
+                self.expire_held_approval(Arc::clone(session), request_id.clone());
             }
             wake.events.push(event);
             return None;
@@ -138,14 +138,13 @@ impl AcpRuntime {
                 return false;
             }
         }
-        self.expire_held_approval(Arc::clone(session), request_id, false);
+        self.expire_held_approval(Arc::clone(session), request_id);
         true
     }
 
-    /// A wake prompt that has not come in `ADOPT_WAIT` ends the wait, so the
-    /// daemon turn does not wait forever: deferred to the session's own policy,
-    /// or rejected when T3 was already asked and could not answer.
-    fn expire_held_approval(&self, session: Arc<DaemonSession>, request_id: String, defer: bool) {
+    /// A wake prompt that has not come in `ADOPT_WAIT` rejects the approval,
+    /// so the daemon turn does not wait forever and nothing runs unasked.
+    fn expire_held_approval(&self, session: Arc<DaemonSession>, request_id: String) {
         let runtime = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(permission::ADOPT_WAIT).await;
@@ -165,14 +164,13 @@ impl AcpRuntime {
                 return;
             }
             crate::logging::warn(&format!(
-                "ACP: no T3 prompt took the wake holding approval {request_id}; {}",
-                if defer { "deferring" } else { "rejecting" }
+                "ACP: no T3 prompt took the wake holding approval {request_id}; rejecting"
             ));
             let answer = Request::ToolApprovalResponse {
                 id: session.next_id(),
                 request_id,
                 allow: false,
-                defer,
+                defer: false,
             };
             runtime.answer_daemon(&session, answer).await;
         });

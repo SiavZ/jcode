@@ -229,12 +229,13 @@ async fn an_approval_held_with_a_wake_is_asked_in_its_wake_prompt() {
 }
 
 #[tokio::test]
-async fn an_approval_held_with_a_wake_nobody_takes_defers() {
+async fn an_approval_held_with_a_wake_nobody_takes_is_rejected() {
     let (_runtime, session, mut daemon, mut write, _output, mut thread) = hosted(true).await;
     emit(&mut write, turn_started()).await;
     posted(&mut thread).await;
     emit(&mut write, write_approval(1)).await;
-    assert_eq!(approval_answer(&mut daemon, 1).await, (false, true));
+    // Never run unasked: the session's own policy would allow it.
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, false));
     // The late wake prompt does not ask again.
     let held = session.wake.lock().unwrap();
     assert!(
@@ -277,9 +278,11 @@ async fn opted_in(
 async fn an_opted_in_client_t3_cannot_show_an_approval_to_gets_it_in_a_wake_prompt() {
     let (runtime, session, mut daemon, mut write, mut output, mut thread) = opted_in(true).await;
     emit(&mut write, turn_started()).await;
-    // A continuation run is open: T3 answers in place.
+    // T3 has a run open, or (with `wakeOnDetachedRequest`) opens one: it answers in place.
     emit(&mut write, write_approval(1)).await;
     let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    // T3 cancels a detached request that names any other session.
+    assert_eq!(request["params"]["sessionId"], "fixture");
     assert!(runtime.route_client_response(&allow_once(&request)));
     assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
     // None is: T3 fails the request, so a wake carries it, with no retry.

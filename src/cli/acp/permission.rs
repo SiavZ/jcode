@@ -22,9 +22,10 @@ impl AcpRuntime {
     /// Defers when no prompt of ours is running (nobody is there to ask) or
     /// the client's handler fails, so the session's own policy decides.
     /// Between prompts a client with post-settle continuation is still asked
-    /// in a turn the daemon started: T3 shows the request while a continuation
-    /// run is open. Otherwise T3's jcode flavor fails the request whatever its
-    /// mode, so the approval is held with a wake and asked in the wake prompt,
+    /// in a turn the daemon started, on the root session: T3 with
+    /// `wakeOnDetachedRequest` for jcode opens a run for the request and asks.
+    /// An older T3 fails it, whatever its mode, unless a continuation run is
+    /// open, so the approval is held with a wake and asked in the wake prompt,
     /// or rejected when no wake can be posted.
     pub(super) fn answer_tool_approval(
         &self,
