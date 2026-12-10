@@ -22,6 +22,10 @@
 //! sends that message back as a prompt; the prompt replays the held events and
 //! reads the live turn to its end instead of sending a new message. A held
 //! tool approval waits `permission::ADOPT_WAIT` for that prompt, then defers.
+//!
+//! An opted-in client's approval that T3 cannot show (no continuation run is
+//! open) starts the same hold mid-turn: it is asked in the wake prompt, and
+//! rejected, never run unasked, if that prompt does not come.
 use super::*;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -63,7 +67,11 @@ impl AcpRuntime {
                 wake.end = Some(*id);
             }
             if let ServerEvent::ToolApproval { request_id, .. } = &event {
-                self.expire_held_approval(Arc::clone(session), request_id.clone());
+                if session.peer_turn.load(Ordering::SeqCst) {
+                    // Another client's turn: `answer_tool_approval` defers it.
+                    return Some(event);
+                }
+                self.expire_held_approval(Arc::clone(session), request_id.clone(), true);
             }
             wake.events.push(event);
             return None;
@@ -75,33 +83,69 @@ impl AcpRuntime {
             // T3's post-settle continuation shows it; see the module docs.
             return Some(event);
         }
-        let marker = format!("{MARKER}{}]", crate::id::new_id("wake"));
-        let message = format!(
-            "jcode resumed on its own (a background task finished or a message arrived) and continues here. {marker}"
-        );
-        match tokio::time::timeout(POST_TIMEOUT, post(message)).await {
-            Ok(Ok(())) => {
-                *session.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(PendingWake {
-                    marker,
-                    events: Vec::new(),
-                    end: None,
-                });
-                None
-            }
-            Ok(Err(error)) => {
-                crate::logging::warn(&format!("ACP: could not post a wake to T3: {error:#}"));
-                Some(event)
-            }
-            Err(_) => {
-                crate::logging::warn("ACP: posting a wake to T3 timed out");
-                Some(event)
-            }
-        }
+        let Some(marker) = post_wake(post).await else {
+            return Some(event);
+        };
+        *session.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(PendingWake {
+            marker,
+            events: Vec::new(),
+            end: None,
+        });
+        None
     }
 
-    /// A wake prompt that has not come in `ADOPT_WAIT` leaves the approval to
-    /// the session's own policy, so the daemon turn does not wait forever.
-    fn expire_held_approval(&self, session: Arc<DaemonSession>, request_id: String) {
+    /// Hold `approval` (a `ToolApproval` T3 could not show) and the rest of
+    /// its turn for a wake prompt. False when no wake could be posted.
+    pub(super) async fn hold_approval_for_wake(
+        &self,
+        session: &Arc<DaemonSession>,
+        approval: ServerEvent,
+    ) -> bool {
+        let ServerEvent::ToolApproval { request_id, .. } = &approval else {
+            return false;
+        };
+        let request_id = request_id.clone();
+        // Another approval of this turn may have posted the wake already.
+        let pending = session
+            .wake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some();
+        let posted = if pending {
+            None
+        } else {
+            let Some(post) = &self.wake_poster else {
+                return false;
+            };
+            let Some(marker) = post_wake(post).await else {
+                return false;
+            };
+            Some(marker)
+        };
+        {
+            let mut slot = session.wake.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(wake) = slot.as_mut() {
+                // After a raced post, the other wake's prompt asks this one; ours finds nothing.
+                wake.events.push(approval);
+            } else if let Some(marker) = posted {
+                *slot = Some(PendingWake {
+                    marker,
+                    events: vec![approval],
+                    end: None,
+                });
+            } else {
+                // A prompt took the pending wake meanwhile.
+                return false;
+            }
+        }
+        self.expire_held_approval(Arc::clone(session), request_id, false);
+        true
+    }
+
+    /// A wake prompt that has not come in `ADOPT_WAIT` ends the wait, so the
+    /// daemon turn does not wait forever: deferred to the session's own policy,
+    /// or rejected when T3 was already asked and could not answer.
+    fn expire_held_approval(&self, session: Arc<DaemonSession>, request_id: String, defer: bool) {
         let runtime = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(permission::ADOPT_WAIT).await;
@@ -121,13 +165,14 @@ impl AcpRuntime {
                 return;
             }
             crate::logging::warn(&format!(
-                "ACP: no T3 prompt took the wake holding approval {request_id}; deferring"
+                "ACP: no T3 prompt took the wake holding approval {request_id}; {}",
+                if defer { "deferring" } else { "rejecting" }
             ));
             let answer = Request::ToolApprovalResponse {
                 id: session.next_id(),
                 request_id,
                 allow: false,
-                defer: true,
+                defer,
             };
             runtime.answer_daemon(&session, answer).await;
         });
@@ -160,6 +205,25 @@ impl AcpRuntime {
             session.deferred_extend(wake.events);
         }
         None
+    }
+}
+
+/// Post a wake message to T3; its marker, or `None` when the post failed.
+async fn post_wake(post: &WakePoster) -> Option<String> {
+    let marker = format!("{MARKER}{}]", crate::id::new_id("wake"));
+    let message = format!(
+        "jcode resumed on its own (a background task finished or a message arrived) and continues here. {marker}"
+    );
+    match tokio::time::timeout(POST_TIMEOUT, post(message)).await {
+        Ok(Ok(())) => Some(marker),
+        Ok(Err(error)) => {
+            crate::logging::warn(&format!("ACP: could not post a wake to T3: {error:#}"));
+            None
+        }
+        Err(_) => {
+            crate::logging::warn("ACP: posting a wake to T3 timed out");
+            None
+        }
     }
 }
 

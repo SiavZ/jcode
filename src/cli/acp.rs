@@ -189,6 +189,9 @@ struct DaemonSession {
     reload_recovery: Option<String>,
     /// A turn the daemon started between prompts, held for T3; see `wake_relay`.
     wake: std::sync::Mutex<Option<wake_relay::PendingWake>>,
+    /// Another client attached to this session drives the running turn: its
+    /// approvals are not T3's to answer. Set by `PeerUserMessage`, cleared at a turn end.
+    peer_turn: AtomicBool,
     /// The `configOptions` the client last received, so an unchanged catalog is not resent.
     sent_config_options: std::sync::Mutex<Option<Vec<Value>>>,
 }

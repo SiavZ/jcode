@@ -48,6 +48,7 @@ impl DaemonSession {
             mcp_servers: Default::default(),
             reload_recovery: None,
             wake: Default::default(),
+            peer_turn: AtomicBool::new(false),
             sent_config_options: Default::default(),
         }
     }
@@ -251,7 +252,16 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
-        Ok(super::super::commands::unwrap_turn_event(event))
+        let event = super::super::commands::unwrap_turn_event(event);
+        match &event {
+            // The daemon tells the other attached clients when one starts a turn by message.
+            ServerEvent::PeerUserMessage { .. } => self.peer_turn.store(true, Ordering::SeqCst),
+            ServerEvent::Done { .. } | ServerEvent::Error { .. } => {
+                self.peer_turn.store(false, Ordering::SeqCst)
+            }
+            _ => {}
+        }
+        Ok(event)
     }
 }
 

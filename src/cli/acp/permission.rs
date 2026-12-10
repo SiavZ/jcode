@@ -2,15 +2,14 @@
 //! Invariants: Every daemon approval request gets one answer; cancellation and unknown outcomes reject.
 //! A turn this client is not driving, or a failed client request, defers to the session's own policy,
 //! except a turn the daemon starts between prompts for a T3 client, which T3 takes (`wake_relay`).
+//! Once T3 was asked and could not answer, the call never runs unasked.
 //! Requests go through `client_requests`, which also carries ask_user forms.
 use super::*;
 
-/// How long an approval in a daemon-started turn waits for T3 to take it
-/// before the session's own policy decides.
+/// How long an approval in a daemon-started turn waits for the T3 prompt
+/// that takes it before it is decided without one.
 pub(super) const ADOPT_WAIT: std::time::Duration =
     std::time::Duration::from_millis(if cfg!(test) { 1_500 } else { 30_000 });
-const ADOPT_RETRY: std::time::Duration =
-    std::time::Duration::from_millis(if cfg!(test) { 100 } else { 1_000 });
 
 pub(super) const ALLOW_ONCE: &str = "allow_once";
 pub(super) const ALLOW_ALWAYS: &str = "allow_always";
@@ -22,9 +21,11 @@ impl AcpRuntime {
     /// reader, so parallel tool calls can wait for answers together.
     /// Defers when no prompt of ours is running (nobody is there to ask) or
     /// the client's handler fails, so the session's own policy decides.
-    /// Between prompts a client with post-settle continuation is still asked:
-    /// T3 answers by its runtime mode, or shows the request once its
-    /// continuation run takes the turn, so errors are retried for `ADOPT_WAIT`.
+    /// Between prompts a client with post-settle continuation is still asked
+    /// in a turn the daemon started: T3 shows the request while a continuation
+    /// run is open. Otherwise T3's jcode flavor fails the request whatever its
+    /// mode, so the approval is held with a wake and asked in the wake prompt,
+    /// or rejected when no wake can be posted.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -49,21 +50,28 @@ impl AcpRuntime {
                     "ACP permission request failed, deferring to the session's policy: {error:#}"
                 ))).ok()
             } else if !session.prompt_running.load(Ordering::SeqCst)
+                && !session.peer_turn.load(Ordering::SeqCst)
                 && runtime.ext_enabled(jcode_ext::BACKGROUND_TASKS)
             {
-                let deadline = tokio::time::Instant::now() + ADOPT_WAIT;
-                loop {
-                    match ask().await {
-                        Ok(allow) => break Some(allow),
-                        Err(_) if tokio::time::Instant::now() + ADOPT_RETRY < deadline => {
-                            tokio::time::sleep(ADOPT_RETRY).await;
+                match ask().await {
+                    Ok(allow) => Some(allow),
+                    Err(error) => {
+                        crate::logging::info(&format!(
+                            "ACP: T3 has no run to show the {tool_name} approval in: {error:#}"
+                        ));
+                        let held = ServerEvent::ToolApproval {
+                            request_id: request_id.clone(),
+                            tool_call_id: tool_call_id.clone(),
+                            tool_name: tool_name.clone(),
+                            input: input.clone(),
+                        };
+                        if runtime.hold_approval_for_wake(&session, held).await {
+                            return;
                         }
-                        Err(error) => {
-                            crate::logging::warn(&format!(
-                                "ACP: T3 did not take the {tool_name} approval of a daemon-started turn, deferring: {error:#}"
-                            ));
-                            break None;
-                        }
+                        crate::logging::warn(&format!(
+                            "ACP: no wake could carry the {tool_name} approval to T3; rejecting it"
+                        ));
+                        Some(false)
                     }
                 }
             } else {
