@@ -2962,14 +2962,22 @@ fn handle_server_event_inner(
                 super::super::remote_notifications::swarm_delivery_display_message(&content)
             {
                 // Worker reports are shown on receipt, even if the coordinator is busy.
-                let already_shown = content.starts_with("Agent ")
-                    && app.display_messages().iter().rev().take(32).any(|message| {
-                        if message.role != "swarm" || message.title != swarm.title {
-                            return false;
-                        }
-                        jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
-                            .and_then(|parsed| content.trim().strip_prefix(parsed.body.trim()))
-                            .is_some_and(|tail| tail.is_empty() || tail.starts_with("\n\n"))
+                let already_shown = swarm
+                    .title
+                    .as_deref()
+                    .and_then(|title| title.strip_prefix("Swarm · "))
+                    .is_some_and(|name| {
+                        let receipt = format!("Task · {name}");
+                        app.display_messages().iter().rev().take(32).any(|message| {
+                            if message.role != "swarm"
+                                || message.title.as_deref() != Some(receipt.as_str())
+                            {
+                                return false;
+                            }
+                            jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
+                                .and_then(|parsed| content.trim().strip_prefix(parsed.body.trim()))
+                                .is_some_and(|tail| tail.is_empty() || tail.starts_with("\n\n"))
+                        })
                     });
                 if !already_shown {
                     app.push_display_message(swarm);
@@ -3198,9 +3206,16 @@ fn handle_server_event_inner(
                 crate::protocol::NotificationType::Message { scope: Some(scope), .. }
                     if scope == "swarm"
             ) && message.starts_with("Agent ")
-                && let Some(report) =
+                && let Some(mut report) =
                     super::super::remote_notifications::swarm_delivery_display_message(&message)
             {
+                if let Some(name) = report
+                    .title
+                    .as_deref()
+                    .and_then(|title| title.strip_prefix("Swarm · "))
+                {
+                    report.title = Some(format!("Task · {name}"));
+                }
                 persist_replay_display_message(app, "swarm", report.title.clone(), &report.content);
                 app.push_display_message(report);
                 app.set_status_notice(presentation.status_notice);
