@@ -220,6 +220,31 @@ fn remote_anthropic_widget_missing_usage_never_falls_back_to_local_getter() {
 fn sidebar_switches_account_identity_and_usage_with_daemon_binding() {
     use crate::protocol::{ServerEvent, SessionAccountInfo};
     use crate::tui::TuiState;
+
+    // Other TUI tests can replace the process-wide daemon usage mirror.
+    const WORKER: &str = "JCODE_SIDEBAR_ACCOUNT_USAGE_TEST_WORKER";
+    if std::env::var_os(WORKER).is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let module = module_path!().split_once("::").unwrap().1;
+        let test =
+            format!("{module}::sidebar_switches_account_identity_and_usage_with_daemon_binding");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test, "--nocapture"])
+            .env(WORKER, "1")
+            .env("JCODE_HOME", home.path())
+            .env("TMPDIR", home.path())
+            .env("JCODE_TEST_SESSION", "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}{stderr}"
+        );
+        return;
+    }
+
     let mut app = super::super::tests::create_test_app();
     app.is_remote = true;
     app.remote_provider_name = Some("Anthropic".into());
