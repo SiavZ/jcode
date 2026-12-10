@@ -78,7 +78,7 @@ impl DaemonSessions {
         }
         let deadline = tokio::time::Instant::now() + IDLE_START_WAIT;
         loop {
-            let started = if let Some(agent) =
+            let turn = if let Some(agent) =
                 idle_live_agent(session_id, &self.sessions, &self.swarm.members).await
             {
                 spawn_tracked_live_turn_with_images(
@@ -95,9 +95,9 @@ impl DaemonSessions {
                 )
                 .await
             } else {
-                false
+                None
             };
-            if started {
+            if let Some(turn) = turn {
                 // Windows attached to the session only receive the turn's
                 // stream, so show them the prompt that started it.
                 fanout_live_client_event(
@@ -105,6 +105,7 @@ impl DaemonSessions {
                     session_id,
                     ServerEvent::PeerUserMessage {
                         content: text.to_string(),
+                        turn: Some(turn),
                     },
                 )
                 .await;

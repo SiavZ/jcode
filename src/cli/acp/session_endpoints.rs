@@ -35,7 +35,8 @@ impl AcpRuntime {
         match self.create_new_session(cwd, mcp_servers).await {
             Ok(session) => {
                 let session_id = session.session_id.clone();
-                let planning = permission::set_tool_approval(&session, false).await;
+                let planning =
+                    permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -105,7 +106,8 @@ impl AcpRuntime {
             .await
         {
             Ok(session) => {
-                let planning = permission::set_tool_approval(&session, false).await;
+                let planning =
+                    permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -193,7 +195,7 @@ impl AcpRuntime {
                 )
                 .await;
             // The guard follows a reattached session through daemon restarts.
-            permission::route_approvals_for_prompt(&guard.0, false).await;
+            permission::route_approvals_for_prompt(&guard.0, runtime.routes_idle_approvals()).await;
             drop(guard);
             let output = match result {
                 Ok(response) => runtime.write_value(response).await,

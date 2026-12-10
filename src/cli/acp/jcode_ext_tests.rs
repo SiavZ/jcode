@@ -228,6 +228,19 @@ async fn steer_without_a_running_prompt_asks_for_a_normal_prompt() {
 }
 
 #[tokio::test]
+async fn steer_while_the_prompt_waits_behind_another_turn_is_declined() {
+    let mut fx = Fixture::new(&["steer"]).await;
+    fx.prompt().await;
+    assert!(matches!(fx.request().await, Request::Message { id: 1, .. }));
+    fx.session.prompt_queued.store(true, Ordering::SeqCst);
+    fx.steer(11).await;
+    assert_eq!(
+        fx.out().await["error"]["data"]["jcode"]["kind"],
+        "no_active_turn"
+    );
+}
+
+#[tokio::test]
 async fn steer_injected_mid_turn_is_reported_before_the_prompt_ends() {
     let mut fx = Fixture::new(&["steer"]).await;
     fx.prompt_and_steer().await;
@@ -653,4 +666,29 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
             enabled: false
         }
     ));
+}
+
+#[test]
+fn running_background_tasks_are_tracked_until_they_end() {
+    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus};
+    let ext = SessionExt::default();
+    let started = "**Background task started** `bg1` · `shell: sleep probe`";
+    ext.observe("parent", &notification(started.into()));
+    assert!(ext.reports_running_task());
+    let done =
+        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
+            task_id: "bg1".into(),
+            tool_name: "bash".into(),
+            display_name: None,
+            session_id: "parent".into(),
+            status: BackgroundTaskStatus::Completed,
+            exit_code: Some(0),
+            output_preview: String::new(),
+            output_file: "/tmp/bg1.output".into(),
+            duration_secs: 1.0,
+            notify: true,
+            wake: true,
+        });
+    ext.observe("parent", &notification(done));
+    assert!(!ext.reports_running_task());
 }

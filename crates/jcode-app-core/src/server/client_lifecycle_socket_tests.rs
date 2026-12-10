@@ -516,8 +516,24 @@ async fn sdk_socket_cancel_workflow(
             assert!(scoped_text);
         }
         let legacy_text = std::cell::Cell::new(false);
+        // The other attachment learns which turn this client started, on the
+        // message path and on the idle soft-interrupt path alike.
+        let peer_turn = std::cell::RefCell::new(None);
+        let note_peer = |event: &ServerEvent| {
+            if let ServerEvent::PeerUserMessage { turn, .. } = event {
+                *peer_turn.borrow_mut() = Some(turn.clone());
+            }
+        };
+        if cancel_first {
+            until(&mut legacy_reader, |event| {
+                note_peer(event);
+                matches!(event, ServerEvent::PeerUserMessage { .. })
+            })
+            .await;
+        }
         if !cancel_first {
             until(&mut legacy_reader, |event| {
+                note_peer(event);
                 assert!(
                     !matches!(
                         event,
@@ -536,6 +552,11 @@ async fn sdk_socket_cancel_workflow(
             assert!(legacy_text.get());
             assert_eq!(terminal_provider.calls.load(Ordering::SeqCst), 1);
         }
+        assert_eq!(
+            peer_turn.into_inner(),
+            Some(active.clone()),
+            "the peer's PeerUserMessage must carry the started turn's identity"
+        );
         sessions.clear_for_test().await;
         drop(client_writer);
         drop(client_reader);

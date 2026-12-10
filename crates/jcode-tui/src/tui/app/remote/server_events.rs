@@ -3456,7 +3456,7 @@ fn handle_server_event_inner(
             app.set_status_notice("⌨ Interactive terminal detected (command will timeout)");
             false
         }
-        ServerEvent::PeerUserMessage { content } => {
+        ServerEvent::PeerUserMessage { content, .. } => {
             app.handle_peer_user_message(&content);
             true
         }

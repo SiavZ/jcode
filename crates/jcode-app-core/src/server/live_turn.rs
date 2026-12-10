@@ -214,25 +214,28 @@ pub(super) async fn spawn_tracked_live_turn(
         swarm,
     )
     .await
+    .is_some()
 }
 
+/// Returns the started turn's identity, or `None` when no turn started.
 pub(super) async fn spawn_tracked_live_turn_with_images(
     session_id: &str,
     agent: OwnedMutexGuard<Agent>,
     input: LiveTurnInput,
     swarm: LiveTurnSwarmContext,
-) -> bool {
+) -> Option<crate::protocol::TurnIdentity> {
     // Claim before superseding the session's publication: while another turn
     // still owns the lease the claim fails, and that turn must keep its
     // terminal Done/Error.
-    let Some(reserved) = reserve_live_turn(session_id, &agent) else {
-        return false;
-    };
+    let reserved = reserve_live_turn(session_id, &agent)?;
+    let identity = reserved.1.identity().clone();
     // Direct callers can explicitly replace a waiting turn. Automatic wake
     // callers have already refused sessions whose provider wait still owns it.
     super::usage_limit_resume::cancel_pending_resume(session_id);
     let publication = super::swarm::begin_turn_publication(session_id).await;
-    spawn_reserved_live_turn(session_id, agent, input, swarm, publication, reserved).await
+    spawn_reserved_live_turn(session_id, agent, input, swarm, publication, reserved)
+        .await
+        .then_some(identity)
 }
 
 pub(super) async fn spawn_tracked_live_turn_with_publication(

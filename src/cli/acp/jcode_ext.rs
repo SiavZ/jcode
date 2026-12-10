@@ -101,6 +101,8 @@ struct Observer {
     /// Claude Code agents launched in the background: agentId -> (call id, tool name).
     /// They finish as a background task with the same id.
     background_agents: HashMap<String, (String, String)>,
+    /// Background tasks reported running and not yet ended: T3's running roster.
+    running_tasks: std::collections::HashSet<String>,
 }
 
 /// One notification: the extension that gates it, its method and params.
@@ -114,6 +116,16 @@ impl SessionExt {
             .unwrap_or_else(|e| e.into_inner())
             .members
             .contains_key(child)
+    }
+
+    /// Whether a background task this session reported running has not ended.
+    pub(super) fn reports_running_task(&self) -> bool {
+        !self
+            .observer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running_tasks
+            .is_empty()
     }
 
     /// Derive subagent and background-task notifications from one daemon event.
@@ -234,6 +246,13 @@ impl SessionExt {
                 };
                 let mut notes = Vec::new();
                 let status = task["status"].as_str().unwrap_or("");
+                if let Some(id) = task["taskId"].as_str() {
+                    if status == "running" {
+                        observer.running_tasks.insert(id.to_owned());
+                    } else {
+                        observer.running_tasks.remove(id);
+                    }
+                }
                 if matches!(status, "completed" | "failed")
                     && let Some((call, name)) = task["taskId"]
                         .as_str()
@@ -742,8 +761,12 @@ impl AcpRuntime {
             .unwrap_or_else(|| crate::id::new_id("steer"));
         let urgent = message.params["urgent"].as_bool().unwrap_or(false);
         let mut state = session.ext.steer.lock().await;
+        // A prompt queued behind another turn would steer that turn, whose
+        // approvals are not ours to ask: decline, so it runs as the next prompt.
         if !state.open
             || !session.prompt_running.load(Ordering::SeqCst)
+            || session.prompt_queued.load(Ordering::SeqCst)
+            || session.in_peer_turn()
             || session.cancel_requested.load(Ordering::SeqCst)
         {
             drop(state);
