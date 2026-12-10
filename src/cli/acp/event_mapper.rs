@@ -141,6 +141,7 @@ impl EventMapper {
                     .eq_ignore_ascii_case("todowrite")
                     .then(|| plan_update(&input))
                     .flatten();
+                mark_mcp_call(&mut update, &name, &input);
                 update["rawInput"] = input;
                 std::iter::once(update).chain(plan).collect()
             }
@@ -169,8 +170,11 @@ impl EventMapper {
                 };
                 content.push(json!({"type":"content","content":{"type":"text","text":output}}));
                 update["content"] = content.into();
-                if let Some(locations) = input.as_ref().and_then(|i| tool_locations(kind, i)) {
-                    update["locations"] = locations;
+                if let Some(input) = &input {
+                    mark_mcp_call(&mut update, &name, input);
+                    if let Some(locations) = tool_locations(kind, input) {
+                        update["locations"] = locations;
+                    }
                 }
                 update["rawOutput"] = json!({"output":output,"error":error});
                 vec![update]
@@ -232,6 +236,21 @@ fn tool_update(session_update: &str, id: &str, name: &str) -> Value {
         update["_meta"] = json!({"toolName":name});
     }
     update
+}
+/// jcode's `mcp` tool (action `call`) names the target in `rawInput.server`/`tool`;
+/// T3 shows it as that MCP tool only when `_meta.is_mcp_tool_call` is true.
+fn mark_mcp_call(update: &mut Value, name: &str, input: &Value) {
+    let call = match name {
+        "mcp" => input.get("action").and_then(Value::as_str) == Some("call"),
+        "mcp_call" => true,
+        _ => false,
+    };
+    if call
+        && input.get("server").is_some_and(Value::is_string)
+        && input.get("tool").is_some_and(Value::is_string)
+    {
+        update["_meta"] = json!({"is_mcp_tool_call": true});
+    }
 }
 fn tool_title(name: &str) -> String {
     if let Some((server, tool)) = mcp_parts(name) {
