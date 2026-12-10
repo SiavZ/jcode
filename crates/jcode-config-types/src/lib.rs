@@ -1318,10 +1318,14 @@ pub struct ProviderConfig {
     pub copilot_premium: Option<String>,
     /// Enterprise host for Copilot OAuth, GitHub REST, and inference endpoints.
     pub copilot_enterprise_url: Option<String>,
+    /// Opt-in for ChatGPT `[web]` models. While false (the default) jcode never
+    /// starts the private browser, not even for background catalog refreshes,
+    /// and hides `[web]` models. Toggle with `/accounts openai web on|off`.
+    pub chatgpt_web_enabled: bool,
     /// Browser executable jcode runs ChatGPT `[web]` models in. Defaults to the
-    /// installed Google Chrome or Chromium. Set it to the browser your ChatGPT
-    /// account is signed into (for example Brave) so the session and its cookies
-    /// match. `JCODE_CHATGPT_WEB_CHROME` overrides this.
+    /// installed Google Chrome or Chromium. Use a browser you do not browse with:
+    /// on macOS a second instance of your own browser shares its app and windows.
+    /// `JCODE_CHATGPT_WEB_CHROME` overrides this.
     pub chatgpt_web_browser: Option<String>,
     /// Pin the `gemini` provider to Code Assist OAuth even when a Gemini
     /// Developer API key (`gemini.env` / `GEMINI_API_KEY`) is present. Without
@@ -1383,6 +1387,7 @@ impl Default for ProviderConfig {
             auto_reset_only_when_no_routes: true,
             copilot_premium: None,
             copilot_enterprise_url: None,
+            chatgpt_web_enabled: false,
             chatgpt_web_browser: None,
             gemini_force_oauth: false,
             gemini_project: None,

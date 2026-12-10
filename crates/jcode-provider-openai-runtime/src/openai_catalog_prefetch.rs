@@ -13,7 +13,11 @@ impl OpenAIProvider {
         }
         self.sync_credentials().await?;
         // Optional discovery must not wait for an unrelated active browser turn.
-        spawn_optional_browser_catalog_refresh(jcode_base::provider::chatgpt_web::refresh_models());
+        if jcode_base::provider::chatgpt_web_instance::enabled() {
+            spawn_optional_browser_catalog_refresh(
+                jcode_base::provider::chatgpt_web::refresh_models(),
+            );
+        }
         // The loaded credential's *shape* is authoritative for which catalog
         // endpoint to hit, not the requested credential mode. In Auto mode a
         // user with only an OPENAI_API_KEY loads an API-key-shaped credential

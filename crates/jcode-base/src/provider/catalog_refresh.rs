@@ -59,6 +59,9 @@ impl MultiProvider {
                     }
                     provider => {
                         prefetch_openai_or_web_catalog(provider, async {
+                            if !super::chatgpt_web_instance::enabled() {
+                                return Ok(());
+                            }
                             chatgpt_web::refresh_models().await.map(|_| ())
                         })
                         .await
