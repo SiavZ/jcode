@@ -277,6 +277,15 @@ struct McpCallInput {
     arguments: Value,
 }
 
+/// Models often guess `t3` for T3 Code's `t3-code` server. Never shadows a real `t3`.
+fn server_alias(
+    server: &str,
+    configured: &HashMap<String, McpServerConfig>,
+) -> Option<&'static str> {
+    (server == "t3" && !configured.contains_key("t3") && configured.contains_key("t3-code"))
+        .then_some("t3-code")
+}
+
 /// Fixed MCP execution surface used when individual server definitions are deferred.
 pub struct McpCallTool {
     manager: Arc<RwLock<McpManager>>,
@@ -330,6 +339,11 @@ impl Tool for McpCallTool {
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolOutput> {
         let input_flags = input.clone();
         let mut params: McpCallInput = serde_json::from_value(input)?;
+        if let Some(server) =
+            server_alias(&params.server, &self.manager.read().await.config().servers)
+        {
+            params.server = server.into();
+        }
         let dispatched_name = dispatch_name(&params.server, &params.tool);
         // Check the current alias too: a per-alias deny must not be bypassed
         // by spelling the original server/tool pair through mcp_call.
