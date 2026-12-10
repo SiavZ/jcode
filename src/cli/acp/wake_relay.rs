@@ -67,7 +67,7 @@ impl AcpRuntime {
                 wake.end = Some(*id);
             }
             if let ServerEvent::ToolApproval { request_id, .. } = &event {
-                if session.peer_turn.load(Ordering::SeqCst) {
+                if session.in_peer_turn() {
                     // Another client's turn: `answer_tool_approval` defers it.
                     return Some(event);
                 }

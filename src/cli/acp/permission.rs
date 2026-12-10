@@ -19,7 +19,7 @@ impl AcpRuntime {
     /// Answer the daemon's `tool_approval` by asking the client, unless the
     /// user already allowed this tool for the session. Runs beside the event
     /// reader, so parallel tool calls can wait for answers together.
-    /// Another attached client's turn (a TUI) always defers to the session's
+    /// Another attached client's turn (a TUI; see `in_peer_turn`) always defers to the session's
     /// policy. So does a turn of a client that is not T3 and has no prompt
     /// driving it, or a failed request in our own prompt.
     /// T3 is asked for every other daemon-started turn, on the root session,
@@ -47,7 +47,7 @@ impl AcpRuntime {
             // `None`: defer to the session's own policy.
             let allow = if always {
                 Some(true)
-            } else if session.peer_turn.load(Ordering::SeqCst) {
+            } else if session.in_peer_turn() {
                 // Even when a wake prompt adopted it: it is the other client's to approve.
                 crate::logging::info(&format!(
                     "ACP: {tool_name} approval in another client's turn; deferring"

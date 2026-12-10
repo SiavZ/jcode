@@ -541,8 +541,14 @@ pub enum ServerEvent {
     /// Another client attached to this session started a turn with this
     /// message. Sent to every other live attachment so each window shows the
     /// prompt (or the auto-poke notice) instead of only the sender seeing it.
+    /// Empty `content` only tags the turn: its prompt was blank or shown another way.
     #[serde(rename = "peer_user_message")]
-    PeerUserMessage { content: String },
+    PeerUserMessage {
+        content: String,
+        /// The turn this message started. Older daemons omit it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn: Option<TurnIdentity>,
+    },
 
     /// Error occurred
     #[serde(rename = "error")]

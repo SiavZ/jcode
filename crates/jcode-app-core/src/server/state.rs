@@ -595,6 +595,36 @@ pub(super) async fn fanout_peer_client_event(
     send_event_to_targets(targets.as_slice(), event)
 }
 
+/// Tell the session's other attachments that `exclude_connection_id` started
+/// `turn` with `content`. Always tags the turn, so an ACP client can leave its
+/// approvals to the client that started it, even when there is nothing to show.
+pub(super) async fn announce_peer_turn(
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    session_id: &str,
+    exclude_connection_id: &str,
+    mut content: String,
+    jarvis_voice: bool,
+    turn: crate::protocol::TurnIdentity,
+) {
+    if content.trim().is_empty() {
+        content.clear();
+    } else if jarvis_voice {
+        let shown = ServerEvent::SoftInterruptInjected {
+            content: std::mem::take(&mut content),
+            display_role: Some("jarvis_user".into()),
+            point: "turn_start".into(),
+            tools_skipped: None,
+            client_ids: Vec::new(),
+        };
+        fanout_peer_client_event(swarm_members, session_id, exclude_connection_id, shown).await;
+    }
+    let tag = ServerEvent::PeerUserMessage {
+        content,
+        turn: Some(turn),
+    };
+    fanout_peer_client_event(swarm_members, session_id, exclude_connection_id, tag).await;
+}
+
 #[path = "turn_stop_log.rs"]
 mod turn_stop_log;
 

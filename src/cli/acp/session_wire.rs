@@ -48,7 +48,7 @@ impl DaemonSession {
             mcp_servers: Default::default(),
             reload_recovery: None,
             wake: Default::default(),
-            peer_turn: AtomicBool::new(false),
+            turns: Default::default(),
             sent_config_options: Default::default(),
         }
     }
@@ -113,6 +113,15 @@ impl DaemonSession {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .is_some()
+    }
+
+    /// Whether the running turn is one another attached client started, so
+    /// its approvals are not T3's. Only a tagged `PeerUserMessage` naming the
+    /// running turn proves that, whatever order the two arrive in. An older
+    /// daemon sends no tag, and then T3 is asked.
+    pub(super) fn in_peer_turn(&self) -> bool {
+        let turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+        turns.peer.is_some() && turns.peer == turns.current
     }
 
     /// Between prompts: the turn an early-stopped prompt left running ended.
@@ -252,21 +261,20 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
-        // A turn's own end comes wrapped; a bare Done/Error answers one of our
-        // requests (such as a deferred approval) while the turn runs on.
-        let wrapped = matches!(event, ServerEvent::TurnEvent { .. });
-        let event = super::super::commands::unwrap_turn_event(event);
-        match &event {
-            // The daemon tells the other attached clients when one starts a turn by message.
-            ServerEvent::PeerUserMessage { .. } => self.peer_turn.store(true, Ordering::SeqCst),
-            // When another client's cancel aborts its turn, only that client gets the Done.
-            ServerEvent::TurnStopped { .. } => self.peer_turn.store(false, Ordering::SeqCst),
-            ServerEvent::Done { .. } | ServerEvent::Error { .. } if wrapped => {
-                self.peer_turn.store(false, Ordering::SeqCst)
+        {
+            let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+            match &event {
+                ServerEvent::TurnStarted { identity } | ServerEvent::TurnEvent { identity, .. } => {
+                    turns.current = Some(identity.clone())
+                }
+                // The daemon tells the other attached clients when one starts a turn.
+                ServerEvent::PeerUserMessage {
+                    turn: Some(turn), ..
+                } => turns.peer = Some(turn.clone()),
+                _ => {}
             }
-            _ => {}
         }
-        Ok(event)
+        Ok(super::super::commands::unwrap_turn_event(event))
     }
 }
 

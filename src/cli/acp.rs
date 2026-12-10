@@ -189,11 +189,19 @@ struct DaemonSession {
     reload_recovery: Option<String>,
     /// A turn the daemon started between prompts, held for T3; see `wake_relay`.
     wake: std::sync::Mutex<Option<wake_relay::PendingWake>>,
-    /// Another client attached to this session drives the running turn: its
-    /// approvals are not T3's to answer. Set by `PeerUserMessage`, cleared at a turn end.
-    peer_turn: AtomicBool,
+    /// Which daemon turn is running, and which one another attached client
+    /// (a TUI) started; see `DaemonSession::in_peer_turn`.
+    turns: std::sync::Mutex<WireTurns>,
     /// The `configOptions` the client last received, so an unchanged catalog is not resent.
     sent_config_options: std::sync::Mutex<Option<Vec<Value>>>,
+}
+/// Turn identities seen on the daemon wire.
+#[derive(Default)]
+struct WireTurns {
+    /// From `TurnStarted` and each wrapped turn event.
+    current: Option<crate::protocol::TurnIdentity>,
+    /// From the last tagged `PeerUserMessage`.
+    peer: Option<crate::protocol::TurnIdentity>,
 }
 #[derive(Clone, Debug, Default)]
 struct SessionUiState {
