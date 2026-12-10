@@ -252,11 +252,16 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
+        // A turn's own end comes wrapped; a bare Done/Error answers one of our
+        // requests (such as a deferred approval) while the turn runs on.
+        let wrapped = matches!(event, ServerEvent::TurnEvent { .. });
         let event = super::super::commands::unwrap_turn_event(event);
         match &event {
             // The daemon tells the other attached clients when one starts a turn by message.
             ServerEvent::PeerUserMessage { .. } => self.peer_turn.store(true, Ordering::SeqCst),
-            ServerEvent::Done { .. } | ServerEvent::Error { .. } => {
+            // When another client's cancel aborts its turn, only that client gets the Done.
+            ServerEvent::TurnStopped { .. } => self.peer_turn.store(false, Ordering::SeqCst),
+            ServerEvent::Done { .. } | ServerEvent::Error { .. } if wrapped => {
                 self.peer_turn.store(false, Ordering::SeqCst)
             }
             _ => {}

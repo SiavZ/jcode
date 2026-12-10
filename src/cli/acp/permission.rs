@@ -1,8 +1,8 @@
 //! Purpose: Ask the ACP client to approve gated tool calls with `session/request_permission`.
 //! Invariants: Every daemon approval request gets one answer; cancellation and unknown outcomes reject.
-//! A turn this client is not driving, or a failed client request, defers to the session's own policy,
-//! except a turn the daemon starts between prompts for a T3 client, which T3 takes (`wake_relay`).
-//! Once T3 was asked and could not answer, the call never runs unasked.
+//! Another attached client's turn, a failed request mid-prompt, or a turn a non-T3 client
+//! is not driving defers to the session's own policy. T3 takes any other daemon-started
+//! turn (`wake_relay`): its calls are asked or rejected, never run unasked.
 //! Requests go through `client_requests`, which also carries ask_user forms.
 use super::*;
 
@@ -19,14 +19,15 @@ impl AcpRuntime {
     /// Answer the daemon's `tool_approval` by asking the client, unless the
     /// user already allowed this tool for the session. Runs beside the event
     /// reader, so parallel tool calls can wait for answers together.
-    /// Defers when no prompt of ours is running (nobody is there to ask) or
-    /// the client's handler fails, so the session's own policy decides.
-    /// Between prompts a client with post-settle continuation is still asked
-    /// in a turn the daemon started, on the root session: T3 with
+    /// Another attached client's turn (a TUI) always defers to the session's
+    /// policy. So does a turn of a client that is not T3 and has no prompt
+    /// driving it, or a failed request in our own prompt.
+    /// T3 is asked for every other daemon-started turn, on the root session,
+    /// between prompts or with a prompt queued behind it: T3 with
     /// `wakeOnDetachedRequest` for jcode opens a run for the request and asks.
-    /// An older T3 fails it, whatever its mode, unless a continuation run is
-    /// open, so the approval is held with a wake and asked in the wake prompt,
-    /// or rejected when no wake can be posted.
+    /// An older T3 fails it, whatever its mode, unless a run is open, so the
+    /// approval is held with a wake and asked in the wake prompt, or rejected
+    /// when no wake can carry it.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -46,14 +47,19 @@ impl AcpRuntime {
             // `None`: defer to the session's own policy.
             let allow = if always {
                 Some(true)
+            } else if session.peer_turn.load(Ordering::SeqCst) {
+                // Even when a wake prompt adopted it: it is the other client's to approve.
+                crate::logging::info(&format!(
+                    "ACP: {tool_name} approval in another client's turn; deferring"
+                ));
+                None
             } else if session.drives_running_turn() {
                 ask().await.map_err(|error| crate::logging::warn(&format!(
                     "ACP permission request failed, deferring to the session's policy: {error:#}"
                 ))).ok()
-            } else if !session.prompt_running.load(Ordering::SeqCst)
-                && !session.peer_turn.load(Ordering::SeqCst)
-                && runtime.ext_enabled(jcode_ext::BACKGROUND_TASKS)
-            {
+            } else if runtime.routes_idle_approvals() {
+                // A daemon-started turn in a T3 thread, between prompts or with
+                // a prompt queued behind it: asked, never run unasked.
                 match ask().await {
                     Ok(allow) => Some(allow),
                     Err(error) => {
@@ -66,11 +72,13 @@ impl AcpRuntime {
                             tool_name: tool_name.clone(),
                             input: input.clone(),
                         };
-                        if runtime.hold_approval_for_wake(&session, held).await {
+                        if !session.prompt_running.load(Ordering::SeqCst)
+                            && runtime.hold_approval_for_wake(&session, held).await
+                        {
                             return;
                         }
                         crate::logging::warn(&format!(
-                            "ACP: no wake could carry the {tool_name} approval to T3; rejecting it"
+                            "ACP: T3 could not be asked about {tool_name}; rejecting it"
                         ));
                         Some(false)
                     }

@@ -344,9 +344,130 @@ async fn another_clients_turn_is_never_sent_to_t3_for_approval() {
     .await;
     assert!(asked.is_err(), "T3 was asked: {asked:?}");
     // Its end hands approvals back to turns the daemon starts.
-    emit(&mut write, ServerEvent::Done { id: 9 }).await;
+    emit(&mut write, turn_end(ServerEvent::Done { id: 9 })).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!session.peer_turn.load(Ordering::SeqCst));
+}
+
+/// An event of the running turn, as the daemon fans it out to every client.
+fn turn_end(event: ServerEvent) -> ServerEvent {
+    ServerEvent::TurnEvent {
+        identity: crate::protocol::TurnIdentity {
+            runtime_generation: "runtime-test".into(),
+            turn_id: 3,
+        },
+        usage_recovery: None,
+        event: Box::new(event),
+    }
+}
+
+fn peer_message() -> ServerEvent {
+    ServerEvent::PeerUserMessage {
+        content: "push it".into(),
+    }
+}
+
+async fn t3_not_asked(output: &mut BufReader<DuplexStream>) {
+    let asked = tokio::time::timeout(
+        Duration::from_millis(300),
+        acp_output(output, |v| v["method"] == "session/request_permission"),
+    )
+    .await;
+    assert!(asked.is_err(), "T3 was asked: {asked:?}");
+}
+
+#[tokio::test]
+async fn the_reply_to_a_deferred_approval_does_not_end_another_clients_turn() {
+    let (_runtime, _session, mut daemon, mut write, mut output, _thread) = opted_in(true).await;
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, peer_message()).await;
+    emit(&mut write, write_approval(1)).await;
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, true));
+    // The daemon acknowledges our answer with a bare Done; the TUI's turn runs on.
+    emit(&mut write, ServerEvent::Done { id: 2 }).await;
+    emit(&mut write, write_approval(2)).await;
+    assert_eq!(approval_answer(&mut daemon, 2).await, (false, true));
+    t3_not_asked(&mut output).await;
+}
+
+#[tokio::test]
+async fn another_clients_cancelled_turn_hands_later_turns_back_to_t3() {
+    let (runtime, _session, mut daemon, mut write, mut output, _thread) = opted_in(true).await;
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, peer_message()).await;
+    // The TUI's cancel aborts its turn: only the TUI gets the Done.
+    emit(
+        &mut write,
+        ServerEvent::TurnStopped {
+            reason: crate::protocol::TurnStopReason::Interrupted,
+            message: "The turn was interrupted by a cancellation request.".into(),
+            provider_stop_reason: None,
+        },
+    )
+    .await;
+    // A background task wakes the session later: T3 asks, nothing runs unasked.
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, write_approval(1)).await;
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert!(runtime.route_client_response(&allow_once(&request)));
+    assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
+}
+
+#[tokio::test]
+async fn a_daemon_turn_a_t3_prompt_queues_behind_is_asked_or_rejected() {
+    let (runtime, session, mut daemon, _write, mut output, _thread) = opted_in(true).await;
+    // The user's message waits on "busy" behind a background turn.
+    session.prompt_running.store(true, Ordering::SeqCst);
+    session.begin_own_turn(7);
+    session.prompt_queued.store(true, Ordering::SeqCst);
+    let approve = |n: u32| {
+        runtime.answer_tool_approval(
+            Arc::clone(&session),
+            format!("r{n}"),
+            format!("call-{n}"),
+            "bash".into(),
+            json!({"command": "git push"}),
+        )
+    };
+    approve(1);
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert!(runtime.route_client_response(&allow_once(&request)));
+    assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
+    // T3 could not show it: rejected, never left to the session's policy.
+    approve(2);
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert!(runtime.route_client_response(&t3_no_run(&request)));
+    assert_eq!(approval_answer(&mut daemon, 2).await, (false, false));
+}
+
+#[tokio::test]
+async fn a_relayed_turn_whose_wake_failed_rejects_what_t3_cannot_show() {
+    // A T3 without `_jcode/background_tasks`, whose wake post fails.
+    let (runtime, _session, mut daemon, mut write, mut output, mut thread) = hosted(false).await;
+    emit(&mut write, turn_started()).await;
+    posted(&mut thread).await;
+    emit(&mut write, write_approval(1)).await;
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    assert!(runtime.route_client_response(&t3_no_run(&request)));
+    // The approval's own wake fails too: rejected, never left to the session's policy.
+    posted(&mut thread).await;
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, false));
+}
+
+#[tokio::test]
+async fn a_wake_prompt_that_adopts_another_clients_turn_does_not_ask_t3() {
+    let (runtime, session, mut daemon, mut write, mut output, mut thread) = hosted(true).await;
+    // TurnStarted comes before the TUI's PeerUserMessage, so a wake is posted.
+    emit(&mut write, turn_started()).await;
+    let message = posted(&mut thread).await;
+    emit(&mut write, peer_message()).await;
+    let task = prompt(&runtime, &session, &t3_prompt(&message));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    emit(&mut write, write_approval(1)).await;
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, true));
+    t3_not_asked(&mut output).await;
+    emit(&mut write, turn_end(ServerEvent::Done { id: 0 })).await;
+    task.await.unwrap().unwrap();
 }
 
 #[tokio::test]
