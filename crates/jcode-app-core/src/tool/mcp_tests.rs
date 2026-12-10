@@ -658,15 +658,10 @@ async fn test_reload_empty_config() {
 
 #[test]
 fn mcp_call_maps_a_guessed_t3_server_to_t3_code() {
-    let config: McpServerConfig =
-        serde_json::from_value(json!({"command": "t3", "args": []})).unwrap();
-    let only_t3_code = HashMap::from([("t3-code".to_string(), config.clone())]);
-    assert_eq!(server_alias("t3", &only_t3_code), Some("t3-code"));
-    assert_eq!(server_alias("t3-code", &only_t3_code), None);
-    let both = HashMap::from([
-        ("t3".to_string(), config.clone()),
-        ("t3-code".to_string(), config),
-    ]);
-    assert_eq!(server_alias("t3", &both), None);
-    assert_eq!(server_alias("t3", &HashMap::new()), None);
+    let only_t3_code = |name: &str| name == "t3-code";
+    assert_eq!(server_alias("t3", only_t3_code), Some("t3-code"));
+    assert_eq!(server_alias("t3-code", only_t3_code), None);
+    let both = |name: &str| matches!(name, "t3" | "t3-code");
+    assert_eq!(server_alias("t3", both), None);
+    assert_eq!(server_alias("t3", |_| false), None);
 }

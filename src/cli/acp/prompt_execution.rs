@@ -125,7 +125,8 @@ impl AcpRuntime {
             queue.retry_at = Some(tokio::time::Instant::now());
             lost = Some(error);
         }
-        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
+        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_mcp_servers(&session.mcp_servers);
         let mut outcome = TurnOutcome::default();
         let mut usage = TurnUsage::default();
         // In plan mode the reply after the last tool call is the plan.
