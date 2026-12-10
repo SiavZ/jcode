@@ -916,6 +916,10 @@ impl Provider for ClaudeCodeProvider {
             .or_else(|| Some(self.active_instance().id))
     }
 
+    fn serving_oauth_account_label(&self) -> Option<String> {
+        self.active_instance().jcode_account
+    }
+
     fn supports_compaction(&self) -> bool {
         // Claude Code compacts its own transcript.
         false

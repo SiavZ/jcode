@@ -323,7 +323,7 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         // Any existing file stands in for the `claude` binary; nothing spawns.
         crate::env::set_var("JCODE_CLAUDE_CODE_BIN", std::env::current_exe().unwrap());
         crate::auth::claude_code::TEST_CLI_DEFAULT.store(true, std::sync::atomic::Ordering::SeqCst);
-        for label in ["claude-otter", "claude-fox"] {
+        for label in ["claude-otter", "claude-fox", "claude-panda"] {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
                 record_id: None,
                 label: label.into(),
@@ -359,6 +359,21 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         provider.set_active_provider(ActiveProvider::Claude);
         provider.set_model("claude:claude-opus-4-8").unwrap();
         assert_eq!(provider.active_provider(), ActiveProvider::ClaudeCode);
+
+        // Selecting another account from the saved-account picker works from the CLI.
+        for (label, active) in [
+            ("claude-panda", ActiveProvider::ClaudeCode),
+            ("claude-fox", ActiveProvider::Claude),
+        ] {
+            let pin = crate::auth::claude::pin_for_label(label).unwrap();
+            provider
+                .set_account_pin(AccountProviderKind::Claude, Some(pin))
+                .unwrap();
+            assert_eq!(provider.active_provider(), active);
+            if active == ActiveProvider::ClaudeCode {
+                assert_eq!(pinned(&provider).as_deref(), Some(label));
+            }
+        }
 
         // Accounts toggled native, and API-key routes, stay native.
         provider

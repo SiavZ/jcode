@@ -217,7 +217,7 @@ fn remote_anthropic_widget_missing_usage_never_falls_back_to_local_getter() {
 }
 
 #[test]
-fn native_sidebar_switches_account_identity_and_usage_with_daemon_binding() {
+fn sidebar_switches_account_identity_and_usage_with_daemon_binding() {
     use crate::protocol::{ServerEvent, SessionAccountInfo};
     use crate::tui::TuiState;
     let mut app = super::super::tests::create_test_app();
@@ -231,16 +231,16 @@ fn native_sidebar_switches_account_identity_and_usage_with_daemon_binding() {
         pinned: true,
         is_default: true,
     }];
-    let account = |label: &str, ratio| crate::protocol::AccountUsageSnapshot {
+    let account = |label: &str, ratio, error: Option<&str>| crate::protocol::AccountUsageSnapshot {
         label: label.into(),
         email: None,
         exhausted: false,
         primary_label: Some("5h".into()),
         five_hour_ratio: Some(ratio),
-        secondary_label: None,
-        seven_day_ratio: None,
+        secondary_label: Some("7d".into()),
+        seven_day_ratio: Some(ratio / 2.0),
         resets_at: None,
-        error: None,
+        error: error.map(str::to_string),
         additional_windows: Vec::new(),
         banked_resets: None,
         banked_expires_at: None,
@@ -248,7 +248,11 @@ fn native_sidebar_switches_account_identity_and_usage_with_daemon_binding() {
     };
     app.apply_remote_account_usage(ServerEvent::AccountUsage {
         id: 1,
-        anthropic: vec![account("personal", 0.1), account("work", 0.8)],
+        anthropic: vec![
+            account("personal", 0.1, None),
+            account("work", 0.8, None),
+            account("throttled", 0.6, Some("HTTP 429")),
+        ],
         openai: Vec::new(),
         recoveries: Vec::new(),
         cli_accounts: Vec::new(),
@@ -265,6 +269,26 @@ fn native_sidebar_switches_account_identity_and_usage_with_daemon_binding() {
             assert!(text.contains("20% left"), "{text}");
             assert!(!text.contains("90% left"), "{text}");
         }
+    }
+
+    app.remote_provider_name = Some("Claude Code".into());
+    app.remote_resolved_credential = None;
+    for (label, stale, five_hour, weekly) in [
+        ("work", false, "20% left", "60% left"),
+        ("throttled", true, "40% left", "70% left"),
+    ] {
+        app.remote_provider_oauth_account_label = Some(label.into());
+        let data = app.info_widget_data();
+        let info = data.usage_info.as_ref().unwrap();
+        assert_eq!(info.available, !stale);
+        assert_eq!(info.stale, stale);
+        let text = crate::tui::info_widget::dock_text_lines(&data, 38).join("\n");
+        assert!(text.contains("claude code"), "{text}");
+        assert!(text.contains(&format!("Account {label}")), "{text}");
+        assert_eq!(text.contains("(stale)"), stale, "{text}");
+        assert!(text.contains(five_hour), "{text}");
+        assert!(text.contains(weekly), "{text}");
+        assert!(!text.contains("90% left"), "{text}");
     }
 }
 

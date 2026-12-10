@@ -49,6 +49,7 @@ impl App {
             output_tps,
             limit_reached: false,
             available: true,
+            stale: false,
             account_hint: None,
         };
 
@@ -71,12 +72,33 @@ impl App {
                     local = jcode_provider_core::cli_usage::cli_account_usage();
                     &local
                 };
-                Some(cli_widget_usage(
-                    label.as_deref(),
-                    reports,
-                    chrono::Utc::now(),
-                    output_tps,
-                ))
+                let usage =
+                    cli_widget_usage(label.as_deref(), reports, chrono::Utc::now(), output_tps);
+                if usage.available || usage.limit_reached {
+                    return Some(usage);
+                }
+                let linked_account = if route.is_remote {
+                    self.remote_provider_oauth_account_label.clone()
+                } else {
+                    self.provider.serving_oauth_account_label()
+                };
+                if let Some(label) = linked_account {
+                    let snapshot = if route.is_remote {
+                        crate::usage::cached_account_usage_status_snapshot(
+                            crate::usage::MultiAccountProviderKind::Anthropic,
+                            &label,
+                        )
+                    } else {
+                        crate::usage::get_anthropic_usage_for_label_sync(&label)
+                    };
+                    return Some(remote_oauth_widget_usage(
+                        crate::tui::info_widget::UsageProvider::Anthropic,
+                        snapshot.as_ref(),
+                        false,
+                        output_tps,
+                    ));
+                }
+                Some(usage)
             }
             WidgetProviderKind::Copilot => Some(crate::tui::info_widget::UsageInfo {
                 provider: crate::tui::info_widget::UsageProvider::Copilot,
@@ -96,6 +118,7 @@ impl App {
                 output_tps,
                 limit_reached: false,
                 available: display_input_tokens > 0 || display_output_tokens > 0,
+                stale: false,
                 account_hint: None,
             }),
             WidgetProviderKind::Anthropic => {
@@ -158,6 +181,7 @@ impl App {
                     output_tps,
                     limit_reached: false,
                     available: usage.last_error.is_none() && usage.fetched_at.is_some(),
+                    stale: false,
                     account_hint: None,
                 })
             }
@@ -237,6 +261,7 @@ impl App {
                     limit_reached: openai_usage.hard_limit_reached
                         || self.usage_reset.openai_quota_rejected,
                     available: openai_usage.has_limits() && openai_usage.last_error.is_none(),
+                    stale: false,
                     account_hint: None,
                 })
             }

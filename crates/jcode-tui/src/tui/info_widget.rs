@@ -422,6 +422,8 @@ pub struct UsageInfo {
     pub output_tps: Option<f32>,
     /// Whether data was successfully fetched / available to show
     pub available: bool,
+    /// The provider's last known windows remain useful during a failed refresh.
+    pub stale: bool,
     /// A request was rejected for a usage limit, even without a fresh snapshot.
     pub limit_reached: bool,
     /// Masked email of the OAuth account these limits belong to
@@ -1157,7 +1159,7 @@ pub fn calculate_placements(
         None => return Vec::new(),
     };
 
-    let outcome = calculate_placements_with_cloud_reflow(
+    let outcome = calculate_placements_with_reflow(
         messages_area,
         margins,
         data,
@@ -1172,11 +1174,9 @@ pub fn calculate_placements(
     outcome.visible
 }
 
-/// Repack cloud details only when asynchronously loaded Overview rows cannot
-/// grow inside their original anchor. Keep the resident layout unless a fresh
-/// priority pass fits the full Overview without losing primary visible widgets.
-/// The supplemental directory inventory may yield when the viewport is short.
-pub(super) fn calculate_placements_with_cloud_reflow(
+/// Repack when account or cloud details outgrow their resident slots and a
+/// fresh layout can show the full panel.
+pub(super) fn calculate_placements_with_reflow(
     area: Rect,
     margins: &Margins,
     data: &InfoWidgetData,
@@ -1185,7 +1185,37 @@ pub(super) fn calculate_placements_with_cloud_reflow(
 ) -> super::info_widget_layout::PlacementOutcome {
     use super::info_widget_layout::calculate_placements_anchored;
     let resident = calculate_placements_anchored(area, margins, data, enabled, anchors);
-    if data.cloud_info.is_none() || anchors.is_empty() {
+    if anchors.is_empty() {
+        return resident;
+    }
+    if data.window_account.is_some() && !margins.content_churning {
+        let shows_account = |outcome: &super::info_widget_layout::PlacementOutcome| {
+            let fits = |kind| {
+                outcome.visible.iter().any(|p| {
+                    p.kind == kind
+                        && p.rect.height
+                            >= calculate_widget_height(kind, data, p.rect.width, u16::MAX)
+                })
+            };
+            fits(WidgetKind::Overview)
+                || (fits(WidgetKind::ModelInfo)
+                    && (!data.has_data_for(WidgetKind::UsageLimits)
+                        || fits(WidgetKind::UsageLimits)))
+        };
+        // Startup can leave short Runtime and Limits cards boxed in by Commits.
+        // Repack once the complete account panel fits the settled transcript.
+        if !shows_account(&resident) {
+            let fresh = calculate_placements_anchored(area, margins, data, enabled, &[]);
+            let preserves_interactive = resident.visible.iter().all(|p| {
+                !matches!(p.kind, WidgetKind::Diagrams | WidgetKind::WorkspaceMap)
+                    || fresh.visible.iter().any(|new| new.kind == p.kind)
+            });
+            if shows_account(&fresh) && preserves_interactive {
+                return fresh;
+            }
+        }
+    }
+    if data.cloud_info.is_none() {
         return resident;
     }
     let Some(overview) = resident

@@ -135,7 +135,7 @@ fn compact_usage_height(data: &InfoWidgetData) -> u16 {
     if info.limit_reached {
         return 1;
     }
-    if !info.available {
+    if !info.available && !info.stale {
         return u16::from(matches!(
             info.provider,
             super::info_widget::UsageProvider::Anthropic

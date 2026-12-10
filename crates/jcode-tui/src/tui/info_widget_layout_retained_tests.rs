@@ -128,3 +128,34 @@ fn reliable_three_row_card_is_kept_when_overview_cannot_fit() {
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::ModelInfo]);
     assert_eq!(out.visible[0].rect.width, 30);
 }
+
+#[test]
+fn runtime_rehomes_to_fit_provider_and_selected_account() {
+    let data = InfoWidgetData {
+        model: Some("claude-sonnet-4-6".into()),
+        provider_name: Some("Claude Code".into()),
+        window_account: Some(crate::tui::info_widget::WindowAccount {
+            label: "panel-work".into(),
+            pinned: true,
+            is_default: false,
+        }),
+        ..Default::default()
+    };
+    let area = Rect::new(0, 0, 140, 16);
+    let widths = vec![40, 40, 40, 0, 0, 0, 0, 0, 40, 40, 40, 40, 40, 0, 0, 0];
+    let margins = Margins {
+        right_widths: widths.clone(),
+        right_reliable: widths,
+        ..Default::default()
+    };
+    let anchor = right_anchor(WidgetKind::ModelInfo, 0, 3);
+    for previous in [vec![], vec![anchor]] {
+        let out = super::super::info_widget::calculate_placements_with_reflow(
+            area, &margins, &data, true, &previous,
+        );
+        assert_placements_sane("full runtime identity", area, &out.visible);
+        assert_eq!(right_kinds(&out.visible), vec![WidgetKind::ModelInfo]);
+        assert_eq!(out.visible[0].rect.y, 8);
+        assert_eq!(out.visible[0].rect.height, 5);
+    }
+}

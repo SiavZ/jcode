@@ -1888,6 +1888,9 @@ impl Provider for MultiProvider {
             ActiveProvider::Claude => self
                 .anthropic_provider()
                 .and_then(|runtime| runtime.serving_oauth_account_label()),
+            ActiveProvider::ClaudeCode => self
+                .claude_code_provider()
+                .and_then(|runtime| runtime.serving_oauth_account_label()),
             _ => None,
         }
     }

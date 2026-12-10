@@ -1264,8 +1264,31 @@ async fn handle_set_session_account(
     let apply = move |agent_guard: &mut Agent,
                       client_event_tx: &mpsc::UnboundedSender<ServerEvent>|
           -> bool {
+        let before = (
+            agent_guard.provider_name(),
+            agent_guard.provider_handle().serving_oauth_account_label(),
+        );
         match agent_guard.set_account_pin(kind, pin) {
             Ok(()) => {
+                let after = (
+                    agent_guard.provider_name(),
+                    agent_guard.provider_handle().serving_oauth_account_label(),
+                );
+                if before != after {
+                    let cli = crate::provider::AccountProviderKind::ClaudeCode;
+                    if send_account_event && kind != cli && after.0 == "Claude Code" {
+                        let provider = agent_guard.provider_handle();
+                        let _ = client_event_tx.send(
+                            crate::session_accounts::account_changed_event_with_pins(
+                                provider.as_ref(),
+                                agent_guard.account_pins(),
+                                cli,
+                                None,
+                            ),
+                        );
+                    }
+                    let _ = client_event_tx.send(model_changed_snapshot(0, agent_guard));
+                }
                 if send_account_event {
                     let provider = agent_guard.provider_handle();
                     let _ = client_event_tx.send(

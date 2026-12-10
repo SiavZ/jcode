@@ -291,18 +291,37 @@ impl App {
             // API keys have no stored account.
             _ => return None,
         };
-        let reported = self.window_accounts.iter().find(|i| i.provider == family);
-        let runtime_label = if self.is_remote {
-            matches!(
-                auth_method,
-                AuthMethod::AnthropicOAuth | AuthMethod::OpenAIOAuth
-            )
-            .then(|| self.remote_provider_oauth_account_label.clone())
-            .flatten()
+        let linked_claude = if family == CLAUDE_CODE_FAMILY {
+            if self.is_remote {
+                self.remote_provider_oauth_account_label.clone()
+            } else {
+                self.provider.serving_oauth_account_label()
+            }
         } else {
-            AccountProviderKind::from_key(family)
-                .and_then(|kind| self.provider.resolved_account_label(kind))
+            None
         };
+        let reported_family = if linked_claude.is_some() {
+            "claude"
+        } else {
+            family
+        };
+        let reported = self
+            .window_accounts
+            .iter()
+            .find(|i| i.provider == reported_family);
+        let runtime_label = linked_claude.or_else(|| {
+            if self.is_remote {
+                matches!(
+                    auth_method,
+                    AuthMethod::AnthropicOAuth | AuthMethod::OpenAIOAuth
+                )
+                .then(|| self.remote_provider_oauth_account_label.clone())
+                .flatten()
+            } else {
+                AccountProviderKind::from_key(family)
+                    .and_then(|kind| self.provider.resolved_account_label(kind))
+            }
+        });
         if let Some(label) = runtime_label {
             let matching = reported.filter(|info| info.label.as_ref() == Some(&label));
             return Some(crate::tui::info_widget::WindowAccount {

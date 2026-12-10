@@ -112,6 +112,7 @@ fn remote_oauth_widget_usage(
             ..Default::default()
         };
     };
+    let has_windows = snapshot.five_hour_ratio.is_some() || snapshot.seven_day_ratio.is_some();
     UsageInfo {
         provider,
         account_hint: snapshot
@@ -133,8 +134,10 @@ fn remote_oauth_widget_usage(
             .and(snapshot.resets_at.clone()),
         output_tps,
         limit_reached: quota_rejected,
-        available: snapshot.error.is_none()
-            && (snapshot.five_hour_ratio.is_some() || snapshot.seven_day_ratio.is_some()),
+        available: snapshot.error.is_none() && has_windows,
+        stale: provider == crate::tui::info_widget::UsageProvider::Anthropic
+            && snapshot.error.is_some()
+            && has_windows,
         ..Default::default()
     }
 }
