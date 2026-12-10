@@ -77,6 +77,7 @@ mod swarm_mutation_state;
 mod swarm_persistence;
 pub(crate) mod swarm_todo_link;
 mod swarm_watchdog;
+mod t3_thread_post;
 mod turn_failover;
 mod usage_limit_resume;
 mod util;
@@ -214,7 +215,9 @@ pub(super) async fn set_live_session_env(
     if !sessions.contains_key(session_id) {
         anyhow::bail!("Session is no longer active");
     }
-    crate::session_env::set_session_env(session_id, env)
+    crate::session_env::set_session_env(session_id, env.clone())?;
+    crate::session_env::record_t3_host_env(session_id, &env);
+    Ok(())
 }
 
 const SERVER_NAME_ENV: &str = "JCODE_SERVER_NAME";
