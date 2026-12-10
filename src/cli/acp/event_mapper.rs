@@ -18,6 +18,8 @@ pub(super) struct EventMapper {
     message_id: Option<String>,
     /// Whether the current message showed assistant text, not only thoughts.
     message_has_text: bool,
+    /// The session's ACP `mcpServers` names, to show an aliased `mcp` call's real server.
+    mcp_servers: Vec<String>,
 }
 impl EventMapper {
     pub(super) fn new(session_id: String, profile: AcpProfile) -> Self {
@@ -28,7 +30,14 @@ impl EventMapper {
             tool_inputs: HashMap::new(),
             message_id: None,
             message_has_text: false,
+            mcp_servers: Vec::new(),
         }
+    }
+    // shortcut: sees only the client's mcpServers, not the user's own MCP config,
+    // so a user-defined `t3` server would still show as `t3-code`.
+    pub(super) fn with_mcp_servers(mut self, servers: &AcpMcpServers) -> Self {
+        self.mcp_servers = servers.keys().cloned().collect();
+        self
     }
     /// A model response ends at a tool call, a new provider call, a retry, an
     /// injected steer or the end of a turn. The next text or thought then gets
@@ -123,7 +132,7 @@ impl EventMapper {
                 self.current_tool_id = Some(id.clone());
                 let mut update = tool_update("tool_call_update", &id, &name);
                 update["status"] = "in_progress".into();
-                let Some(input) = self.tool_inputs.get(&id).and_then(|s| parse_json_object(s))
+                let Some(mut input) = self.tool_inputs.get(&id).and_then(|s| parse_json_object(s))
                 else {
                     return vec![update];
                 };
@@ -141,6 +150,7 @@ impl EventMapper {
                     .eq_ignore_ascii_case("todowrite")
                     .then(|| plan_update(&input))
                     .flatten();
+                self.mark_mcp_call(&mut update, &name, &mut input);
                 update["rawInput"] = input;
                 std::iter::once(update).chain(plan).collect()
             }
@@ -151,7 +161,7 @@ impl EventMapper {
                 error,
             } => {
                 let kind = tool_kind(&name);
-                let input = self
+                let mut input = self
                     .tool_inputs
                     .remove(&id)
                     .and_then(|s| parse_json_object(&s));
@@ -169,8 +179,11 @@ impl EventMapper {
                 };
                 content.push(json!({"type":"content","content":{"type":"text","text":output}}));
                 update["content"] = content.into();
-                if let Some(locations) = input.as_ref().and_then(|i| tool_locations(kind, i)) {
-                    update["locations"] = locations;
+                if let Some(input) = &mut input {
+                    self.mark_mcp_call(&mut update, &name, input);
+                    if let Some(locations) = tool_locations(kind, input) {
+                        update["locations"] = locations;
+                    }
                 }
                 update["rawOutput"] = json!({"output":output,"error":error});
                 vec![update]
@@ -232,6 +245,30 @@ fn tool_update(session_update: &str, id: &str, name: &str) -> Value {
         update["_meta"] = json!({"toolName":name});
     }
     update
+}
+impl EventMapper {
+    /// jcode's `mcp` tool (action `call`) names the target in `rawInput.server`/`tool`;
+    /// T3 shows it as that MCP tool only when `_meta.is_mcp_tool_call` is true. The
+    /// server is renamed as execution renames it, so `t3` shows as T3's `t3-code`.
+    fn mark_mcp_call(&self, update: &mut Value, name: &str, input: &mut Value) {
+        let call = match name {
+            "mcp" => input.get("action").and_then(Value::as_str) == Some("call"),
+            "mcp_call" => true,
+            _ => false,
+        };
+        let Some(server) = input.get("server").and_then(Value::as_str).filter(|_| call) else {
+            return;
+        };
+        if !input.get("tool").is_some_and(Value::is_string) {
+            return;
+        }
+        if let Some(alias) = crate::tool::mcp::server_alias(server, |name| {
+            self.mcp_servers.iter().any(|server| server == name)
+        }) {
+            input["server"] = alias.into();
+        }
+        update["_meta"] = json!({"is_mcp_tool_call": true});
+    }
 }
 fn tool_title(name: &str) -> String {
     if let Some((server, tool)) = mcp_parts(name) {

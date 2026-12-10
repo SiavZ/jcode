@@ -330,6 +330,25 @@ fn prompt_response_reports_usage_accumulated_across_the_turn() {
 }
 
 #[test]
+fn prompt_response_does_not_double_count_openai_cached_input() {
+    // OpenAI reports input 100 including 80 cached; Anthropic reports 20 uncached.
+    for (provider, input) in [("OpenAI", 100), ("openrouter", 100), ("anthropic", 20)] {
+        let mut usage = TurnUsage::default();
+        usage.observe_snapshot(
+            crate::compaction::uncached_input_tokens_from_usage(provider, input, Some(80), None),
+            5,
+            Some(80),
+            None,
+        );
+        assert_eq!(
+            prompt_response("end_turn", &usage)["usage"],
+            json!({"totalTokens": 105, "inputTokens": 20, "outputTokens": 5, "cachedReadTokens": 80}),
+            "{provider}"
+        );
+    }
+}
+
+#[test]
 fn prompt_response_omits_unreported_usage_and_cache_fields() {
     assert_eq!(
         prompt_response("end_turn", &TurnUsage::default()),
@@ -358,7 +377,13 @@ fn initialize_standard_announces_only_opt_in_extensions() {
     let jcode = &result["agentCapabilities"]["_meta"]["jcode"];
     assert_eq!(
         jcode["extensions"],
-        json!(["steer", "subagents", "background_tasks", "usage"])
+        json!([
+            "steer",
+            "subagents",
+            "background_tasks",
+            "usage",
+            "uncached_prompt_usage"
+        ])
     );
     assert_eq!(result["agentCapabilities"]["loadSession"], true);
 }

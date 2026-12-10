@@ -655,3 +655,13 @@ async fn test_reload_empty_config() {
             || result.output.contains("Reloaded MCP config")
     );
 }
+
+#[test]
+fn mcp_call_maps_a_guessed_t3_server_to_t3_code() {
+    let only_t3_code = |name: &str| name == "t3-code";
+    assert_eq!(server_alias("t3", only_t3_code), Some("t3-code"));
+    assert_eq!(server_alias("t3-code", only_t3_code), None);
+    let both = |name: &str| matches!(name, "t3" | "t3-code");
+    assert_eq!(server_alias("t3", both), None);
+    assert_eq!(server_alias("t3", |_| false), None);
+}

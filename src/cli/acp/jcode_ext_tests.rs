@@ -168,7 +168,8 @@ fn announcement_and_opt_in_list_known_extensions_only() {
             "steer",
             "subagents",
             "background_tasks",
-            "usage"
+            "usage",
+            "uncached_prompt_usage"
         ])
     );
     let params =

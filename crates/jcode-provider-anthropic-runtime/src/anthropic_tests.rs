@@ -2892,6 +2892,42 @@ async fn two_anthropic_forks_with_different_pins_send_different_bearers() {
     assert!(window_b.account_pin(AccountProviderKind::Claude).is_some());
 }
 
+/// The daemon reports this runtime's serving login as
+/// `provider_oauth_account_label`; the info panel matches the per-account
+/// usage snapshot against it. An unpinned window must still name the login
+/// it serves, or the selected account's 5-hour/weekly limits never render.
+#[tokio::test]
+async fn unpinned_window_reports_serving_oauth_account_label() {
+    let _guard = jcode_base::storage::lock_test_env();
+    // TMPDIR in some dev environments lives under ~/.jcode/scratch, which the
+    // storage guard treats as the real home. Use a temp dir outside of it.
+    let temp_root = std::path::Path::new("/tmp")
+        .join(format!("jcode-serving-label-test-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_root).unwrap();
+    let _home = EnvVarGuard::set("JCODE_HOME", &temp_root);
+    let _runtime = EnvVarGuard::set("JCODE_RUNTIME_PROVIDER", "claude");
+    jcode_base::auth::claude::set_active_account_override(None);
+    let (otter, _fox) = seed_two_pinnable_claude_accounts();
+
+    // Unpinned window serves the stored default and still reports it.
+    let window = AnthropicProvider::new();
+    assert_eq!(
+        window.serving_oauth_account_label().as_deref(),
+        Some(otter.label.as_str()),
+        "unpinned OAuth session must attribute usage to the login it serves"
+    );
+
+    // An explicit pin wins over the default.
+    window
+        .set_account_pin(AccountProviderKind::Claude, Some(otter.clone()))
+        .unwrap();
+    assert_eq!(
+        window.serving_oauth_account_label().as_deref(),
+        Some(otter.label.as_str())
+    );
+    let _ = std::fs::remove_dir_all(&temp_root);
+}
+
 #[path = "anthropic_tests_additional_tests.rs"]
 mod additional_direct_api_url_supports_standard_and_profile_overrides;
 

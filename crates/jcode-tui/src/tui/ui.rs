@@ -93,6 +93,12 @@ pub(crate) use messages::{
     OAUTH_LOGIN_DETAILS_MARKER, is_collapsed_agent_dm, is_oauth_login_progress_card,
     parse_oauth_sign_in_link, strip_todo_tool_output_headers,
 };
+
+/// cfg(test) accessor for tests outside the messages module.
+#[cfg(test)]
+pub(crate) mod messages_test_hooks {
+    pub(crate) use super::messages::todo_payload_counts;
+}
 #[path = "ui_onboarding.rs"]
 mod onboarding;
 mod output_style;

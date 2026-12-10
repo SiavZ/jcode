@@ -129,28 +129,49 @@ impl BackgroundTaskManager {
         }
 
         if !pending_completions.is_empty() {
-            let pending_path = self.output_dir.join("reload-pending-completions.json");
-            let persist = async {
-                let mut existing = read_pending_completions(&pending_path).await?;
-                existing.extend(pending_completions);
-                crate::storage::write_json(&pending_path, &existing)
-            }
-            .await;
-            if let Err(error) = persist {
-                crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
-            }
+            let _status_guard = self.progress_updates.lock().await;
+            self.append_pending_completions(pending_completions).await;
         }
 
         finalized
     }
 
+    /// Save completions for delivery when their session next resumes. The
+    /// caller holds `progress_updates`, which also serializes the drain.
+    pub(super) async fn append_pending_completions(
+        &self,
+        completions: Vec<BackgroundTaskCompleted>,
+    ) {
+        let pending_path = self.pending_completions_path();
+        let persist = async {
+            let mut existing = read_pending_completions(&pending_path).await?;
+            existing.extend(completions);
+            // Sessions that never resume (or other daemons sharing this dir)
+            // never drain theirs: keep only the newest entries.
+            let excess = existing.len().saturating_sub(PENDING_COMPLETIONS_CAP);
+            existing.drain(..excess);
+            write_pending_completions(pending_path.clone(), existing).await
+        }
+        .await;
+        if let Err(error) = persist {
+            crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
+        }
+    }
+
+    fn pending_completions_path(&self) -> PathBuf {
+        self.output_dir.join("reload-pending-completions.json")
+    }
+
     /// Drain any reload-interrupted background task completions persisted for
-    /// `session_id` before `exec` replaced the previous server process.
+    /// `session_id` before `exec` replaced the previous server process, or
+    /// found orphaned by this process's startup sweep.
     pub async fn take_reload_pending_completions(
         &self,
         session_id: &str,
     ) -> Vec<BackgroundTaskCompleted> {
-        let pending_path = self.output_dir.join("reload-pending-completions.json");
+        self.reconcile_orphaned_tasks_once().await;
+        let _status_guard = self.progress_updates.lock().await;
+        let pending_path = self.pending_completions_path();
         let entries = match read_pending_completions(&pending_path).await {
             Ok(entries) => entries,
             Err(error) => {
@@ -170,7 +191,7 @@ impl BackgroundTaskManager {
                 .await
                 .map_err(anyhow::Error::from)
         } else {
-            crate::storage::write_json(&pending_path, &remaining)
+            write_pending_completions(pending_path.clone(), remaining).await
         };
         if let Err(error) = update {
             crate::logging::warn(&format!("Cannot drain reload completions: {error:#}"));
@@ -178,6 +199,16 @@ impl BackgroundTaskManager {
         }
         matched
     }
+}
+
+const PENDING_COMPLETIONS_CAP: usize = 256;
+
+/// Off the async workers: the file can hold `PENDING_COMPLETIONS_CAP` entries.
+async fn write_pending_completions(
+    path: PathBuf,
+    entries: Vec<BackgroundTaskCompleted>,
+) -> Result<()> {
+    tokio::task::spawn_blocking(move || crate::storage::write_json(&path, &entries)).await?
 }
 
 async fn read_pending_completions(path: &std::path::Path) -> Result<Vec<BackgroundTaskCompleted>> {

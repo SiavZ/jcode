@@ -60,6 +60,26 @@ fn resolved_model_reports_actual_alias_target_once_per_attempt() {
 }
 
 #[test]
+fn chat_completions_usage_keeps_inclusive_prompt_tokens_and_cached_subset() {
+    // Consumers subtract the subset (see uncached_input_tokens_from_usage).
+    let mut stream = test_stream();
+    stream.buffer = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":5,\"total_tokens\":105,\"prompt_tokens_details\":{\"cached_tokens\":80}}}\n\n".to_string();
+    let mut events = Vec::new();
+    while let Some(event) = stream.parse_next_event() {
+        events.push(event);
+    }
+    assert!(events.iter().any(|event| matches!(
+        event,
+        StreamEvent::TokenUsage {
+            input_tokens: Some(100),
+            output_tokens: Some(5),
+            cache_read_input_tokens: Some(80),
+            cache_creation_input_tokens: None,
+        }
+    )));
+}
+
+#[test]
 fn resolved_model_does_not_infer_missing_or_invalid_metadata() {
     let mut stream = test_stream();
     stream.buffer = concat!(

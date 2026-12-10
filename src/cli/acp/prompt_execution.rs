@@ -125,7 +125,8 @@ impl AcpRuntime {
             queue.retry_at = Some(tokio::time::Instant::now());
             lost = Some(error);
         }
-        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
+        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_mcp_servers(&session.mcp_servers);
         let mut outcome = TurnOutcome::default();
         let mut usage = TurnUsage::default();
         // In plan mode the reply after the last tool call is the plan.
@@ -394,8 +395,15 @@ impl AcpRuntime {
                         ..
                     } = &other
                     {
+                        // ACP inputTokens excludes cache; OpenAI-style input contains it.
+                        let provider = session.ui_state.lock().await.provider_name.clone();
                         usage.observe_snapshot(
-                            *input,
+                            crate::compaction::uncached_input_tokens_from_usage(
+                                provider.as_deref().unwrap_or(""),
+                                *input,
+                                *cache_read_input,
+                                *cache_creation_input,
+                            ),
                             *output,
                             *cache_read_input,
                             *cache_creation_input,
