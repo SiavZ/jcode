@@ -394,8 +394,15 @@ impl AcpRuntime {
                         ..
                     } = &other
                     {
+                        // ACP inputTokens excludes cache; OpenAI-style input contains it.
+                        let provider = session.ui_state.lock().await.provider_name.clone();
                         usage.observe_snapshot(
-                            *input,
+                            crate::compaction::uncached_input_tokens_from_usage(
+                                provider.as_deref().unwrap_or(""),
+                                *input,
+                                *cache_read_input,
+                                *cache_creation_input,
+                            ),
                             *output,
                             *cache_read_input,
                             *cache_creation_input,
