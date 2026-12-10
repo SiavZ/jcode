@@ -150,3 +150,16 @@ async fn another_prompt_shows_the_held_turn_and_its_late_wake_prompt_does_nothin
     assert_eq!(result["result"]["stopReason"], "end_turn");
     no_daemon_request(&mut daemon).await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_post_reports_the_mcp_reason() {
+    let mut command = tokio::process::Command::new("sh");
+    command.args([
+        "-c",
+        r#"echo '{"content":[{"type":"text","text":"thread not found"}],"isError":true}'; echo warn >&2"#,
+    ]);
+    let error = format!("{:#}", wake_relay::run(command, None).await.unwrap_err());
+    assert!(error.contains("thread not found"), "{error}");
+    assert!(error.contains("warn"), "{error}");
+}

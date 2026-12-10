@@ -181,7 +181,7 @@ fn mcp_call(args: &str) -> Option<(Command, Option<String>)> {
     Some((command, None))
 }
 
-async fn run(mut command: Command, stdin: Option<String>) -> Result<()> {
+pub(super) async fn run(mut command: Command, stdin: Option<String>) -> Result<()> {
     // Never inherit stdout: it carries this process's JSON-RPC stream.
     command
         .stdin(if stdin.is_some() {
@@ -197,12 +197,17 @@ async fn run(mut command: Command, stdin: Option<String>) -> Result<()> {
         pipe.write_all(input.as_bytes()).await?;
     }
     let output = child.wait_with_output().await?;
-    let stdout = String::from_utf8_lossy(&output.stdout).replace(char::is_whitespace, "");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // The `isError` result carries the reason in its content: keep it in the error.
     anyhow::ensure!(
-        output.status.success() && !stdout.contains("\"isError\":true"),
-        "{}: {}",
+        output.status.success()
+            && !stdout
+                .replace(char::is_whitespace, "")
+                .contains("\"isError\":true"),
+        "{}: stderr: {}; stdout: {}",
         output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
+        String::from_utf8_lossy(&output.stderr).trim(),
+        stdout.trim()
     );
     Ok(())
 }
