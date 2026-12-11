@@ -78,7 +78,16 @@ pub(super) fn render_provider_settings_markdown(app: &App, provider_id: &str) ->
                 "  - /accounts openai effort <none|minimal|low|medium|high|xhigh|max|clear>"
                     .to_string(),
             );
+            lines.push(format!(
+                "  - ChatGPT web models: {}",
+                if cfg.provider.chatgpt_web_enabled {
+                    "on"
+                } else {
+                    "off (jcode never starts its private browser)"
+                }
+            ));
             lines.push("  - /accounts openai fast <on|off>".to_string());
+            lines.push("  - /accounts openai web <on|off>".to_string());
         }
         "copilot" => {
             lines.push("Settings".to_string());

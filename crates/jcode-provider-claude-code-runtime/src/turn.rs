@@ -63,6 +63,8 @@ pub struct TurnRequest<'a> {
     /// The session's own mode, which decides when the client cannot answer.
     pub own_permission_mode: &'a str,
     pub login_hint: String,
+    /// Account name in usage-limit errors, e.g. `Claude Code (claude-hiq)`.
+    pub account: String,
     pub out: &'a mpsc::Sender<Result<StreamEvent>>,
     pub results: &'a mut mpsc::Receiver<NativeToolResult>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
@@ -80,6 +82,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         approver,
         own_permission_mode,
         login_hint,
+        account,
         out,
         results,
         on_rate_limits,
@@ -96,10 +99,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
 
     // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
     let mut translator =
-        Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()));
+        Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()))
+            .for_account(account.clone());
     // Shows Claude Code's own turns while we prompt; its error state (auth,
     // limits) must not leak into our turn's.
-    let mut foreign_translator = Translator::new(login_hint, None);
+    let mut foreign_translator = Translator::new(login_hint, None).for_account(account);
     // Text of such a turn was shown last, so ours starts a new paragraph.
     let mut after_foreign_text = false;
     let mut queued = false;

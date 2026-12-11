@@ -50,12 +50,11 @@ fn store_path() -> Option<PathBuf> {
         if let Ok(explicit) = std::env::var("JCODE_SCHEMA_QUIRKS_PATH") {
             return Some(PathBuf::from(explicit));
         }
-        let home = if let Ok(jcode_home) = std::env::var("JCODE_HOME") {
-            PathBuf::from(jcode_home)
-        } else {
-            dirs::home_dir()?.join(".jcode")
-        };
-        Some(home.join("schema-quirks.json"))
+        match jcode_storage::jcode_dir() {
+            Ok(dir) => Some(dir.join("schema-quirks.json")),
+            // No home directory: learned quirks stay in memory for this process.
+            Err(_no_home) => None,
+        }
     }
 }
 

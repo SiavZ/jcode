@@ -106,9 +106,10 @@ impl App {
             // Never let an excluded preferred route hide an approved later one.
             let approved = ranked.iter().map(|index| &routes[*index]).find(|route| {
                 let selection = crate::provider::RouteSelection::from_model_route(route);
-                crate::provider::MultiProvider::is_failover_route_pool_approved(
-                    &selection.routed_model_spec(),
-                ) && Self::fallback_pool_identity(&route.api_method) != source_identity
+                let spec = selection.routed_model_spec();
+                self.window_allows_automatic_switch(&spec)
+                    && crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
+                    && Self::fallback_pool_identity(&route.api_method) != source_identity
             });
             if let Some(route) = approved {
                 let target_route =
@@ -235,10 +236,11 @@ impl App {
             crate::config::CrossProviderFailoverMode::Countdown
                 if (Self::is_profile_failover_prompt(&prompt)
                     || prompt.target_route.as_deref().is_some_and(|route| {
-                        self.is_remote
-                            || crate::provider::MultiProvider::is_failover_route_pool_approved(
-                                route,
-                            )
+                        self.window_allows_automatic_switch(route)
+                            && (self.is_remote
+                                || crate::provider::MultiProvider::is_failover_route_pool_approved(
+                                    route,
+                                ))
                     }))
                     && (!self.is_remote || remote_resend.is_some()) =>
             {

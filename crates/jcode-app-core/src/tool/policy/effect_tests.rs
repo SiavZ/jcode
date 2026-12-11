@@ -56,6 +56,7 @@ fn script(root: &std::path::Path, body: &str) -> std::path::PathBuf {
 
 #[cfg(unix)]
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn transformed_inspection_cannot_become_memory_mutation() {
     let _lock = crate::storage::lock_test_env();
     let root = tempfile::tempdir().unwrap();
@@ -90,6 +91,7 @@ async fn transformed_inspection_cannot_become_memory_mutation() {
 
 #[cfg(unix)]
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn revocation_while_real_pre_tool_hook_is_awaited_prevents_parent_creation() {
     let _lock = crate::storage::lock_test_env();
     let root = tempfile::tempdir().unwrap();
@@ -131,6 +133,7 @@ async fn revocation_while_real_pre_tool_hook_is_awaited_prevents_parent_creation
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn batch_children_reenter_policy_and_nested_batches_never_write() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();
@@ -168,6 +171,7 @@ async fn batch_children_reenter_policy_and_nested_batches_never_write() {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn sdk_ceiling_and_disconnect_never_restore_builtin_write() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();

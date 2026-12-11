@@ -33,6 +33,7 @@ impl crate::tool::Tool for Counted {
     }
 }
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn typed_management_inspects_but_denies_connection_effects_in_planning() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();

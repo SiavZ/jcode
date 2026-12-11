@@ -59,7 +59,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::Instant;
 
-pub use account_failover::{has_alternate_account_in_pool, has_eligible_alternate_account};
+pub use account_failover::{
+    claude_code_failover_instances, has_alternate_account_in_pool, has_eligible_alternate_account,
+    window_allows_automatic_switch,
+};
 pub use catalog_routes::{
     append_simplified_anthropic_model_routes, claude_code_routes_for,
     named_provider_model_supports_chat, remote_current_openai_compatible_route_for_model,
@@ -1362,6 +1365,9 @@ impl MultiProvider {
         if let Some(openai) = self.openai_provider() {
             self.spawn_post_auth_model_refresh(openai, "OpenAI");
         }
+        if let Some(copilot) = self.copilot_provider() {
+            self.spawn_post_auth_model_refresh(copilot, "Copilot");
+        }
         if let Some(antigravity) = self.antigravity_provider() {
             self.spawn_post_auth_model_refresh(antigravity, "Antigravity");
         }
@@ -1882,6 +1888,9 @@ impl Provider for MultiProvider {
             ActiveProvider::Claude => self
                 .anthropic_provider()
                 .and_then(|runtime| runtime.serving_oauth_account_label()),
+            ActiveProvider::ClaudeCode => self
+                .claude_code_provider()
+                .and_then(|runtime| runtime.serving_oauth_account_label()),
             _ => None,
         }
     }
@@ -1905,7 +1914,7 @@ impl Provider for MultiProvider {
         let active = self.active_provider();
         if let Some(label) = label {
             let method = match active {
-                ActiveProvider::Claude => "claude-oauth",
+                ActiveProvider::Claude | ActiveProvider::ClaudeCode => "claude-oauth",
                 ActiveProvider::OpenAI => "openai-oauth",
                 _ => anyhow::bail!("This provider does not support saved OAuth accounts"),
             };
@@ -3015,17 +3024,27 @@ impl Provider for MultiProvider {
     }
 
     fn enforces_planning_mode(&self) -> bool {
-        self.active_provider() == ActiveProvider::ClaudeCode
-            && self
-                .claude_code_provider()
-                .is_some_and(|p| p.enforces_planning_mode())
+        self.active_runtime_provider()
+            .is_some_and(|p| p.enforces_planning_mode())
     }
 
     fn offers_todo_tool(&self) -> bool {
-        self.active_provider() != ActiveProvider::ClaudeCode
-            || self
-                .claude_code_provider()
-                .is_none_or(|p| p.offers_todo_tool())
+        self.active_runtime_provider()
+            .is_none_or(|p| p.offers_todo_tool())
+    }
+
+    async fn native_tasks(&self) -> Result<Vec<jcode_provider_core::ProviderTask>> {
+        match self.active_runtime_provider() {
+            Some(provider) => provider.native_tasks().await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    async fn stop_native_task(&self, task_id: &str, run_id: &str) -> Result<()> {
+        self.active_runtime_provider()
+            .ok_or_else(|| anyhow!("Active provider is unavailable"))?
+            .stop_native_task(task_id, run_id)
+            .await
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
@@ -3049,12 +3068,6 @@ impl Provider for MultiProvider {
 
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
         match self.active_provider() {
-            // Direct API doesn't use native result sender
-            ActiveProvider::Claude => None,
-            ActiveProvider::OpenAI => None,
-            ActiveProvider::Copilot => None,
-            ActiveProvider::Antigravity => None,
-            ActiveProvider::Gemini => None,
             // Cursor's AgentService keeps its bidirectional stream open until
             // the MCP tool result is sent back over the same stream. Dropping
             // the sender here made every Cursor tool call hang after the tool
@@ -3067,8 +3080,7 @@ impl Provider for MultiProvider {
             ActiveProvider::ClaudeCode => self
                 .claude_code_provider()
                 .and_then(|provider| provider.native_result_sender()),
-            ActiveProvider::Bedrock => None,
-            ActiveProvider::OpenRouter => None,
+            _ => None,
         }
     }
 

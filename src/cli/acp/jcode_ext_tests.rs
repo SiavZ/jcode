@@ -168,7 +168,8 @@ fn announcement_and_opt_in_list_known_extensions_only() {
             "steer",
             "subagents",
             "background_tasks",
-            "usage"
+            "usage",
+            "uncached_prompt_usage"
         ])
     );
     let params =
@@ -224,6 +225,19 @@ async fn steer_without_a_running_prompt_asks_for_a_normal_prompt() {
     fx.rpc(json!({"jsonrpc":"2.0","id":6,"method":"_jcode/steer","params":{"sessionId":"parent"}}))
         .await;
     assert_eq!(fx.out().await["error"]["code"], JSONRPC_INVALID_PARAMS);
+}
+
+#[tokio::test]
+async fn steer_while_the_prompt_waits_behind_another_turn_is_declined() {
+    let mut fx = Fixture::new(&["steer"]).await;
+    fx.prompt().await;
+    assert!(matches!(fx.request().await, Request::Message { id: 1, .. }));
+    fx.session.prompt_queued.store(true, Ordering::SeqCst);
+    fx.steer(11).await;
+    assert_eq!(
+        fx.out().await["error"]["data"]["jcode"]["kind"],
+        "no_active_turn"
+    );
 }
 
 #[tokio::test]
@@ -585,6 +599,7 @@ fn account_usage_maps_to_usage_windows() {
         openai: Vec::new(),
         recoveries: Vec::new(),
         cli_accounts: vec![jcode_provider_core::cli_usage::CliAccountUsage {
+            instance_id: "default".into(),
             provider: "anthropic".into(),
             label: "Claude Code".into(),
             exhausted: false,
@@ -611,7 +626,7 @@ fn account_usage_maps_to_usage_windows() {
                     "usedPercent":12.5},
                 {"id":"Opus / month","kind":"monthly","label":"Opus / month","usedPercent":61.0,
                     "resetsAt":"2099-01-01T00:00:00Z"}]},
-            {"provider":"anthropic","label":"Claude Code","exhausted":false,
+            {"instanceId":"default","provider":"anthropic","label":"Claude Code","exhausted":false,
                 "checkedAt":"2099-01-01T00:00:00Z","windows":[
                 {"id":"five_hour","kind":"session","label":"5h","usedPercent":79.0,
                     "resetsAt":"2099-01-01T05:00:00Z","windowDurationMins":300}]}])
@@ -651,4 +666,29 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
             enabled: false
         }
     ));
+}
+
+#[test]
+fn running_background_tasks_are_tracked_until_they_end() {
+    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus};
+    let ext = SessionExt::default();
+    let started = "**Background task started** `bg1` · `shell: sleep probe`";
+    ext.observe("parent", &notification(started.into()));
+    assert!(ext.reports_running_task());
+    let done =
+        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
+            task_id: "bg1".into(),
+            tool_name: "bash".into(),
+            display_name: None,
+            session_id: "parent".into(),
+            status: BackgroundTaskStatus::Completed,
+            exit_code: Some(0),
+            output_preview: String::new(),
+            output_file: "/tmp/bg1.output".into(),
+            duration_secs: 1.0,
+            notify: true,
+            wake: true,
+        });
+    ext.observe("parent", &notification(done));
+    assert!(!ext.reports_running_task());
 }

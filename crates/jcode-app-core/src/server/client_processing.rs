@@ -175,26 +175,6 @@ fn delivered_replay_is_reminder_only(content: &str, image_count: usize) -> bool 
     content.trim().is_empty() && image_count == 0
 }
 
-#[cfg(test)]
-mod delivered_replay_tests {
-    use super::delivered_replay_is_reminder_only;
-
-    #[test]
-    fn reminder_only_replay_is_suppressed() {
-        assert!(delivered_replay_is_reminder_only("", 0));
-        assert!(delivered_replay_is_reminder_only("  \n", 0));
-    }
-
-    #[test]
-    fn queued_followup_with_delivered_reminder_is_not_suppressed() {
-        assert!(!delivered_replay_is_reminder_only(
-            "please also fix the tests",
-            0
-        ));
-        assert!(!delivered_replay_is_reminder_only("", 1));
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn start_processing_message(
     message: ProcessingMessage,
@@ -205,7 +185,7 @@ pub(super) async fn start_processing_message(
     processing_done_tx: &mpsc::UnboundedSender<ProcessingCompletion>,
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
-) {
+) -> Option<crate::protocol::TurnIdentity> {
     start_processing_turn(
         message,
         client_session_id,
@@ -217,7 +197,7 @@ pub(super) async fn start_processing_message(
         swarm,
         None,
     )
-    .await;
+    .await
 }
 
 /// Start a runner that delivers the session's queued messages once it can.
@@ -254,8 +234,8 @@ pub(super) async fn start_processing_message_with_lease(
     swarm: &SwarmStatusRefs<'_>,
     claimed: Option<crate::agent::TurnLease>,
     replacement: Option<super::super::usage_limit_resume::Replacement>,
-) {
-    start_processing_turn(
+) -> Option<crate::protocol::TurnIdentity> {
+    let accepted = start_processing_turn(
         message,
         client_session_id,
         state,
@@ -275,8 +255,10 @@ pub(super) async fn start_processing_message_with_lease(
     if replaced && !*state.client_is_processing {
         spawn_queue_drain(client_session_id, agent, swarm);
     }
+    accepted
 }
 
+/// Returns the accepted turn's identity, or `None` when the message was refused.
 #[allow(clippy::too_many_arguments)]
 async fn start_processing_turn(
     message: ProcessingMessage,
@@ -288,7 +270,7 @@ async fn start_processing_turn(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
     claimed: Option<crate::agent::TurnLease>,
-) {
+) -> Option<crate::protocol::TurnIdentity> {
     let ProcessingMessage {
         jarvis_voice,
         id,
@@ -304,7 +286,7 @@ async fn start_processing_turn(
             client_session_id
         ));
         let _ = client_event_tx.send(ServerEvent::Reloading { new_socket: None });
-        return;
+        return None;
     }
 
     if *state.client_is_processing {
@@ -314,7 +296,7 @@ async fn start_processing_turn(
             retry_after_secs: None,
             server_resumes: false,
         });
-        return;
+        return None;
     }
 
     // Serialize recovery acceptance with the agent lock across connections.
@@ -330,7 +312,7 @@ async fn start_processing_turn(
             Ok(guard) => guard,
             Err(_) => {
                 send_agent_busy_error(id, "message", client_session_id, false, client_event_tx);
-                return;
+                return None;
             }
         }
     };
@@ -350,7 +332,7 @@ async fn start_processing_turn(
                 message: error.to_string(),
                 retry_after_secs: None,
             });
-            return;
+            return None;
         }
         // A wake forwarded as another turn ends, or while a prompt replaces a
         // retry, joins the queue; the runner started at release delivers it.
@@ -366,14 +348,14 @@ async fn start_processing_turn(
             // would drain it at release.
             spawn_queue_drain(client_session_id, agent, swarm);
             let _ = client_event_tx.send(ServerEvent::Done { id });
-            return;
+            return None;
         }
     };
     // The dispatcher's check ran unlocked; a provider switch since then must
     // not turn a forwarded wake into a prompt for another model.
     if wake && agent_guard.provider_handle().is_stale_wake(&content) {
         let _ = client_event_tx.send(ServerEvent::Done { id });
-        return;
+        return None;
     }
     let reminder_already_delivered = match system_reminder.as_deref() {
         Some(reminder) => {
@@ -400,7 +382,7 @@ async fn start_processing_turn(
                 client_session_id, id
             ));
             let _ = client_event_tx.send(ServerEvent::Done { id });
-            return;
+            return None;
         }
         // After a reload the client combines a queued user follow-up with the
         // reload continuation reminder into one send. Only the reminder is a
@@ -423,7 +405,7 @@ async fn start_processing_turn(
             retry_after_secs: None,
             server_resumes: false,
         });
-        return;
+        return None;
     }
 
     if let Some(reminder) = system_reminder.as_deref()
@@ -501,6 +483,7 @@ async fn start_processing_turn(
         swarm.event_tx,
     );
     let push_session_id = client_session_id.to_string();
+    let accepted = turn_lease.identity().clone();
     crate::mobile_push::clear_cancelled(&push_session_id);
     let turn_started = Instant::now();
     crate::logging::info(&format!("Processing message id={} spawning task", id));
@@ -654,6 +637,7 @@ async fn start_processing_turn(
             completion_swarm,
         );
     });
+    Some(accepted)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1156,4 +1140,24 @@ pub(super) fn move_tool_to_background(
         "SERVER_BACKGROUND_TOOL_RESULT id={} session={} signalled={} ack_queued={}",
         id, session_control.session_id, signalled, ack_queued
     ));
+}
+
+#[cfg(test)]
+mod delivered_replay_tests {
+    use super::delivered_replay_is_reminder_only;
+
+    #[test]
+    fn reminder_only_replay_is_suppressed() {
+        assert!(delivered_replay_is_reminder_only("", 0));
+        assert!(delivered_replay_is_reminder_only("  \n", 0));
+    }
+
+    #[test]
+    fn queued_followup_with_delivered_reminder_is_not_suppressed() {
+        assert!(!delivered_replay_is_reminder_only(
+            "please also fix the tests",
+            0
+        ));
+        assert!(!delivered_replay_is_reminder_only("", 1));
+    }
 }

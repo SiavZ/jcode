@@ -171,7 +171,7 @@ fn rewind_local_rejection_preserves_continuation_and_does_not_reset_provider() {
     assert_eq!(provider.resets.load(Ordering::SeqCst), 0);
 }
 
-fn empty_history(id: u64, session_id: &str) -> ServerEvent {
+pub(super) fn empty_history(id: u64, session_id: &str) -> ServerEvent {
     ServerEvent::History {
         messages_base_count: None,
         images_unchanged: false,
@@ -223,7 +223,7 @@ fn rewind_remote_history_then_error_clears_stale_continuation_but_rejection_does
     let _guard = rt.enter();
     for committed in [true, false] {
         let mut app = create_test_app();
-        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        let mut remote = super::rewind_checkpoint::checkpoint_remote();
         remote.mark_history_loaded();
         app.remote_session_id = Some("rewind-error-session".to_string());
         app.input = "keep original editor".to_string();
@@ -288,7 +288,7 @@ fn rewind_remote_assistant_completion_keeps_composer_and_rejects_stale_replies()
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut app = create_test_app();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     remote.mark_history_loaded();
     app.remote_session_id = Some("assistant-rewind".to_string());
     app.handle_paste("one\ntwo\nthree\nfour\nfive\nsix".to_string());
@@ -538,7 +538,7 @@ fn rewind_remote_legacy_numeric_and_undo_history_clear_continuations_without_tou
     let _guard = rt.enter();
     for undo in [false, true] {
         let mut app = create_test_app();
-        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        let mut remote = super::rewind_checkpoint::checkpoint_remote();
         remote.mark_history_loaded();
         app.is_remote = true;
         app.remote_session_id = Some("legacy-rewind-cleanup".to_string());

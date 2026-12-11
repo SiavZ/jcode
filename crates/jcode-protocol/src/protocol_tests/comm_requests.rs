@@ -520,6 +520,7 @@ fn test_comm_spawn_roundtrip_with_optional_nonce() -> Result<()> {
         model: Some("openai-api:gpt-5.5".to_string()),
         effort: Some("low".to_string()),
         label: Some("review auth flow".to_string()),
+        agent: Some("reviewer".to_string()),
     };
     let json = serde_json::to_string(&req)?;
     assert!(json.contains("\"type\":\"comm_spawn\""));
@@ -528,6 +529,7 @@ fn test_comm_spawn_roundtrip_with_optional_nonce() -> Result<()> {
     assert!(json.contains("\"spawn_mode\":\"headless\""));
     assert!(json.contains("\"effort\":\"low\""));
     assert!(json.contains("\"label\":\"review auth flow\""));
+    assert!(json.contains("\"agent\":\"reviewer\""));
     assert!(json.contains("\"model\":\"openai-api:gpt-5.5\""));
     let decoded = parse_request_json(&json)?;
     assert_eq!(decoded.id(), 59);
@@ -541,6 +543,7 @@ fn test_comm_spawn_roundtrip_with_optional_nonce() -> Result<()> {
         model,
         effort,
         label,
+        agent,
         ..
     } = decoded
     else {
@@ -555,6 +558,7 @@ fn test_comm_spawn_roundtrip_with_optional_nonce() -> Result<()> {
     assert_eq!(model.as_deref(), Some("openai-api:gpt-5.5"));
     assert_eq!(effort.as_deref(), Some("low"));
     assert_eq!(label.as_deref(), Some("review auth flow"));
+    assert_eq!(agent.as_deref(), Some("reviewer"));
     Ok(())
 }
 
@@ -709,5 +713,21 @@ fn test_reload_force_roundtrip() -> Result<()> {
         assert_eq!(id, 9);
         assert_eq!(decoded_force, force);
     }
+    Ok(())
+}
+
+#[test]
+fn auth_refresh_preserve_model_is_optional_and_roundtrips() -> Result<()> {
+    let legacy: AuthChanged = serde_json::from_str(r#"{"provider":"copilot"}"#)?;
+    assert!(!legacy.preserve_model);
+    assert_eq!(
+        serde_json::to_value(&legacy)?,
+        serde_json::json!({"provider":"copilot"})
+    );
+    let mut refresh = AuthChanged::new("copilot");
+    refresh.preserve_model = true;
+    let encoded = serde_json::to_value(&refresh)?;
+    assert_eq!(encoded["preserve_model"], true);
+    assert_eq!(serde_json::from_value::<AuthChanged>(encoded)?, refresh);
     Ok(())
 }

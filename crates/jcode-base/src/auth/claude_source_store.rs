@@ -43,7 +43,7 @@ fn validate(bindings: &Bindings) -> Result<()> {
 }
 
 pub(super) fn save(auth: &JcodeAuthFile, additions: &Bindings) -> Result<()> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let path = jcode_path()?;
     let current: Value = match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
@@ -121,12 +121,15 @@ pub(in crate::auth) enum Phase {
 }
 
 #[cfg(test)]
+type PhaseHook = fn(Phase) -> Result<()>;
+
+#[cfg(test)]
 thread_local! {
-    static HOOK: std::cell::Cell<Option<fn(Phase) -> Result<()>>> = const { std::cell::Cell::new(None) };
+    static HOOK: std::cell::Cell<Option<PhaseHook>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
-pub(in crate::auth) struct TestHook(Option<fn(Phase) -> Result<()>>);
+pub(in crate::auth) struct TestHook(Option<PhaseHook>);
 
 #[cfg(test)]
 impl TestHook {

@@ -1275,7 +1275,9 @@ impl Agent {
                             &oauth_email_at_request_start,
                             &oauth_account_label_at_request_start,
                         );
-                        return Err(StreamError::new(message, retry_after_secs).into());
+                        return Err(StreamError::new(message, retry_after_secs)
+                            .with_side_effects(executed_native_tool)
+                            .into());
                     }
                 }
             }
@@ -1976,7 +1978,12 @@ impl Agent {
                         .await;
 
                     let reason = if automatic_background {
-                        tool_handoff::automatic_handoff_reason(foreground_budget)
+                        // An explicit shell deadline can hand off before the budget.
+                        tool_handoff::automatic_handoff_reason(if foreground_budget.is_zero() {
+                            tool_elapsed
+                        } else {
+                            foreground_budget.min(tool_elapsed)
+                        })
                     } else {
                         "by the user".to_string()
                     };

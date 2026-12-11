@@ -12,6 +12,9 @@ use super::*;
 impl AcpRuntime {
     pub(super) async fn write_config_option_update(&self, session: &DaemonSession) -> Result<()> {
         let options = session_config_options(&*session.ui_state.lock().await);
+        if !session.note_config_options(&options) {
+            return Ok(());
+        }
         self.write_notification("session/update",json!({"sessionId":session.session_id,"update":{"sessionUpdate":"config_option_update","configOptions":options}})).await
     }
     pub(super) async fn write_result(&self, id: Value, result: Value) -> Result<()> {

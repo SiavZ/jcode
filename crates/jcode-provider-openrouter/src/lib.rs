@@ -351,17 +351,13 @@ fn configured_cache_namespace() -> String {
 
 fn cache_path_for_namespace(namespace: &str) -> PathBuf {
     let namespace = sanitize_cache_namespace(namespace);
-    if let Ok(path) = std::env::var("JCODE_HOME") {
-        return PathBuf::from(path)
-            .join("cache")
-            .join(format!("{}_models.json", namespace));
-    }
+    jcode_cache_dir().join(format!("{}_models.json", namespace))
+}
 
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".jcode")
+fn jcode_cache_dir() -> PathBuf {
+    jcode_storage::jcode_dir()
+        .unwrap_or_else(|_| PathBuf::from(".jcode"))
         .join("cache")
-        .join(format!("{}_models.json", namespace))
 }
 
 fn cache_path() -> PathBuf {
@@ -559,11 +555,7 @@ fn save_disk_cache_with_source_to_path(
 fn endpoints_cache_path(model: &str) -> PathBuf {
     let safe_name = model.replace('/', "__");
     let namespace = configured_cache_namespace();
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".jcode")
-        .join("cache")
-        .join(format!("{}_endpoints_{}.json", namespace, safe_name))
+    jcode_cache_dir().join(format!("{}_endpoints_{}.json", namespace, safe_name))
 }
 
 pub fn load_endpoints_disk_cache_public(model: &str) -> Option<(Vec<EndpointInfo>, u64)> {

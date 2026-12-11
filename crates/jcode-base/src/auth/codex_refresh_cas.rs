@@ -2,7 +2,7 @@
 //! Never lock the JSON inode: atomic replacement changes that inode.
 use super::*;
 pub(super) fn lock_auth_file() -> Result<crate::auth::account_store::StoreLockGuard> {
-    crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "openai-auth.json")
+    crate::auth::account_store::lock_home_store("openai-auth.json")
 }
 
 // Deliberately not Debug: this snapshot contains the original refresh secret.

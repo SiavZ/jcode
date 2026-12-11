@@ -1,5 +1,6 @@
 use super::*;
 
+mod agent_footer;
 mod cloud_directories;
 mod codemode_preview;
 mod compact_agent_dms;
@@ -120,6 +121,7 @@ fn native_scrollbar_visibility_requires_overflow() {
 
 #[derive(Clone, Default)]
 struct TestState {
+    dialog: Option<std::rc::Rc<crate::tui::dialog::Dialog>>,
     session_picker: Option<std::rc::Rc<std::cell::RefCell<session_picker::SessionPicker>>>,
     unfocused: bool,
     input: String,
@@ -166,6 +168,8 @@ struct TestState {
     status_notice: Option<String>,
     time_since_user_interaction: Option<Duration>,
     swarm_members: Vec<crate::protocol::SwarmMemberStatus>,
+    native_tasks: Vec<jcode_provider_core::ProviderTask>,
+    background_task_rows: Vec<crate::tui::BackgroundTaskRow>,
     transcript_swarm_members: Option<Vec<crate::protocol::SwarmMemberStatus>>,
     swarm_panel_selected: usize,
     swarm_panel_focused: bool,
@@ -225,6 +229,10 @@ impl crate::tui::TuiState for TestState {
     }
     fn input(&self) -> &str {
         &self.input
+    }
+
+    fn dialog(&self) -> Option<&crate::tui::dialog::Dialog> {
+        self.dialog.as_deref()
     }
     fn cursor_pos(&self) -> usize {
         self.cursor_pos
@@ -353,6 +361,12 @@ impl crate::tui::TuiState for TestState {
     }
     fn inline_swarm_members(&self) -> Vec<crate::protocol::SwarmMemberStatus> {
         self.swarm_members.clone()
+    }
+    fn native_tasks(&self) -> &[jcode_provider_core::ProviderTask] {
+        &self.native_tasks
+    }
+    fn background_task_rows(&self) -> &[crate::tui::BackgroundTaskRow] {
+        &self.background_task_rows
     }
     fn swarm_members_for_transcript(&self) -> Vec<crate::protocol::SwarmMemberStatus> {
         self.transcript_swarm_members

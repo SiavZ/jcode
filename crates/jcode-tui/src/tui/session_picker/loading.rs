@@ -3040,7 +3040,7 @@ pub fn load_sessions_grouped() -> Result<(Vec<ServerGroup>, Vec<SessionInfo>)> {
             session.server_name = Some(server.name.clone());
             session.server_icon = Some(server.icon.clone());
             server_sessions
-                .entry(server.name.clone())
+                .entry(server.id.clone())
                 .or_default()
                 .push(session);
         } else {
@@ -3051,7 +3051,7 @@ pub fn load_sessions_grouped() -> Result<(Vec<ServerGroup>, Vec<SessionInfo>)> {
     let mut groups: Vec<ServerGroup> = servers
         .iter()
         .map(|server| {
-            let sessions = server_sessions.remove(&server.name).unwrap_or_default();
+            let sessions = server_sessions.remove(&server.id).unwrap_or_default();
             ServerGroup {
                 name: server.name.clone(),
                 icon: server.icon.clone(),

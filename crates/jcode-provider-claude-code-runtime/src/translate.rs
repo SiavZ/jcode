@@ -118,6 +118,7 @@ impl ClaudeCodeRateLimits {
         }
         let exhausted = self.is_rejected();
         (exhausted || !windows.is_empty()).then(|| CliAccountUsage {
+            instance_id: String::new(),
             provider: "anthropic".to_string(),
             label,
             // shortcut: stays set until the next event, even past the reset; the
@@ -161,6 +162,8 @@ pub struct Translator {
     last_stop_reason: Option<String>,
     /// Login command shown when authentication fails.
     login_hint: String,
+    /// Account name in usage-limit errors.
+    account: String,
     /// Our turn's user message uuid; results for other turns are ignored.
     turn_uuid: Option<String>,
     now: fn() -> i64,
@@ -266,16 +269,17 @@ fn format_duration(secs: u64) -> String {
     }
 }
 
-/// Error event for a rejected rate limit.
-pub fn rate_limit_error(limits: &ClaudeCodeRateLimits, now: i64) -> StreamEvent {
+/// Error event for a rejected rate limit. `account` names the login, e.g.
+/// `Claude Code (claude-hiq)`, so a spent account is not read as an auth break.
+pub fn rate_limit_error(limits: &ClaudeCodeRateLimits, now: i64, account: &str) -> StreamEvent {
     let retry = secs_until(limits.resets_at, now);
     let label = window_label(limits.rate_limit_type.as_deref());
     let mut message = match retry {
         Some(secs) => format!(
-            "Claude Code {label} limit reached; resets in {}.",
+            "{account} {label} limit reached; resets in {}.",
             format_duration(secs)
         ),
-        None => format!("Claude Code {label} limit reached."),
+        None => format!("{account} {label} limit reached."),
     };
     let resets_in = limits.resets_at.map(|at| at - now);
     if jcode_provider_core::usage_limit::is_far_usage_limit_reset(resets_in) {
@@ -305,9 +309,16 @@ impl Translator {
             rate_limited: false,
             last_stop_reason: None,
             login_hint: login_hint.into(),
+            account: "Claude Code".into(),
             turn_uuid,
             now: unix_now,
         }
+    }
+
+    /// Name `account` in usage-limit errors.
+    pub fn for_account(mut self, account: impl Into<String>) -> Self {
+        self.account = account.into();
+        self
     }
 
     #[cfg(test)]
@@ -369,7 +380,8 @@ impl Translator {
                     let limits = ClaudeCodeRateLimits::from_event(info, (self.now)());
                     if limits.is_rejected() {
                         self.close_thinking(&mut out.events);
-                        out.events.push(rate_limit_error(&limits, (self.now)()));
+                        out.events
+                            .push(rate_limit_error(&limits, (self.now)(), &self.account));
                         out.rate_limit_rejected = true;
                         self.rate_limited = true;
                     }
@@ -726,9 +738,10 @@ impl Translator {
         if self.rate_limited && api_status.is_none_or(|s| s == 429) {
             // Already surfaced via rate_limit_event, or the assistant error flag.
             return Some(StreamEvent::Error {
-                message:
-                    "Claude usage limit reached. Send the message again once the limit resets."
-                        .into(),
+                message: format!(
+                    "{} usage limit reached. Send the message again once the limit resets.",
+                    self.account
+                ),
                 retry_after_secs: None,
             });
         }
@@ -1016,7 +1029,7 @@ mod tests {
             resets_at: Some(clock() + 30),
             ..Default::default()
         };
-        match rate_limit_error(&limits, clock()) {
+        match rate_limit_error(&limits, clock(), "Claude Code") {
             StreamEvent::Error {
                 message,
                 retry_after_secs,

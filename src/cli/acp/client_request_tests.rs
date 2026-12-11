@@ -263,3 +263,22 @@ async fn a_failed_permission_handler_defers_instead_of_rejecting() {
     assert!(runtime.route_client_response(&reject.to_string()));
     assert_eq!(approval_answer(&mut read, 2).await, (false, false));
 }
+
+#[tokio::test]
+async fn a_failed_permission_request_in_t3s_own_turn_is_rejected_not_deferred() {
+    let (mut runtime, session, daemon, mut output) = fixture();
+    runtime
+        .jcode_ext
+        .set(vec!["background_tasks".to_string()])
+        .unwrap();
+    attach(&runtime, &session).await;
+    drive_turn(&session, 1);
+    let mut read = BufReader::new(daemon.into_split().0);
+    approve_in_turn(&runtime, &session, 1);
+    let request = next_json(&mut output).await;
+    assert_eq!(request["method"], "session/request_permission");
+    let failed = json!({"jsonrpc":"2.0","id":request["id"],"error":{"code":-32603,
+        "message":"ACP request handler failed for method 'session/request_permission'"}});
+    assert!(runtime.route_client_response(&failed.to_string()));
+    assert_eq!(approval_answer(&mut read, 1).await, (false, false));
+}

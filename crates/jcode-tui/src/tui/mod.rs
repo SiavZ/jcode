@@ -1094,6 +1094,10 @@ pub trait TuiState {
     fn inline_swarm_members(&self) -> Vec<crate::protocol::SwarmMemberStatus> {
         Vec::new()
     }
+    /// Provider-owned agents shown with the worker list beneath the composer.
+    fn native_tasks(&self) -> &[jcode_provider_core::ProviderTask] {
+        &[]
+    }
     /// Whether ownership-scoped gallery members exist, without requiring a list.
     fn has_inline_swarm_members(&self) -> bool {
         !self.inline_swarm_members().is_empty()

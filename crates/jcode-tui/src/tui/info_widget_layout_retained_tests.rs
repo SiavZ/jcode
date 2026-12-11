@@ -49,17 +49,17 @@ fn right_kinds(placements: &[WidgetPlacement]) -> Vec<WidgetKind> {
 }
 
 #[test]
-fn compact_overview_fits_four_row_pockets() {
+fn overview_with_identity_fits_seven_row_pockets() {
     let data = model_and_context_data();
     let area = Rect::new(0, 0, 140, 40);
     assert_eq!(
         calculate_widget_height(WidgetKind::Overview, &data, 40, 40),
-        4
+        7
     );
-    let out = calculate_placements_anchored(area, &ragged_margins(5, 0), &data, true, &[]);
-    assert_placements_sane("four-row overview", area, &out.visible);
+    let out = calculate_placements_anchored(area, &ragged_margins(8, 0), &data, true, &[]);
+    assert_placements_sane("seven-row overview", area, &out.visible);
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::Overview]);
-    assert_eq!(out.visible[0].rect.height, 4);
+    assert_eq!(out.visible[0].rect.height, 7);
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn lookahead_pockets_do_not_hide_compact_overview() {
     let area = Rect::new(0, 0, 140, 32);
     assert_eq!(
         calculate_widget_height(WidgetKind::Overview, &data, 40, 32),
-        4
+        7
     );
     let margins = Margins {
         right_widths: (0..32)
@@ -111,7 +111,7 @@ fn lookahead_pockets_do_not_hide_compact_overview() {
     let out = calculate_placements_anchored(area, &margins, &data, true, &[]);
     assert_placements_sane("look-ahead fallback", area, &out.visible);
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::Overview]);
-    assert_eq!(out.visible[0].rect.height, 4);
+    assert_eq!(out.visible[0].rect.height, 7);
 }
 
 #[test]
@@ -127,4 +127,35 @@ fn reliable_three_row_card_is_kept_when_overview_cannot_fit() {
     assert_placements_sane("three-row reliable card", area, &out.visible);
     assert_eq!(right_kinds(&out.visible), vec![WidgetKind::ModelInfo]);
     assert_eq!(out.visible[0].rect.width, 30);
+}
+
+#[test]
+fn runtime_rehomes_to_fit_provider_and_selected_account() {
+    let data = InfoWidgetData {
+        model: Some("claude-sonnet-4-6".into()),
+        provider_name: Some("Claude Code".into()),
+        window_account: Some(crate::tui::info_widget::WindowAccount {
+            label: "panel-work".into(),
+            pinned: true,
+            is_default: false,
+        }),
+        ..Default::default()
+    };
+    let area = Rect::new(0, 0, 140, 16);
+    let widths = vec![40, 40, 40, 0, 0, 0, 0, 0, 40, 40, 40, 40, 40, 0, 0, 0];
+    let margins = Margins {
+        right_widths: widths.clone(),
+        right_reliable: widths,
+        ..Default::default()
+    };
+    let anchor = right_anchor(WidgetKind::ModelInfo, 0, 3);
+    for previous in [vec![], vec![anchor]] {
+        let out = super::super::info_widget::calculate_placements_with_reflow(
+            area, &margins, &data, true, &previous,
+        );
+        assert_placements_sane("full runtime identity", area, &out.visible);
+        assert_eq!(right_kinds(&out.visible), vec![WidgetKind::ModelInfo]);
+        assert_eq!(out.visible[0].rect.y, 8);
+        assert_eq!(out.visible[0].rect.height, 5);
+    }
 }

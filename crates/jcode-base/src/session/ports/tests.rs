@@ -245,10 +245,10 @@ fn transition_rejects_cross_host_attach_and_wrong_delivery_revision() {
     request.intent = TransitionIntent::Attach { target };
     assert_eq!(request.validate(), Err(ContractError::WrongAuthority));
     let mut receipt = committed_receipt();
-    if let TransitionOutcome::Committed(commit) = &mut receipt.outcome {
-        if let SnapshotDelivery::Failed { snapshot, .. } = &mut commit.delivery {
-            snapshot.session.expected_revision = SessionRevision(99);
-        }
+    if let TransitionOutcome::Committed(commit) = &mut receipt.outcome
+        && let SnapshotDelivery::Failed { snapshot, .. } = &mut commit.delivery
+    {
+        snapshot.session.expected_revision = SessionRevision(99);
     }
     assert!(matches!(
         receipt.validate(),

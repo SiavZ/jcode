@@ -198,18 +198,42 @@ pub fn parse_request(bytes: &[u8]) -> Result<Request> {
     Ok(request)
 }
 
-/// Reject symlinks at every component, including the leaf. Used before any reads
-/// and alongside O_NOFOLLOW directory-descriptor operations for writes.
-pub fn checked_path(base: &Path, relative: &Path) -> Result<PathBuf> {
+/// Resolve the root's own location, which the user chose and which may pass
+/// through symlinks (/var -> /private/var, a relocated ~/.jcode). Returns the
+/// canonical existing prefix and the not-yet-created remainder of `base`.
+fn resolve_root(base: &Path) -> Result<(PathBuf, PathBuf)> {
     ensure!(base.is_absolute(), "absolute root required");
+    for existing in base.ancestors() {
+        match existing.canonicalize() {
+            Ok(real) => {
+                let rest = base.strip_prefix(existing)?.to_path_buf();
+                ensure!(
+                    rest.components().all(|p| matches!(p, Component::Normal(_))),
+                    "invalid root"
+                );
+                return Ok((real, rest));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    bail!("root unavailable")
+}
+
+/// Return the canonical path of `relative` under `base`, rejecting a symlink at
+/// any component the store owns (below the root), including the leaf. The
+/// root's own location is resolved, not rejected: only the store's contents can
+/// be planted by someone else. Used before any reads and alongside O_NOFOLLOW
+/// directory-descriptor operations for writes. A missing component is allowed.
+pub fn checked_path(base: &Path, relative: &Path) -> Result<PathBuf> {
     ensure!(
         relative
             .components()
             .all(|p| matches!(p, Component::Normal(_))),
         "invalid relative path"
     );
-    let mut path = PathBuf::new();
-    for part in base.components().chain(relative.components()) {
+    let (mut path, rest) = resolve_root(base)?;
+    for part in rest.components().chain(relative.components()) {
         path.push(part.as_os_str());
         match std::fs::symlink_metadata(&path) {
             Ok(m) => ensure!(!m.file_type().is_symlink(), "symlink denied"),
@@ -228,11 +252,12 @@ fn open_parent(
 ) -> Result<(std::fs::File, std::ffi::CString)> {
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
-    checked_path(base, relative)?;
+    // The resolved root has no symlinks, so the O_NOFOLLOW walk below fails
+    // closed if any component is swapped for one after this check.
+    let full = checked_path(base, relative)?;
     // Walk from / using anchored descriptors, so directory renames and symlink
     // substitution cannot redirect access outside the approved root.
     let mut dir = std::fs::File::open("/")?;
-    let full = base.join(relative);
     let parent = full.parent().context("parent")?;
     for part in parent.components() {
         if let Component::Normal(p) = part {
@@ -870,6 +895,58 @@ mod tests {
         assert!(publish_private(&root, Path::new("escape/value"), b"secret").is_err());
         assert!(read_private(&root, Path::new("escape/value")).is_err());
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    #[cfg(unix)]
+    fn home_behind_symlinked_parent_is_allowed_but_store_symlinks_are_not() {
+        let _guard = crate::storage::lock_test_env();
+        let real = root();
+        let link_parent = root();
+        std::os::unix::fs::symlink(&real, link_parent.join("linked")).unwrap();
+        // The home's own location goes through a symlink, like /var -> /private/var.
+        let home = link_parent.join("linked/home");
+        let _home = HomeGuard::set(&home);
+        let project = root();
+        std::fs::create_dir(project.join(".git")).unwrap();
+
+        assert!(load_environment(&project).unwrap().is_empty());
+        assert!(save_environment(&project, "TEST_TOKEN", "opaque-test-value").unwrap());
+        assert_eq!(
+            load_environment(&project)
+                .unwrap()
+                .get("TEST_TOKEN")
+                .map(String::as_str),
+            Some("opaque-test-value")
+        );
+        assert!(
+            real.join("home")
+                .join(environment_relative(&project).unwrap())
+                .is_file()
+        );
+
+        // A symlink planted inside the store is still refused: leaf file...
+        let relative = environment_relative(&project).unwrap();
+        let file = real.join("home").join(&relative);
+        let decoy = real.join("decoy.json");
+        std::fs::write(&decoy, br#"{"TEST_TOKEN":"planted"}"#).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(&decoy, &file).unwrap();
+        assert!(load_environment(&project).is_err());
+        assert!(save_environment(&project, "OTHER_TOKEN", "value").is_err());
+        // ...and a store-owned subdirectory.
+        let dir = real.join("home/cloud-environment");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&real, &dir).unwrap();
+        assert!(load_environment(&project).is_err());
+        assert!(save_environment(&project, "OTHER_TOKEN", "value").is_err());
+        assert_eq!(
+            std::fs::read(&decoy).unwrap(),
+            br#"{"TEST_TOKEN":"planted"}"#
+        );
+
+        for dir in [real, link_parent, project] {
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
     #[test]
     fn lease_expiry_and_return() {

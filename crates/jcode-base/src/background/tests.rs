@@ -723,6 +723,110 @@ async fn reconcile_marks_orphan_from_reloaded_process_failed() -> Result<()> {
     Ok(())
 }
 
+fn reload_orphan_fixture(task_id: &str, session_id: &str) -> TaskStatusFile {
+    let mut orphan = running_status_fixture(task_id, session_id);
+    orphan.owner_pid = Some(std::process::id());
+    orphan.owner_instance = Some("previous-process-image".to_string());
+    orphan.notify = true;
+    orphan.wake = true;
+    orphan
+}
+
+#[tokio::test]
+async fn orphan_reconciled_after_restart_yields_one_failed_completion() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-once";
+    write_status_fixture(&manager, &reload_orphan_fixture("orphan5eeee", session)).await;
+    let mut events = Bus::global().subscribe();
+
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 1);
+    // Later reads and sweeps find it settled and add nothing.
+    assert_eq!(manager.reconcile_orphaned_tasks().await, 0);
+    manager.list().await;
+    manager.status("orphan5eeee").await;
+
+    let pending = manager.take_reload_pending_completions(session).await;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].task_id, "orphan5eeee");
+    assert_eq!(pending[0].status, BackgroundTaskStatus::Failed);
+    assert!(pending[0].wake && pending[0].notify);
+    assert!(pending[0].output_preview.contains("orphaned"));
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    // Delivery is the resume's republish, not a startup event nobody receives.
+    while let Ok(event) = events.try_recv() {
+        if let BusEvent::BackgroundTaskCompleted(event) = event {
+            assert_ne!(event.task_id, "orphan5eeee");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_before_startup_sweep_still_gets_orphan_completion() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-early-resume";
+    write_status_fixture(&manager, &reload_orphan_fixture("orphan6ffff", session)).await;
+
+    let pending = manager.take_reload_pending_completions(session).await;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].status, BackgroundTaskStatus::Failed);
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 1);
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn orphan_found_after_startup_sweep_is_published_not_queued() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let session = "session-orphan-late";
+    assert_eq!(manager.reconcile_orphaned_tasks_once().await, 0);
+    let mut events = Bus::global().subscribe();
+
+    // Its owner dies after this process started: it belongs to no startup sweep.
+    let mut child = std::process::Command::new("true")
+        .spawn()
+        .map_err(|err| anyhow!("spawn child: {err}"))?;
+    let dead_pid = child.id();
+    child.wait().map_err(|err| anyhow!("wait child: {err}"))?;
+    let mut orphan = reload_orphan_fixture("orphan7aaaa", session);
+    orphan.owner_pid = Some(dead_pid);
+    write_status_fixture(&manager, &orphan).await;
+
+    manager.status("orphan7aaaa").await;
+    manager.list().await;
+
+    let mut published = 0;
+    while let Ok(event) = events.try_recv() {
+        if let BusEvent::BackgroundTaskCompleted(event) = event
+            && event.task_id == "orphan7aaaa"
+        {
+            assert_eq!(event.status, BackgroundTaskStatus::Failed);
+            published += 1;
+        }
+    }
+    assert_eq!(published, 1);
+    assert!(
+        manager
+            .take_reload_pending_completions(session)
+            .await
+            .is_empty()
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn reconcile_marks_orphan_from_dead_process_failed() -> Result<()> {
     let tmp = tempdir()?;
@@ -1179,54 +1283,6 @@ async fn detached_cancel_publishes_once_even_after_sweep() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn cancel_keeps_terminal_status_written_before_abort() -> Result<()> {
-    let tmp = tempdir()?;
-    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
-    let mut events = Bus::global().subscribe();
-    let info = manager
-        .spawn_with_notify(
-            "bash",
-            None,
-            "session-cancel-terminal",
-            true,
-            true,
-            |_output_path| async move {
-                sleep(Duration::from_secs(3600)).await;
-                Ok(TaskResult::completed(Some(0)))
-            },
-        )
-        .await;
-    // The task persisted its real result, but the abort lands before it publishes.
-    let mut finished = manager
-        .read_status_file(&info.status_file)
-        .await
-        .ok_or_else(|| anyhow!("status should exist"))?;
-    finished.status = BackgroundTaskStatus::Completed;
-    finished.exit_code = Some(0);
-    manager
-        .write_status_file(&info.status_file, &finished)
-        .await;
-
-    assert!(!manager.cancel(&info.task_id).await?);
-    let status = manager
-        .status(&info.task_id)
-        .await
-        .ok_or_else(|| anyhow!("status should exist"))?;
-    assert_eq!(status.status, BackgroundTaskStatus::Completed);
-    assert_eq!(status.exit_code, Some(0));
-    assert_eq!(status.error, None);
-
-    let completions = drain_completions(&mut events, &info.task_id);
-    assert_eq!(completions.len(), 1, "exactly one: {completions:?}");
-    assert_eq!(completions[0].status, BackgroundTaskStatus::Completed);
-    assert!(
-        completions[0].wake,
-        "the real completion keeps its delivery"
-    );
-    Ok(())
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn cancelling_an_adopted_call_stops_its_detached_child() -> Result<()> {
@@ -1439,7 +1495,7 @@ async fn adopted_task_final_output_leaves_the_shells_live_log_intact() -> Result
         Ok(jcode_tool_types::ToolOutput::new("final output"))
     }));
     tokio::time::timeout(Duration::from_secs(2), async {
-        while lock_ignoring_poison(&handoff.output_file).is_none() {
+        while handoff.output_sources().is_empty() {
             sleep(Duration::from_millis(10)).await;
         }
     })

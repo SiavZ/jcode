@@ -300,7 +300,7 @@ pub fn capture(
         }
         None => credentials,
     };
-    let _lock = super::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = super::account_store::lock_home_store("auth.json")?;
     let auth = claude::load_auth_file()?;
     let mut matches = auth.anthropic_accounts.iter().filter(|account| {
         account.access == credentials.access_token && account.refresh == credentials.refresh_token
@@ -374,7 +374,7 @@ fn source_allowed(source: &LoginSource) -> Result<()> {
 
 /// Apply only the result this attempt produced, preserving a later local choice.
 pub fn apply(completed: &CompletedLogin, expected_override: Option<&str>) -> Result<()> {
-    let _lock = super::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = super::account_store::lock_home_store("auth.json")?;
     anyhow::ensure!(
         claude::get_active_account_override().as_deref() == expected_override,
         "Claude account selection changed while login was running"
@@ -454,8 +454,7 @@ pub fn with_verified_login_receipt<T>(
         "Claude login result changed"
     );
     // Keep the checked saved record stable through synchronous window activation.
-    let _account_lock =
-        super::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _account_lock = super::account_store::lock_home_store("auth.json")?;
     validate(&completed)?;
     apply(&completed)
 }

@@ -2224,14 +2224,6 @@ fn runtime_display_name_tracks_active_openai_compatible_profile() {
     assert_eq!(Provider::display_name(&provider), "OpenRouter");
 }
 
-/// A bare model id from an OpenAI-compatible catalog must route to the profile
-/// that serves it, not to whichever provider happens to be active.
-///
-/// Regression: `/model celeris-1` while Anthropic was active failed with
-/// "Model celeris-1 not supported by Anthropic provider", because bare ids
-/// match none of the built-in model-name heuristics and fell through to the
-/// active provider.
-
 #[path = "model_resolution_additional_tests.rs"]
 mod additional_test_provider_for_model_claude;
 

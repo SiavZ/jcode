@@ -100,7 +100,7 @@ pub fn load_swarm_prompt(working_dir: Option<&Path>) -> String {
 pub const SWARM_EFFORT: &str = "swarm";
 
 /// Appended to each user message while swarm mode is active.
-pub const SWARM_USER_MESSAGE_REMINDER: &str = "Use swarms to get things done in parallel.";
+pub const SWARM_USER_MESSAGE_REMINDER: &str = "Use swarms to get things done in parallel. Delegate substantive work to workers. As coordinator, plan assignments, resolve blockers, review worker reports, and integrate the result. Use worker-owned todo lanes when available; ready lanes start automatically.";
 
 /// Returns true when `effort` is the swarm sentinel, case-insensitive.
 pub fn is_swarm_effort(effort: &str) -> bool {

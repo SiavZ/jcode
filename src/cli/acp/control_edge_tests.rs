@@ -12,6 +12,152 @@ use super::*;
 use std::time::Duration;
 
 #[tokio::test]
+async fn auth_never_again_actual_cancel_unroutes_before_reply_and_next_turn() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let session = Arc::new(DaemonSession::new("fixture".into(), reader, writer, 1));
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Auto, None, None);
+    let (output, capture) = tokio::io::duplex(4096);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
+    runtime
+        .sessions
+        .lock()
+        .await
+        .insert("fixture".into(), session.clone());
+    let (reader, mut writer) = daemon.into_split();
+    let mut requests = BufReader::new(reader).lines();
+    let mut capture = BufReader::new(capture).lines();
+    let prompt = |id| JsonRpcMessage {
+        id: Some(json!(id)),
+        method: Some("session/prompt".into()),
+        params: json!({"sessionId":"fixture", "prompt":[{"type":"text", "text":"fixture"}]}),
+    };
+    runtime.handle_session_prompt(prompt(7)).await.unwrap();
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(
+        request,
+        Request::SetToolApproval { enabled: true, .. }
+    ));
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    let Request::Message { id, .. } = request else {
+        panic!("expected prompt")
+    };
+    runtime
+        .handle_session_cancel(JsonRpcMessage {
+            id: None,
+            method: Some("session/cancel".into()),
+            params: json!({"sessionId":"fixture"}),
+        })
+        .await
+        .unwrap();
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(request, Request::Cancel { .. }));
+    let blocked = session.writer.lock().await;
+    assert!(
+        session
+            .send(&Request::SetToolApproval {
+                id: 90,
+                enabled: true
+            })
+            .await
+            .is_err(),
+        "cancellation must still prohibit enabling approvals"
+    );
+    writer
+        .write_all(
+            format!(
+                "{}\n",
+                json!({"type":"error", "id":id, "message":"interrupted"})
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(25), capture.next_line())
+            .await
+            .is_err(),
+        "a cancelled prompt must finish permission cleanup before replying"
+    );
+    assert!(session.cancel_requested.load(Ordering::SeqCst));
+    assert!(session.prompt_running.load(Ordering::SeqCst));
+    drop(blocked);
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(
+        request,
+        Request::SetToolApproval { enabled: false, .. }
+    ));
+    let reply: Value = serde_json::from_str(&capture.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(reply["result"]["stopReason"], "cancelled");
+    assert!(!session.cancel_requested.load(Ordering::SeqCst));
+    assert!(!session.prompt_running.load(Ordering::SeqCst));
+
+    runtime
+        .handle_message(JsonRpcMessage {
+            id: Some(json!(8)),
+            method: Some("session/set_config_option".into()),
+            params: json!({"sessionId":"fixture", "configId":"reasoning_effort", "value":"high"}),
+        })
+        .await
+        .unwrap();
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    let Request::SetReasoningEffort { id, .. } = request else {
+        panic!("expected effort")
+    };
+    writer
+        .write_all(
+            format!(
+                "{}\n",
+                json!({"type":"reasoning_effort_changed", "id":id,
+        "effort":"high", "model":"claude-opus-5-5", "error":null})
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let reply: Value = serde_json::from_str(&capture.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(reply["id"], 8);
+    assert!(reply.get("error").is_none(), "{reply}");
+
+    runtime.handle_session_prompt(prompt(9)).await.unwrap();
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(
+        request,
+        Request::SetToolApproval { enabled: true, .. }
+    ));
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    let Request::Message { id, .. } = request else {
+        panic!("expected next prompt")
+    };
+    writer
+        .write_all(format!("{}\n", json!({"type":"done", "id":id})).as_bytes())
+        .await
+        .unwrap();
+    let request: Request =
+        serde_json::from_str(&requests.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(
+        request,
+        Request::SetToolApproval { enabled: false, .. }
+    ));
+    loop {
+        let reply: Value =
+            serde_json::from_str(&capture.next_line().await.unwrap().unwrap()).unwrap();
+        if reply["id"] == 9 {
+            assert_eq!(reply["result"]["stopReason"], "end_turn");
+            break;
+        }
+    }
+    assert!(!session.prompt_running.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
 async fn timeout_keeps_partial_daemon_frame_for_next_reader() {
     let (client, peer) = crate::transport::stream_pair().unwrap();
     let (reader, writer) = client.into_split();
@@ -95,4 +241,57 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
     assert!(!session.prompt_running.load(Ordering::SeqCst));
     assert!(session.reader.try_lock().is_ok());
     assert!(!runtime.sessions.lock().await.contains_key("fixture"));
+}
+
+/// A prompt's message and a large daemon reply (the model catalog) once
+/// blocked each other: the daemon reads no request while it writes, and a
+/// starting prompt stops the idle reader. `send` must read until it lands.
+#[tokio::test]
+async fn send_drains_daemon_events_while_its_write_is_blocked() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let session = DaemonSession::new("fixture".into(), reader, writer, 1);
+    const EVENTS: u64 = 20_000;
+    let (daemon_reader, mut daemon_writer) = daemon.into_split();
+    let daemon = tokio::spawn(async move {
+        // Write far past both socket buffers before reading anything.
+        for id in 0..EVENTS {
+            let line = format!(
+                "{}\n",
+                serde_json::to_string(&ServerEvent::Ack { id }).unwrap()
+            );
+            daemon_writer.write_all(line.as_bytes()).await.unwrap();
+        }
+        let mut line = String::new();
+        BufReader::new(daemon_reader)
+            .read_line(&mut line)
+            .await
+            .unwrap();
+        serde_json::from_str::<Request>(&line).unwrap()
+    });
+    let content = "x".repeat(256 * 1024);
+    let request = Request::Message {
+        id: 9,
+        jarvis_voice: false,
+        content: content.clone(),
+        images: Vec::new(),
+        system_reminder: None,
+        active_skill: None,
+        no_reply: false,
+    };
+    tokio::time::timeout(Duration::from_secs(10), session.send(&request))
+        .await
+        .expect("send deadlocked against a blocked daemon write")
+        .unwrap();
+    let Request::Message { content: got, .. } = daemon.await.unwrap() else {
+        panic!("daemon should receive the message");
+    };
+    assert_eq!(got, content);
+    // Every drained event is still delivered, in wire order.
+    for expected in 0..EVENTS {
+        let ServerEvent::Ack { id } = session.read_event().await.unwrap() else {
+            panic!("expected ack {expected}");
+        };
+        assert_eq!(id, expected);
+    }
 }

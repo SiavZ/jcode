@@ -1017,3 +1017,44 @@ fn detects_dynamic_loader_paths_and_ignores_real_jcode_binaries() {
         "/home/user/.jcode/builds/versions/1.0.1/jcode-linux-x86_64.bin"
     )));
 }
+
+#[cfg(unix)]
+#[test]
+fn failing_auth_gate_leaves_current_build_untouched() {
+    with_temp_jcode_home(|| {
+        let previous_skip = std::env::var_os(SKIP_AUTH_GATE_ENV);
+        jcode_core::env::remove_var(SKIP_AUTH_GATE_ENV);
+        let repo = tempfile::tempdir().expect("tempdir");
+        let missing = run_auth_regression_gate(repo.path()).expect_err("no gate script");
+        assert!(missing.is::<AuthGateFailed>(), "{missing:#}");
+        assert!(
+            missing
+                .to_string()
+                .contains("has no scripts/check_auth_regressions.sh"),
+            "{missing:#}"
+        );
+        let scripts = repo.path().join("scripts");
+        std::fs::create_dir_all(&scripts).unwrap();
+        std::fs::write(
+            scripts.join("check_auth_regressions.sh"),
+            "echo 'auth-gate: FAIL  jcode auth_never_again_'; exit 1\n",
+        )
+        .unwrap();
+        let binary = release_binary_path(repo.path());
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::write(&binary, b"new build").unwrap();
+
+        let error = install_local_release(repo.path()).expect_err("gate must refuse");
+        assert!(error.is::<AuthGateFailed>(), "{error:#}");
+        assert!(error.to_string().contains("auth_never_again_"), "{error:#}");
+        assert!(!current_binary_path().unwrap().exists());
+        assert!(!builds_dir().unwrap().join("versions").exists());
+
+        jcode_core::env::set_var(SKIP_AUTH_GATE_ENV, "1");
+        assert!(run_auth_regression_gate(repo.path()).is_ok());
+        match previous_skip {
+            Some(value) => jcode_core::env::set_var(SKIP_AUTH_GATE_ENV, value),
+            None => jcode_core::env::remove_var(SKIP_AUTH_GATE_ENV),
+        }
+    });
+}

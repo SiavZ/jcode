@@ -373,9 +373,7 @@ pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
 
 /// Resolve the user's normal jcode home before a private instance overrides it.
 pub fn user_jcode_home() -> PathBuf {
-    std::env::var_os("JCODE_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home_dir().join(".jcode"))
+    jcode_storage::jcode_dir().unwrap_or_else(|_| home_dir().join(".jcode"))
 }
 
 #[path = "launch_credential_links.rs"]
@@ -733,6 +731,28 @@ fn launch_io(error: std::io::Error) -> Error {
 #[path = "launch_tests.rs"]
 mod executable_tests;
 
+/// Write an executable `/bin/sh` fake runtime whose body is `script`, and run
+/// it once before any timed launch. macOS assesses every new executable on its
+/// first exec in one system-wide queue shared with all other fresh binaries
+/// (parallel tests, cargo build scripts); under load that wait outlasts a short
+/// startup timeout, so the fake never ran and the test failed at random.
+#[cfg(all(test, unix))]
+fn write_fake_runtime(path: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(
+        path,
+        format!("#!/bin/sh\n[ -n \"$JCODE_FAKE_PREWARM\" ] && exit 0\n{script}\n"),
+    )
+    .expect("write fake runtime");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .expect("make fake runtime executable");
+    let status = Command::new(path)
+        .env("JCODE_FAKE_PREWARM", "1")
+        .status()
+        .expect("prewarm fake runtime");
+    assert!(status.success(), "fake runtime prewarm failed: {status}");
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -740,18 +760,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn swarm_model_reaches_runtime_and_overrides_generic_environment() {
-        use std::os::unix::fs::PermissionsExt;
-
         let sandbox = tempfile::tempdir().expect("sandbox");
         let binary = sandbox.path().join("capture-env");
         let captured = sandbox.path().join("swarm-model.txt");
-        fs::write(
+        write_fake_runtime(
             &binary,
-            "#!/bin/sh\nprintf '%s|%s' \"$JCODE_SWARM_MODEL\" \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\nexit 1\n",
-        )
-        .expect("write fake runtime");
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))
-            .expect("make fake runtime executable");
+            "printf '%s|%s' \"$JCODE_SWARM_MODEL\" \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\nexit 1",
+        );
 
         let mut options = LaunchOptions {
             jcode_home: Some(sandbox.path().join("instance")),
@@ -796,17 +811,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn wake_mode_reaches_runtime_and_overrides_generic_environment() {
-        use std::os::unix::fs::PermissionsExt;
-
         let sandbox = tempfile::tempdir().expect("sandbox");
         let binary = sandbox.path().join("capture-env");
         let captured = sandbox.path().join("wake-mode.txt");
-        fs::write(
+        write_fake_runtime(
             &binary,
-            "#!/bin/sh\nprintf '%s' \"$JCODE_WAKE_MODE\" > \"$CAPTURE_PATH\"\nexit 1\n",
-        )
-        .unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+            "printf '%s' \"$JCODE_WAKE_MODE\" > \"$CAPTURE_PATH\"\nexit 1",
+        );
         let mut options = LaunchOptions {
             jcode_home: Some(sandbox.path().join("instance")),
             inherit_logins: false,
@@ -828,18 +839,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn private_instances_disable_auto_update() {
-        use std::os::unix::fs::PermissionsExt;
-
         let sandbox = tempfile::tempdir().expect("sandbox");
         let binary = sandbox.path().join("capture-env");
         let captured = sandbox.path().join("auto-update.txt");
-        fs::write(
+        write_fake_runtime(
             &binary,
-            "#!/bin/sh\nprintf '%s|%s' \"${JCODE_NO_AUTO_UPDATE-unset}\" \"$*\" > \"$CAPTURE_PATH\"\nexit 1\n",
-        )
-        .expect("write fake runtime");
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))
-            .expect("make fake runtime executable");
+            "printf '%s|%s' \"${JCODE_NO_AUTO_UPDATE-unset}\" \"$*\" > \"$CAPTURE_PATH\"\nexit 1",
+        );
 
         let mut options = LaunchOptions {
             jcode_home: Some(sandbox.path().join("instance")),
@@ -971,12 +977,8 @@ mod tests {
         jcode_home: Option<PathBuf>,
         startup_timeout: Duration,
     ) -> Result<LaunchedInstance> {
-        use std::os::unix::fs::PermissionsExt;
-
         let binary = sandbox.join("fake-jcode");
-        fs::write(&binary, format!("#!/bin/sh\n{script}\n")).expect("write fake runtime");
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))
-            .expect("make fake runtime executable");
+        write_fake_runtime(&binary, script);
         let mut options = LaunchOptions {
             jcode_home,
             inherit_logins: false,

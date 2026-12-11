@@ -73,7 +73,7 @@ impl AcpRuntime {
         session.cancel_requested.store(false, Ordering::SeqCst);
         let request_id = session.next_id();
         let result = match config_id.as_str() {
-            CONFIG_ID_MODEL => set_session_model(&session, request_id, &value).await,
+            CONFIG_ID_MODEL => set_session_model(&session, request_id, &value, true).await,
             CONFIG_ID_EFFORT => {
                 session
                     .send(&Request::SetReasoningEffort {
@@ -86,12 +86,14 @@ impl AcpRuntime {
             }
             other => Err(anyhow::anyhow!("Unknown config option id: {other}")),
         };
+        // A host may send its next config request as soon as it sees our reply.
+        drop(_guard);
         match result {
             Ok(()) => {
                 let options = session_config_options(&*session.ui_state.lock().await);
                 self.write_result(id, json!({"configOptions":options}))
                     .await?;
-                self.write_notification("session/update", json!({"sessionId":session.session_id,"update":{"sessionUpdate":"config_option_update","configOptions":options}})).await?;
+                self.write_config_option_update(&session).await?;
             }
             Err(error) => {
                 self.write_error_value(

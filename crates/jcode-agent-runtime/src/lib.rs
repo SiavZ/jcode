@@ -136,6 +136,8 @@ impl Default for InterruptSignal {
 pub struct StreamError {
     pub message: String,
     pub retry_after_secs: Option<u64>,
+    /// Tools already ran in this unsaved stream; resending the request would run them again.
+    pub side_effects_ran: bool,
 }
 
 impl StreamError {
@@ -143,7 +145,13 @@ impl StreamError {
         Self {
             message,
             retry_after_secs,
+            side_effects_ran: false,
         }
+    }
+
+    pub fn with_side_effects(mut self, ran: bool) -> Self {
+        self.side_effects_ran = ran;
+        self
     }
 }
 

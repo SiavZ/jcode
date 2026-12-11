@@ -21,6 +21,8 @@ pub(super) struct SessionJournalMeta {
     pub(super) system_prompt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) agent_profile: Option<crate::agent_profile::AgentProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
     pub(super) updated_at: DateTime<Utc>,
     pub(super) compaction: Option<std::sync::Arc<StoredCompactionState>>,
     /// Compaction state can be several MB (OpenAI encrypted context). When it
@@ -121,6 +123,7 @@ pub(super) fn metadata_requires_snapshot(
         || prev.custom_title != current.custom_title
         || prev.system_prompt != current.system_prompt
         || prev.agent_profile != current.agent_profile
+        || prev.tool_restriction != current.tool_restriction
         || prev.provider_key != current.provider_key
         || prev.route_api_method != current.route_api_method
         || prev.reasoning_effort != current.reasoning_effort

@@ -1274,9 +1274,8 @@ pub(super) async fn handle_comm_assign_next(
         if (prefer_spawn.unwrap_or(false) || spawn_if_needed.unwrap_or(false))
             && (prefer_spawn.unwrap_or(false) || preferred_target.is_err())
         {
-            // A prefer_spawn run can reach here with a successfully resolved
-            // (and therefore claimed) reuse target it will never use; free it
-            // for concurrent picks.
+            // A prefer_spawn run can reach here holding a claimed reuse target
+            // it will never use; free it for concurrent picks.
             if let Ok(unused_target) = &preferred_target {
                 release_auto_assign_claim(&swarm_id, unused_target);
             }
@@ -1289,6 +1288,7 @@ pub(super) async fn handle_comm_assign_next(
                 None,
                 model.clone(),
                 effort.clone(),
+                None,
                 None,
                 sessions,
                 global_session_id,

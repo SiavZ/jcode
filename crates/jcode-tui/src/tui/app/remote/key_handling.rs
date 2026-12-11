@@ -110,14 +110,13 @@ pub(super) async fn apply_remote_effort_direction(
     // effort cycling works immediately after spawn instead of claiming the
     // provider does not support it until the History payload settles.
     let efforts = app.remote_available_efforts();
-    if efforts.is_empty() {
-        app.set_status_notice("Reasoning effort not available for this provider");
-        return Ok(());
-    }
     let current = app.remote_reasoning_effort_hint();
     let current = current.as_deref();
-    let next_index = app_mod::helpers::cycled_effort_index(&efforts, current, direction)
-        .expect("nonempty effort ladder");
+    let Some(next_index) = app_mod::helpers::cycled_effort_index(&efforts, current, direction)
+    else {
+        app.set_status_notice("Reasoning effort not available for this provider");
+        return Ok(());
+    };
     let next_effort = efforts[next_index];
     if Some(next_effort) == current {
         let label = app_mod::effort_display_label(next_effort);
@@ -267,6 +266,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
     remote: &mut RemoteConnection,
     prepared: input::PreparedInput,
 ) -> Result<()> {
+    if app.rewind_ui.restore_request.is_some() {
+        super::input_dispatch::restore_prepared_remote_input(app, prepared);
+        app.set_status_notice("Wait for the checkpoint restore result");
+        return Ok(());
+    }
     {
         if !prepared.images.is_empty()
             && matches!(
@@ -305,11 +309,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         if !prepared.images.is_empty()
             && matches!(
                 trimmed.split_whitespace().next(),
-                Some("/plugin" | "/tasks" | "/mcp")
+                Some("/plugin" | "/tasks" | "/mcp" | "/rewind" | "/subagent")
             )
         {
             super::input_dispatch::restore_prepared_remote_input(app, prepared);
-            app.set_status_notice("Send or stash attached images before opening this dialog");
+            app.set_status_notice("Send or stash attached images before using this command");
             return Ok(());
         }
 
@@ -680,6 +684,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             }
             match app_mod::commands::parse_manual_subagent_spec(rest) {
                 Ok(spec) => {
+                    if let Some(target) = spec.session_id {
+                        remote.message_swarm_member(target, spec.prompt).await?;
+                        app.set_status_notice("Message sent to agent");
+                        return Ok(());
+                    }
                     remote
                         .run_subagent(spec.prompt, spec.subagent_type, spec.model, spec.session_id)
                         .await?;

@@ -930,7 +930,9 @@ impl Agent {
                                 ),
                             ],
                         );
-                        return Err(StreamError::new(message, retry_after_secs).into());
+                        return Err(StreamError::new(message, retry_after_secs)
+                            .with_side_effects(executed_native_tool)
+                            .into());
                     }
                 }
             }

@@ -301,3 +301,100 @@ fn each_model_response_gets_its_own_message_id() {
         assert_ne!(id(mapper.map_event(text("b"))), before, "{boundary:?}");
     }
 }
+
+#[test]
+fn a_turn_error_is_shown_as_agent_text() {
+    let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
+    let updates = mapper.map_event(ServerEvent::Error {
+        id: 0,
+        message: "provider overloaded".into(),
+        retry_after_secs: None,
+        server_resumes: false,
+    });
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["sessionUpdate"], "agent_message_chunk");
+    assert_eq!(
+        updates[0]["content"]["text"],
+        "\n[Jcode error: provider overloaded]\n"
+    );
+}
+
+/// ACP cannot retract chunks: a rollback after visible text closes the
+/// partial message with a note, and the replay gets a new message.
+#[test]
+fn retry_rollback_after_text_closes_the_partial_message_with_a_note() {
+    let mut mapper = EventMapper::new("session1".to_string(), AcpProfile::Standard);
+    let rollback = || ServerEvent::RetryRollback { attempt: 1, max: 3 };
+    assert!(mapper.map_event(rollback()).is_empty(), "nothing shown yet");
+    mapper.map_event(ServerEvent::ReasoningDelta {
+        text: "thinking".into(),
+    });
+    assert!(
+        mapper.map_event(rollback()).is_empty(),
+        "a thought alone leaves no partial reply to close"
+    );
+    let partial = mapper.map_event(ServerEvent::TextDelta {
+        text: "partial".into(),
+    });
+    let note = mapper.map_event(rollback());
+    assert_eq!(note.len(), 1);
+    assert_eq!(note[0]["messageId"], partial[0]["messageId"]);
+    assert!(
+        note[0]["content"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("restarts below")
+    );
+    let replay = mapper.map_event(ServerEvent::TextDelta {
+        text: "full".into(),
+    });
+    assert_ne!(replay[0]["messageId"], partial[0]["messageId"]);
+    assert_eq!(
+        mapper.map_event(rollback()).len(),
+        1,
+        "each restart is noted"
+    );
+}
+
+/// G4: T3 shows a call through jcode's `mcp` wrapper as the MCP tool it names.
+#[test]
+fn mcp_wrapper_calls_are_flagged_as_mcp_tool_calls() {
+    let servers = AcpMcpServers::from([("t3-code".to_string(), json!({}))]);
+    let mut mapper =
+        EventMapper::new("session1".to_string(), AcpProfile::Standard).with_mcp_servers(&servers);
+    let mut run = |id: &str, input: Value| {
+        mapper.map_event(ServerEvent::ToolStart {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+        });
+        mapper.map_event(ServerEvent::ToolInput {
+            id: Some(id.to_string()),
+            delta: input.to_string(),
+        });
+        let exec = mapper.map_event(ServerEvent::ToolExec {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+        });
+        let done = mapper.map_event(ServerEvent::ToolDone {
+            id: id.to_string(),
+            name: "mcp".to_string(),
+            output: "ok".to_string(),
+            error: None,
+        });
+        (exec[0].clone(), done[0].clone())
+    };
+    let call =
+        json!({"action": "call", "server": "t3-code", "tool": "send_to_user", "arguments": {}});
+    let (exec, done) = run("c", call.clone());
+    assert_eq!(exec["_meta"], json!({"is_mcp_tool_call": true}));
+    assert_eq!(exec["rawInput"], call);
+    assert_eq!(done["_meta"], json!({"is_mcp_tool_call": true}));
+    let (exec, done) = run("l", json!({"action": "list"}));
+    assert!(exec.get("_meta").is_none() && done.get("_meta").is_none());
+    // A guessed `t3` runs on `t3-code` (see `server_alias`) and shows as it.
+    let mut guessed = call.clone();
+    guessed["server"] = "t3".into();
+    let (exec, _) = run("g", guessed);
+    assert_eq!(exec["rawInput"], call);
+    assert_eq!(exec["_meta"], json!({"is_mcp_tool_call": true}));
+}

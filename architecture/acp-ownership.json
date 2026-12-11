@@ -45,6 +45,7 @@
       "outbound": [
         {"target": "src/cli/acp.rs", "kind": "static", "usage": "test", "evidence": "super ACP daemon session fixtures"},
         {"target": "src/cli/acp/control.rs", "kind": "static", "usage": "test", "evidence": "control wait and PromptGuard"},
+        {"target": "src/cli/acp/route_restore_tests.rs", "kind": "static", "usage": "test", "evidence": "saved model route restore regressions"},
         {"target": "crates/jcode-base/src/transport/mod.rs", "kind": "static", "usage": "test", "evidence": "private transport fixture streams"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration and fixture synchronization"},
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "protocol frame JSON"},

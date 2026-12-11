@@ -35,6 +35,12 @@ case "$profile" in
     ;;
 esac
 
+# Refuse to build or install a binary that breaks auth/session behavior.
+if ! "$repo_root/scripts/check_auth_regressions.sh"; then
+  echo "Auth/session regression gate failed; nothing was built or installed." >&2
+  exit 1
+fi
+
 git_hash=""
 git_date=""
 git_dirty="0"

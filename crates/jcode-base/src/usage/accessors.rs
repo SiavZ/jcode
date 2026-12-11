@@ -335,6 +335,37 @@ pub fn get_openai_usage_for_label_sync(label: &str) -> OpenAIUsageData {
         .unwrap_or_default()
 }
 
+/// Read the session's saved Anthropic login and warm a missing cache off-thread.
+pub fn get_anthropic_usage_for_label_sync(label: &str) -> Option<AccountUsageSnapshot> {
+    let label = label.trim();
+    if label.is_empty() {
+        return None;
+    }
+    let snapshot = cached_account_usage_status_snapshot(MultiAccountProviderKind::Anthropic, label);
+    if snapshot.is_none()
+        && let Ok(runtime) = tokio::runtime::Handle::try_current()
+    {
+        static ATTEMPTS: std::sync::OnceLock<std::sync::Mutex<HashMap<String, Instant>>> =
+            std::sync::OnceLock::new();
+        let attempts = ATTEMPTS.get_or_init(Default::default);
+        let refresh = attempts.try_lock().is_ok_and(|mut attempts| {
+            attempts.retain(|_, started| started.elapsed() < CACHE_DURATION);
+            if attempts.contains_key(label) {
+                return false;
+            }
+            attempts.insert(label.to_string(), Instant::now());
+            true
+        });
+        if refresh {
+            let label = label.to_string();
+            runtime.spawn(async move {
+                let _ = super::fetch_saved_account_usage("claude", &label).await;
+            });
+        }
+    }
+    snapshot
+}
+
 #[derive(Default)]
 struct EmailScopedOpenAiUsage {
     generation: u64,
@@ -811,6 +842,20 @@ pub fn account_label_usage_exhausted_sync(
 }
 
 #[cfg(test)]
+pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
+    credential_keys::observe_selected_key(key.as_deref());
+    *get_usage().await.write().await = ActiveUsage { key, data };
+}
+#[cfg(test)]
+pub(super) fn set_active_usage_key(key: Option<String>) {
+    if let Some(usage) = USAGE.get()
+        && let Ok(mut snapshot) = usage.try_write()
+    {
+        snapshot.key = key;
+    }
+}
+
+#[cfg(test)]
 mod email_usage_tests {
     use super::*;
 
@@ -919,19 +964,5 @@ mod email_usage_tests {
     fn email_accessor_without_runtime_is_unavailable_for_unknown_identity() {
         assert!(!get_openai_usage_for_email_sync("").has_limits());
         assert!(!get_openai_usage_for_email_sync("unknown-accessor@example.test").has_limits());
-    }
-}
-
-#[cfg(test)]
-pub(super) async fn set_active_usage_for_tests(data: UsageData, key: Option<String>) {
-    credential_keys::observe_selected_key(key.as_deref());
-    *get_usage().await.write().await = ActiveUsage { key, data };
-}
-#[cfg(test)]
-pub(super) fn set_active_usage_key(key: Option<String>) {
-    if let Some(usage) = USAGE.get()
-        && let Ok(mut snapshot) = usage.try_write()
-    {
-        snapshot.key = key;
     }
 }

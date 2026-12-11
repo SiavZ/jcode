@@ -28,17 +28,6 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-fn sessions_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("JCODE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .or_else(|| std::env::var_os("USERPROFILE"))
-                .map(|home| PathBuf::from(home).join(".jcode"))
-        })?;
-    Some(home.join("sessions"))
-}
-
 /// Persist a successful mutation immediately, before tool output truncation or
 /// transcript compaction. Caller supplies counts from complete before/after
 /// content. This does not make file mutation and accounting crash-atomic.
@@ -274,8 +263,9 @@ static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::defaul
 /// and forked legacy records remain unknown. Cache invalidates on size/mtime.
 /// Existing API values win. No worktree, git, or transcript writes are performed.
 pub fn enrich_sessions_from_local_edit_stats(sessions: &mut [SessionInfo]) {
-    if let Some(dir) = sessions_dir() {
-        enrich_sessions_from_edit_stats(sessions, &dir);
+    // Without a home directory there are no stored counters to show.
+    if let Ok(home) = jcode_storage::jcode_dir() {
+        enrich_sessions_from_edit_stats(sessions, &home.join("sessions"));
     }
 }
 

@@ -749,3 +749,67 @@ async fn idle_unloaded_worker_wakes_from_dm_after_restart() -> Result<()> {
     }
     Ok(())
 }
+
+/// T3 closed the session, then the user resumed it in another client (the
+/// TUI): a later completion must not be posted to the abandoned T3 thread.
+#[cfg(unix)]
+#[tokio::test]
+async fn resuming_without_t3_env_forgets_the_sessions_t3_thread() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    let root = tempfile::TempDir::new()?;
+    let _env = IsolatedEnv::new(root.path());
+    let mut session = Session::create(None, Some("left-t3".to_string()));
+    session.save()?;
+    crate::session_env::record_t3_host_env(
+        &session.id,
+        &HashMap::from([("T3CODE_THREAD_ID".to_string(), "abandoned".to_string())]),
+    );
+
+    let provider = Arc::new(RecordingProvider::default());
+    let socket_path = root.path().join("s");
+    let server =
+        Server::new_with_paths(provider.clone(), socket_path.clone(), root.path().join("d"));
+    let listener = crate::transport::Listener::bind(&server.socket_path)?;
+    let debug_listener = crate::transport::Listener::bind(&server.debug_socket_path)?;
+    let (runtime, main_handle, debug_handle) = server
+        .finish_startup_after_bind(listener, debug_listener, Instant::now())
+        .await;
+    let result: Result<()> = async {
+        let mut client = Client::connect_with_path(socket_path).await?;
+        let cwd = Some(root.path().to_string_lossy().into_owned());
+        let subscribe_id = client
+            .subscribe_with_info(cwd, Some(false), None, false, false)
+            .await?;
+        wait_done(&mut client, subscribe_id).await?;
+        assert!(
+            crate::session_env::t3_host_env(&session.id).is_some(),
+            "attaching to another session keeps this one's thread"
+        );
+        let resume_id = client.resume_session(&session.id).await?;
+        wait_done(&mut client, resume_id).await?;
+        assert_eq!(crate::session_env::t3_host_env(&session.id), None);
+        Ok(())
+    }
+    .await;
+    crate::session_env::record_t3_host_env(&session.id, &HashMap::new());
+    runtime.shutdown().await;
+    main_handle.await?;
+    debug_handle.await?;
+    result
+}
+
+#[cfg(unix)]
+async fn wait_done(client: &mut Client, request_id: u64) -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match client.read_event().await? {
+                crate::protocol::ServerEvent::Done { id } if id == request_id => return Ok(()),
+                crate::protocol::ServerEvent::Error { id, message, .. } if id == request_id => {
+                    anyhow::bail!("request {request_id}: {message}")
+                }
+                _ => {}
+            }
+        }
+    })
+    .await?
+}

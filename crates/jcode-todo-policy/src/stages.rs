@@ -261,6 +261,7 @@ pub fn lane_todos_for_worker(coordinator_todos: &[TodoItem], lane: &str) -> Vec<
         .filter(|todo| lane_id(todo) == lane)
         .map(|todo| TodoItem {
             assigned_to: None,
+            lane_owner: None,
             blocked_by: Vec::new(),
             waiting_reason: None,
             waiting_on: Vec::new(),

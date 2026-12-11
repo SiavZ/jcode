@@ -36,6 +36,7 @@ fn context(session: &str, root: &std::path::Path) -> ToolContext {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn planning_denies_write_before_parent_creation_and_preserves_normal() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();
@@ -156,6 +157,7 @@ fn native_provider_rejects_restrictions_but_preserves_unconfigured_mode() {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn child_grant_can_only_attenuate_and_registry_enforces_the_ceiling() {
     // Hook env vars set by sibling tests are process-global; serialize Registry runs.
     let _lock = crate::storage::lock_test_env();
@@ -238,4 +240,54 @@ fn exhausted_mode_revision_rejects_transition_without_changing_policy() {
         }
     );
     MODES.write().unwrap().remove(session);
+}
+
+#[test]
+fn a_broad_mcp_request_cannot_widen_a_specific_mcp_grant() {
+    let parent = PolicyGrant::new(
+        Some(HashSet::from(["read".into(), "mcp__srv__safe".into()])),
+        HashSet::new(),
+    );
+    let child = parent.attenuate(&PolicyGrant::new(
+        Some(HashSet::from(["mcp".into()])),
+        HashSet::new(),
+    ));
+    assert!(child.allows("mcp__srv__safe"));
+    assert!(!child.allows("mcp__srv__danger"));
+    assert!(!child.allows("read"));
+    // A listed `mcp_call` surface admits every deferred identity, so it is broad too.
+    let surface_only = parent.attenuate(&PolicyGrant::new(
+        Some(HashSet::from(["mcp_call".into()])),
+        HashSet::new(),
+    ));
+    assert!(!surface_only.allows("mcp_call"));
+}
+
+#[test]
+fn worker_narrowing_blocks_a_denied_mcp_tool_while_mcp_stays_allowed() {
+    let session = "policy-worker-narrowing";
+    let mut allowed = Some(HashSet::from(["read".into(), "bash".into(), "mcp".into()]));
+    let mut disabled = HashSet::new();
+    let narrowing = crate::agent_profile::ToolNarrowing {
+        tools: Some(vec!["read".into(), "mcp".into(), "mcp__srv__extra".into()]),
+        disallowed_tools: vec!["mcp__srv__danger".into()],
+    };
+    crate::tool::policy::apply_tool_restriction(&mut allowed, &mut disabled, Some(&narrowing));
+    let _registration = register_session_tool_policy(session, allowed, disabled);
+    assert_eq!(
+        session_tool_policy_allows_tool_for_test(session, "read"),
+        Some(true)
+    );
+    assert_eq!(
+        session_tool_policy_allows_tool_for_test(session, "bash"),
+        Some(false)
+    );
+    let mcp = |name| crate::tool::session_mcp_alias_is_allowed(session, name, name, "mcp_call");
+    assert!(mcp("mcp__srv__safe"));
+    assert!(!mcp("mcp__srv__danger"));
+
+    // An operator allowlist without `mcp` is never re-opened by the profile's `mcp`.
+    let (mut allowed, mut disabled) = (Some(HashSet::from(["read".to_string()])), HashSet::new());
+    crate::tool::policy::apply_tool_restriction(&mut allowed, &mut disabled, Some(&narrowing));
+    assert_eq!(allowed, Some(HashSet::from(["read".to_string()])));
 }

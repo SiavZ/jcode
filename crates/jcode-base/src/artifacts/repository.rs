@@ -311,12 +311,20 @@ impl Repository {
         if !file.metadata()?.is_file() {
             bail!("unsafe lock file");
         }
-        match file.try_lock() {
-            Ok(()) => Ok(file),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                bail!("artifact repository busy; retry request")
+        // A process spawned by any thread holds a copy of this descriptor until
+        // its exec closes it (a few ms), so a just-released lock can read as held.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    bail!("artifact repository busy; retry request")
+                }
+                Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
             }
-            Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
         }
     }
 }

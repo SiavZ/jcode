@@ -159,7 +159,8 @@ impl AcpRuntime {
                         reasoning_effort,
                     );
                     if replay {
-                        self.replay_history(&session_id, messages).await?;
+                        self.replay_history(&session_id, messages, &mcp_servers)
+                            .await?;
                     }
                 }
                 ServerEvent::Done { id: 1 } => break,
@@ -184,13 +185,15 @@ impl AcpRuntime {
         &self,
         id: &str,
         messages: Vec<crate::protocol::HistoryMessage>,
+        mcp_servers: &AcpMcpServers,
     ) -> Result<()> {
         for (index, message) in messages.into_iter().enumerate() {
             // A tool replays as the updates it streamed live: call, input, result.
             if message.role == "tool"
                 && let Some(call) = message.tool_data
             {
-                let mut mapper = EventMapper::new(id.to_owned(), self.profile);
+                let mut mapper =
+                    EventMapper::new(id.to_owned(), self.profile).with_mcp_servers(mcp_servers);
                 let events = [
                     ServerEvent::ToolStart {
                         id: call.id.clone(),
@@ -228,7 +231,7 @@ impl AcpRuntime {
         Ok(())
     }
 }
-fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
+pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
     if let ServerEvent::History {
         provider_name,
         provider_model,
@@ -263,7 +266,8 @@ fn subscription(
         // ask_user questions become ACP form elicitations (see client_requests).
         supports_ask_user,
         supports_server_failover: true,
-        supports_turn_identity: false,
+        // `turn_started` marks a turn the daemon starts between prompts (wake_relay).
+        supports_turn_identity: true,
         crash_on_disconnect: false,
         continue_on_disconnect: false,
         id,

@@ -184,6 +184,12 @@ fn should_record_panic_as_crash(status: &session::SessionStatus) -> bool {
 pub fn install_panic_hook() {
     let default_hook = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
+        // Headless renders (e.g. `jcode replay --video`) run without the TUI's
+        // hook: a panic this thread recovers from is neither printed nor a crash.
+        if jcode_tui_style::panic_will_be_recovered() {
+            crate::logging::error(&format!("recovered panic: {info}"));
+            return;
+        }
         default_hook(info);
 
         if let Some(session_id) = get_current_session() {

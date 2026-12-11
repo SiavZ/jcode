@@ -205,6 +205,7 @@ async fn spawn_assignment_session(ctx: &ToolContext, params: &CommunicateInput) 
         // `agents.swarm_effort` (default "low").
         effort: None,
         label: None,
+        agent: None,
         lane_id: None,
     };
 
@@ -489,18 +490,16 @@ const ADVERTISED_SWARM_ACTIONS: &[&str] = &[
 #[derive(Clone, Deserialize)]
 struct CommunicateInput {
     action: String,
-    #[serde(default)]
     key: Option<String>,
-    #[serde(default)]
     value: Option<String>,
-    #[serde(default)]
+    /// Agent profile for a spawned worker's persona and tool narrowing.
+    agent: Option<String>,
     message: Option<String>,
     #[serde(default)]
     to_session: Option<String>,
     /// Cross-swarm DM target: swarm label or id (see list_swarms).
     #[serde(default)]
     to_swarm: Option<String>,
-    #[serde(default)]
     channel: Option<String>,
     #[serde(default)]
     proposer_session: Option<String>,
@@ -1241,6 +1240,7 @@ impl Tool for CommunicateTool {
                     // `agents.swarm_effort` (default "low").
                     effort: None,
                     label: Some(label),
+                    agent: params.agent.clone(),
                     lane_id: Some(lane_id.clone()),
                 };
 

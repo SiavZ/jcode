@@ -56,7 +56,7 @@ fn test_rewind_autocomplete_does_not_fuzzy_rewrite_numeric_targets() {
 use crate::protocol::{RewindCheckpoint, RewindMode, RewindResult, RewindTargetKind, ServerEvent};
 use crate::tui::dialog::Dialog;
 
-fn rewind_result(mode: RewindMode) -> RewindResult {
+pub(super) fn rewind_result(mode: RewindMode) -> RewindResult {
     RewindResult {
         target_kind: RewindTargetKind::UserPrompt,
         mode,
@@ -192,7 +192,7 @@ fn checkpoint_rewind_remote_command_requests_list_and_correlates_reply() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     remote.mark_history_loaded();
     app.remote_session_id = Some("session-rewind".to_string());
     app.is_remote = true;
@@ -253,7 +253,7 @@ fn checkpoint_rewind_remote_stale_completion_cannot_replace_draft() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("new-session".to_string());
     app.rewind_ui.restore_request =
         Some((17, "old-session".to_string(), RewindMode::ConversationOnly));
@@ -278,6 +278,10 @@ fn checkpoint_rewind_remote_stale_completion_cannot_replace_draft() {
     );
     assert_eq!(app.input, "new session draft");
     app.handle_server_event(
+        super::rewind_recovery::empty_history(17, "old-session"),
+        &mut remote,
+    );
+    app.handle_server_event(
         ServerEvent::RewindComplete {
             id: 17,
             session_id: "old-session".to_string(),
@@ -294,7 +298,7 @@ fn checkpoint_rewind_remote_double_escape_opens_same_selector() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("session-rewind".to_string());
     rt.block_on(app.handle_remote_key(KeyCode::Esc, KeyModifiers::empty(), &mut remote))
         .unwrap();
@@ -342,7 +346,7 @@ fn checkpoint_rewind_session_switch_invalidates_pending_response() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     app.remote_session_id = Some("old-session".to_string());
     app.rewind_ui.restore_request =
         Some((17, "old-session".to_string(), RewindMode::ConversationOnly));
@@ -372,7 +376,7 @@ fn checkpoint_rewind_remote_empty_history_replaces_transcript_before_prompt_refi
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut remote = super::rewind_checkpoint::checkpoint_remote();
     remote.mark_history_loaded();
     app.remote_session_id = Some("session-first-rewind".to_string());
     app.push_display_message(DisplayMessage::user("removed first prompt"));
@@ -525,11 +529,13 @@ fn checkpoint_rewind_image_removal_renumbers_owned_separators_without_changing_c
         ("image/jpeg".to_string(), "second-image".to_string()),
     ];
     app.finish_checkpoint_rewind(result);
-    let start = app.input.rfind("[image 1]").unwrap();
+    // Recovered images are owned prefix markers, so the caption stays exact.
+    let start = app.input.find("[image 1]").unwrap();
     app.set_input_selection(start, start + "[image 1]".len());
     app.handle_key(KeyCode::Delete, KeyModifiers::empty())
         .unwrap();
-    assert_eq!(app.input, "caption 日本語 [image 1]");
+    // The renumbered marker keeps its owned separator; the caption is untouched.
+    assert_eq!(app.input, " [image 1]caption 日本語");
     let prepared = crate::tui::app::input::take_prepared_input(&mut app);
     assert_eq!(prepared.expanded, "caption 日本語");
     assert_eq!(
@@ -865,4 +871,10 @@ fn checkpoint_rewind_assistant_queue_cleanup_does_not_repair_current_image_marke
     assert!(!app.pending_turn);
     app.undo_input_change();
     assert_eq!(app.input, "queued human draft");
+}
+
+pub(super) fn checkpoint_remote() -> crate::tui::backend::RemoteConnection {
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    remote.note_server_capabilities(&["rewind_checkpoints".into()]);
+    remote
 }

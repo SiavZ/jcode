@@ -13,7 +13,7 @@ use std::sync::{Arc as StdArc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 fn cleanup_background_task_files(task_id: &str) {
-    let task_dir = std::env::temp_dir().join("jcode-bg-tasks");
+    let task_dir = crate::todo::store::background_task_dir();
     let _ = std::fs::remove_file(task_dir.join(format!("{}.status.json", task_id)));
     let _ = std::fs::remove_file(task_dir.join(format!("{}.output", task_id)));
 }
@@ -414,6 +414,29 @@ fn shared_test_jcode_home() -> &'static std::path::Path {
     })
 }
 
+/// Give this test thread a fresh jcode home of its own unless the test already
+/// pinned one or holds the env lock and so owns `JCODE_HOME`. Tests without
+/// the env lock run while others swap `JCODE_HOME`: following the variable put
+/// a session's rewind checkpoint in another test's temp home, deleted before
+/// the bind read it, and a home shared by all fixtures leaked one test's saved
+/// accounts into another's header. `App::new_for_test_harness` calls this.
+/// libtest runs each test on its own thread, so the home lasts one test.
+pub(crate) fn pin_test_thread_home() {
+    thread_local! {
+        static HOME: std::cell::RefCell<Option<(crate::storage::JcodeDirPin, tempfile::TempDir)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    if crate::storage::jcode_dir_is_pinned() || crate::storage::test_env_locked_by_current_thread()
+    {
+        return;
+    }
+    let temp = tempfile::tempdir().expect("test thread home");
+    // Stores refuse symlinked paths (macOS /var -> /private/var).
+    let path = temp.path().canonicalize().expect("canonical test thread home");
+    let pin = crate::storage::pin_jcode_dir_to(path);
+    HOME.with(|home| *home.borrow_mut() = Some((pin, temp)));
+}
+
 fn ensure_test_jcode_home_if_unset() {
     if std::env::var_os("JCODE_HOME").is_some() {
         return;
@@ -548,6 +571,39 @@ fn with_temp_jcode_home<T>(f: impl FnOnce() -> T) -> T {
     // test, which is process-global state shared across this suite.
     crate::config::invalidate_config_cache();
     result
+}
+
+#[test]
+fn auth_callback_environment_restores_unknown_values_on_return_and_unwind() {
+    with_temp_jcode_home(|| {
+        let _restore = EnvRestoreGuard::capture([
+            "JCODE_TUI_SNAPSHOT_EXISTING",
+            "JCODE_TUI_SNAPSHOT_REMOVED",
+            "JCODE_TUI_SNAPSHOT_ADDED",
+        ]);
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "outer-界");
+        crate::env::set_var("JCODE_TUI_SNAPSHOT_REMOVED", "outer");
+        crate::env::remove_var("JCODE_TUI_SNAPSHOT_ADDED");
+        for panic in [false, true] {
+            let result = std::panic::catch_unwind(|| {
+                let _scope = EnvSnapshotGuard::capture();
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_EXISTING", "changed");
+                crate::env::remove_var("JCODE_TUI_SNAPSHOT_REMOVED");
+                crate::env::set_var("JCODE_TUI_SNAPSHOT_ADDED", "new");
+                assert!(!panic, "exercise callback unwind");
+            });
+            assert_eq!(result.is_err(), panic);
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_EXISTING").unwrap(),
+                "outer-界"
+            );
+            assert_eq!(
+                std::env::var("JCODE_TUI_SNAPSHOT_REMOVED").unwrap(),
+                "outer"
+            );
+            assert!(std::env::var_os("JCODE_TUI_SNAPSHOT_ADDED").is_none());
+        }
+    });
 }
 
 /// Run `f` in a hermetic `JCODE_HOME` with reasoning display pinned to

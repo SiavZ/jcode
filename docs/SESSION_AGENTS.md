@@ -1,6 +1,6 @@
 # Session agent instructions
 
-Agent profiles are named Markdown instructions selected for one Jcode session. They do not change the model, tool permissions, or other sessions.
+Agent profiles are named Markdown instructions selected for one Jcode session. They do not change the model, tool permissions, or other sessions. Swarm workers are the one exception for tools; see [Swarm workers](#swarm-workers).
 
 ## Create a profile
 
@@ -121,3 +121,13 @@ Excluded sources no longer contribute their bodies to new Jcode-managed system p
 Jcode estimates text tokens from UTF-8 byte length divided by four. This is a heuristic, not a provider tokenizer count. Compare the complete effective prompt and tool definitions when measuring savings, especially when an excluded user base prompt is replaced by the built-in default.
 
 Changing source options does not erase previous messages, explicit file reads, tool results, memory, or summaries. An upstream conversation reset sends the current Jcode-managed instructions again with retained history. It is not a clean-history or secret-redaction feature.
+
+## Swarm workers
+
+A coordinator can shape a worker it spawns with a profile: `swarm` with `action: "spawn"` and `agent: "<name>"`. The name is resolved from the coordinator's project, then `~/.jcode/agents`. An unknown name fails the spawn and lists the available profiles.
+
+- The profile body becomes the worker's persona, added after the opening session context. Bodies over 64 KiB fail the spawn.
+- Frontmatter `tools` and `disallowedTools` (or `disallowed-tools`) narrow the worker's tools. They never widen them: the worker keeps the operator's tool policy intersected with `tools`, minus `disallowedTools`. A broad `mcp` entry in `tools` does not re-open MCP tools the operator excluded.
+- Claude Code tool names map to Jcode tools (`Read` to `read`, `Edit`/`Write` to `edit`/`write` plus `apply_patch`, `Grep`/`Glob`/`LS` to `agentgrep`, `Task` to `swarm` and `subagent`). Unknown names are dropped. A specifier such as `Bash(git push *)` grants nothing in `tools` and denies the whole tool in `disallowedTools`.
+- The narrowing is stored with the worker's session, so it holds for headed and headless workers, after resume, `/clear` and fork.
+- `model`, `permissions` and other frontmatter fields are still ignored; choose the worker's model with the spawn's `model` parameter.

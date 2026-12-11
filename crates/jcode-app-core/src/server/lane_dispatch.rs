@@ -166,17 +166,25 @@ async fn dispatch(session_id: String, lanes: Vec<String>) {
         }
         // Re-read from disk: the triggering event may predate an assignment
         // persisted by an earlier dispatch of the same lane.
-        let still_dispatchable = crate::todo::load_todos(&session_id)
-            .map(|todos| dispatchable_lanes(&todos).contains(&lane))
-            .unwrap_or(false);
-        if !still_dispatchable {
+        let label = crate::todo::load_todos(&session_id).ok().and_then(|todos| {
+            if !dispatchable_lanes(&todos).contains(&lane) {
+                return None;
+            }
+            todos
+                .iter()
+                .find(|todo| crate::todo::stages::lane_id(todo) == lane)
+                .map(|todo| {
+                    crate::todo::stages::lane_group(todo).unwrap_or_else(|| todo.content.clone())
+                })
+        });
+        let Some(label) = label else {
             in_flight()
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .remove(&key);
             continue;
-        }
-        let outcome = spawn_lane_worker(context, &session_id, &lane).await;
+        };
+        let outcome = spawn_lane_worker(context, &session_id, &lane, label).await;
         in_flight()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -239,6 +247,7 @@ async fn spawn_lane_worker(
     context: &LaneDispatchContext,
     session_id: &str,
     lane: &str,
+    label: String,
 ) -> Result<String, String> {
     let (tx, mut rx) = mpsc::unbounded_channel::<ServerEvent>();
     let mcp_pool = super::get_shared_mcp_pool(&context.mcp_pool).await;
@@ -266,6 +275,7 @@ async fn spawn_lane_worker(
         None,
         None,
         None,
+        Some(label),
         None,
         &tx,
         &context.sessions,

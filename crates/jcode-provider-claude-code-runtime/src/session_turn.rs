@@ -13,6 +13,9 @@ use crate::turn::{self, TurnEnd, TurnRequest};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
+/// Sent to a resumed session whose own follow-up was lost with its old child.
+const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
+
 impl ClaudeCodeProvider {
     pub(super) async fn run_turn(
         &self,
@@ -27,19 +30,12 @@ impl ClaudeCodeProvider {
         let mut results = self.result_rx.lock().await;
         let instance = self.active_instance();
         let login_hint = self.login_hint(&instance);
-        let rate_limits = self.rate_limits.clone();
-        let usage_key = instance.id.clone();
         let usage_label = if instance.id == jcode_base::config::CLAUDE_CODE_DEFAULT_INSTANCE_ID {
             "Claude Code".to_string()
         } else {
             format!("Claude Code ({})", instance.display_label())
         };
-        let on_rate_limits = move |limits: ClaudeCodeRateLimits| {
-            if let Some(usage) = limits.account_usage(usage_label.clone()) {
-                jcode_provider_core::cli_usage::record_cli_account_usage(&usage_key, usage);
-            }
-            *rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = Some(limits);
-        };
+        let account = usage_label.clone();
 
         let missing_start = {
             let mut state = self.state.lock().await;
@@ -65,6 +61,8 @@ impl ClaudeCodeProvider {
             }
         };
 
+        // Set once a lost follow-up is resumed by prompt, so a retry resends it.
+        let mut continue_lost = false;
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
@@ -129,8 +127,18 @@ impl ClaudeCodeProvider {
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
             let wakes = child.split_wakes(&mut input.texts);
-            let adopt = wakes.only && input.images.is_empty();
-            if !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
+            let mut adopt = wakes.only && input.images.is_empty();
+            // The child holding the follow-up was replaced before it was
+            // shown. The resumed session has the notification but answers
+            // nothing by itself, so ask it to continue.
+            if continue_lost
+                || adopt && wakes.live.is_empty() && !wakes.lost.is_empty() && state.seeded
+            {
+                continue_lost = true;
+                adopt = false;
+                input.texts = vec![CONTINUE_LOST_FOLLOW_UP.into()];
+            }
+            if !continue_lost && !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
                 // A prompt or a live wake still runs; the resumed session has
                 // the lost follow-up.
                 if out
@@ -144,9 +152,8 @@ impl ClaudeCodeProvider {
                 }
             }
             if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
-                // The child holding the follow-up was replaced before it was
-                // shown. Its session transcript keeps it; say so rather than
-                // end as if there was nothing.
+                // A new session lacks the follow-up; its old transcript keeps
+                // it. Say so rather than end as if there was nothing.
                 let _ = out
                     .send(Ok(StreamEvent::Error {
                         message: LOST_FOLLOW_UP.into(),
@@ -195,6 +202,20 @@ impl ClaudeCodeProvider {
             // with another one.
             let permission_mode =
                 super::approval_permission_mode(&binding).unwrap_or(configured_mode);
+            let rate_limits = self.rate_limits.clone();
+            let usage_key = child.launch.instance.id.clone();
+            let generation = child
+                .usage_generation
+                .load(std::sync::atomic::Ordering::Acquire);
+            let usage_label = account.clone();
+            let on_rate_limits = move |limits: ClaudeCodeRateLimits| {
+                if let Some(usage) = limits.account_usage(usage_label.clone()) {
+                    jcode_provider_core::cli_usage::record_cli_account_usage(
+                        &usage_key, generation, usage,
+                    );
+                }
+                *rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = Some(limits);
+            };
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
@@ -204,6 +225,7 @@ impl ClaudeCodeProvider {
                 approver: binding.approver,
                 own_permission_mode,
                 login_hint: login_hint.clone(),
+                account: account.clone(),
                 out: &out,
                 results: &mut results,
                 on_rate_limits: &on_rate_limits,

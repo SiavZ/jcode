@@ -107,41 +107,6 @@ fn create_visible_spawn_session(
     Ok((session.id.clone(), cwd))
 }
 
-async fn resolve_spawn_working_dir(
-    requested_working_dir: Option<String>,
-    req_session_id: &str,
-    sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-) -> Option<String> {
-    if requested_working_dir
-        .as_deref()
-        .is_some_and(|dir| !dir.trim().is_empty())
-    {
-        return requested_working_dir;
-    }
-
-    if let Some(agent_dir) = {
-        let agent_sessions = sessions.read().await;
-        agent_sessions.get(req_session_id).and_then(|agent| {
-            agent
-                .try_lock()
-                .ok()
-                .and_then(|agent_guard| agent_guard.working_dir().map(str::to_string))
-        })
-    } && !agent_dir.trim().is_empty()
-    {
-        return Some(agent_dir);
-    }
-
-    swarm_members
-        .read()
-        .await
-        .get(req_session_id)
-        .and_then(|member| member.working_dir.as_ref())
-        .map(|dir| dir.display().to_string())
-        .filter(|dir| !dir.trim().is_empty())
-}
-
 /// Launch a headed window for `session_id`, exporting the given spawn context
 /// (`JCODE_SPAWN_KIND`, swarm/coordinator ids, ...) to spawn hooks and
 /// spawned terminals so external programs can reroute the window.
@@ -366,7 +331,9 @@ async fn register_visible_spawned_member(
 /// otherwise workers run at [`DEFAULT_SWARM_WORKER_EFFORT`].
 #[path = "spawn_policy.rs"]
 mod spawn_policy;
-use spawn_policy::inherit_coordinator_selection;
+use spawn_policy::{inherit_coordinator_selection, resolve_spawn_working_dir};
+#[path = "swarm_spawn_profile.rs"]
+mod swarm_spawn_profile;
 pub(super) use spawn_policy::{
     is_inherit_sentinel, resolve_swarm_spawn_effort, resolve_swarm_spawn_mode,
 };
@@ -384,6 +351,7 @@ pub(super) async fn spawn_swarm_agent(
     requested_model: Option<String>,
     requested_effort: Option<String>,
     label: Option<String>,
+    agent: Option<String>,
     sessions: &SessionAgents,
     global_session_id: &Arc<RwLock<String>>,
     provider_template: &Arc<dyn Provider>,
@@ -402,6 +370,10 @@ pub(super) async fn spawn_swarm_agent(
     agents_config
         .validate_swarm_model_request(requested_model.as_deref())
         .map_err(anyhow::Error::msg)?;
+    let coordinator_dir =
+        resolve_spawn_working_dir(None, req_session_id, sessions, swarm_members).await;
+    let worker_profile =
+        swarm_spawn_profile::resolve(agent.as_deref(), coordinator_dir.as_deref())?;
     let resolved_working_dir =
         resolve_spawn_working_dir(working_dir, req_session_id, sessions, swarm_members).await;
     let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await;
@@ -469,6 +441,9 @@ pub(super) async fn spawn_swarm_agent(
             startup_message.as_deref(),
             |session_id, cwd, selfdev_requested, provider_key| {
                 crate::session_env::inherit_session_env(req_session_id, session_id);
+                if let Some(worker) = worker_profile.as_ref() {
+                    swarm_spawn_profile::persist_to_prepared(session_id, worker)?;
+                }
                 if let Some(lane_id) = lane_id.as_deref() {
                     let brief = super::swarm_todo_link::seed_spawn_lane(
                         req_session_id,
@@ -525,6 +500,7 @@ pub(super) async fn spawn_swarm_agent(
                 Some(Arc::clone(mcp_pool)),
                 Some(req_session_id.to_string()),
                 super::headless::HeadlessMemoryScope::RealProject,
+                worker_profile.clone(),
             )
             .await
             .and_then(|result_json| {
@@ -684,6 +660,7 @@ pub(super) async fn handle_comm_spawn(
     model: Option<String>,
     effort: Option<String>,
     label: Option<String>,
+    agent: Option<String>,
     client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
     sessions: &SessionAgents,
     global_session_id: &Arc<RwLock<String>>,
@@ -744,6 +721,7 @@ pub(super) async fn handle_comm_spawn(
             effort.clone().unwrap_or_default(),
             model.clone().unwrap_or_default(),
             label.clone().unwrap_or_default(),
+            agent.clone().unwrap_or_default(),
         ],
     );
     let Some(mutation_state) = begin_or_replay(
@@ -769,6 +747,7 @@ pub(super) async fn handle_comm_spawn(
         model,
         effort,
         label,
+        agent,
         sessions,
         global_session_id,
         provider_template,

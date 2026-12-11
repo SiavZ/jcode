@@ -324,9 +324,20 @@ fn populate_context_limits_from_config_ref(cfg: &Config) {
 /// references remain valid for the duration of any in-flight operation.
 pub fn config() -> &'static Config {
     let now = Instant::now();
+    // A snapshot of another home is never served within the throttle: tests pin
+    // per-thread homes, so one thread's reload must not answer another's call.
+    // Only a pinned thread or a test can switch homes, so the hot production
+    // path skips resolving the home.
+    let path = (crate::storage::jcode_dir_is_pinned() || crate::storage::is_test_process())
+        .then(Config::path);
+    let same_home = |cache: &ConfigCache| {
+        path.as_ref()
+            .is_none_or(|path| cache.fingerprint.path == *path)
+    };
     if let Ok(cache) = CONFIG_CACHE.read()
         && !cache.force_reload
         && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
+        && same_home(&cache)
     {
         return cache.config;
     }
@@ -341,6 +352,7 @@ pub fn config() -> &'static Config {
         let now = Instant::now();
         if !cache.force_reload
             && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
+            && same_home(&cache)
         {
             return cache.config;
         }
@@ -393,7 +405,8 @@ pub fn config() -> &'static Config {
         notify_config_reloaded();
         // Re-seed the global context-limit cache so user edits to named
         // provider `context_window` values take effect without a restart.
-        crate::provider::populate_context_limits_from_config();
+        // Seed from this snapshot: calling `config()` again could reload anew.
+        populate_context_limits_from_config_ref(config);
     }
 
     config

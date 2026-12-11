@@ -31,12 +31,12 @@ pub(crate) enum McpCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::args::{Args, Command};
-    use clap::Parser;
+    use crate::cli::args::Command;
+    use crate::cli::args::tests::parse_args;
 
     #[test]
     fn mcp_cli_parses_supported_commands() {
-        let args = Args::try_parse_from(["jcode", "mcp", "list", "--json"]).unwrap();
+        let args = parse_args(["jcode", "mcp", "list", "--json"]).unwrap();
         assert!(matches!(
             args.command,
             Some(Command::Mcp {
@@ -48,16 +48,16 @@ mod tests {
             if no_browser {
                 argv.push("--no-browser");
             }
-            let args = Args::try_parse_from(argv).unwrap();
+            let args = parse_args(argv).unwrap();
             assert!(
                 matches!(args.command, Some(Command::Mcp { action: McpCommand::Login { server, no_browser: actual } }) if server == "remote" && actual == no_browser)
             );
         }
-        let args = Args::try_parse_from(["jcode", "mcp", "logout", "remote"]).unwrap();
+        let args = parse_args(["jcode", "mcp", "logout", "remote"]).unwrap();
         assert!(
             matches!(args.command, Some(Command::Mcp { action: McpCommand::Logout { server } }) if server == "remote")
         );
-        let args = Args::try_parse_from(["jcode", "mcp", "test", "remote"]).unwrap();
+        let args = parse_args(["jcode", "mcp", "test", "remote"]).unwrap();
         assert!(
             matches!(args.command, Some(Command::Mcp { action: McpCommand::Test { server } }) if server == "remote")
         );
@@ -72,7 +72,7 @@ mod tests {
             vec!["jcode", "mcp", "test"],
             vec!["jcode", "mcp", "list", "--no-browser"],
         ] {
-            assert!(Args::try_parse_from(argv).is_err());
+            assert!(parse_args(argv).is_err());
         }
     }
 }

@@ -299,6 +299,14 @@ fn settings(provider: &str) -> Result<String> {
                 "Fast: {}",
                 cfg.provider.openai_service_tier.as_deref().unwrap_or("off")
             ),
+            format!(
+                "ChatGPT web models: {}",
+                if cfg.provider.chatgpt_web_enabled {
+                    "on"
+                } else {
+                    "off"
+                }
+            ),
         ]),
         "copilot" => lines.push(format!(
             "Premium: {}",
@@ -505,6 +513,13 @@ pub(super) async fn execute(
                     {
                         provider.set_service_tier(tier.unwrap_or("off"))?;
                     }
+                }
+                "web" => {
+                    crate::provider::chatgpt_web_instance::set_enabled(match value.as_str() {
+                        "on" => true,
+                        "off" => false,
+                        _ => bail!("Web must be on or off"),
+                    })?
                 }
                 _ => bail!("Unsupported OpenAI account setting"),
             }

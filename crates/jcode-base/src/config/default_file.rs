@@ -5,12 +5,7 @@ impl Config {
     /// Create a default config file with comments
     pub fn create_default_config_file() -> anyhow::Result<PathBuf> {
         let path = Self::path().ok_or_else(|| anyhow::anyhow!("No config path"))?;
-
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-
-        std::fs::write(&path, Self::default_config_file_contents())?;
+        Self::replace_config_contents(path.clone(), &Self::default_config_file_contents())?;
         Ok(path)
     }
 
@@ -594,9 +589,13 @@ cross_provider_failover = "countdown"
 # copilot_premium = "zero"
 # Enterprise hostname for Copilot login, token exchange, models, and inference.
 # copilot_enterprise_url = "example.ghe.com"
-# Browser for ChatGPT [web] models. Defaults to Google Chrome/Chromium.
-# Set it to the browser your ChatGPT account is signed into (e.g. Brave).
-# chatgpt_web_browser = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+# ChatGPT [web] models run in a private browser. Off by default: jcode never
+# starts that browser until you enable it (or run /accounts openai web on).
+# chatgpt_web_enabled = false
+# Browser for ChatGPT [web] models. Defaults to Google Chrome/Chromium. Pick a
+# browser you do not browse with: on macOS a second instance of your own
+# browser shares its app and windows.
+# chatgpt_web_browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 # Only list these providers in the /model picker (issue #460). Entries match
 # provider labels ("openai", "anthropic", "copilot", "openrouter", ...), route
 # api methods ("claude-oauth", "openai-compatible:myprofile"), or bare

@@ -1,8 +1,15 @@
 //! Purpose: Ask the ACP client to approve gated tool calls with `session/request_permission`.
 //! Invariants: Every daemon approval request gets one answer; cancellation and unknown outcomes reject.
-//! A turn this client is not driving, or a failed client request, defers to the session's own policy.
+//! Another attached client's turn, a failed request mid-prompt, or a turn a non-T3 client
+//! is not driving defers to the session's own policy. T3 takes any other daemon-started
+//! turn (`wake_relay`): its calls are asked or rejected, never run unasked.
 //! Requests go through `client_requests`, which also carries ask_user forms.
 use super::*;
+
+/// How long an approval in a daemon-started turn waits for the T3 prompt
+/// that takes it before it is decided without one.
+pub(super) const ADOPT_WAIT: std::time::Duration =
+    std::time::Duration::from_millis(if cfg!(test) { 1_500 } else { 30_000 });
 
 pub(super) const ALLOW_ONCE: &str = "allow_once";
 pub(super) const ALLOW_ALWAYS: &str = "allow_always";
@@ -12,8 +19,15 @@ impl AcpRuntime {
     /// Answer the daemon's `tool_approval` by asking the client, unless the
     /// user already allowed this tool for the session. Runs beside the event
     /// reader, so parallel tool calls can wait for answers together.
-    /// Defers when no prompt of ours is running (nobody is there to ask) or
-    /// the client's handler fails, so the session's own policy decides.
+    /// Another attached client's turn (a TUI; see `in_peer_turn`) always defers to the session's
+    /// policy. So does a turn of a client that is not T3 and has no prompt
+    /// driving it, or a failed request in our own prompt.
+    /// T3 is asked for every other daemon-started turn, on the root session,
+    /// between prompts or with a prompt queued behind it: T3 with
+    /// `wakeOnDetachedRequest` for jcode opens a run for the request and asks.
+    /// An older T3 fails it, whatever its mode, unless a run is open, so the
+    /// approval is held with a wake and asked in the wake prompt, or rejected
+    /// when no wake can carry it.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -29,40 +43,64 @@ impl AcpRuntime {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(&tool_name);
+            let ask = || runtime.ask_permission(&session, &tool_call_id, &tool_name, &input);
             // `None`: defer to the session's own policy.
             let allow = if always {
                 Some(true)
-            } else if !session.drives_running_turn() {
+            } else if session.in_peer_turn() {
+                // Even when a wake prompt adopted it: it is the other client's to approve.
                 crate::logging::info(&format!(
-                    "ACP: {tool_name} approval in a turn this client is not driving; deferring"
+                    "ACP: {tool_name} approval in another client's turn; deferring"
                 ));
                 None
-            } else {
-                let params =
-                    permission_request(&session.session_id, &tool_call_id, &tool_name, &input);
-                match runtime
-                    .request_client(&session, "session/request_permission", params)
-                    .await
-                {
+            } else if session.drives_running_turn() {
+                match ask().await {
+                    Ok(allow) => Some(allow),
+                    // T3 must ask, never let policy run it: reject.
+                    Err(error) if runtime.routes_idle_approvals() => {
+                        crate::logging::warn(&format!(
+                            "ACP permission request failed; rejecting {tool_name}: {error:#}"
+                        ));
+                        Some(false)
+                    }
                     Err(error) => {
                         crate::logging::warn(&format!(
                             "ACP permission request failed, deferring to the session's policy: {error:#}"
                         ));
                         None
                     }
-                    Ok(response) => Some(match response.as_ref().and_then(selected_option) {
-                        Some(ALLOW_ALWAYS) => {
-                            session
-                                .always_allowed
-                                .lock()
-                                .unwrap_or_else(|e| e.into_inner())
-                                .insert(tool_name);
-                            true
-                        }
-                        Some(ALLOW_ONCE) => true,
-                        _ => false,
-                    }),
                 }
+            } else if runtime.routes_idle_approvals() {
+                // A daemon-started turn in a T3 thread, between prompts or with
+                // a prompt queued behind it: asked, never run unasked.
+                match ask().await {
+                    Ok(allow) => Some(allow),
+                    Err(error) => {
+                        crate::logging::info(&format!(
+                            "ACP: T3 has no run to show the {tool_name} approval in: {error:#}"
+                        ));
+                        let held = ServerEvent::ToolApproval {
+                            request_id: request_id.clone(),
+                            tool_call_id: tool_call_id.clone(),
+                            tool_name: tool_name.clone(),
+                            input: input.clone(),
+                        };
+                        if !session.prompt_running.load(Ordering::SeqCst)
+                            && runtime.hold_approval_for_wake(&session, held).await
+                        {
+                            return;
+                        }
+                        crate::logging::warn(&format!(
+                            "ACP: T3 could not be asked about {tool_name}; rejecting it"
+                        ));
+                        Some(false)
+                    }
+                }
+            } else {
+                crate::logging::info(&format!(
+                    "ACP: {tool_name} approval in a turn this client is not driving; deferring"
+                ));
+                None
             };
             let answer = Request::ToolApprovalResponse {
                 id: session.next_id(),
@@ -72,6 +110,39 @@ impl AcpRuntime {
             };
             runtime.answer_daemon(&session, answer).await;
         });
+    }
+
+    /// One `session/request_permission`: whether the user allowed the call.
+    async fn ask_permission(
+        &self,
+        session: &DaemonSession,
+        tool_call_id: &str,
+        tool_name: &str,
+        input: &Value,
+    ) -> Result<bool> {
+        let params = permission_request(&session.session_id, tool_call_id, tool_name, input);
+        let response = self
+            .request_client(session, "session/request_permission", params)
+            .await?;
+        Ok(match response.as_ref().and_then(selected_option) {
+            Some(ALLOW_ALWAYS) => {
+                session
+                    .always_allowed
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(tool_name.to_owned());
+                true
+            }
+            Some(ALLOW_ONCE) => true,
+            _ => false,
+        })
+    }
+
+    /// Whether this session's approvals stay routed to us between prompts: a
+    /// turn the daemon starts then is shown in T3 (by post-settle continuation
+    /// or the wake relay), which answers its approvals.
+    pub(super) fn routes_idle_approvals(&self) -> bool {
+        self.wake_poster.is_some() || self.ext_enabled(jcode_ext::BACKGROUND_TASKS)
     }
 }
 
@@ -146,7 +217,8 @@ pub(super) fn permission_request(
 /// Route approvals to us for the length of one prompt, without waiting for
 /// the reply (the event readers ignore it). Between prompts the daemon
 /// decides by the session's own policy, as if no client were attached, and
-/// never asks a client that has nobody to show the request to.
+/// never asks a client that has nobody to show the request to, unless
+/// `routes_idle_approvals` keeps the route on.
 pub(super) async fn route_approvals_for_prompt(session: &DaemonSession, enabled: bool) {
     // Id 0 takes no request id, so the reply and ack match nothing pending.
     let request = Request::SetToolApproval { id: 0, enabled };

@@ -40,6 +40,7 @@ fn agent(id: &str, name: &str, status: &str) -> SwarmMemberStatus {
 fn snapshot() -> TasksSnapshot {
     use BackgroundTaskRowStatus::*;
     TasksSnapshot {
+        native: Vec::new(),
         shells: vec![
             shell("old", "cargo build", Completed),
             shell("bg1", "sleep 40", Running),
@@ -50,6 +51,57 @@ fn snapshot() -> TasksSnapshot {
         ],
         taken_at: None,
     }
+}
+
+#[test]
+fn native_agents_show_streamed_output_and_use_scoped_controls() {
+    let mut data = TasksSnapshot::default();
+    data.native.push(jcode_provider_core::ProviderTask {
+        task_id: "native-agent".into(),
+        run_id: "01".into(),
+        description: "Review diff".into(),
+        kind: "local_agent".into(),
+        status: "running".into(),
+        output: "Child findings\n".into(),
+    });
+    let mut dialog = Dialog::tasks(data.clone());
+    assert_eq!(press(&mut dialog, KeyCode::Enter), DialogKey::Handled);
+    assert_eq!(route(&dialog), Route::TaskProvider("native-agent".into()));
+    assert!(
+        screen(&dialog, 100, dialog.desired_height(100))
+            .join("\n")
+            .contains("Child findings")
+    );
+    assert_eq!(
+        press(&mut dialog, KeyCode::Char('x')),
+        DialogKey::StopTask(TaskTarget::Provider("native-agent".into(), "01".into()))
+    );
+    assert_eq!(press(&mut dialog, KeyCode::Enter), DialogKey::Handled);
+    data.native[0].status = "completed".into();
+    dialog.set_tasks(data);
+    assert_eq!(press(&mut dialog, KeyCode::Char('x')), DialogKey::Handled);
+}
+
+#[test]
+fn agents_can_be_messaged_from_the_task_list_without_switching_sessions() {
+    let mut dialog = Dialog::tasks(snapshot());
+    let index = dialog
+        .stack
+        .last()
+        .unwrap()
+        .items
+        .iter()
+        .position(|item| {
+            matches!(&item.action,
+        Some(ItemAction::Open(Route::TaskAgent(id))) if id=="s1")
+        })
+        .unwrap();
+    dialog.stack.last_mut().unwrap().selected = index;
+    assert_eq!(
+        press(&mut dialog, KeyCode::Char('m')),
+        DialogKey::MessageAgent("s1".into())
+    );
+    assert_eq!(route(&dialog), Route::Tasks);
 }
 
 fn press(dialog: &mut Dialog, code: KeyCode) -> DialogKey {
@@ -125,6 +177,24 @@ fn task_pill_counts_only_running_shells_and_live_agents() {
         Some("2 background tasks")
     );
     assert_eq!(task_pill(&rows[1..], &agents[1..]), None);
+    for label in [
+        "workflow",
+        "workflow-build",
+        "subagent-parser",
+        "teammate-check",
+    ] {
+        let mut shell = row(BackgroundTaskRowStatus::Running);
+        shell.label = label.into();
+        assert_eq!(task_pill(&[shell], &[]).as_deref(), Some("1 shell"));
+    }
+    for label in ["subagent:", "workflow: Review", "teammate: Research"] {
+        let mut native = row(BackgroundTaskRowStatus::Running);
+        native.label = label.into();
+        assert_eq!(
+            task_pill(&[native], &[]).as_deref(),
+            Some("1 background agent")
+        );
+    }
 }
 
 #[test]

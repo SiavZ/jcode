@@ -30,11 +30,34 @@ pub fn test_env_lock() -> &'static Mutex<()> {
     ENV_LOCK.get_or_init(|| Mutex::new(()))
 }
 
+/// The thread that last took [`lock_test_env`].
+#[cfg(any(test, feature = "test-support"))]
+static TEST_ENV_LOCK_HOLDER: Mutex<Option<std::thread::ThreadId>> = Mutex::new(None);
+
 #[cfg(any(test, feature = "test-support"))]
 pub fn lock_test_env() -> MutexGuard<'static, ()> {
-    test_env_lock()
+    jcode_storage::mark_test_process();
+    let guard = test_env_lock()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *TEST_ENV_LOCK_HOLDER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::thread::current().id());
+    guard
+}
+
+/// Whether this thread holds [`lock_test_env`], so the process environment
+/// (`JCODE_HOME` included) is this thread's own to read.
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_env_locked_by_current_thread() -> bool {
+    let holder = *TEST_ENV_LOCK_HOLDER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    holder == Some(std::thread::current().id())
+        && matches!(
+            test_env_lock().try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
 }
 
 #[cfg(test)]

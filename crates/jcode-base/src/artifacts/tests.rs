@@ -309,6 +309,25 @@ fn malformed_head_and_cross_owner_parent_indexes_fail_closed() {
     assert!(Repository::open(temp.path()).is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn concurrent_process_spawns_do_not_make_a_released_lock_busy() {
+    let (_temp, repo, _owner, _mutation) = fixture();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let spawner = {
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = std::process::Command::new("true").status();
+            }
+        })
+    };
+    let result = (0..2000).try_for_each(|_| repo.lock().map(drop));
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    spawner.join().unwrap();
+    result.unwrap();
+}
+
 #[test]
 fn held_lock_returns_busy_without_waiting() {
     let (_temp, repo, owner, mutation) = fixture();

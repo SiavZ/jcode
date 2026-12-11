@@ -129,7 +129,7 @@ pub fn apply_model(
     } else {
         "auth.json"
     };
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, filename)?;
+    let _lock = crate::auth::account_store::lock_home_store(filename)?;
     let pin = match kind {
         AccountProviderKind::Claude => auth::account_pins::normalize_claude_pin(pin)?,
         AccountProviderKind::OpenAi => auth::account_pins::normalize_openai_pin(pin)?,

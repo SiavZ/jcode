@@ -126,7 +126,10 @@ static AUTH_STATUS_FAST_CACHE: std::sync::LazyLock<RwLock<Option<CachedAuthStatu
     std::sync::LazyLock::new(|| RwLock::new(None));
 
 fn auth_cache_home_key() -> Option<std::ffi::OsString> {
-    std::env::var_os("JCODE_HOME")
+    // The home this thread's probes read, so a test's pinned home counts too.
+    crate::storage::jcode_dir()
+        .ok()
+        .map(std::path::PathBuf::into_os_string)
 }
 
 const AUTH_STATUS_CACHE_TTL_SECS: u64 = 30;

@@ -700,7 +700,29 @@ fn start_idle_reaper() {
     });
 }
 
+/// Whether the user opted in to ChatGPT `[web]` models. Off by default, so
+/// jcode never starts a browser the user did not ask for.
+pub fn enabled() -> bool {
+    crate::config::config().provider.chatgpt_web_enabled
+}
+
+pub const DISABLED_MESSAGE: &str = "ChatGPT web models are turned off. Turn them on with `/accounts openai web on` (or set `chatgpt_web_enabled = true` under [provider] in config.toml)";
+
+/// Saves the opt-in, refreshes model lists, and stops a running private
+/// browser when turning it off.
+pub fn set_enabled(enabled: bool) -> Result<()> {
+    crate::config::Config::set_chatgpt_web_enabled(enabled)?;
+    crate::config::Config::invalidate_cache();
+    crate::bus::Bus::global().publish_models_updated();
+    if !enabled && let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(shutdown());
+    }
+    Ok(())
+}
+
+/// Every browser launch goes through here, so the opt-in gates all of them.
 fn require_chrome() -> Result<PathBuf> {
+    anyhow::ensure!(enabled(), DISABLED_MESSAGE);
     find_chrome().context(
         "ChatGPT web models run in a private, invisible Chrome. Install Google Chrome or Chromium for this system (on WSL: the Linux build inside WSL), or set JCODE_CHATGPT_WEB_CHROME to its executable",
     )

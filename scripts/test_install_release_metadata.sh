@@ -12,6 +12,8 @@ mkdir -p "$fixture/scripts/lib" "$fake_bin"
 cp "$repo_root/scripts/install_release.sh" "$fixture/scripts/"
 printf '%s\n' 'jcode_configure_path() { :; }' > "$fixture/scripts/lib/configure_path.sh"
 printf '%s\n' '[workspace]' > "$fixture/Cargo.toml"
+gate="$fixture/scripts/check_auth_regressions.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$gate"; chmod +x "$gate"
 cat > "$fake_bin/git" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
@@ -74,4 +76,14 @@ ln -s "$tmp/payload-cache" "$tmp/symlink-home/builds"
 TEST_DIRTY=1 TEST_JCODE_HOME="$tmp/symlink-home" run_install >/dev/null
 test -x "$tmp/payload-cache/current/jcode"
 test ! -e "$tmp/payload-cache/builds"
+# A failing auth/session gate must stop the install before anything is published.
+rm -rf "$tmp/home" "$tmp/launcher"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "auth-gate: FAIL  jcode auth_never_again_"; exit 1' > "$gate"
+if TEST_DIRTY=1 run_install >"$tmp/out" 2>"$tmp/err"; then
+  echo "installer ignored a failing auth gate" >&2; exit 1
+fi
+grep -Fq 'Auth/session regression gate failed' "$tmp/err"
+grep -Fq 'auth_never_again_' "$tmp/out"
+test ! -e "$tmp/home/.jcode/builds/current-version"
+test ! -e "$tmp/launcher/jcode"
 echo "install_release metadata regression test passed"

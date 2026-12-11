@@ -410,38 +410,38 @@ pub(super) fn format_tokens(tokens: u64) -> String {
     }
 }
 
-/// Test-only clipboard sink.
-///
-/// A headless CI runner has no Wayland socket, no X11 display, and a
-/// non-terminal stdout, so every real clipboard path correctly fails and
-/// `copy_to_clipboard` returns false. Tests that only care about shortcut
-/// wiring (does Alt+S reach the copy handler with the right text?) then fail
-/// for an environment reason rather than a code reason. Capturing into this
-/// sink lets those tests assert the wiring *and* the copied text without
-/// depending on a desktop session (refs #596).
 #[cfg(test)]
-static TEST_CLIPBOARD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Test-only clipboard sink.
+    ///
+    /// A headless CI runner has no Wayland socket, no X11 display, and a
+    /// non-terminal stdout, so every real clipboard path correctly fails and
+    /// `copy_to_clipboard` returns false. Tests that only care about shortcut
+    /// wiring (does Alt+S reach the copy handler with the right text?) then fail
+    /// for an environment reason rather than a code reason. Capturing into this
+    /// sink lets those tests assert the wiring *and* the copied text without
+    /// depending on a desktop session (refs #596).
+    /// Per thread: libtest runs each test on its own thread, and a shared sink let
+    /// one test's guard drop clear another test's captured copy.
+    static TEST_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 /// Test-only: route clipboard writes into an in-process sink instead of the OS.
 #[cfg(test)]
 pub(crate) fn capture_clipboard_for_tests() {
-    if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-        *sink = Some(String::new());
-    }
+    TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = Some(String::new()));
 }
 
 /// Test-only: the last text written while capture was enabled.
 #[cfg(test)]
 pub(crate) fn captured_clipboard_for_tests() -> Option<String> {
-    TEST_CLIPBOARD.lock().ok().and_then(|sink| sink.clone())
+    TEST_CLIPBOARD.with(|sink| sink.borrow().clone())
 }
 
 /// Test-only: stop capturing and drop any captured text.
 #[cfg(test)]
 pub(crate) fn stop_capturing_clipboard_for_tests() {
-    if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-        *sink = None;
-    }
+    TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = None);
 }
 
 /// True when this process is running inside an SSH session, i.e. the user's
@@ -674,15 +674,7 @@ pub(crate) fn copy_to_clipboard(text: &str) -> bool {
     // not carry an unreachable tail after this block's `return`.
     #[cfg(test)]
     {
-        if let Ok(mut sink) = TEST_CLIPBOARD.lock() {
-            match sink.as_mut() {
-                Some(captured) => {
-                    captured.clear();
-                    captured.push_str(text);
-                }
-                None => *sink = Some(text.to_string()),
-            }
-        }
+        TEST_CLIPBOARD.with(|sink| *sink.borrow_mut() = Some(text.to_string()));
         true
     }
 
@@ -770,43 +762,39 @@ pub(super) fn inferred_reasoning_efforts(
 
 pub(super) use crate::provider::named_profile_reasoning_efforts;
 
-/// Cycle an advertised ladder while keeping downward reasoning wrap out of
-/// orchestration modes. Unknown/unset effort enters at the highest reasoning
-/// rung (one below it when stepping down), never at a swarm sentinel.
+/// Step ordinary reasoning levels, entering orchestration only above an
+/// explicitly selected maximum. Missing levels never activate orchestration.
 pub(super) fn cycled_effort_index(
     efforts: &[&str],
     current: Option<&str>,
     direction: i8,
 ) -> Option<usize> {
-    if efforts.is_empty() {
-        return None;
-    }
-    let reasoning_len = efforts
-        .iter()
-        .rposition(|effort| !crate::prompt::is_swarm_effort(effort))
-        .map_or(0, |index| index + 1);
+    let ordinary = |index: &usize| !crate::prompt::is_swarm_effort(efforts[*index]);
+    let first = (0..efforts.len()).find(ordinary)?;
+    let highest = (0..efforts.len()).rfind(ordinary)?;
     let Some(index) = current.and_then(|value| efforts.iter().position(|effort| *effort == value))
     else {
-        return Some(if reasoning_len == 0 {
-            efforts.len() - 1
-        } else if direction > 0 {
-            reasoning_len - 1
+        return Some(if direction > 0 {
+            highest
         } else {
-            reasoning_len.saturating_sub(2)
+            (0..highest).rfind(ordinary).unwrap_or(highest)
         });
     };
     Some(if direction > 0 {
-        if index + 1 < efforts.len() {
-            index + 1
-        } else if reasoning_len == 0 {
-            index
+        if crate::prompt::is_swarm_effort(efforts[index]) {
+            first
         } else {
-            0
+            (index + 1..efforts.len())
+                .find(ordinary)
+                .or_else(|| {
+                    efforts
+                        .iter()
+                        .position(|effort| crate::prompt::is_swarm_effort(effort))
+                })
+                .unwrap_or(first)
         }
-    } else if index == 0 {
-        reasoning_len.saturating_sub(1)
     } else {
-        index - 1
+        (0..index).rfind(ordinary).unwrap_or(highest)
     })
 }
 
@@ -819,7 +807,6 @@ pub(super) fn default_effort_bar_index(efforts: &[&str]) -> Option<usize> {
     efforts
         .iter()
         .rposition(|effort| !matches!(*effort, "swarm" | "swarm-deep"))
-        .or_else(|| efforts.len().checked_sub(1))
 }
 
 pub(super) fn effort_bar(index: usize, total: usize) -> String {

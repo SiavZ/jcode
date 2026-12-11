@@ -48,6 +48,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 #[cfg(test)]
 use unicode_width::UnicodeWidthStr;
+#[path = "ui_agent_footer.rs"]
+mod agent_footer;
 #[path = "ui_animations.rs"]
 mod animations;
 pub(crate) use animations::{
@@ -91,6 +93,12 @@ pub(crate) use messages::{
     OAUTH_LOGIN_DETAILS_MARKER, is_collapsed_agent_dm, is_oauth_login_progress_card,
     parse_oauth_sign_in_link, strip_todo_tool_output_headers,
 };
+
+/// cfg(test) accessor for tests outside the messages module.
+#[cfg(test)]
+pub(crate) mod messages_test_hooks {
+    pub(crate) use super::messages::todo_payload_counts;
+}
 #[path = "ui_onboarding.rs"]
 mod onboarding;
 mod output_style;
@@ -162,10 +170,9 @@ use memory_ui::{group_into_tiles, render_memory_tiles, split_by_display_width};
 use messages::get_cached_message_lines;
 #[cfg_attr(test, allow(unused_imports))]
 pub(crate) use messages::{
-    SWARM_AGENT_SNAPSHOT_TITLE, TodoCardAgent, TodoCardBackgroundTask, compact_swarm_await_summary,
-    encode_swarm_agent_snapshot, render_assistant_message, render_background_task_message,
-    render_reasoning_message, render_swarm_message, render_system_message, render_tool_message,
-    render_usage_message,
+    TodoCardAgent, TodoCardBackgroundTask, compact_swarm_await_summary, render_assistant_message,
+    render_background_task_message, render_reasoning_message, render_swarm_message,
+    render_system_message, render_tool_message, render_usage_message,
 };
 pub(crate) use output_style::adapt_buffer_for_emoji_preference;
 pub use pinned_ui::{
@@ -2953,9 +2960,6 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         (chat_area, None)
     };
 
-    // Worker activity belongs in pinned todo lanes. The retired bottom swarm
-    // strip must not return when todos are absent or the swarm is focused.
-
     // Calculate pending messages (queued + interleave) for numbering and layout
     let pending_count = input_ui::pending_prompt_count(app);
     let queued_height = pending_count.min(3) as u16;
@@ -3078,7 +3082,18 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         + inline_ui_gap_height
         + input_height
         + overscroll_height
-        + donut_height; // status + queued + swarm strip + notification + inline UI + gap + input + overscroll + donut
+        + donut_height;
+    let footer_budget = if dialog_height.is_some() || swarm_page_active {
+        0
+    } else {
+        chat_area
+            .height
+            .saturating_sub(fixed_height.saturating_add(3))
+            .min(agent_footer::MAX_ROWS as u16) as usize
+    };
+    let agent_footer = agent_footer::lines(app, chat_area.width, footer_budget);
+    let agent_footer_height = agent_footer.len() as u16;
+    let fixed_height = fixed_height + agent_footer_height;
     let available_height = chat_area.height;
     let overflows = |prepared: &PreparedChatFrame| {
         interactive_state::transcript_overflows(prepared, fixed_height, available_height)
@@ -3152,14 +3167,20 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     // The pinned todo band consumes transcript rows too, including in a fresh
     // session. Reserve it before packing the view so the first todo update
     // cannot squeeze the user prompt out of the messages area.
-    let pinned_band_height = {
+    let pinned_todo_band = {
         let width = chat_area
             .width
+            .saturating_sub(info_dock_width)
             .saturating_sub(u16::from(chat_scrollbar_visible));
         let width = width.saturating_sub(left_aligned_content_inset(width, app.centered_mode()));
-        viewport::pinned_todo_band(app, width, available_height.saturating_sub(fixed_height))
-            .height() as usize
+        viewport::pinned_todo_band(
+            app,
+            width,
+            available_height.saturating_sub(fixed_height),
+            agent_footer_height,
+        )
     };
+    let pinned_band_height = pinned_todo_band.height() as usize;
     // A fresh cloud transcript is short even on a tall terminal. Keep enough
     // packed rows for the cloud card stack instead of hiding directory counts
     // above an otherwise unused lower half of the screen.
@@ -3233,8 +3254,9 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_block_height), // 5 Inline UI
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(input_height),  // 7 Input
-                Constraint::Length(overscroll_height), // 8 Overscroll status line
-                Constraint::Length(donut_height),  // 9 Donut animation
+                Constraint::Length(agent_footer_height), // 8 Agents beneath input
+                Constraint::Length(overscroll_height), // 9 Overscroll status line
+                Constraint::Length(donut_height),  // 10 Donut animation
             ]
         } else {
             vec![
@@ -3246,8 +3268,9 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_block_height),  // 5 Inline UI
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(input_height),         // 7 Input
-                Constraint::Length(overscroll_height),    // 8 Overscroll status line
-                Constraint::Length(donut_height),         // 9 Donut animation
+                Constraint::Length(agent_footer_height),  // 8 Agents beneath input
+                Constraint::Length(overscroll_height),    // 9 Overscroll status line
+                Constraint::Length(donut_height),         // 10 Donut animation
             ]
         })
         .split(chat_area);
@@ -3400,6 +3423,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
             transcript_area,
             prepared.clone(),
             chat_scrollbar_visible,
+            pinned_todo_band,
         );
         chat_scrollbar = scrollbar;
         margins
@@ -3533,12 +3557,15 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         ))
     };
 
+    if agent_footer_height > 0 {
+        frame.render_widget(Paragraph::new(agent_footer), chunks[8]);
+    }
     if overscroll_height > 0 {
-        input_ui::draw_overscroll_status(frame, app, chunks[8]);
+        input_ui::draw_overscroll_status(frame, app, chunks[9]);
     }
 
     if donut_height > 0 {
-        animations::draw_idle_animation(frame, app, chunks[9]);
+        animations::draw_idle_animation(frame, app, chunks[10]);
     }
     let chrome_elapsed = chrome_start.elapsed();
 

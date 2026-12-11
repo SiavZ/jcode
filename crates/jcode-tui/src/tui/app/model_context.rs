@@ -432,6 +432,13 @@ impl App {
             self.cancel_pending_provider_failover("Auto-switch disabled");
             return true;
         }
+        // The window policy may have been turned off during the countdown.
+        if let Some(route) = pending.prompt.target_route.as_deref()
+            && !self.window_allows_automatic_switch(route)
+        {
+            self.cancel_pending_provider_failover("Account failover is off for this window");
+            return true;
+        }
         let now = Instant::now();
         if now < pending.deadline {
             let remaining = pending
@@ -866,25 +873,23 @@ impl App {
         // Remote/self-dev sessions infer the level list from provider+model (the
         // same source the model picker uses), since `self.provider` is a local
         // stand-in. Local sessions read the real provider. This keeps the cycle
-        // and the picker consistent (both expose swarm).
+        // and the picker consistent. Orchestration remains an explicit choice.
         let efforts = if self.is_remote {
             self.remote_available_efforts()
         } else {
             self.provider.available_efforts()
         };
-        if efforts.is_empty() {
-            self.set_status_notice("Reasoning effort not available for this provider");
-            return;
-        }
-
         let current = if self.is_remote {
             self.remote_reasoning_effort_hint()
         } else {
             self.provider.reasoning_effort()
         };
-        let next_index =
+        let Some(next_index) =
             super::helpers::cycled_effort_index(&efforts, current.as_deref(), direction)
-                .expect("nonempty effort ladder");
+        else {
+            self.set_status_notice("Reasoning effort not available for this provider");
+            return;
+        };
         let len = efforts.len();
 
         let next_effort = efforts[next_index];

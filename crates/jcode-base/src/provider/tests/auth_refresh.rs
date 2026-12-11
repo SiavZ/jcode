@@ -607,39 +607,41 @@ fn test_on_auth_changed_hot_initializes_antigravity_from_official_cli() {
 
 #[test]
 fn test_multi_provider_antigravity_routes_do_not_include_legacy_duplicate_entries() {
-    let provider = MultiProvider {
-        anthropic: RwLock::new(None),
-        openai: RwLock::new(None),
-        copilot_api: RwLock::new(None),
-        antigravity: RwLock::new(Some(test_antigravity_runtime())),
-        gemini: RwLock::new(None),
-        cursor: RwLock::new(None),
-        claude_code: RwLock::new(None),
-        bedrock: RwLock::new(None),
-        openrouter: RwLock::new(None),
-        openai_compatible_profiles: RwLock::new(std::collections::HashMap::new()),
-        active_openai_compatible_profile: RwLock::new(None),
-        session_id: RwLock::new(None),
-        active: RwLock::new(ActiveProvider::Antigravity),
-        startup_notices: RwLock::new(Vec::new()),
-        initial_provider: Some(ActiveProvider::Antigravity),
-        catalog_scope: next_catalog_scope(),
-        routes_memo: std::sync::Mutex::new(None),
-        post_auth_refreshes_pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-        account_failover: Default::default(),
-    };
+    with_clean_provider_test_env(|| {
+        let provider = MultiProvider {
+            anthropic: RwLock::new(None),
+            openai: RwLock::new(None),
+            copilot_api: RwLock::new(None),
+            antigravity: RwLock::new(Some(test_antigravity_runtime())),
+            gemini: RwLock::new(None),
+            cursor: RwLock::new(None),
+            claude_code: RwLock::new(None),
+            bedrock: RwLock::new(None),
+            openrouter: RwLock::new(None),
+            openai_compatible_profiles: RwLock::new(std::collections::HashMap::new()),
+            active_openai_compatible_profile: RwLock::new(None),
+            session_id: RwLock::new(None),
+            active: RwLock::new(ActiveProvider::Antigravity),
+            startup_notices: RwLock::new(Vec::new()),
+            initial_provider: Some(ActiveProvider::Antigravity),
+            catalog_scope: next_catalog_scope(),
+            routes_memo: std::sync::Mutex::new(None),
+            post_auth_refreshes_pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            account_failover: Default::default(),
+        };
 
-    let routes = provider.model_routes();
-    assert!(routes.iter().any(|route| {
-        route.provider == "Antigravity" && route.api_method == "https" && route.available
-    }));
-    assert!(
-        !routes
-            .iter()
-            .any(|route| { route.provider == "Antigravity" && route.api_method == "antigravity" }),
-        "legacy duplicate antigravity routes should not be emitted: {:?}",
-        routes
-    );
+        let routes = provider.model_routes();
+        assert!(routes.iter().any(|route| {
+            route.provider == "Antigravity" && route.api_method == "https" && route.available
+        }));
+        assert!(
+            !routes.iter().any(|route| {
+                route.provider == "Antigravity" && route.api_method == "antigravity"
+            }),
+            "legacy duplicate antigravity routes should not be emitted: {:?}",
+            routes
+        );
+    });
 }
 
 #[test]

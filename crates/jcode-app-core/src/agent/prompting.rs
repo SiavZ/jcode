@@ -29,6 +29,19 @@ use super::Agent;
 use crate::logging;
 use crate::message::{Message, ToolDefinition};
 
+/// For sessions whose client attached T3 Code's `t3-code` MCP server.
+const T3_HOSTING_GUIDANCE: &str = "# T3 Code\n\
+This session runs in T3 Code. Use the t3-code `send_to_user` tool for content the user must read before your turn ends. \
+Ending a turn while a background task runs is fine: jcode posts its completion to this T3 thread and continues there. \
+Background commands you start (Bash `run_in_background`, jcode `bg` tasks) are already reported to T3 and resume this thread when they finish; there is no separate T3 background task to start. \
+For a pull request, call `pull_request_create`, then `watch_pull_request`, and end the turn instead of polling `gh` or sleeping.";
+/// Appended when t3-code lists `t3_background_wait`, as T3 tells Claude Code.
+const T3_BACKGROUND_WAIT_GUIDANCE: &str = "To wait for a background command you started (tests, a build), \
+call `t3_background_wait` with its task ID before you end your turn, so the thread stays Working. \
+Do not mark work you leave running, or PRs.";
+/// Appended once t3-code's tools are known and lack `t3_background_wait`.
+const T3_NO_BACKGROUND_WAIT: &str = "`t3_background_wait` is not available here.";
+
 #[cfg(test)]
 #[path = "prompting_recovery_tests.rs"]
 mod recovery_tests;
@@ -194,6 +207,32 @@ impl Agent {
     /// Build split system prompt for better caching
     /// Returns static (cacheable) and dynamic (not cached) parts separately
     pub(super) fn build_system_prompt_split(
+        &self,
+        memory_prompt: Option<&str>,
+    ) -> crate::prompt::SplitSystemPrompt {
+        let mut split = self.build_system_prompt_split_for_host(memory_prompt);
+        // T3 Code gives its native agents this guidance but not ACP agents.
+        // Claude Code gets it too: its appended prompt keeps the custom part.
+        if crate::session_env::session_mcp_servers(&self.session.id).contains_key("t3-code") {
+            if !split.static_part.is_empty() {
+                split.static_part.push_str("\n\n");
+            }
+            split.static_part.push_str(T3_HOSTING_GUIDANCE);
+            // Until t3-code's tools register, whether T3 offers the wait is unknown.
+            let wait = crate::mcp::dispatch_name("t3-code", "t3_background_wait");
+            // shortcut: misses a collision-suffixed alias, which only a second t3-code server could cause.
+            if self.registry.mcp_identity_for_alias(&wait).is_some() {
+                split.static_part.push(' ');
+                split.static_part.push_str(T3_BACKGROUND_WAIT_GUIDANCE);
+            } else if self.registry.has_mcp_tools_for_server("t3-code") {
+                split.static_part.push(' ');
+                split.static_part.push_str(T3_NO_BACKGROUND_WAIT);
+            }
+        }
+        split
+    }
+
+    fn build_system_prompt_split_for_host(
         &self,
         memory_prompt: Option<&str>,
     ) -> crate::prompt::SplitSystemPrompt {

@@ -98,6 +98,13 @@ run_gate "wildcard re-export ratchet" python3 scripts/check_wildcard_reexport_bu
 run_gate "onboarding state-space invariants" \
     cargo test --profile selfdev -p jcode-tui -j "$JOBS" onboarding_graph::
 
+# The same auth/session gate every deploy path runs before repointing a build.
+if $SKIP_SLOW; then
+    echo "⏭  auth/session regression gate (--skip-slow)"
+else
+    run_gate "auth/session regression gate" bash scripts/check_auth_regressions.sh
+fi
+
 if $SKIP_SLOW; then
     :
 elif command -v cargo-machete >/dev/null 2>&1; then

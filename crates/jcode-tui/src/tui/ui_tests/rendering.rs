@@ -816,7 +816,9 @@ fn test_configured_palette_recolors_a_real_rendered_frame() {
         terminal.backend().buffer().clone()
     }
 
-    // The palette is process-global, so always restore it, even on failure.
+    // The palette is process-global: serialize with the other palette writers
+    // and readers (all under the env lock), and always restore it.
+    let _env = crate::storage::lock_test_env();
     struct Restore;
     impl Drop for Restore {
         fn drop(&mut self) {

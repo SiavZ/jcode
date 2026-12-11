@@ -22,6 +22,9 @@ pub mod prompt;
 mod self_turn;
 mod session_turn;
 pub mod settings;
+mod tasks;
+#[cfg(all(test, unix))]
+mod tasks_process_tests;
 pub mod translate;
 pub mod turn;
 pub mod usage;
@@ -58,14 +61,13 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(25);
 const PROBE_USAGE_TIMEOUT: Duration = Duration::from_secs(8);
 /// One-shot (`complete_simple`) deadline.
 const ONESHOT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// Model ids offered before the CLI reported its own list.
+/// Model ids offered before the CLI reported its own list (an offline
+/// fallback, not an allowlist: discovery replaces it per instance).
 const FALLBACK_MODELS: &[&str] = &[
     "claude-opus-5-5",
-    "claude-opus-5",
-    "claude-fable-5-1",
-    "claude-fable-5",
-    "claude-sonnet-5",
-    "claude-haiku-4-5",
+    "claude-fable-5-2",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
 ];
 
 /// Identity reported by an init-only probe.
@@ -206,7 +208,16 @@ struct SessionState {
     hint_spent: bool,
 }
 
-type ModelCatalogCache = Vec<(ClaudeCodeInstance, Instant, Vec<String>)>;
+/// Catalog and probe caches are keyed by CLI binary and instance, and shared
+/// by every provider in the process: each daemon session builds its own
+/// provider, and a new one must not start from the fallback list and re-probe
+/// every account.
+type CacheKey = (String, ClaudeCodeInstance);
+static MODEL_CATALOGS: StdMutex<Vec<(CacheKey, Instant, Vec<String>)>> = StdMutex::new(Vec::new());
+static PROBE_CACHE: StdMutex<Vec<(CacheKey, Instant, ClaudeCodeIdentity)>> =
+    StdMutex::new(Vec::new());
+/// One probe at a time, so a waiting caller finds the other's result cached.
+static PROBE_LOCK: Mutex<()> = Mutex::const_new(());
 
 /// Claude via the local Claude Code CLI.
 pub struct ClaudeCodeProvider {
@@ -218,14 +229,12 @@ pub struct ClaudeCodeProvider {
     effort: Arc<RwLock<Option<String>>>,
     pin: AccountPinSlot,
     state: Arc<Mutex<SessionState>>,
+    control_child: Arc<StdMutex<Option<std::sync::Weak<ChildHandle>>>>,
     /// Turn lock: one in-flight turn per provider instance.
     turn_lock: Arc<Mutex<()>>,
     result_tx: mpsc::Sender<NativeToolResult>,
     result_rx: Arc<Mutex<mpsc::Receiver<NativeToolResult>>>,
     rate_limits: Arc<StdMutex<Option<ClaudeCodeRateLimits>>>,
-    model_catalogs: Arc<StdMutex<ModelCatalogCache>>,
-    probe_cache: Arc<StdMutex<Vec<(ClaudeCodeInstance, Instant, ClaudeCodeIdentity)>>>,
-    probe_lock: Arc<Mutex<()>>,
     /// jcode session served, for background-task rows between turns.
     jcode_session: background::SessionSlot,
     /// Wakes sent and not yet adopted; they outlive the child that sent them.
@@ -306,13 +315,11 @@ impl ClaudeCodeProvider {
             effort: Arc::new(RwLock::new(None)),
             pin: AccountPinSlot::default(),
             state: Arc::new(Mutex::new(SessionState::default())),
+            control_child: Default::default(),
             turn_lock: Arc::new(Mutex::new(())),
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
             rate_limits: Arc::new(StdMutex::new(None)),
-            model_catalogs: Arc::new(StdMutex::new(Vec::new())),
-            probe_cache: Arc::new(StdMutex::new(Vec::new())),
-            probe_lock: Arc::new(Mutex::new(())),
             jcode_session: Default::default(),
             wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
@@ -355,20 +362,22 @@ impl ClaudeCodeProvider {
             .clone()
     }
 
+    fn cache_key(&self, instance: &ClaudeCodeInstance) -> CacheKey {
+        (self.binary(), instance.clone())
+    }
+
     fn cache_models(&self, instance: &ClaudeCodeInstance, models: Vec<String>) {
         if models.is_empty() {
             return;
         }
-        let mut cache = self
-            .model_catalogs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
+        let key = self.cache_key(instance);
+        let mut cache = MODEL_CATALOGS.lock().unwrap_or_else(|p| p.into_inner());
         let changed = cache
             .iter()
-            .find(|(key, _, _)| key == instance)
+            .find(|(cached_key, _, _)| cached_key == &key)
             .is_none_or(|(_, _, cached)| cached != &models);
-        cache.retain(|(key, _, _)| key != instance);
-        cache.push((instance.clone(), Instant::now(), models));
+        cache.retain(|(cached_key, _, _)| cached_key != &key);
+        cache.push((key, Instant::now(), models));
         drop(cache);
         if changed {
             jcode_base::bus::Bus::global().publish_models_updated();
@@ -377,11 +386,12 @@ impl ClaudeCodeProvider {
 
     /// This instance's discovered models, else the offline fallback list.
     fn models_for(&self, instance: &ClaudeCodeInstance) -> Vec<String> {
-        self.model_catalogs
+        let key = self.cache_key(instance);
+        MODEL_CATALOGS
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .iter()
-            .find(|(key, _, _)| key == instance)
+            .find(|(cached_key, _, _)| cached_key == &key)
             .map(|(_, _, models)| models.clone())
             .unwrap_or_else(|| FALLBACK_MODELS.iter().map(|m| m.to_string()).collect())
     }
@@ -393,12 +403,12 @@ impl ClaudeCodeProvider {
         let active = self.active_instance();
         let mut active_error = None;
         for instance in self.instances() {
-            let fresh = self
-                .model_catalogs
+            let key = self.cache_key(&instance);
+            let fresh = MODEL_CATALOGS
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .iter()
-                .any(|(key, at, _)| key == &instance && at.elapsed() < PROBE_CACHE_TTL);
+                .any(|(cached_key, at, _)| cached_key == &key && at.elapsed() < PROBE_CACHE_TTL);
             if fresh && !force {
                 continue;
             }
@@ -462,22 +472,22 @@ impl ClaudeCodeProvider {
         instance: &ClaudeCodeInstance,
         force: bool,
     ) -> Result<ClaudeCodeIdentity> {
-        let _probe = self.probe_lock.lock().await;
+        let _probe = PROBE_LOCK.lock().await;
+        let key = self.cache_key(instance);
         if !force
-            && let Some((_, _, cached)) = self
-                .probe_cache
+            && let Some((_, _, cached)) = PROBE_CACHE
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .iter()
-                .find(|(key, at, _)| key == instance && at.elapsed() < PROBE_CACHE_TTL)
+                .find(|(cached_key, at, _)| cached_key == &key && at.elapsed() < PROBE_CACHE_TTL)
         {
             return Ok(cached.clone());
         }
         let identity = probe_instance(&self.settings(), instance).await?;
         self.cache_models(instance, identity.models.clone());
-        let mut cache = self.probe_cache.lock().unwrap_or_else(|p| p.into_inner());
-        cache.retain(|(key, _, _)| key != instance);
-        cache.push((instance.clone(), Instant::now(), identity.clone()));
+        let mut cache = PROBE_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+        cache.retain(|(cached_key, _, _)| cached_key != &key);
+        cache.push((key, Instant::now(), identity.clone()));
         Ok(identity)
     }
 
@@ -486,6 +496,8 @@ impl ClaudeCodeProvider {
     /// instead of ending quietly. Forks share the child, so every live wake
     /// is this child's.
     async fn retire_child(&self, child: &ChildHandle) {
+        child.release_usage();
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) = None;
         child.retire_wakes();
         child.shutdown().await;
     }
@@ -531,29 +543,68 @@ impl ClaudeCodeProvider {
             // A token the live child has not received yet needs a restart.
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
-            let same_shape = launch.spec.expose_mcp == expose_mcp
-                && serves_permission_mode(&launch.spec.permission_mode, permission_mode)
-                && launch.spec.host_file_tools == host_file_tools
-                && launch.spec.effort == effort
-                && launch.cwd == cwd
-                && launch.append_system_prompt == append_system_prompt
-                && launch.spec.session_context == session_context;
-            let mut reusable = child.is_alive() && same_home && same_token && same_shape;
+            let serves_mode = serves_permission_mode(&launch.spec.permission_mode, permission_mode);
+            let checks = [
+                ("alive", child.is_alive()),
+                ("account", same_home),
+                ("token", same_token),
+                ("mcp exposure", launch.spec.expose_mcp == expose_mcp),
+                ("permission mode", serves_mode),
+                (
+                    "host file tools",
+                    launch.spec.host_file_tools == host_file_tools,
+                ),
+                ("effort", launch.spec.effort == effort),
+                ("cwd", launch.cwd == cwd),
+                (
+                    "system prompt",
+                    launch.append_system_prompt == append_system_prompt,
+                ),
+                (
+                    "session context",
+                    launch.spec.session_context == session_context,
+                ),
+            ];
+            let mut failed: Vec<&str> = checks
+                .iter()
+                .filter(|(_, ok)| !ok)
+                .map(|(name, _)| *name)
+                .collect();
+            // A follow-up Claude Code holds dies with its child. Serve it on
+            // this child; the next turn finds nothing held and restarts. A
+            // switch into plan mode still restarts at once.
+            let keep_for_follow_up = child.is_alive()
+                && same_home
+                && child.holds_self_turn()
+                && (serves_mode || permission_mode != "plan");
+            let mut reusable = failed.is_empty() || keep_for_follow_up;
             if reusable && child.model() != model {
                 let request = serde_json::json!({"subtype": "set_model", "model": model});
                 match child.control(request, Duration::from_secs(15)).await {
                     Ok(_) => child.set_model(&model),
                     Err(err) => {
-                        jcode_base::logging::warn(&format!(
-                            "Claude Code: set_model failed, restarting the CLI: {err}"
-                        ));
-                        reusable = false;
+                        jcode_base::logging::warn(&format!("Claude Code: set_model failed: {err}"));
+                        failed.push("model");
+                        reusable = keep_for_follow_up;
                     }
                 }
+            }
+            if !failed.is_empty() {
+                jcode_base::logging::info(&format!(
+                    "Claude Code: {} the CLI, changed: {}",
+                    if reusable {
+                        "keeping its own follow-up on"
+                    } else {
+                        "restarting"
+                    },
+                    failed.join(", ")
+                ));
             }
             if reusable {
                 child.set_tools(tools);
                 state.child = Some(child.clone());
+                *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+                    Some(Arc::downgrade(&child));
                 return Ok(child);
             }
             if same_home {
@@ -627,10 +678,34 @@ impl ClaudeCodeProvider {
             }
         };
         let info = child.init.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let usage_env: std::collections::BTreeMap<_, _> = instance
+            .env
+            .iter()
+            .filter(|(key, _)| {
+                key.starts_with("ANTHROPIC_")
+                    || key.as_str() == "CLAUDE_CONFIG_DIR"
+                    || (key.as_str() == settings::OAUTH_TOKEN_ENV && child.account_pin.is_none())
+            })
+            .collect();
+        // Only RAM holds this scope; neither credentials nor login identity enter the wire report.
+        let scope = serde_json::json!({"home":instance.resolved_home(), "env":usage_env, "pin":&child.account_pin,
+            "email":&info.email, "organization":&info.organization, "plan":&info.subscription})
+        .to_string();
+        let usage_generation =
+            jcode_provider_core::cli_usage::begin_cli_account_usage(&instance.id, &scope);
+        child
+            .usage_generation
+            .store(usage_generation, Ordering::Release);
+        if !child.is_alive() {
+            child.release_usage();
+        }
+        *self.rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = None;
         self.cache_models(&plain_instance, info.model_ids());
         self.pin.set_resolved_label(Some(instance.id.clone()));
         state.resume_id = Some(child.session_id().to_string());
         state.child = Some(child.clone());
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some(Arc::downgrade(&child));
         Ok(child)
     }
 
@@ -645,13 +720,11 @@ impl ClaudeCodeProvider {
             effort: Arc::new(RwLock::new(read(&self.effort))),
             pin: self.pin.fork(),
             state: Arc::new(Mutex::new(SessionState::default())),
+            control_child: Default::default(),
             turn_lock: Arc::new(Mutex::new(())),
             result_tx,
             result_rx: Arc::new(Mutex::new(result_rx)),
             rate_limits: Arc::new(StdMutex::new(self.rate_limit_snapshot())),
-            model_catalogs: self.model_catalogs.clone(),
-            probe_cache: self.probe_cache.clone(),
-            probe_lock: self.probe_lock.clone(),
             jcode_session: Default::default(),
             wake_tokens: Default::default(),
             host_tool_executor: Arc::new(AtomicBool::new(false)),
@@ -843,6 +916,10 @@ impl Provider for ClaudeCodeProvider {
             .or_else(|| Some(self.active_instance().id))
     }
 
+    fn serving_oauth_account_label(&self) -> Option<String> {
+        self.active_instance().jcode_account
+    }
+
     fn supports_compaction(&self) -> bool {
         // Claude Code compacts its own transcript.
         false
@@ -883,6 +960,49 @@ impl Provider for ClaudeCodeProvider {
 
     fn offers_todo_tool(&self) -> bool {
         control::is_exposed_tool("todo")
+    }
+
+    async fn native_tasks(&self) -> Result<Vec<jcode_provider_core::ProviderTask>> {
+        let child = self
+            .control_child
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        Ok(child.map_or_else(Vec::new, |child| child.tasks.snapshot()))
+    }
+
+    async fn stop_native_task(&self, task_id: &str, run_id: &str) -> Result<()> {
+        let child = self
+            .control_child
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+            .ok_or_else(|| anyhow!("Claude Code is not running"))?;
+        let task = child
+            .tasks
+            .snapshot()
+            .into_iter()
+            .find(|task| task.task_id == task_id)
+            .ok_or_else(|| anyhow!("Task does not belong to this Claude Code session"))?;
+        if run_id.is_empty() {
+            bail!("Claude Code did not report this task run identity; ask the parent to stop it")
+        }
+        if task.run_id != run_id {
+            bail!("This task has started another run; refresh before stopping it")
+        }
+        if !task.is_running() {
+            return Ok(());
+        }
+        child
+            .control(
+                serde_json::json!({"subtype":"stop_task", "task_id":task_id}),
+                Duration::from_secs(10),
+            )
+            .await?;
+        child.tasks.stopped(task_id, &task.run_id);
+        Ok(())
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
@@ -1005,13 +1125,11 @@ impl ClaudeCodeProvider {
             effort: self.effort.clone(),
             pin: self.pin.clone(),
             state: self.state.clone(),
+            control_child: self.control_child.clone(),
             turn_lock: self.turn_lock.clone(),
             result_tx: self.result_tx.clone(),
             result_rx: self.result_rx.clone(),
             rate_limits: self.rate_limits.clone(),
-            model_catalogs: self.model_catalogs.clone(),
-            probe_cache: self.probe_cache.clone(),
-            probe_lock: self.probe_lock.clone(),
             jcode_session: self.jcode_session.clone(),
             wake_tokens: self.wake_tokens.clone(),
             host_tool_executor: self.host_tool_executor.clone(),

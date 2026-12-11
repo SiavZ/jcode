@@ -2,7 +2,7 @@ use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 
 /// Keep pinning deterministic without modifying the developer's config.
-fn with_pinned_todos_config(f: impl FnOnce()) {
+pub(super) fn with_pinned_todos_config(f: impl FnOnce()) {
     // Always acquire environment before render state. App construction under
     // with_temp_jcode_home takes these locks in this same order.
     let _env_lock = crate::storage::lock_test_env();
@@ -75,6 +75,9 @@ fn pinned_config_and_app_reset_lock_order_does_not_deadlock() {
     );
     // libtest names omit the crate prefix from module_path!().
     let name = name.split_once("::").unwrap().1;
+    // The child inherits the environment at spawn; hold the env lock so it
+    // never copies another test's temporary provider or home variables.
+    let env = crate::storage::lock_test_env();
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env(CHILD, "1")
@@ -82,6 +85,7 @@ fn pinned_config_and_app_reset_lock_order_does_not_deadlock() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("spawn isolated lock-order regression");
+    drop(env);
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(status) = child.try_wait().expect("poll regression child") {
@@ -262,7 +266,20 @@ fn pinned_todos_do_not_duplicate_passive_swarm_gallery_at_any_width() {
             .draw(|frame| crate::tui::ui::draw(frame, &state))
             .unwrap();
         let text = terminal_text(&terminal);
-        assert!(!text.contains("placement-worker"), "{text}");
+        assert_eq!(text.matches("placement-worker").count(), 1, "{text}");
+        let rows: Vec<_> = text.lines().collect();
+        let prompt = rows
+            .iter()
+            .position(|row| row.contains("1>"))
+            .expect("prompt row");
+        let worker = rows
+            .iter()
+            .position(|row| row.contains("placement-worker"))
+            .unwrap();
+        assert!(
+            worker > prompt,
+            "worker activity belongs below the prompt: {text}"
+        );
         assert_eq!(text.matches("Pinned regression task").count(), 1, "{text}");
     });
 }

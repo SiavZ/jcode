@@ -14,7 +14,7 @@ pub fn hot_rebuild(session_id: &str) -> Result<()> {
     pull_latest_changes_for_rebuild(&repo_dir);
     run_release_build(&repo_dir)?;
     run_release_tests(&repo_dir)?;
-    install_local_release_with_warning(&repo_dir);
+    install_local_release_with_warning(&repo_dir)?;
 
     let is_selfdev = jcode_selfdev_types::client_selfdev_requested();
     let exe = rebuild_reload_candidate(&repo_dir, is_selfdev);
@@ -66,10 +66,14 @@ fn run_cargo_release_step(repo_dir: &Path, args: &[&str]) -> Result<ExitStatus> 
         .status()?)
 }
 
-fn install_local_release_with_warning(repo_dir: &Path) {
+fn install_local_release_with_warning(repo_dir: &Path) -> Result<()> {
     if let Err(e) = build::install_local_release(repo_dir) {
+        if e.is::<build::AuthGateFailed>() {
+            return Err(e);
+        }
         eprintln!("Warning: install failed: {}", e);
     }
+    Ok(())
 }
 
 fn rebuild_reload_candidate(repo_dir: &Path, is_selfdev: bool) -> PathBuf {
@@ -105,7 +109,9 @@ fn run_background_session_rebuild(session_id: String) {
     if !background_release_tests(&publisher, &repo_dir) {
         return;
     }
-    background_install_local_release(&publisher, &repo_dir);
+    if !background_install_local_release(&publisher, &repo_dir) {
+        return;
+    }
     publish_rebuild_ready_or_error(publisher, &repo_dir);
 }
 
@@ -204,13 +210,21 @@ fn background_release_tests(publisher: &BackgroundRebuildPublisher, repo_dir: &P
     true
 }
 
-fn background_install_local_release(publisher: &BackgroundRebuildPublisher, repo_dir: &Path) {
+fn background_install_local_release(
+    publisher: &BackgroundRebuildPublisher,
+    repo_dir: &Path,
+) -> bool {
     if let Err(error) = build::install_local_release(repo_dir) {
+        if error.is::<build::AuthGateFailed>() {
+            publisher.error(format!("{error}\nStaying on the current binary."));
+            return false;
+        }
         publisher.status(format!(
             "Install warning: {}. Will reload from the repo build if needed.",
             error
         ));
     }
+    true
 }
 
 fn publish_rebuild_ready_or_error(publisher: BackgroundRebuildPublisher, repo_dir: &Path) {

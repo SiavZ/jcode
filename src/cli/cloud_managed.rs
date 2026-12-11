@@ -964,8 +964,8 @@ mod tests {
 
     #[test]
     fn prepare_ssh_cli_is_hidden_and_only_prepares_local_files() {
-        use super::super::args::{Args, CloudCommand, CloudMachineAction};
-        use clap::{Parser, ValueEnum};
+        use super::super::args::{CloudCommand, CloudMachineAction};
+        use clap::ValueEnum;
 
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
@@ -993,7 +993,7 @@ mod tests {
         crate::env::set_var("JCODE_API_KEY", "offline-test-account");
         crate::env::set_var("JCODE_API_BASE", &base);
 
-        let args = Args::try_parse_from([
+        let args = crate::cli::args::parse_args([
             "jcode",
             "--no-update",
             "--no-selfdev",

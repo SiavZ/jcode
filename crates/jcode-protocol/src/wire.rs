@@ -7,7 +7,7 @@ fn default_true() -> bool {
     true
 }
 
-fn is_false(value: &bool) -> bool {
+pub(super) fn is_false(value: &bool) -> bool {
     !*value
 }
 
@@ -903,6 +903,10 @@ pub enum Request {
         /// otherwise derived from the first line of `initial_message`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        /// Optional agent profile (`.jcode/agents/<name>.md`), resolved from
+        /// the coordinator's directory. Its body becomes the worker's persona.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
 
     /// List models/routes available for spawning swarm agents

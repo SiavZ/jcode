@@ -44,95 +44,134 @@ impl BackgroundTaskManager {
                 )),
             }
 
+            // Serialize with the task's independent completion job: either its
+            // terminal status is already saved, or it will see ours and stop.
+            let _status_guard = self.progress_updates.lock().await;
             let (notify_flag, wake_flag) = *task.delivery_flags.borrow();
             let prior_status = self.read_status_file(&task.status_path).await;
-            // If the task won the race and finished naturally, keep its real
-            // terminal status instead of stamping it as interrupted.
-            if prior_status
+            let was_running = prior_status
                 .as_ref()
-                .is_some_and(|status| status.status != BackgroundTaskStatus::Running)
-            {
-                continue;
-            }
+                .is_none_or(|status| status.status == BackgroundTaskStatus::Running);
             let error = "Interrupted by server reload: the owning server process was replaced before the task finished".to_string();
-            let mut final_status = TaskStatusFile {
-                task_id: task.task_id,
-                tool_name: task.tool_name,
-                display_name: prior_status
-                    .as_ref()
-                    .and_then(|status| status.display_name.clone())
-                    .or(task.display_name),
-                session_id: task.session_id,
-                status: BackgroundTaskStatus::Failed,
-                exit_code: None,
-                error: Some(error.clone()),
-                started_at: task.started_at_rfc3339,
-                completed_at: Some(chrono::Utc::now().to_rfc3339()),
-                duration_secs: Some(task.started_at.elapsed().as_secs_f64()),
-                pid: None,
-                owner_pid: Some(std::process::id()),
-                owner_instance: Some(model::process_instance_token().to_string()),
-                detached: false,
-                notify: notify_flag,
-                wake: wake_flag,
-                progress: prior_status
-                    .as_ref()
-                    .and_then(|status| status.progress.clone()),
-                event_history: match prior_status {
-                    Some(status) => status.event_history,
-                    None => Vec::new(),
-                },
-                stall_wake_seconds: None,
+            let final_status = match prior_status {
+                // The task finished first: keep its real terminal status. The
+                // drain above took its live-map claim, so it was not delivered.
+                Some(status) if !was_running => status,
+                prior_status => {
+                    let mut final_status = TaskStatusFile {
+                        task_id: task.task_id,
+                        tool_name: task.tool_name,
+                        display_name: prior_status
+                            .as_ref()
+                            .and_then(|status| status.display_name.clone())
+                            .or(task.display_name),
+                        session_id: task.session_id,
+                        status: BackgroundTaskStatus::Failed,
+                        exit_code: None,
+                        error: Some(error.clone()),
+                        started_at: task.started_at_rfc3339,
+                        completed_at: Some(chrono::Utc::now().to_rfc3339()),
+                        duration_secs: Some(task.started_at.elapsed().as_secs_f64()),
+                        pid: None,
+                        owner_pid: Some(std::process::id()),
+                        owner_instance: Some(model::process_instance_token().to_string()),
+                        detached: false,
+                        notify: notify_flag,
+                        wake: wake_flag,
+                        progress: prior_status
+                            .as_ref()
+                            .and_then(|status| status.progress.clone()),
+                        event_history: match prior_status {
+                            Some(status) => status.event_history,
+                            None => Vec::new(),
+                        },
+                        stall_wake_seconds: None,
+                    };
+                    push_task_event(
+                        &mut final_status,
+                        terminal_event_record(BackgroundTaskStatus::Failed, None, Some(&error)),
+                    );
+                    self.write_status_file(&task.status_path, &final_status)
+                        .await;
+                    finalized += 1;
+                    final_status
+                }
             };
-            push_task_event(
-                &mut final_status,
-                terminal_event_record(BackgroundTaskStatus::Failed, None, Some(&error)),
-            );
-            self.write_status_file(&task.status_path, &final_status)
-                .await;
             if notify_flag || wake_flag {
+                let output_file = self.output_path_for(&final_status.task_id);
+                let output_preview = if was_running {
+                    error.clone()
+                } else {
+                    match fs::read_to_string(&output_file).await {
+                        Ok(output) if output.len() > 500 => {
+                            format!("{}...", crate::util::truncate_str(&output, 500))
+                        }
+                        Ok(output) => output,
+                        Err(read_error) => final_status.error.clone().unwrap_or_else(|| {
+                            format!("Cannot read reload completion output: {read_error}")
+                        }),
+                    }
+                };
                 pending_completions.push(BackgroundTaskCompleted {
                     task_id: final_status.task_id.clone(),
                     tool_name: final_status.tool_name.clone(),
                     display_name: final_status.display_name.clone(),
                     session_id: final_status.session_id.clone(),
-                    status: BackgroundTaskStatus::Failed,
-                    exit_code: None,
-                    output_preview: error.clone(),
-                    output_file: self
-                        .output_dir
-                        .join(format!("{}.output", final_status.task_id)),
+                    status: final_status.status.clone(),
+                    exit_code: final_status.exit_code,
+                    output_preview,
+                    output_file,
                     duration_secs: final_status.duration_secs.unwrap_or(0.0),
                     notify: notify_flag,
                     wake: wake_flag,
                 });
             }
-            finalized += 1;
         }
 
         if !pending_completions.is_empty() {
-            let pending_path = self.output_dir.join("reload-pending-completions.json");
-            let persist = async {
-                let mut existing = read_pending_completions(&pending_path).await?;
-                existing.extend(pending_completions);
-                crate::storage::write_json(&pending_path, &existing)
-            }
-            .await;
-            if let Err(error) = persist {
-                crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
-            }
+            let _status_guard = self.progress_updates.lock().await;
+            self.append_pending_completions(pending_completions).await;
         }
 
         finalized
     }
 
+    /// Save completions for delivery when their session next resumes. The
+    /// caller holds `progress_updates`, which also serializes the drain.
+    pub(super) async fn append_pending_completions(
+        &self,
+        completions: Vec<BackgroundTaskCompleted>,
+    ) {
+        let pending_path = self.pending_completions_path();
+        let persist = async {
+            let mut existing = read_pending_completions(&pending_path).await?;
+            existing.extend(completions);
+            // Sessions that never resume (or other daemons sharing this dir)
+            // never drain theirs: keep only the newest entries.
+            let excess = existing.len().saturating_sub(PENDING_COMPLETIONS_CAP);
+            existing.drain(..excess);
+            write_pending_completions(pending_path.clone(), existing).await
+        }
+        .await;
+        if let Err(error) = persist {
+            crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
+        }
+    }
+
+    fn pending_completions_path(&self) -> PathBuf {
+        self.output_dir.join("reload-pending-completions.json")
+    }
+
     /// Drain any reload-interrupted background task completions persisted for
-    /// `session_id` before `exec` replaced the previous server process.
+    /// `session_id` before `exec` replaced the previous server process, or
+    /// found orphaned by this process's startup sweep.
     pub async fn take_reload_pending_completions(
         &self,
         session_id: &str,
     ) -> Vec<BackgroundTaskCompleted> {
-        let pending_path = self.output_dir.join("reload-pending-completions.json");
+        self.reconcile_orphaned_tasks_once().await;
+        let _status_guard = self.progress_updates.lock().await;
+        let pending_path = self.pending_completions_path();
         let entries = match read_pending_completions(&pending_path).await {
             Ok(entries) => entries,
             Err(error) => {
@@ -152,7 +191,7 @@ impl BackgroundTaskManager {
                 .await
                 .map_err(anyhow::Error::from)
         } else {
-            crate::storage::write_json(&pending_path, &remaining)
+            write_pending_completions(pending_path.clone(), remaining).await
         };
         if let Err(error) = update {
             crate::logging::warn(&format!("Cannot drain reload completions: {error:#}"));
@@ -160,6 +199,16 @@ impl BackgroundTaskManager {
         }
         matched
     }
+}
+
+const PENDING_COMPLETIONS_CAP: usize = 256;
+
+/// Off the async workers: the file can hold `PENDING_COMPLETIONS_CAP` entries.
+async fn write_pending_completions(
+    path: PathBuf,
+    entries: Vec<BackgroundTaskCompleted>,
+) -> Result<()> {
+    tokio::task::spawn_blocking(move || crate::storage::write_json(&path, &entries)).await?
 }
 
 async fn read_pending_completions(path: &std::path::Path) -> Result<Vec<BackgroundTaskCompleted>> {

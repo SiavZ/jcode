@@ -13,8 +13,24 @@ async fn handle_clear_session_preserves_shared_source_runtime_and_viewer() -> Re
     exercise_clear_session(true).await
 }
 
+struct HomeGuard(Option<std::ffi::OsString>);
+impl Drop for HomeGuard {
+    fn drop(&mut self) {
+        if let Some(old) = self.0.take() {
+            crate::env::set_var("JCODE_HOME", old);
+        } else {
+            crate::env::remove_var("JCODE_HOME");
+        }
+    }
+}
+
 async fn exercise_clear_session(shared_source: bool) -> Result<()> {
     let _guard = crate::storage::lock_test_env();
+    // Clear registers MCP tools for the new session, and any configured server
+    // (the runner's ~/.jcode/mcp.json, ~/.claude.json) sends McpStatus first.
+    let home = tempfile::tempdir()?;
+    let _home = HomeGuard(std::env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
 
     let old_session_id = "session_before_clear";
     let session_env = HashMap::from([("CLEAR_SESSION_SECRET".into(), "test-only".into())]);

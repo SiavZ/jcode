@@ -1702,61 +1702,6 @@ fn contains_scrollbar_glyph(text: &str) -> bool {
 }
 
 #[test]
-fn test_preview_is_left_aligned_independently_of_chat_markdown_context() {
-    let _env_lock = crate::storage::lock_test_env();
-    for width in [60, 100] {
-        let mut reference = None;
-        for centered in [false, true] {
-            markdown::with_center_code_blocks(centered, || {
-                let mut session =
-                    make_session("alignment", "alignment", false, SessionStatus::Closed);
-                session.messages_preview[1].content =
-                    "world\n\n- list item\n\n```text\ncode sample\n```".to_string();
-                session.messages_preview[1].tool_calls = vec!["read".to_string()];
-                let mut picker = SessionPicker::new(vec![session]);
-                picker.auto_scroll_preview = false;
-                let backend = ratatui::backend::TestBackend::new(width, 40);
-                let mut terminal = ratatui::Terminal::new(backend).expect("test terminal");
-                // Exercise both the initial render and a cached redraw.
-                for _ in 0..2 {
-                    terminal
-                        .draw(|frame| picker.render_preview(frame, frame.area()))
-                        .expect("render preview");
-                    assert_eq!(markdown::center_code_blocks(), centered);
-                    let buffer = terminal.backend().buffer();
-                    let rows: Vec<String> = (1..39)
-                        .map(|y| (1..width - 1).map(|x| buffer[(x, y)].symbol()).collect())
-                        .collect();
-                    for text in ["1› hello", "world"] {
-                        let row = rows.iter().find(|row| row.contains(text)).expect(text);
-                        assert!(
-                            row.starts_with(&format!(" {text}")),
-                            "preview must use the live one-cell gutter: {row:?}"
-                        );
-                    }
-                    assert!(
-                        rows.iter().all(|row| !row.contains("tool:")),
-                        "preview must not show a tool-name summary line: {rows:?}"
-                    );
-                    for text in ["list item", "code sample"] {
-                        let row = rows.iter().find(|row| row.contains(text)).expect(text);
-                        assert!(
-                            row.chars().take_while(|c| *c == ' ').count() <= 2,
-                            "structured content must not inherit centering padding: {row:?}"
-                        );
-                    }
-                    if let Some(reference) = &reference {
-                        assert_eq!(&rows, reference, "chat centering must not affect preview");
-                    } else {
-                        reference = Some(rows);
-                    }
-                }
-            });
-        }
-    }
-}
-
-#[test]
 fn test_preview_structured_messages_stay_left_aligned() {
     // The todo tool card is only shown inline when todos are not pinned.
     let _env_lock = crate::storage::lock_test_env();

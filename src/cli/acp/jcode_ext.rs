@@ -18,7 +18,15 @@ pub(super) const STEER: &str = "steer";
 pub(super) const SUBAGENTS: &str = "subagents";
 pub(super) const BACKGROUND_TASKS: &str = "background_tasks";
 pub(super) const USAGE: &str = "usage";
-const EXTENSIONS: [&str; 4] = [STEER, SUBAGENTS, BACKGROUND_TASKS, USAGE];
+/// Marker only: `PromptResponse.usage.inputTokens` excludes cached tokens on every provider.
+const UNCACHED_PROMPT_USAGE: &str = "uncached_prompt_usage";
+const EXTENSIONS: [&str; 5] = [
+    STEER,
+    SUBAGENTS,
+    BACKGROUND_TASKS,
+    USAGE,
+    UNCACHED_PROMPT_USAGE,
+];
 const VERSION: u64 = 1;
 
 /// Tool names whose call runs a subagent: jcode's `/subagent` and Claude Code's Task/Agent.
@@ -93,6 +101,8 @@ struct Observer {
     /// Claude Code agents launched in the background: agentId -> (call id, tool name).
     /// They finish as a background task with the same id.
     background_agents: HashMap<String, (String, String)>,
+    /// Background tasks reported running and not yet ended: T3's running roster.
+    running_tasks: std::collections::HashSet<String>,
 }
 
 /// One notification: the extension that gates it, its method and params.
@@ -106,6 +116,16 @@ impl SessionExt {
             .unwrap_or_else(|e| e.into_inner())
             .members
             .contains_key(child)
+    }
+
+    /// Whether a background task this session reported running has not ended.
+    pub(super) fn reports_running_task(&self) -> bool {
+        !self
+            .observer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running_tasks
+            .is_empty()
     }
 
     /// Derive subagent and background-task notifications from one daemon event.
@@ -226,6 +246,13 @@ impl SessionExt {
                 };
                 let mut notes = Vec::new();
                 let status = task["status"].as_str().unwrap_or("");
+                if let Some(id) = task["taskId"].as_str() {
+                    if status == "running" {
+                        observer.running_tasks.insert(id.to_owned());
+                    } else {
+                        observer.running_tasks.remove(id);
+                    }
+                }
                 if matches!(status, "completed" | "failed")
                     && let Some((call, name)) = task["taskId"]
                         .as_str()
@@ -631,7 +658,9 @@ impl AcpRuntime {
         match worker_history(&child).await {
             Ok(messages) => {
                 if replay {
-                    self.replay_history(&child, messages).await?;
+                    // A swarm worker gets no client mcpServers.
+                    self.replay_history(&child, messages, &AcpMcpServers::new())
+                        .await?;
                 }
                 self.write_result(rpc_id, json!({"_meta":{"jcode":{"readOnly":true}}}))
                     .await
@@ -732,8 +761,12 @@ impl AcpRuntime {
             .unwrap_or_else(|| crate::id::new_id("steer"));
         let urgent = message.params["urgent"].as_bool().unwrap_or(false);
         let mut state = session.ext.steer.lock().await;
+        // A prompt queued behind another turn would steer that turn, whose
+        // approvals are not ours to ask: decline, so it runs as the next prompt.
         if !state.open
             || !session.prompt_running.load(Ordering::SeqCst)
+            || session.prompt_queued.load(Ordering::SeqCst)
+            || session.in_peer_turn()
             || session.cancel_requested.load(Ordering::SeqCst)
         {
             drop(state);

@@ -600,10 +600,9 @@ fn report_main_error(error: &anyhow::Error) {
 mod tests {
     use super::*;
     use crate::cli::args::{Args, Command};
-    use clap::Parser;
 
     fn parse_args(argv: &[&str]) -> Args {
-        Args::parse_from(argv)
+        crate::cli::args::parse_args(argv.iter().copied()).unwrap()
     }
 
     /// Only a server drops the pane's agent identity at startup: a client in

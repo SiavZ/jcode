@@ -147,7 +147,8 @@ fn test_drag_from_prose_into_blockquote_stops_at_the_highlight() {
     let clipboard = CapturedClipboard::new();
     let (mut app, mut terminal) = create_blockquote_copy_test_app();
     let screen = render_and_snap(&app, &mut terminal);
-    let copied = drag_copy_between_in_chat(&mut app, &clipboard, &screen, "say", "quick")
+    // "say:", not "say": the startup changelog lists commit subjects that may say "say".
+    let copied = drag_copy_between_in_chat(&mut app, &clipboard, &screen, "say:", "quick")
         .expect("selection should reach the clipboard");
     assert_eq!(
         copied.lines().filter(|line| !line.is_empty()).collect::<Vec<_>>(),

@@ -99,6 +99,7 @@
         {"target": "crates/jcode-app-core/src/tool/jcode_docs.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod jcode_docs"},
         {"target": "crates/jcode-app-core/src/tool/load_tools.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod load_tools"},
         {"target": "crates/jcode-app-core/src/tool/lsp.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod lsp"},
+        {"target": "crates/jcode-app-core/src/tool/manual_subagent.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod manual_subagent; pub use manual_subagent::manual_subagent_input"},
         {"target": "crates/jcode-app-core/src/tool/mcp.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod mcp"},
         {"target": "crates/jcode-app-core/src/tool/memory.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod memory"},
         {"target": "crates/jcode-app-core/src/tool/name_policy.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod name_policy"},

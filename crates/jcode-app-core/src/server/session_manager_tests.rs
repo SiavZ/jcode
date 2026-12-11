@@ -62,6 +62,7 @@ async fn agent(session_id: &str) -> AgentHandle {
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn tool_registry_tracks_the_published_owner_while_busy_and_expires_on_remove() {
     let _env = crate::storage::lock_test_env();
     let _home = TestHome::new();

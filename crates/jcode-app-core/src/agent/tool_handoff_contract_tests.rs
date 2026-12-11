@@ -71,11 +71,13 @@ async fn custom_sdk_shell_names_keep_default_completion_delivery() {
 
 #[tokio::test]
 async fn cancelling_outer_owned_detached_bash_stops_the_actual_command() {
+    let _env = crate::storage::lock_test_env();
     check_cancelled_shell(true).await;
 }
 
 #[tokio::test]
 async fn cancelling_outer_owned_piped_bash_stops_the_actual_command() {
+    let _env = crate::storage::lock_test_env();
     check_cancelled_shell(false).await;
 }
 
@@ -163,16 +165,19 @@ async fn check_cancelled_shell(detached: bool) {
 
 #[tokio::test]
 async fn explicit_shell_timeout_hands_off_with_zero_outer_budget() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("bash", false).await;
 }
 
 #[tokio::test]
 async fn explicit_detached_timeout_hands_off_with_zero_outer_budget() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("bash", true).await;
 }
 
 #[tokio::test]
 async fn nested_batch_shell_timeout_hands_off_its_outer_call() {
+    let _env = crate::storage::lock_test_env();
     check_explicit_timeout("batch", false).await;
 }
 
@@ -251,6 +256,142 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
     );
 }
 
+#[tokio::test]
+async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths() {
+    let _env = crate::storage::lock_test_env();
+    for (name, detached, code) in [
+        ("bash", false, Some(7)),
+        ("functions.shell", false, Some(23)),
+        ("shell_exec", true, Some(9)),
+        ("functions.bash", true, Some(0)),
+        ("bash", false, None),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        let release = project.path().join("release");
+        let registry = Registry::new(Arc::new(NoRequestProvider)).await;
+        let session = format!(
+            "handoff-exit-{}-{code:?}",
+            project.path().file_name().unwrap().to_string_lossy()
+        );
+        let ctx = ToolContext {
+            session_id: session,
+            message_id: "message".into(),
+            tool_call_id: "shell-exit".into(),
+            working_dir: Some(project.path().to_owned()),
+            stdin_request_tx: None,
+            graceful_shutdown_signal: detached.then(InterruptSignal::new),
+            execution_mode: if detached {
+                ToolExecutionMode::AgentTurn
+            } else {
+                ToolExecutionMode::Direct
+            },
+        };
+        let termination = match code {
+            Some(code) => format!("exit {code}"),
+            None => "kill -TERM $$".to_string(),
+        };
+        let output = execute_with_background_budget(
+            registry,
+            name.into(),
+            serde_json::json!({"command":format!("while [ ! -f '{}' ]; do sleep 0.02; done; printf shell-result; {termination}", release.display()),"timeout":80}),
+            ctx,
+            Duration::from_millis(20),
+        ).await.unwrap();
+        let id = output
+            .output
+            .split("task_id: ")
+            .nth(1)
+            .unwrap()
+            .split(')')
+            .next()
+            .unwrap();
+        tokio::fs::write(&release, "go").await.unwrap();
+        let finished = crate::background::global()
+            .wait(id, Duration::from_secs(10), false)
+            .await
+            .unwrap();
+        let expected = if code == Some(0) {
+            crate::bus::BackgroundTaskStatus::Completed
+        } else {
+            crate::bus::BackgroundTaskStatus::Failed
+        };
+        assert_eq!(
+            finished.task.status, expected,
+            "{name}, detached={detached}"
+        );
+        assert_eq!(finished.task.exit_code, code, "{name}, detached={detached}");
+        assert!(
+            crate::background::global()
+                .output(id)
+                .await
+                .unwrap()
+                .contains("shell-result")
+        );
+    }
+}
+
+#[tokio::test]
+async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
+    let _env = crate::storage::lock_test_env();
+    let directory = tempfile::tempdir().unwrap();
+    let started = directory.path().join("started");
+    let release = directory.path().join("release");
+    let signal = InterruptSignal::new();
+    let ctx = ToolContext {
+        session_id: format!(
+            "reload-detached-{}",
+            directory.path().file_name().unwrap().to_string_lossy()
+        ),
+        message_id: "message".into(),
+        tool_call_id: "reload-detached".into(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: Some(signal.clone()),
+        execution_mode: ToolExecutionMode::AgentTurn,
+    };
+    let registry = Registry::new(Arc::new(NoRequestProvider)).await;
+    let owner = Arc::new(crate::background::ToolHandoff::default());
+    let call = owner.scope(registry.execute("bash", serde_json::json!({
+        "command": format!("printf started > '{}'; while [ ! -f '{}' ]; do sleep 0.02; done; printf survived-reload", started.display(), release.display()),
+        "timeout": 80,
+    }), ctx));
+    tokio::pin!(call);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            tokio::select! {
+                result = &mut call => panic!("shell exited before reload: {result:?}"),
+                _ = tokio::time::sleep(Duration::from_millis(10)) => if started.exists() { break; },
+            }
+        }
+    })
+    .await
+    .unwrap();
+    signal.fire();
+    let result = tokio::time::timeout(Duration::from_secs(3), call)
+        .await
+        .unwrap()
+        .unwrap();
+    let metadata = result.metadata.unwrap();
+    assert_eq!(metadata["reload_persisted"], true);
+    let id = metadata["task_id"].as_str().unwrap();
+    std::fs::write(&release, "ready").unwrap();
+    let done = crate::background::global()
+        .wait(id, Duration::from_secs(5), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        done.task.status,
+        crate::bus::BackgroundTaskStatus::Completed
+    );
+    assert!(
+        crate::background::global()
+            .output(id)
+            .await
+            .unwrap()
+            .contains("survived-reload")
+    );
+}
+
 struct NoRequestProvider;
 
 #[async_trait::async_trait]
@@ -273,3 +414,6 @@ impl Provider for NoRequestProvider {
         Arc::new(Self)
     }
 }
+
+#[path = "handoff_live_output_tests.rs"]
+mod live_output;

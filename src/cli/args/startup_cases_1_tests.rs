@@ -3,22 +3,22 @@ use super::*;
 
 #[test]
 fn agent_profile_rejects_subcommands_instead_of_being_ignored() {
-    let args = Args::try_parse_from(["jcode", "--agent", "reviewer", "run", "hello"]).unwrap();
+    let args = parse_args(["jcode", "--agent", "reviewer", "run", "hello"]).unwrap();
     assert!(args.validate_agent_profile_selection().is_err());
-    let args = Args::try_parse_from(["jcode", "--agent", "reviewer"]).unwrap();
+    let args = parse_args(["jcode", "--agent", "reviewer"]).unwrap();
     assert!(args.validate_agent_profile_selection().is_ok());
 }
 
 #[test]
 fn cloud_move_selection_defaults_to_swarm_and_independent_sessions_are_explicit() {
-    let args = Args::try_parse_from(["jcode", "cloud", "move"]).unwrap();
+    let args = parse_args(["jcode", "cloud", "move"]).unwrap();
     assert!(
         matches!(args.command, Some(Command::Cloud(CloudCommand::Move {
         include_sessions, session_only: false, ..
     })) if include_sessions.is_empty())
     );
 
-    let args = Args::try_parse_from([
+    let args = parse_args([
         "jcode",
         "cloud",
         "move",
@@ -35,7 +35,7 @@ fn cloud_move_selection_defaults_to_swarm_and_independent_sessions_are_explicit(
     })) if include_sessions == ["first", "second"])
     );
 
-    let args = Args::try_parse_from(["jcode", "cloud", "move", "--session-only"]).unwrap();
+    let args = parse_args(["jcode", "cloud", "move", "--session-only"]).unwrap();
     assert!(matches!(
         args.command,
         Some(Command::Cloud(CloudCommand::Move {
@@ -44,7 +44,7 @@ fn cloud_move_selection_defaults_to_swarm_and_independent_sessions_are_explicit(
         }))
     ));
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "cloud",
             "move",
@@ -59,7 +59,7 @@ fn cloud_move_selection_defaults_to_swarm_and_independent_sessions_are_explicit(
 #[test]
 fn cli_completion_requires_the_validated_claude_cli_method() {
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",
@@ -70,7 +70,7 @@ fn cli_completion_requires_the_validated_claude_cli_method() {
         .is_err()
     );
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",
@@ -83,7 +83,7 @@ fn cli_completion_requires_the_validated_claude_cli_method() {
         .is_err()
     );
     assert!(
-        Args::try_parse_from([
+        parse_args([
             "jcode",
             "login",
             "--provider",

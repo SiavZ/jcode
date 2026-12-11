@@ -389,6 +389,18 @@ jobs:
             "$(rustup which cargo)" test --locked --target ${{ matrix.target }} \
             -p jcode-base --lib auth::claude::replacement_tests -- --test-threads=1
 
+      - name: Test auth gate and installer metadata scripts
+        run: bash scripts/test_check_auth_regressions.sh && bash scripts/test_install_release_metadata.sh
+
+      # Same gate every local deploy path runs before repointing a build.
+      - name: Run auth/session regression gate
+        shell: bash
+        env:
+          JCODE_API_KEY: ${{ secrets.JUSTRUST_API_KEY }}
+          JCODE_AUTH_GATE_CARGO: bash scripts/justrust_ci_run.sh
+          JCODE_AUTH_GATE_CARGO_ARGS: --locked --target ${{ matrix.target }}
+        run: python3 .github/scripts/run_with_timeout.py 1500 bash scripts/check_auth_regressions.sh
+
       - name: Run browser session liveness and reuse regressions
         shell: bash
         run: |

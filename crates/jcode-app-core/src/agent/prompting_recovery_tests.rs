@@ -223,3 +223,97 @@ fn own_prompt_provider_gets_only_working_dir_and_custom_prompt() {
         format!("{context}\n\n{CUSTOM_PROMPT}")
     );
 }
+
+#[test]
+fn t3_code_sessions_get_hosting_guidance_for_every_provider() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for own_system_prompt in [false, true] {
+        let provider = PromptCaptureProvider {
+            own_system_prompt,
+            ..Default::default()
+        };
+        let mut agent = Agent::new(Arc::new(provider), Registry::empty());
+        agent.session.working_dir = Some("/work/project".into());
+        let plain = agent.build_system_prompt_split(None).static_part;
+        assert!(!plain.contains(super::T3_HOSTING_GUIDANCE));
+        let session = agent.session.id.clone();
+        crate::session_env::set_session_mcp_servers(
+            &session,
+            std::collections::BTreeMap::from([(
+                "t3-code".to_string(),
+                serde_json::json!({"type": "stdio", "command": "t3", "args": []}),
+            )]),
+        );
+        let hosted = agent.build_system_prompt_split(None).static_part;
+        crate::session_env::set_session_mcp_servers(&session, Default::default());
+        assert_eq!(hosted, format!("{plain}\n\n{}", super::T3_HOSTING_GUIDANCE));
+    }
+}
+
+struct T3Tool(&'static str);
+
+#[async_trait]
+impl crate::tool::Tool for T3Tool {
+    fn name(&self) -> &str {
+        self.0
+    }
+    fn mcp_identity(&self) -> Option<(&str, &str)> {
+        Some(("t3-code", self.0))
+    }
+    fn description(&self) -> &str {
+        "t3 tool"
+    }
+    fn parameters_schema(&self) -> serde_json::Value {
+        serde_json::json!({"type": "object"})
+    }
+    async fn execute(
+        &self,
+        _input: serde_json::Value,
+        _ctx: crate::tool::ToolContext,
+    ) -> Result<crate::tool::ToolOutput> {
+        Ok(crate::tool::ToolOutput::new("ok"))
+    }
+}
+
+/// G1: the "not available" note follows t3-code's actual tool list.
+#[tokio::test]
+async fn t3_background_wait_guidance_follows_the_t3_code_tool_list() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let agent = Agent::new(
+        Arc::new(PromptCaptureProvider::default()),
+        Registry::empty(),
+    );
+    let session = agent.session.id.clone();
+    crate::session_env::set_session_mcp_servers(
+        &session,
+        std::collections::BTreeMap::from([(
+            "t3-code".to_string(),
+            serde_json::json!({"type": "stdio", "command": "t3", "args": []}),
+        )]),
+    );
+    let prompt = |agent: &Agent| agent.build_system_prompt_split(None).static_part;
+    // Tools not registered yet: say nothing either way.
+    let unknown = prompt(&agent);
+    assert!(unknown.ends_with(super::T3_HOSTING_GUIDANCE), "{unknown}");
+    let registry = agent.registry.clone();
+    registry
+        .register(
+            crate::mcp::dispatch_name("t3-code", "send_to_user"),
+            Arc::new(T3Tool("send_to_user")),
+        )
+        .await;
+    assert!(prompt(&agent).ends_with(super::T3_NO_BACKGROUND_WAIT));
+    registry
+        .register(
+            crate::mcp::dispatch_name("t3-code", "t3_background_wait"),
+            Arc::new(T3Tool("t3_background_wait")),
+        )
+        .await;
+    let offered = prompt(&agent);
+    crate::session_env::set_session_mcp_servers(&session, Default::default());
+    assert!(
+        offered.ends_with(super::T3_BACKGROUND_WAIT_GUIDANCE),
+        "{offered}"
+    );
+    assert!(!offered.contains(super::T3_NO_BACKGROUND_WAIT));
+}

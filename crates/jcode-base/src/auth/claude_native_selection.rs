@@ -20,8 +20,7 @@ pub fn activate_native_credentials_if_unchanged(
     credentials: ClaudeCredentials,
     expected: &(Option<String>, Option<String>),
 ) -> Result<()> {
-    let _store_lock =
-        crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     anyhow::ensure!(
         &native_import_selection()? == expected,
         "The saved Claude account selection changed during login. Retry to use this native login."

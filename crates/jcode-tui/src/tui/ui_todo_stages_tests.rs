@@ -156,7 +156,7 @@ fn pinned_worker_status_hides_duplicate_intent_but_keeps_connection_progress() {
 }
 
 #[test]
-fn live_telemetry_uses_one_compact_lane_row_without_task_summaries() {
+fn pinned_lane_keeps_task_title_and_defers_live_telemetry_to_footer() {
     let mut item = laned(
         "Measure and optimize stock tests",
         "in_progress",
@@ -179,9 +179,10 @@ fn live_telemetry_uses_one_compact_lane_row_without_task_summaries() {
     let rows = render(&[item.clone()], std::slice::from_ref(&worker), 180);
     assert_eq!(rows.len(), 2, "header plus one lane: {rows:?}");
     let lane = &rows[1];
-    for label in [
-        "Rewrite slow tests",
-        LIVE_DOT_SENTINEL,
+    for label in ["Rewrite slow tests", "Measure and optimize stock tests"] {
+        assert!(lane.contains(label), "missing task title {label}: {rows:?}");
+    }
+    for live in [
         "bash",
         "Run focused tests",
         "8m",
@@ -189,70 +190,29 @@ fn live_telemetry_uses_one_compact_lane_row_without_task_summaries() {
         "↑61k",
         "↓159",
     ] {
-        assert!(lane.contains(label), "missing {label}: {rows:?}");
+        assert!(
+            !lane.contains(live),
+            "live activity belongs in the agent footer: {rows:?}"
+        );
     }
     assert_eq!(lane.matches('🦊').count(), 1, "{lane}");
     assert!(
-        lane.trim_start().starts_with('●'),
-        "static progress pip: {lane}"
+        lane.trim_start().starts_with(LIVE_DOT_SENTINEL),
+        "the task progress pip stays live: {lane}"
     );
     assert_eq!(
         lane.matches(LIVE_DOT_SENTINEL).count(),
         1,
-        "one activity spinner: {lane}"
+        "one progress pip without another activity indicator: {lane}"
     );
     assert!(!lane.contains("websocket"));
     assert!(lane.contains("  "), "fixed columns use padding: {lane}");
     assert!(!lane.contains('│'));
-    assert!(!lane.contains("Measure and optimize stock tests"));
+    assert!(lane.contains("Measure and optimize stock tests"));
     for width in 1..160 {
         let rows = render(&[item.clone()], std::slice::from_ref(&worker), width);
         assert_eq!(rows.len(), 2, "one lane at width {width}: {rows:?}");
         assert_fits(&rows, width);
-    }
-}
-
-#[test]
-fn inline_columns_stay_fixed_across_activity_and_name_changes() {
-    let mut item = laned("Stable task title", "in_progress", 1, "Build");
-    item.assigned_to = Some("fox".into());
-    let mut worker = agent("fox", "running", None, Some(1));
-    for width in [80, 100, 120, 180, 240] {
-        let mut expected = None;
-        for (phase, intent, name, count) in [
-            ("thinking", "", "Build", 1),
-            ("running_tool", "Run tests", "Build", 3),
-            (
-                "running_tool",
-                "Inspect 界 artifact ",
-                "Very long worker lane name that must be truncated",
-                20,
-            ),
-            ("waiting", "Waiting for background task", "Build", 1),
-        ] {
-            item.group = Some(name.into());
-            worker.todo_statuses = vec!["in_progress".into(); count];
-            worker.wait_reason = (phase == "waiting").then(|| intent.into());
-            worker.live_status = Some(crate::protocol::SwarmLiveStatus {
-                phase: phase.into(),
-                tool_name: Some("bash".into()),
-                tool_intent: Some(intent.repeat(10)),
-                input_tokens: Some(999_999),
-                elapsed_ms: 999_000,
-                ..Default::default()
-            });
-            let rows = render(&[item.clone()], std::slice::from_ref(&worker), width);
-            assert_fits(&rows, width);
-            let row = &rows[1];
-            assert!(!row.contains('│'), "{width}: {row}");
-            assert!(!row.contains("Stable task title"), "{width}: {row}");
-            let divider = row.find(" · ").expect("status column");
-            let column = row[..divider].width();
-            assert_eq!(*expected.get_or_insert(column), column, "{width}: {row}");
-            if count == 20 {
-                assert!(row.contains('…'), "overflow must ellipsize: {row}");
-            }
-        }
     }
 }
 
@@ -322,7 +282,7 @@ fn simultaneous_live_lanes_keep_columns_during_animation() {
 }
 
 #[test]
-fn inline_worker_states_have_only_one_activity_indicator() {
+fn pinned_worker_states_keep_tasks_and_waits_without_live_activity() {
     let mut item = laned("Verify output", "in_progress", 1, "Validation");
     item.assigned_to = Some("fox".into());
     for phase in [
@@ -345,15 +305,20 @@ fn inline_worker_states_have_only_one_activity_indicator() {
         }
         let rows = render(&[item.clone()], std::slice::from_ref(&worker), 180);
         let lane = &rows[1];
-        assert!(lane.trim_start().starts_with('●'), "{phase}: {lane}");
+        let pip = if phase == "waiting" {
+            "●"
+        } else {
+            LIVE_DOT_SENTINEL
+        };
+        assert!(lane.trim_start().starts_with(pip), "{phase}: {lane}");
         assert_eq!(
             lane.matches(LIVE_DOT_SENTINEL).count(),
             usize::from(phase != "waiting"),
-            "{phase}: {lane}"
+            "one task progress indicator: {phase}: {lane}"
         );
         if matches!(phase, "running" | "running_tool") {
             assert!(
-                lane.contains("Inspect generated artifact"),
+                !lane.contains("Inspect generated artifact") && lane.contains("Verify output"),
                 "{phase}: {lane}"
             );
         }
@@ -374,7 +339,7 @@ fn inline_worker_states_have_only_one_activity_indicator() {
 }
 
 #[test]
-fn inline_tool_intent_is_single_line_and_bounded() {
+fn pinned_lane_does_not_replace_task_title_with_tool_intent() {
     let mut item = laned("Verify output", "in_progress", 1, "Validation");
     item.assigned_to = Some("fox".into());
     let mut worker = agent("fox", "running", None, Some(12));
@@ -386,7 +351,7 @@ fn inline_tool_intent_is_single_line_and_bounded() {
     });
     let rows = render(&[item.clone()], std::slice::from_ref(&worker), 180);
     assert!(
-        rows[1].contains("Inspect generated 界 artifact"),
+        !rows[1].contains("Inspect generated 界 artifact") && rows[1].contains("Verify output"),
         "{rows:?}"
     );
     worker.live_status.as_mut().unwrap().tool_intent = Some("Inspect 界 artifact ".repeat(100));
@@ -398,9 +363,12 @@ fn inline_tool_intent_is_single_line_and_bounded() {
                 .all(|row| !row.contains('\n') && !row.contains('\t'))
         );
         if width >= 120 {
-            assert!(rows[1].contains("Inspect 界 artifact"), "{width}: {rows:?}");
+            assert!(
+                !rows[1].contains("Inspect 界 artifact"),
+                "{width}: {rows:?}"
+            );
             assert!(!rows[1].contains('│'), "{width}: {rows:?}");
-            assert!(!rows[1].contains("Verify output"), "{width}: {rows:?}");
+            assert!(rows[1].contains("Verify output"), "{width}: {rows:?}");
         }
     }
 }
@@ -927,7 +895,7 @@ fn stage_pips_compress_proportionally_for_large_stages() {
 }
 
 #[test]
-fn lane_row_shows_agent_emoji_and_activity() {
+fn lane_row_keeps_ownership_and_tasks_while_live_activity_moves_to_footer() {
     let mut todos = grid_todos();
     todos[1].assigned_to = Some("fox".into());
     todos[3].assigned_to = Some("sheep".into());
@@ -949,7 +917,9 @@ fn lane_row_shows_agent_emoji_and_activity() {
     let rows = render(&todos, &agents, 120);
     let parser = rows.iter().find(|r| r.contains("parser")).unwrap();
     assert!(
-        parser.contains("parser 🦊") && parser.contains("justrust test · 1m"),
+        parser.contains("parser 🦊")
+            && parser.contains("Update callers")
+            && !parser.contains("justrust test"),
         "{rows:?}"
     );
     assert!(rows.iter().any(|r| r.contains("docs 🦀✗")), "{rows:?}");
@@ -957,6 +927,8 @@ fn lane_row_shows_agent_emoji_and_activity() {
 
 #[test]
 fn collapsed_overflow_prioritizes_live_lanes_without_reordering_full_plan() {
+    // The band reads `display.pin_todos`; keep other tests' homes out of it.
+    crate::tui::app::tests::pin_test_thread_home();
     let todos = [
         laned("Prepare", "completed", 1, "prep"),
         laned("Audit", "in_progress", 1, "audit"),
@@ -982,17 +954,15 @@ fn collapsed_overflow_prioritizes_live_lanes_without_reordering_full_plan() {
             .map(|line| line.to_string())
             .collect::<Vec<_>>()
     };
-    let short = band(false, 21);
-    // The fork's rounded border occupies the first and last rows.
-    let short = &short[1..short.len() - 1];
+    let short = band(false, 15);
     assert!(
-        short[0].contains("phase 1")
-            && short[1].contains("compiler")
-            && short[2].contains("checks")
-            && short[3].contains("audit"),
+        short[1].contains("phase 1")
+            && short[2].contains("compiler")
+            && short[3].contains("checks")
+            && short[4].contains("audit"),
         "{short:?}"
     );
-    assert!(short[4].contains("+2 more"));
+    assert!(short[5].contains("+2 more"));
     for rows in [band(true, 60), band(false, 60)] {
         let lanes: Vec<_> = rows
             .iter()
@@ -1033,7 +1003,11 @@ fn unstaged_agent_rows_keep_inline_chip() {
     let agents = vec![agent("fox", "running", Some("justrust test"), Some(64))];
     let rows = render(&todos, &agents, 95);
     assert!(
-        rows.iter().any(|r| r.contains("🦊 justrust test · 1m")),
+        rows.iter()
+            .any(|r| r.contains("pinned band rendering") && r.contains('🦊'))
+            && rows
+                .iter()
+                .all(|r| !r.contains("justrust test") && !r.contains("1m")),
         "{rows:?}"
     );
 }
@@ -1125,7 +1099,7 @@ fn live_lane_todos() -> Vec<TodoItem> {
 }
 
 #[test]
-fn live_worker_dot_spins_and_quiet_worker_turns_amber() {
+fn pinned_worker_keeps_task_progress_without_live_activity_or_quiet_age() {
     let agents = vec![
         agent("fox", "running", Some("justrust test"), Some(12)),
         agent("sheep", "completed", None, Some(300)),
@@ -1133,10 +1107,13 @@ fn live_worker_dot_spins_and_quiet_worker_turns_amber() {
     let rows = render(&live_lane_todos(), &agents, 120);
     let parser = rows.iter().find(|r| r.contains("parser")).unwrap();
     assert!(
-        parser.starts_with("●") && parser.contains(LIVE_DOT_SENTINEL),
+        parser.trim_start().starts_with("●") && parser.contains(LIVE_DOT_SENTINEL),
         "{rows:?}"
     );
-    assert!(parser.contains("justrust test · 12s"), "{rows:?}");
+    assert!(
+        parser.contains("Update callers") && !parser.contains("justrust test"),
+        "{rows:?}"
+    );
     assert!(
         !rows
             .iter()
@@ -1160,11 +1137,13 @@ fn live_worker_dot_spins_and_quiet_worker_turns_amber() {
         .collect();
     assert!(!text.contains(LIVE_DOT_SENTINEL), "sentinel replaced");
 
-    // Quiet for over two minutes: amber age instead of a plain one.
+    // Agent age stays in the footer even when a worker has been quiet.
     let quiet = vec![agent("fox", "running", Some("justrust test"), Some(200))];
     let rows = render(&live_lane_todos(), &quiet, 120);
     assert!(
-        rows.iter().any(|r| r.contains("justrust test · quiet 3m")),
+        rows.iter()
+            .all(|r| !r.contains("justrust test") && !r.contains("quiet 3m"))
+            && rows.iter().any(|r| r.contains("Update callers")),
         "{rows:?}"
     );
 }

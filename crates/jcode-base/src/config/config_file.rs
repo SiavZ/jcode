@@ -39,6 +39,29 @@ mod transaction;
 #[path = "config_trust.rs"]
 mod trust;
 
+/// A config read-modify-write that holds the writer lock until dropped.
+pub(crate) struct LockedConfig(transaction::ConfigUpdate);
+
+impl LockedConfig {
+    /// Write only the changed fields, preserving comments and unknown keys.
+    pub(crate) fn save(&self) -> anyhow::Result<()> {
+        self.0.save()
+    }
+}
+
+impl std::ops::Deref for LockedConfig {
+    type Target = Config;
+    fn deref(&self) -> &Config {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for LockedConfig {
+    fn deref_mut(&mut self) -> &mut Config {
+        &mut self.0
+    }
+}
+
 type TrustedExternalAuthKey = (Option<PathBuf>, [u8; 32], Option<String>);
 type TrustedExternalAuthLists = std::sync::Arc<(Vec<String>, Vec<String>)>;
 static TRUSTED_EXTERNAL_AUTH_MEMO: std::sync::Mutex<
@@ -99,6 +122,24 @@ impl Config {
             Self::path().ok_or_else(|| anyhow::anyhow!("No config path"))?,
             self,
         )
+    }
+
+    /// Replace the raw file under the writer lock, preserving a config link.
+    pub(super) fn replace_config_contents(path: PathBuf, content: &str) -> anyhow::Result<()> {
+        transaction::replace_contents(path, content)
+    }
+
+    /// The file a save actually replaces: the config path, or its link target.
+    pub(crate) fn write_target() -> anyhow::Result<PathBuf> {
+        let path =
+            std::path::absolute(Self::path().ok_or_else(|| anyhow::anyhow!("No config path"))?)?;
+        transaction::write_target(&path)
+    }
+
+    /// Strict disk state held under the writer lock until the guard drops, for
+    /// callers that must commit other files in the same transaction.
+    pub(crate) fn lock_for_update() -> anyhow::Result<LockedConfig> {
+        Ok(LockedConfig(Self::load_for_update()?))
     }
 
     pub fn invalidate_cache() {

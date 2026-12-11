@@ -1179,3 +1179,24 @@ mod quota_snapshot;
 
 #[path = "failover_cases_1_tests.rs"]
 mod failover_cases_1;
+
+#[test]
+fn window_policy_gates_only_automatic_switches_to_the_same_provider() {
+    use crate::provider::window_allows_automatic_switch as allows;
+    for (from, target, policy, expected) in [
+        ("Claude", "claude-oauth@work:claude-opus-4-6", Some(false), false),
+        ("Claude", "anthropic-api:claude-opus-4-6", Some(false), false),
+        ("OpenAI", "openai-oauth@b:gpt-5.4", Some(false), false),
+        ("OpenAI", "openai-api:gpt-5.4", Some(false), false),
+        ("Claude", "claude-oauth@work:claude-opus-4-6", Some(true), true),
+        ("OpenAI", "openai-oauth@b:gpt-5.4", Some(true), true),
+        // Cross-provider targets keep their own consent policy.
+        ("Claude", "openai-oauth@b:gpt-5.4", Some(false), true),
+        ("OpenAI", "claude-oauth@work:claude-opus-4-6", Some(false), true),
+        ("Claude", "copilot:claude-opus-4-6", Some(false), true),
+        ("Claude", "claude-code:claude-opus-4-6", Some(false), true),
+        ("Copilot", "openai-oauth@b:gpt-5.4", Some(false), true),
+    ] {
+        assert_eq!(allows(from, target, policy), expected, "{from} -> {target}");
+    }
+}

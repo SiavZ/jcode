@@ -37,7 +37,7 @@ fn captured_endpoint_survives_in_flight_configuration_change() {
         use std::io::{Read, Write};
         let (mut stream, _) = listener.accept().unwrap();
         let mut request = [0; 4096];
-        stream.read(&mut request).unwrap();
+        assert!(stream.read(&mut request).unwrap() > 0);
         received_tx.send(()).unwrap();
         release_rx.recv().unwrap();
         let body = r#"{"object":"list","data":[{"id":"gpt-inflight-future-2099","object":"model","created":1,"owned_by":"fixture"}]}"#;
@@ -231,7 +231,7 @@ fn endpoint_disk_snapshots_force_refresh_and_failure_keep_last_good() {
         use std::io::{Read, Write};
         let (mut stream, _) = listener.accept().unwrap();
         let mut request = [0; 4096];
-        stream.read(&mut request).unwrap();
+        assert!(stream.read(&mut request).unwrap() > 0);
         stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
     });
     let _endpoint = openai_catalog_test_endpoint(endpoint).unwrap();

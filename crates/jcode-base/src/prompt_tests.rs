@@ -697,10 +697,7 @@ fn swarm_reminder_is_appended_to_user_message_only_in_swarm_mode() {
     assert_eq!(with, format!("fix it\n\n{SWARM_USER_MESSAGE_REMINDER}"));
     // Idempotent.
     assert_eq!(with_swarm_user_message_reminder(&with, Some("swarm")), with);
-    assert_eq!(
-        SWARM_USER_MESSAGE_REMINDER,
-        "Use swarms to get things done in parallel."
-    );
+    assert!(with.contains("Delegate substantive work to workers."));
 }
 
 #[test]

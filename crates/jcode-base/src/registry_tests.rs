@@ -35,6 +35,146 @@ fn test_registry_find_by_name() {
     assert!(registry.find_by_name("frozen").is_none());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn same_name_registration_preserves_live_socket_and_session_routing() {
+    let _guard = lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+
+    let mut primary = test_server_info("garden");
+    primary.id = "server_garden_primary".into();
+    primary.socket = home.path().join("jcode.sock");
+    primary.debug_socket = home.path().join("jcode-debug.sock");
+    primary.sessions = vec!["normal-session".into()];
+    let mut amq = primary.clone();
+    amq.id = "server_garden_amq".into();
+    amq.socket = home.path().join("amq.sock");
+    amq.debug_socket = home.path().join("amq-debug.sock");
+    amq.sessions = vec!["amq-session".into()];
+    let _primary_listener = Listener::bind(&primary.socket).unwrap();
+    let _amq_listener = Listener::bind(&amq.socket).unwrap();
+
+    // Keep an old name-keyed snapshot readable, then race two real publishers.
+    let mut legacy = ServerRegistry::default();
+    legacy.servers.insert(primary.name.clone(), primary.clone());
+    legacy.save().await.unwrap();
+    let (first, second) = tokio::join!(
+        register_server(primary.clone()),
+        register_server(amq.clone()),
+    );
+    first.unwrap();
+    second.unwrap();
+    let live = list_servers().await.unwrap();
+    let found_primary = find_server_by_socket_sync(&primary.socket);
+    let found_amq = find_server_by_socket_sync(&amq.socket);
+    let mut registry = ServerRegistry::load().await.unwrap();
+    assert!(registry.find_by_name("garden").is_none());
+    assert_eq!(
+        registry.find_by_name(&primary.id).unwrap().socket,
+        primary.socket
+    );
+    assert_eq!(registry.find_by_name(&amq.id).unwrap().socket, amq.socket);
+    // The old unregister implementation must not delete either collision.
+    assert!(registry.servers.remove("garden").is_none());
+    primary.git_hash = "reloaded".into();
+    register_server(primary.clone()).await.unwrap();
+    let reloaded = list_servers().await.unwrap();
+    assert!(stage_server_name_repair(&primary, "garden").await.is_err());
+    let mut stale = primary.clone();
+    stale.id.push_str("-stale");
+    assert!(stage_server_name_repair(&stale, "camp").await.is_err());
+    stale = primary.clone();
+    stale.pid = primary.pid + 1;
+    assert!(stage_server_name_repair(&stale, "camp").await.is_err());
+    stale = primary.clone();
+    stale.socket = home.path().join("wrong.sock");
+    assert!(stage_server_name_repair(&stale, "camp").await.is_err());
+    let unchanged = serde_json::to_value(ServerRegistry::load().await.unwrap()).unwrap();
+    for field in ["id", "pid", "socket"] {
+        stage_server_name_repair(&primary, "camp").await.unwrap();
+        let path = name_repair_path(&primary.socket).unwrap();
+        let mut tampered: ServerInfo =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        match field {
+            "id" => tampered.id.push_str("-stale"),
+            "pid" => tampered.pid += 1,
+            "socket" => tampered.socket = home.path().join("wrong.sock"),
+            _ => unreachable!(),
+        }
+        crate::storage::write_json_secret(&path, &tampered).unwrap();
+        assert!(
+            take_server_name_repair(&primary).is_err(),
+            "reject changed {field}"
+        );
+        assert_eq!(
+            serde_json::to_value(ServerRegistry::load().await.unwrap()).unwrap(),
+            unchanged
+        );
+    }
+    stage_server_name_repair(&primary, "camp").await.unwrap();
+    let mut occupied = amq.clone();
+    occupied.id = "server_camp_occupied".into();
+    occupied.name = "camp".into();
+    occupied.socket = home.path().join("camp.sock");
+    occupied.debug_socket = home.path().join("camp-debug.sock");
+    let _occupied_listener = Listener::bind(&occupied.socket).unwrap();
+    register_server(occupied.clone()).await.unwrap();
+    let occupied_snapshot = serde_json::to_value(ServerRegistry::load().await.unwrap()).unwrap();
+    assert!(take_server_name_repair(&primary).is_err());
+    assert_eq!(
+        serde_json::to_value(ServerRegistry::load().await.unwrap()).unwrap(),
+        occupied_snapshot
+    );
+    unregister_server(&occupied.id).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(ServerRegistry::load().await.unwrap()).unwrap(),
+        unchanged
+    );
+    stage_server_name_repair(&primary, "camp").await.unwrap();
+    let repaired = take_server_name_repair(&primary).unwrap().unwrap();
+    assert!(take_server_name_repair(&primary).unwrap().is_none());
+    assert_eq!(repaired.id, primary.id);
+    assert_eq!(repaired.sessions, primary.sessions);
+    register_server(repaired).await.unwrap();
+    let repaired_registry = ServerRegistry::load().await.unwrap();
+    assert_eq!(
+        repaired_registry.find_by_name("camp").unwrap().socket,
+        primary.socket
+    );
+    assert_eq!(
+        repaired_registry.find_by_name("garden").unwrap().socket,
+        amq.socket
+    );
+    assert!(repaired_registry.servers.contains_key("camp"));
+    assert!(repaired_registry.servers.contains_key("garden"));
+    unregister_server(&primary.id).await.unwrap();
+    let survivor = list_servers().await.unwrap();
+    let survivor_registry = ServerRegistry::load().await.unwrap();
+
+    if let Some(previous) = previous {
+        crate::env::set_var("JCODE_HOME", previous);
+    } else {
+        crate::env::remove_var("JCODE_HOME");
+    }
+    assert_eq!(
+        live.len(),
+        2,
+        "friendly names must not replace another daemon"
+    );
+    let found_primary = found_primary.unwrap();
+    assert_eq!(reloaded.len(), 2, "reload must update only its own daemon");
+    assert_eq!(survivor.len(), 1);
+    assert_eq!(survivor[0].id, amq.id);
+    assert_eq!(survivor_registry.find_by_name("garden").unwrap().id, amq.id);
+    assert_eq!(found_primary.id, primary.id);
+    assert_eq!(found_primary.sessions, primary.sessions);
+    let found_amq = found_amq.unwrap();
+    assert_eq!(found_amq.id, amq.id);
+    assert_eq!(found_amq.sessions, amq.sessions);
+}
+
 #[test]
 fn find_server_by_socket_sync_returns_matching_server() {
     let _guard = lock_test_env();
@@ -102,6 +242,7 @@ async fn cleanup_stale_preserves_live_socket_paths() {
         sessions: Vec::new(),
     });
 
+    registry.save().await.expect("save stale registry");
     let removed = registry.cleanup_stale().await.expect("cleanup stale");
     assert_eq!(removed, vec!["old".to_string()]);
     assert!(

@@ -27,6 +27,7 @@ async fn run_as_client(ctx: ToolContext, agent: Option<&str>, input: Value) -> T
 
 #[tokio::test]
 async fn foreground_commands_speak_as_their_own_client() {
+    let _env = crate::storage::lock_test_env();
     let mut a = make_ctx(None);
     a.session_id = "client-identity-a".into();
     let mut b = make_ctx(None);
@@ -50,6 +51,7 @@ async fn foreground_commands_speak_as_their_own_client() {
 #[cfg(unix)]
 #[tokio::test]
 async fn reload_persistable_commands_speak_as_their_client() {
+    let _env = crate::storage::lock_test_env();
     let mut ctx = make_agent_ctx(jcode_agent_runtime::InterruptSignal::new());
     ctx.session_id = "client-identity-detached".into();
     let result = run_as_client(ctx, Some("agent-detached"), json!({"command": PROBE})).await;
@@ -62,6 +64,7 @@ async fn reload_persistable_commands_speak_as_their_client() {
 
 #[tokio::test]
 async fn background_commands_speak_as_their_client() {
+    let _env = crate::storage::lock_test_env();
     let mut ctx = make_ctx(None);
     ctx.session_id = "client-identity-background".into();
     let result = run_as_client(
@@ -90,6 +93,7 @@ async fn background_commands_speak_as_their_client() {
 
 #[tokio::test]
 async fn client_identity_overrides_saved_environment_and_an_empty_client_clears_it() {
+    let _env = crate::storage::lock_test_env();
     for (agent, expected) in [(Some("current-agent"), "current-agent"), (None, "unset")] {
         let mut ctx = make_ctx(None);
         ctx.session_id = format!("client-identity-saved-{expected}");

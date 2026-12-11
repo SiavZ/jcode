@@ -37,7 +37,7 @@ static ACTIVE_TURNS: LazyLock<Mutex<HashMap<String, SessionTurnSignals>>> =
 /// RAII registration for one running turn. Dropping the guard removes the
 /// signal from the registry, so signals never outlive the turn that owns them.
 ///
-/// Dropping also resets the signal: a cancel fired through the registry sets
+/// Dropping the last guard for a signal also resets it: a cancel fired through the registry sets
 /// the turn's own `graceful_shutdown` flag, and nothing else ever clears that
 /// instance (the server's deferred epoch-guarded reset only touches the
 /// control handle's signal). Without this, one interrupt would leave the flag
@@ -142,23 +142,26 @@ impl Drop for ActiveTurnGuard {
                 // guard's own `session_id` can be stale. Leaving an orphaned
                 // entry behind would let a finished turn's signal be fired by
                 // a later cancel.
-                let mut remaining = 0usize;
+                let mut shared_signal = false;
                 map.retain(|_, entries| {
                     entries.retain(|(token, _)| *token != self.token);
+                    shared_signal |= entries
+                        .iter()
+                        .any(|(_, signal)| signal.same_instance(&self.signal));
                     !entries.is_empty()
                 });
-                if let Some(entries) = map.get(&self.session_id) {
-                    remaining = entries.len();
+                // The provider stream may finish while its outer server turn
+                // still owns the signal and is about to decide on a follow-up.
+                if !shared_signal {
+                    self.signal.reset();
                 }
-                remaining
+                map.get(&self.session_id).map_or(0, Vec::len)
             }
-            Err(_) => 0,
+            Err(_) => {
+                self.signal.reset();
+                0
+            }
         };
-        // A turn's cancel flag must never outlive the turn: if a cancel fired
-        // this signal (possibly through a stale control handle that nothing
-        // else ever resets), leaving it set would instantly abort the next
-        // turn on this agent.
-        self.signal.reset();
         crate::logging::info(&format!(
             "TURN_CANCEL_UNREGISTERED session={} active_turns={}",
             self.session_id, remaining
@@ -185,6 +188,19 @@ pub fn has_active_turn(session_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_teardown_keeps_cancellation_for_the_outer_turn() {
+        let session_id = "turn_cancel_registry_nested";
+        let signal = InterruptSignal::new();
+        let turn = register_active_turn(session_id, signal.clone());
+        let stream = register_active_turn(session_id, signal.clone());
+        signal.fire();
+        drop(stream);
+        assert!(signal.is_set());
+        drop(turn);
+        assert!(!signal.is_set());
+    }
 
     #[test]
     fn active_session_snapshot_tracks_unique_ids_rename_and_drop() {

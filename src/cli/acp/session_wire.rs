@@ -47,6 +47,9 @@ impl DaemonSession {
             ext: Default::default(),
             mcp_servers: Default::default(),
             reload_recovery: None,
+            wake: Default::default(),
+            turns: Default::default(),
+            sent_config_options: Default::default(),
         }
     }
 
@@ -112,6 +115,15 @@ impl DaemonSession {
                 .is_some()
     }
 
+    /// Whether the running turn is one another attached client started, so
+    /// its approvals are not T3's. Only a tagged `PeerUserMessage` naming the
+    /// running turn proves that, whatever order the two arrive in. An older
+    /// daemon sends no tag, and then T3 is asked.
+    pub(super) fn in_peer_turn(&self) -> bool {
+        let turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+        turns.peer.is_some() && turns.peer == turns.current
+    }
+
     /// Between prompts: the turn an early-stopped prompt left running ended.
     pub(super) fn observe_own_turn_end(&self, event: &ServerEvent) {
         let (ServerEvent::Done { id } | ServerEvent::Error { id, .. }) = event else {
@@ -145,6 +157,19 @@ impl DaemonSession {
         }
     }
 
+    /// Record `options` as what the client holds; false when it already holds them.
+    pub(super) fn note_config_options(&self, options: &[Value]) -> bool {
+        let mut sent = self
+            .sent_config_options
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if sent.as_deref() == Some(options) {
+            return false;
+        }
+        *sent = Some(options.to_vec());
+        true
+    }
+
     /// Whether `id` answers the pending catalog fetch; clears it if so.
     pub(super) fn take_catalog_fetch(&self, id: u64) -> bool {
         let mut fetch = self.catalog_fetch.lock().unwrap_or_else(|e| e.into_inner());
@@ -162,7 +187,9 @@ impl DaemonSession {
         let mut writer = tokio::time::timeout_at(deadline, async {
             if !matches!(
                 request,
-                Request::Cancel { .. } | Request::CancelSoftInterrupts { .. }
+                Request::Cancel { .. }
+                    | Request::CancelSoftInterrupts { .. }
+                    | Request::SetToolApproval { enabled: false, .. }
             ) && self.cancel_requested.load(Ordering::SeqCst)
             {
                 anyhow::bail!("ACP request cancelled before send");
@@ -185,8 +212,34 @@ impl DaemonSession {
         if first == 0 {
             return Err(std::io::Error::from(std::io::ErrorKind::WriteZero).into());
         }
-        writer.write_all(&line[first..]).await?;
-        writer.flush().await?;
+        // The daemon handles requests inline, so it reads nothing while it writes
+        // a reply. If nothing here reads either (a starting prompt stops the idle
+        // reader), a request larger than the socket buffer and a large reply
+        // block each other forever. Keep reading until this write lands.
+        let write = async {
+            writer.write_all(&line[first..]).await?;
+            writer.flush().await
+        };
+        tokio::pin!(write);
+        let mut draining = true;
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut write => break result?,
+                event = self.read_wire_event(false), if draining => match event {
+                    Ok(event) => self
+                        .deferred
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push_back(event),
+                    // The next reader meets the same failure; the write still decides.
+                    Err(error) => {
+                        draining = false;
+                        crate::logging::warn(&format!("ACP stopped reading during a daemon write: {error:#}"));
+                    }
+                },
+            }
+        }
         Ok(())
     }
 
@@ -215,15 +268,26 @@ impl DaemonSession {
     }
 
     pub(super) async fn read_event(&self) -> Result<ServerEvent> {
-        if let Some(event) = self
-            .deferred
+        if let Some(event) = self.pop_deferred() {
+            return Ok(event);
+        }
+        self.read_wire_event(true).await
+    }
+
+    fn pop_deferred(&self) -> Option<ServerEvent> {
+        self.deferred
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .pop_front()
-        {
+    }
+
+    /// `take_deferred`: a reader that waited behind a draining write takes what
+    /// that write queued first. The drain itself must not, or it re-queues them.
+    async fn read_wire_event(&self, take_deferred: bool) -> Result<ServerEvent> {
+        let mut line = self.wire_frame.lock().await;
+        if take_deferred && let Some(event) = self.pop_deferred() {
             return Ok(event);
         }
-        let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut line).await?;
         // A frame cut short by EOF: the daemon died mid-write.
@@ -234,6 +298,19 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
+        {
+            let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+            match &event {
+                ServerEvent::TurnStarted { identity } | ServerEvent::TurnEvent { identity, .. } => {
+                    turns.current = Some(identity.clone())
+                }
+                // The daemon tells the other attached clients when one starts a turn.
+                ServerEvent::PeerUserMessage {
+                    turn: Some(turn), ..
+                } => turns.peer = Some(turn.clone()),
+                _ => {}
+            }
+        }
         Ok(super::super::commands::unwrap_turn_event(event))
     }
 }

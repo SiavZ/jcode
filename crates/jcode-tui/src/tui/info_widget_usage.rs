@@ -30,7 +30,7 @@ pub(super) fn render_usage_widget(data: &InfoWidgetData, inner: Rect) -> Framed 
             info,
         );
     }
-    if !info.available {
+    if !info.available && !info.stale {
         return if matches!(info.provider, UsageProvider::Anthropic) {
             with_account_hint(
                 Framed::body(vec![Line::from("Usage unavailable")])
@@ -90,7 +90,7 @@ pub(super) fn render_usage_widget(data: &InfoWidgetData, inner: Rect) -> Framed 
             let title = if label.is_empty() {
                 frame::label("Limits")
             } else {
-                frame::label(format!("{} limits", label))
+                frame::label(usage_title(info))
             };
             if let Some(primary_label) = info.primary_limit_label.as_deref() {
                 lines.push(render_labeled_bar(
@@ -183,6 +183,22 @@ fn usage_unavailable_line() -> Line<'static> {
     ))
 }
 
+fn usage_title(info: &UsageInfo) -> String {
+    let stale = if info.stale { " (stale)" } else { "" };
+    format!("{} limits{stale}", info.provider.label())
+}
+
+pub(crate) fn compact_usage_rows(
+    info: &UsageInfo,
+    width: u16,
+    display_used: bool,
+) -> Vec<Line<'static>> {
+    render_usage_compact(info, width, display_used)
+        .iter()
+        .map(|line| jcode_tui_render::truncate_line_with_ellipsis_to_width(line, width as usize))
+        .collect()
+}
+
 pub(super) fn render_usage_compact(
     info: &UsageInfo,
     width: u16,
@@ -191,7 +207,7 @@ pub(super) fn render_usage_compact(
     if info.limit_reached {
         return vec![usage_limit_reached_line()];
     }
-    if !info.available {
+    if !info.available && !info.stale {
         return if matches!(info.provider, UsageProvider::Anthropic) {
             vec![usage_unavailable_line()]
         } else {
@@ -227,7 +243,7 @@ pub(super) fn render_usage_compact(
     let mut lines = Vec::new();
     let label = info.provider.label();
     if !label.is_empty() {
-        let mut header = format!("{} limits", label);
+        let mut header = usage_title(info);
         if let Some(hint) = info.account_hint.as_deref().filter(|hint| !hint.is_empty()) {
             let with_hint = format!("{header} · {hint}");
             // Chrome must not wrap: keep the hint only when the row fits.

@@ -525,6 +525,37 @@ fn pinned_todos_session_switch_bypasses_previous_snapshot_and_throttle() {
 }
 
 #[test]
+fn pushed_worker_todos_update_the_short_card_completion_count() {
+    let _env_lock = crate::storage::lock_test_env();
+    let _pin = PinTodosEnvGuard::enable();
+    let mut app = create_test_app();
+    let session_id = "live-todo-count".to_string();
+    app.is_remote = true;
+    app.remote_session_id = Some(session_id.clone());
+    let mut task = pinned_band_todo("inspect", "Inspect parser", "in_progress");
+    task.stage = Some(1);
+    task.group = Some("Parser lane".into());
+    task.assigned_to = Some("worker".into());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _guard = runtime.enter();
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+
+    for (status, count) in [("in_progress", "0/1"), ("completed", "1/1")] {
+        task.status = status.into();
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Todos {
+                session_id: session_id.clone(),
+                payload: serde_json::json!({"todos": [&task], "plan": {}, "goals": []}).to_string(),
+                pushes: true,
+            },
+            &mut remote,
+        );
+        let rows = crate::tui::ui::viewport::pinned_todo_band(&app, 42, 4, 0).card;
+        assert!(rows[0].to_string().contains(&format!("Todos {count}")));
+    }
+}
+
+#[test]
 fn pinned_todos_payload_refreshes_and_clears_with_config_and_todos() {
     let _env_lock = crate::storage::lock_test_env();
     let _pin = PinTodosEnvGuard::enable();
@@ -767,7 +798,7 @@ fn pinned_todo_band_uses_full_width_on_wide_terminals() {
     app.refresh_pinned_todos_now();
 
     let width = 200u16;
-    let band = crate::tui::ui::viewport::pinned_todo_band(&app, width, 40);
+    let band = crate::tui::ui::viewport::pinned_todo_band(&app, width, 40, 0);
     let row = band
         .card
         .iter()
@@ -1290,77 +1321,66 @@ fn render_pinned_band_fixture(
 }
 
 #[test]
-fn pinned_todo_band_has_rounded_border_with_title() {
+fn pinned_todo_band_restores_frame_without_spending_task_rows() {
     let _env_lock = crate::storage::lock_test_env();
     let _render_lock = crate::tui::ui::render_state_test_lock();
     let _pin = PinTodosEnvGuard::enable();
     let todos = [
-        pinned_band_todo("t1", "first boxed item", "completed"),
-        pinned_band_todo("t2", "second boxed item", "in_progress"),
-        pinned_band_todo("t3", "third boxed item", "pending"),
+        pinned_band_todo("t1", "first checklist item", "completed"),
+        pinned_band_todo("t2", "second checklist item", "in_progress"),
+        pinned_band_todo("t3", "third checklist item", "pending"),
     ];
-    let (_app, text) = render_pinned_band_fixture(
-        &todos, 70,
-        // Leave room for the expanded onboarding header without its jump
-        // badge covering the first transcript row.
-        50,
-    );
+    let (_app, text) = render_pinned_band_fixture(&todos, 70, 50);
     let rows: Vec<&str> = text.lines().collect();
-    let top = rows
+    let first = rows
         .iter()
-        .position(|r| r.contains('╭'))
-        .unwrap_or_else(|| panic!("missing top border:\n{text}"));
-    assert!(rows[top].contains('╮'), "{text}");
-    assert!(rows[top].contains(" Todos 1/3 "), "missing title:\n{text}");
-    let bottom = rows
-        .iter()
-        .position(|r| r.contains('╰'))
-        .unwrap_or_else(|| panic!("missing bottom border:\n{text}"));
-    assert!(rows[bottom].contains('╯'), "{text}");
-    for row in &rows[top + 1..bottom] {
-        let trimmed = row.trim_end();
-        assert!(
-            trimmed.trim_start().starts_with('│'),
-            "left border: {row:?}\n{text}"
-        );
-        assert!(trimmed.ends_with('│'), "right border: {row:?}\n{text}");
-    }
-    let item = rows
-        .iter()
-        .position(|r| r.contains("second boxed item"))
-        .expect("todo row");
-    assert!(top < item && item < bottom, "{text}");
+        .position(|row| row.contains("first checklist item"))
+        .unwrap();
+    assert!(rows[first + 1].contains("second checklist item"), "{text}");
+    assert!(rows[first + 2].contains("third checklist item"), "{text}");
+    assert!(
+        rows[first..first + 3]
+            .iter()
+            .all(|row| row.trim_start().starts_with('│')),
+        "{text}"
+    );
+    assert!(text.contains("Todos 1/3"), "{text}");
     let transcript = rows
         .iter()
-        .position(|r| r.contains("TRANSCRIPT_START"))
-        .unwrap_or_else(|| panic!("transcript hidden under band:\n{text}"));
-    assert!(
-        transcript > bottom,
-        "transcript must start below the box:\n{text}"
-    );
+        .position(|row| row.contains("TRANSCRIPT_START"))
+        .unwrap();
+    assert!(transcript > first + 2, "{text}");
     let payload = serde_json::json!({"todos": todos}).to_string();
-    for width in [16, 17] {
-        let (lines, _) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
+    for width in [16, 17, 40, 70] {
+        let (lines, more) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
             Some(&payload),
             false,
             crate::config::DiffDisplayMode::Off,
             width,
             50,
         );
-        let narrow = lines
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(
-            narrow.contains("Todos 1/3"),
-            "missing todo card at width {width}:\n{narrow}"
-        );
-        assert!(
-            narrow.contains('╰') && narrow.contains('╯'),
-            "missing bottom border at width {width}:\n{narrow}"
-        );
+        assert_eq!(lines.len(), 6);
+        assert!(more.is_none());
+        assert!(lines.iter().all(|line| line.width() <= width as usize));
+        assert!(lines[0].to_string().contains("Todos 1/3"));
     }
+    let many: Vec<_> = (0..20)
+        .map(|i| pinned_band_todo(&i.to_string(), &format!("Task {i}"), "pending"))
+        .collect();
+    let payload = serde_json::json!({"todos": many}).to_string();
+    let (lines, more) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
+        Some(&payload),
+        false,
+        crate::config::DiffDisplayMode::Off,
+        70,
+        24,
+    );
+    assert_eq!(
+        lines.len(),
+        10,
+        "frame keeps the checklist's content budget"
+    );
+    assert_eq!(more, Some(8));
 }
 
 #[test]
@@ -1377,25 +1397,9 @@ fn pinned_todo_more_row_click_rect_matches_rendered_row() {
         .iter()
         .position(|r| r.contains("more (todo)"))
         .unwrap_or_else(|| panic!("missing more row:\n{text}"));
-    let bottom = rows
-        .iter()
-        .position(|r| r.contains('╰'))
-        .expect("bottom border");
-    assert!(
-        more_row < bottom,
-        "more row must be inside the box:\n{text}"
-    );
     let area = crate::tui::ui::viewport::pinned_todo_more_area().expect("more area");
     assert_eq!(area.y as usize, more_row, "{area:?}\n{text}");
     let row_chars: Vec<char> = rows[more_row].chars().collect();
-    let border_x = row_chars
-        .iter()
-        .position(|c| *c == '│')
-        .expect("left border");
-    assert!(
-        area.x as usize > border_x,
-        "click rect must be inside the box: {area:?}\n{text}"
-    );
     let ellipsis_x = row_chars.iter().position(|c| *c == '…').expect("ellipsis");
     assert!(
         (area.x as usize) <= ellipsis_x && ellipsis_x < (area.x + area.width) as usize,
@@ -1603,6 +1607,7 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
     let _render_lock = crate::tui::ui::render_state_test_lock();
     let _pin = PinTodosEnvGuard::enable();
     let mut app = create_test_app();
+    app.swarm_enabled = true;
     let session_id = app.session.id.clone();
     let mut a = pinned_band_todo("a", "stage one alpha", "in_progress");
     a.stage = Some(1);
@@ -1621,13 +1626,15 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
         serde_json::from_value(serde_json::json!({
             "session_id": "session_skunk_1792409785894_1068c05fb6cec63b",
             "friendly_name": "skunk", "status": "running", "status_age_secs": 7,
+            "report_back_to_session_id": session_id,
             "todo_items": [{"content": "count", "status": "in_progress",
                 "tool_intents": [{"tool_name": "bash", "intent": "counting to 40", "status": "running"}]}]
         }))
         .unwrap(),
         serde_json::from_value(serde_json::json!({
             "session_id": "session_raccoon_1792409785942_de9eb8af240e42b7",
-            "friendly_name": "raccoon", "status": "completed"
+            "friendly_name": "raccoon", "status": "completed",
+            "report_back_to_session_id": session_id
         }))
         .unwrap(),
     ];
@@ -1670,9 +1677,18 @@ fn pinned_band_shows_stage_grid_and_live_swarm_agents_end_to_end() {
             beta.contains("beta lane 🦝"),
             "lane row at {width}:\n{text}"
         );
-        if width == 140 {
-            assert!(alpha.contains("counting to 40"), "live activity:\n{text}");
-        }
+        let prompt = text
+            .lines()
+            .position(|row| row.trim_start().starts_with("2>"))
+            .unwrap();
+        let activity = text
+            .lines()
+            .position(|row| row.contains("counting to 40"))
+            .unwrap();
+        assert!(
+            activity > prompt,
+            "live worker activity must be below the prompt:\n{text}"
+        );
     }
 
     // Activity changes trigger a redraw of the band.
@@ -1796,6 +1812,107 @@ fn expanded_pinned_todo_band_scrolls_when_taller_than_budget() {
     let (scrolled, _) = crate::tui::ui::viewport::pinned_todo_band_lines(&app, 80, 30);
     assert_ne!(lines[1].to_string(), scrolled[1].to_string());
     crate::tui::ui::viewport::reset_pinned_todo_scroll();
+}
+
+// ---- Live-session worker-lane paths (regression: subagent todo parity) ----
+
+/// A worker-owned lane dispatched by the server (runtime path: lane_dispatch
+/// spawns a swarm worker and persists `assigned_to`; the client learns about
+/// both via the pushed Todos snapshot and SwarmStatus members) must surface in
+/// the pinned band payload with the dispatched worker attached as an agent.
+#[test]
+fn live_worker_lane_push_updates_pinned_band_with_worker_chip() {
+    let _env_lock = crate::storage::lock_test_env();
+    let _pin = PinTodosEnvGuard::enable();
+    let mut app = create_test_app();
+    app.is_remote = true;
+    app.remote_session_id = Some("live-worker-lane".into());
+
+    let todos = serde_json::json!([
+        {"id":"t1", "content":"step one", "status":"in_progress", "priority":"high",
+         "stage":1, "group":"demo", "lane_owner":"worker", "assigned_to":"worker-1"},
+        {"id":"t2", "content":"step two", "status":"pending", "priority":"high",
+         "stage":1, "group":"demo", "lane_owner":"worker"}
+    ]);
+    app.receive_remote_todos(
+        "live-worker-lane".into(),
+        serde_json::json!({"todos": todos, "plan": {}, "goals": []}).to_string(),
+    );
+    // Worker status arrives separately (SwarmStatus). No members yet: the
+    // pinned payload must still exist and expose the lane.
+    let payload = app
+        .pinned_todos_payload_ref()
+        .expect("live worker lane pins the band")
+        .to_string();
+    assert!(payload.contains("step one"));
+    assert!(payload.contains("demo"));
+
+    // A running dispatched worker now reports in. The pinned payload refresh
+    // must attach the agent (chip in the lane header) rather than dropping it.
+    let member: crate::protocol::SwarmMemberStatus = serde_json::from_value(serde_json::json!({
+        "session_id": "worker-1", "friendly_name": "skunk", "status": "running",
+        "task_label": "step one"
+    }))
+    .unwrap();
+    app.remote_swarm_members = vec![member];
+    app.remote_swarm_members_received_at = Some(std::time::Instant::now());
+    app.refresh_pinned_todos_now();
+    let payload = app
+        .pinned_todos_payload_ref()
+        .expect("payload retained after members arrive")
+        .to_string();
+    assert!(
+        payload.contains("\"agents\""),
+        "pinned payload must carry the dispatched worker: {payload}"
+    );
+    assert!(payload.contains("worker-1"));
+}
+
+/// The pinned band built from the live worker-lane payload obeys the TUI chrome
+/// rules at realistic viewport sizes: every card row stays within the width.
+#[test]
+fn live_worker_lane_pinned_band_rows_fit_and_count() {
+    let _env_lock = crate::storage::lock_test_env();
+    let _pin = PinTodosEnvGuard::enable();
+    let mut app = create_test_app();
+    app.is_remote = true;
+    app.remote_session_id = Some("live-worker-lane-widths".into());
+    let member: crate::protocol::SwarmMemberStatus = serde_json::from_value(serde_json::json!({
+        "session_id": "worker-1", "friendly_name": "skunk", "status": "running",
+        "task_label": "step one"
+    }))
+    .unwrap();
+    app.remote_swarm_members = vec![member];
+    app.receive_remote_todos(
+        "live-worker-lane-widths".into(),
+        serde_json::json!({"todos": [
+            {"id":"t1", "content":"step one", "status":"in_progress", "priority":"high",
+             "stage":1, "group":"demo", "lane_owner":"worker", "assigned_to":"worker-1"},
+            {"id":"t2", "content":"step two", "status":"pending", "priority":"high",
+             "stage":1, "group":"demo", "lane_owner":"worker"}
+        ], "plan": {}, "goals": []})
+        .to_string(),
+    );
+    let payload = app
+        .pinned_todos_payload_ref()
+        .expect("live worker lane pins the band");
+    for width in [40u16, 60, 80, 100] {
+        let (lines, _) = crate::tui::ui::viewport::pinned_todo_band_lines_for_payload(
+            Some(payload),
+            false,
+            crate::config::DiffDisplayMode::Off,
+            width,
+            30,
+        );
+        assert!(
+            lines.iter().all(|line| line.width() <= usize::from(width)),
+            "band row overflows {width} cols"
+        );
+    }
+    // Counts come from the pushed snapshot only: 0 of 2 complete.
+    let (done, total) =
+        crate::tui::ui::messages_test_hooks::todo_payload_counts(payload).expect("counts");
+    assert_eq!((done, total), (0, 2));
 }
 
 #[path = "todo_card_additional_tests.rs"]

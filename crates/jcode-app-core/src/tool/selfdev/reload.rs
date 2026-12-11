@@ -325,6 +325,15 @@ impl SelfDevTool {
         };
         let hash = source.version_label.clone();
         let version_before = jcode_build_meta::version().to_string();
+        // The gate runs several cargo test suites: keep it off the executor and outside the
+        // store lock, which other publishers give up on after 30 seconds.
+        if !test_mode {
+            let (gate_repo, gate_source) = (repo_dir.clone(), source.clone());
+            tokio::task::spawn_blocking(move || {
+                build::run_auth_regression_gate_for_source(&gate_repo, &gate_source)
+            })
+            .await??;
+        }
         {
             let _store_lock = if test_mode {
                 None

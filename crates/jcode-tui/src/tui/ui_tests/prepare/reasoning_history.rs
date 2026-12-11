@@ -111,6 +111,9 @@ fn test_prepare_messages_renders_anchored_reasoning_message_in_flow() {
 
 #[test]
 fn test_prepare_messages_restored_history_matches_live_tool_rows() {
+    // Both renders read the header's changelog override, which render tests set
+    // under this lock; without it one render could carry an Updates box.
+    let _render_lock = crate::tui::ui::render_state_test_lock();
     // History restore populates assistant `tool_calls`; live turns do not.
     // The prepared transcript must be identical so a reload never adds a
     // purple `tool: bash` summary above the real tool rows.

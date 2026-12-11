@@ -351,6 +351,14 @@ pub fn apply_manual_pin(
     kind: AccountProviderKind,
     pin: Option<AccountPin>,
 ) -> Result<()> {
+    if kind == AccountProviderKind::Claude
+        && provider.name() == "Claude Code"
+        && let Some(pin) = &pin
+    {
+        let label = resolve_pin(kind, pin)
+            .ok_or_else(|| anyhow::anyhow!("Claude account '{}' is unavailable", pin.label))?;
+        provider.set_oauth_account(Some(&label))?;
+    }
     provider.set_account_pin(kind, pin.clone())?;
     provider.set_account_failover_home(kind, None);
     let key = kind.key().to_string();

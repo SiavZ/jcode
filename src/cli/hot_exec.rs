@@ -365,6 +365,9 @@ pub fn run_auto_update() -> Result<()> {
     }
 
     if let Err(e) = build::install_local_release(&repo_dir) {
+        if e.is::<build::AuthGateFailed>() {
+            return Err(e);
+        }
         crate::logging::warn(&format!("auto-update install failed: {}", e));
     }
 

@@ -55,14 +55,7 @@ async fn connect_socket_preserves_refused_socket_path() {
     let temp = tempfile::tempdir().expect("tempdir");
     let socket_path = temp.path().join("jcode.sock");
 
-    {
-        let _listener = Listener::bind(&socket_path).expect("bind listener");
-    }
-
-    assert!(
-        socket_path.exists(),
-        "listener drop should leave the socket path behind for stale-socket checks"
-    );
+    super::socket::bind_stale_socket(&socket_path);
 
     let err = connect_socket(&socket_path)
         .await

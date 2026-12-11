@@ -337,7 +337,7 @@ pub(in crate::auth) fn transfer_lineage(
 }
 
 pub fn source_for_pin(pin: &jcode_provider_core::AccountPin) -> Result<ClaudeRefreshSource> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let label = crate::auth::account_pins::resolve_claude(pin)?;
     let auth = load_auth_file()?;
     let row = auth

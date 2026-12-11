@@ -202,6 +202,8 @@ pub struct RemoteConnection {
     server_accepts_focus: bool,
     /// Older servers ignore `Request::Compact.focus` and would compact unfocused.
     pub(crate) server_accepts_compact_focus: bool,
+    /// Older servers reject checkpoint list/restore requests.
+    server_accepts_rewind: bool,
     /// Last (focused, hidden) state reported to this server, if any.
     reported_focus: Option<(bool, bool)>,
     last_account_usage_poll: Option<Instant>,
@@ -558,6 +560,31 @@ impl RemoteConnection {
         Ok(id)
     }
 
+    /// Deliver directly to a worker while the parent keeps processing.
+    pub async fn message_swarm_member(&mut self, target: String, message: String) -> Result<u64> {
+        let from_session = self
+            .session_id()
+            .ok_or_else(|| anyhow::anyhow!("no session yet"))?
+            .to_string();
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+        self.send_request(Request::CommMessage {
+            id,
+            from_session,
+            message,
+            to_session: Some(target),
+            channel: None,
+            delivery: Some(crate::protocol::CommDeliveryMode::Wake),
+            wake: None,
+            tldr: None,
+            to_swarm: None,
+            require_target: true,
+        })
+        .await?;
+        self.pending_runtime_commands.insert(id);
+        Ok(id)
+    }
+
     /// Runtime failures share the Error wire variant with chat failures. Keep
     /// request ownership so the client can render them without ending a turn.
     pub fn finish_runtime_command(&mut self, id: u64) -> bool {
@@ -721,6 +748,13 @@ impl RemoteConnection {
         self.server_accepts_compact_focus |= capabilities
             .iter()
             .any(|capability| capability == crate::protocol::COMPACT_FOCUS_CAPABILITY);
+        self.server_accepts_rewind |= capabilities
+            .iter()
+            .any(|capability| capability == "rewind_checkpoints");
+    }
+
+    pub fn supports_rewind_checkpoints(&self) -> bool {
+        self.server_accepts_rewind
     }
 
     /// Tell the server whether this window has focus, and whether an
@@ -847,6 +881,10 @@ impl RemoteConnection {
     }
 
     pub async fn list_rewind_checkpoints(&mut self) -> Result<u64> {
+        anyhow::ensure!(
+            self.server_accepts_rewind,
+            "Server does not support checkpoint rewind"
+        );
         let id = self.next_request_id;
         self.next_request_id += 1;
         self.send_request(Request::ListRewindCheckpoints { id })
@@ -859,6 +897,10 @@ impl RemoteConnection {
         checkpoint_id: String,
         mode: crate::protocol::RewindMode,
     ) -> Result<u64> {
+        anyhow::ensure!(
+            self.server_accepts_rewind,
+            "Server does not support checkpoint rewind"
+        );
         let id = self.next_request_id;
         self.next_request_id += 1;
         self.send_request(Request::RewindCheckpoint {
@@ -1281,6 +1323,7 @@ impl RemoteConnection {
             protocol_bytes_scanned: 0,
             has_loaded_history: false,
             server_accepts_focus: false,
+            server_accepts_rewind: false,
             server_accepts_compact_focus: false,
             reported_focus: None,
             last_account_usage_poll: None,
@@ -1291,6 +1334,34 @@ impl RemoteConnection {
     #[cfg(test)]
     pub(crate) fn take_dummy_peer(&mut self) -> Option<Stream> {
         self._dummy_peer.take()
+    }
+
+    /// Drop the dummy peer and wait until this end reads EOF, so the next write
+    /// fails. A process another test thread is spawning holds a copy of the
+    /// peer's descriptor until its exec, and until then writes still succeed.
+    #[cfg(test)]
+    pub(crate) fn close_dummy_peer(&mut self) {
+        drop(self._dummy_peer.take().expect("dummy peer"));
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let fd = self.reader.get_ref().as_ref().as_raw_fd();
+            let deadline = Instant::now() + Duration::from_secs(1);
+            let mut byte = 0u8;
+            // SAFETY: peeks at most one byte into a local on a descriptor this connection owns.
+            while unsafe {
+                libc::recv(
+                    fd,
+                    (&raw mut byte).cast(),
+                    1,
+                    libc::MSG_PEEK | libc::MSG_DONTWAIT,
+                )
+            } != 0
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
     }
 
     #[cfg(test)]

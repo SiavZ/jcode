@@ -1010,7 +1010,7 @@ run_local_cargo() {
     cargo "${cargo_argv[@]}" 2>&1 | tee "$output_file" || status=${PIPESTATUS[0]}
     if [[ "$status" -eq 0 ]] \
       && grep -qE '^running 0 tests$' "$output_file" \
-      && ! grep -qE '^running [1-9][0-9]* tests$' "$output_file"; then
+      && ! grep -qE '^running [1-9][0-9]* tests?$' "$output_file"; then
       printf 'dev_cargo: explicit cargo test filter matched zero tests; check the test path/name or set JCODE_DEV_CARGO_ALLOW_ZERO_TESTS=1 to allow this intentionally\n' >&2
       rm -f "$output_file"
       return 97
@@ -1134,6 +1134,17 @@ while IFS= read -r -d '' arg; do
 done < <(build_cargo_argv "$@")
 
 start_rust_action_log
+
+# Tests restore JCODE_HOME to whatever they found. Without this, "unset" makes
+# every restore point at the user's live ~/.jcode auth. Set after the action
+# log so its path still follows the caller's home.
+if [[ "${cargo_argv[0]:-}" == "test" && -z "${JCODE_HOME:-}" ]]; then
+  dev_cargo_test_home=$(mktemp -d "${TMPDIR:-/tmp}/jcode-test-home.XXXXXX")
+  # Stores refuse symlinked paths, and macOS TMPDIR sits under the /var symlink.
+  JCODE_HOME=$(cd "$dev_cargo_test_home" && pwd -P)
+  export JCODE_HOME
+  trap 'rust_action_exit=$?; rm -rf "$dev_cargo_test_home"; record_rust_action_log "$rust_action_exit"; exit "$rust_action_exit"' EXIT
+fi
 
 # Self-dev builds compile the whole jcode binary, which saturates every core
 # for minutes and drains a laptop battery. When `cargo` is the justrust proxy

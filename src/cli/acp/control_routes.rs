@@ -45,8 +45,31 @@ pub(super) async fn request_model_catalog(session: &DaemonSession) -> Result<Ser
     )
     .await
 }
-pub(super) async fn set_session_model(session: &DaemonSession, id: u64, value: &str) -> Result<()> {
-    let request = session.ui_state.lock().await.model_request(id, value)?;
+/// `keep_if_gone`: a host re-applying a saved choice. A route that no longer
+/// exists then leaves the session on its current model instead of failing.
+pub(super) async fn set_session_model(
+    session: &DaemonSession,
+    id: u64,
+    value: &str,
+    keep_if_gone: bool,
+) -> Result<()> {
+    let mut request = session.ui_state.lock().await.model_request(id, value);
+    if request.is_err() {
+        // The catalog read at open can predate routes the daemon lists later.
+        let catalog = request_model_catalog(session).await;
+        let mut state = session.ui_state.lock().await;
+        if let Ok(catalog) = catalog {
+            super::subscriptions::apply_catalog(&mut state, catalog);
+        }
+        request = state.model_request(id, value);
+        if keep_if_gone && let Err(error) = &request {
+            crate::logging::warn(&format!(
+                "ACP kept the current model; saved model {value} is gone: {error:#}"
+            ));
+            return Ok(());
+        }
+    }
+    let request = request?;
     let selection = match &request {
         Request::SetRoute { selection, .. } => Some(selection.clone()),
         _ => None,

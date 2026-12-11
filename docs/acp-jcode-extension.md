@@ -7,7 +7,7 @@ background tasks or report account usage. `jcode acp` adds these as vendor
 extensions, the same way Grok uses `_x.ai/*` and Kiro uses `_kiro/*`. Clients
 that do not opt in see nothing new.
 
-The extension has four parts:
+The extension has four parts, plus one marker:
 
 | Extension          | Client → agent request | Agent → client notification |
 |--------------------|------------------------|-----------------------------|
@@ -15,6 +15,11 @@ The extension has four parts:
 | `subagents`        | none                   | `_jcode/subagent`           |
 | `background_tasks` | none                   | `_jcode/background_task`    |
 | `usage`            | `_jcode/account_usage` | `_jcode/account_usage`      |
+
+`uncached_prompt_usage` is a marker with no messages: when listed,
+`PromptResponse.usage.inputTokens` leaves out cached tokens on every provider,
+including OpenAI-family ones whose raw input already counts them. Builds that do
+not list it pass OpenAI-family input through with the cache included.
 
 A usage or rate-limit failure of a prompt also carries structured `data` on its
 JSON-RPC error (see "Rate-limit errors"). That needs no opt-in.
@@ -36,7 +41,7 @@ JSON-RPC error (see "Rate-limit errors"). That needs no opt-in.
       "jcode": {
         "profile": "standard",
         "extensionVersion": 1,
-        "extensions": ["steer", "subagents", "background_tasks", "usage"]
+        "extensions": ["steer", "subagents", "background_tasks", "usage", "uncached_prompt_usage"]
       }
     }
   }
@@ -344,10 +349,11 @@ When it is sent:
 3. `completed` or `failed` when it ends.
 
 Delivery: these notifications come from the daemon's session notifications.
-During a `session/prompt` they are always forwarded. Between prompts they are
-forwarded only when the ACP process also reads the session stream between
-turns (that is separate work). Otherwise they arrive at the start of the next
-prompt, in order.
+During a `session/prompt` they are always forwarded. Between prompts the ACP
+process keeps reading the session stream (`spawn_idle_events` in
+`src/cli/acp/daemon_events.rs`) and forwards them as they happen. A client
+that shows `session/update`s only inside a prompt, as T3 Code does, keeps
+them in the thread history only; see "Turns jcode starts on its own".
 
 ### How T3 should render it
 
@@ -365,6 +371,48 @@ Backends: jcode native background tasks (`bash` with `run_in_background`, the
 subagents, monitors and workflows) use the same notification. For Claude Code
 tasks there is no progress or exit code: only start and finish, with Claude
 Code's own summary as the preview.
+
+### Turns jcode starts on its own
+
+When a background task finishes, a peer or worker reports, or a schedule
+fires, the daemon may start a turn with no `session/prompt` open. It sends
+`turn_started` first (the ACP subscription takes turn identity for this) and
+ends the turn with `done` or `error` whose `id` is 0.
+
+Standard ACP has no way to open a prompt from the agent side. When T3 Code
+hosts the process (`T3CODE_THREAD_ID` is set, and so is T3's MCP call command
+or a `t3` CLI is on `PATH`), `src/cli/acp/wake_relay.rs` relays the turn:
+
+1. The between-turn reader holds the turn's events instead of forwarding them.
+2. It posts a short message ending in a marker `[jcode-wake:<id>]` to the
+   thread with T3's MCP tool `t3_thread_send` (`mode: "queue"`), through
+   `$T3_ACP_MCP_NODE [$T3_ACP_MCP_ENTRYPOINT] acp-mcp-call` (on Windows
+   `$T3_ACP_MCP_CALL` with the arguments on stdin). If that fails, for example
+   because T3 revoked the token, it runs `t3 thread send <thread> <message>`.
+3. T3 sends the message back as a `session/prompt`. A prompt whose text
+   contains the pending marker (T3 may wrap it in its own instruction blocks)
+   is not sent to the daemon. It replays the held events, reads the live turn
+   to its end and returns the turn's stop reason and usage, or its error.
+4. If both posts fail, the turn streams between prompts as before.
+
+Other prompts:
+
+- A prompt without the marker that arrives while a turn is held first shows
+  the held events, then runs normally (queued behind the turn if it is still
+  running). The held turn is never lost.
+- A prompt with a marker that is no longer pending (its turn was shown by an
+  earlier prompt, or the daemon restarted) ends at once with `end_turn` and
+  sends nothing.
+- `session/cancel` during a relay prompt cancels the daemon turn, like any
+  prompt.
+
+A turn's `error` that reaches no prompt failure, such as a failed wake, is
+shown as an `agent_message_chunk` (`[Jcode error: ...]`).
+
+Limits: one held turn per session, and a turn that another client of the
+same session starts (a TUI attached to it) is relayed too. A relay prompt for
+such a turn that is still running waits for an `id` 0 end, so cancel it if it
+hangs.
 
 `ServerEvent::BackgroundToolResult` is not forwarded. It is the daemon's reply
 to a client asking to move the running tool to the background (the TUI's
@@ -490,16 +538,29 @@ In T3, implement the flavor's `promptFailure`. When
 `{class: "usage_limit", message, code: "usage_limit", retryable: true, resetAt: resetsAt}`.
 Then refresh the panel with `_jcode/account_usage`.
 
-## What T3 must implement
+## T3 fork ≥ 0.1.12-fork.20261210: all four extensions in use
 
-1. A jcode flavor in `provider-acp-registry`, selected by `agentInfo.name`. Its
-   `clientCapabilitiesMeta` is
-   `{jcode: {extensions: ["steer", "subagents", "background_tasks", "usage"]}}`.
-2. `steering.send` through `_jcode/steer`, and `injectedSteerId` from
-   `_jcode/steer_update`, plus the steering capability flags.
-3. In `registerExtensions`, handlers for `_jcode/subagent` (emitSubagent),
-   `_jcode/background_task` (applyBackgroundTaskMutation) and
-   `_jcode/account_usage` (the usage-limits snapshot).
-4. `promptFailure` that maps `data.jcode.kind === "usage_limit"`.
-5. Optionally, `session/load` of a swarm child's `childSessionId` to backfill
-   its transcript.
+The SiavZ T3 fork (checked at `16a11ba013`) has a jcode flavor in
+`provider-acp-registry` (`jcodeAcp.ts`):
+
+- It selects the flavor by command basename, not by `agentInfo.name`.
+- It sends `_meta.jcode.extensions` with `steer`, `subagents`,
+  `background_tasks` and `usage`, and checks that `initialize` lists them.
+- It handles every `_jcode/*` method in this document: `_jcode/steer` and
+  `_jcode/steer_update`, `_jcode/subagent` (including `session/load` backfill
+  of a swarm child), `_jcode/background_task` and `_jcode/account_usage`.
+- Its `promptFailure` maps `data.jcode.kind === "usage_limit"`.
+- It enables `deferFinalizeForBackgroundWork` and `enablePostSettleContinuation`
+  when jcode offers `background_tasks`.
+
+jcode adds a short T3 note to the system prompt of sessions whose client
+attached the `t3-code` MCP server. It covers `send_to_user`, ending a turn
+during background work, background commands already reporting to T3, and
+`watch_pull_request`. It tells the model to call `t3_background_wait` when
+t3-code lists that tool, and says the tool is unavailable once t3-code's tools
+are known and lack it.
+
+Upstream T3 Code may differ; it was not checked. A client without the jcode
+flavor runs `jcode acp` as a generic ACP agent, sends no `_meta.jcode`, and
+shows an update sent while no prompt is open only in the thread history. The
+wake relay above covers that case.

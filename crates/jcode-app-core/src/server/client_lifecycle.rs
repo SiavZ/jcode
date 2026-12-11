@@ -1310,7 +1310,7 @@ server_resumes: false,
                     }
                 }
                 let peer_content = content.clone();
-                start_processing_message_with_lease(
+                let accepted = start_processing_message_with_lease(
                     ProcessingMessage {
                         jarvis_voice,
                         id,
@@ -1345,19 +1345,14 @@ server_resumes: false,
                 // Other windows attached to this session only see the turn's
                 // stream events, never the message that started it. Tell them
                 // so the prompt (or auto-poke notice) shows up everywhere.
-                if processing_message_id == Some(id) && !peer_content.trim().is_empty() {
-                    super::state::fanout_peer_client_event(
+                if let Some(turn) = accepted {
+                    super::state::announce_peer_turn(
                         &swarm_members,
                         &client_session_id,
                         &client_connection_id,
-                        if jarvis_voice {
-                            ServerEvent::SoftInterruptInjected {
-                                content: peer_content, display_role: Some("jarvis_user".into()),
-                                point: "turn_start".into(), tools_skipped: None, client_ids: Vec::new(),
-                            }
-                        } else {
-                            ServerEvent::PeerUserMessage { content: peer_content }
-                        },
+                        peer_content,
+                        jarvis_voice,
+                        turn,
                     )
                     .await;
                 }
@@ -1427,7 +1422,7 @@ server_resumes: false,
                 };
                 if start_idle_turn {
                     let accepted_content = content.clone();
-                    start_processing_message(
+                    let accepted = start_processing_message(
                         ProcessingMessage {
                             jarvis_voice,
                             id,
@@ -1461,7 +1456,17 @@ server_resumes: false,
                     // have no SDK client_id, but still retain a queued preview
                     // until this pickup event. Publish only after acceptance:
                     // a rejected prompt must remain recoverable by its caller.
-                    if processing_message_id == Some(id) {
+                    if let Some(turn) = accepted {
+                        // The other windows learn whose turn this is, as for a message.
+                        super::state::announce_peer_turn(
+                            &swarm_members,
+                            &client_session_id,
+                            &client_connection_id,
+                            accepted_content.clone(),
+                            jarvis_voice,
+                            turn,
+                        )
+                        .await;
                         let _ = client_event_tx.send(ServerEvent::SoftInterruptInjected {
                             content: accepted_content,
                             display_role: jarvis_voice.then(|| "jarvis_user".to_owned()),
@@ -2584,7 +2589,7 @@ server_resumes: false,
                     info.is_processing = true;
                     info.current_tool_name = None;
                 }
-                start_processing_message(
+                let accepted = start_processing_message(
                     ProcessingMessage {
                         jarvis_voice: false,
                         id,
@@ -2614,6 +2619,10 @@ server_resumes: false,
                     },
                 )
                 .await;
+                if let Some(turn) = accepted {
+                    // Tag only: other clients leave this turn's approvals to this one.
+                    super::state::announce_peer_turn(&swarm_members, &client_session_id, &client_connection_id, String::new(), false, turn).await;
+                }
             }
 
             Request::AgentCapabilities { id } => {
@@ -2645,6 +2654,9 @@ server_resumes: false,
                     // tool turn owns the Agent mutex.
                     if let Some(result) = super::runtime_ssh_loops::control(&client_session_id, &command, &args)? {
                         return Ok(result);
+                    }
+                    if command == "provider_tasks" {
+                        return super::runtime_commands::provider_tasks(session_control.provider_handle(), &args).await;
                     }
                     // The tasks dialog stops a shell mid-turn, so this cannot wait for the Agent lock.
                     if command == "background_cancel" {
@@ -2772,7 +2784,7 @@ server_resumes: false,
                                     info.current_tool_name = None;
                                 }
                             }
-                            start_processing_message(
+                            let accepted = start_processing_message(
                                 ProcessingMessage {
                                     jarvis_voice: false,
                                     id, content, images: Vec::new(), system_reminder: None,
@@ -2793,6 +2805,10 @@ server_resumes: false,
                                     event_tx: &swarm_event_tx,
                                 },
                             ).await;
+                            if let Some(turn) = accepted {
+                                // Tag only: other clients leave this turn's approvals to this one.
+                                super::state::announce_peer_turn(&swarm_members, &client_session_id, &client_connection_id, String::new(), false, turn).await;
+                            }
                         }
                     },
                     Ok(_) => {},
@@ -3170,6 +3186,7 @@ server_resumes: false,
                 model,
                 effort,
                 label,
+                agent,
             } => {
                 let spawn_mode = match parse_swarm_spawn_mode(id, spawn_mode, &client_event_tx) {
                     Some(spawn_mode) => spawn_mode,
@@ -3186,6 +3203,7 @@ server_resumes: false,
                     model,
                     effort,
                     label,
+                    agent,
                     &client_event_tx,
                     &sessions,
                     &global_session_id,

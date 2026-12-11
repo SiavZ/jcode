@@ -37,23 +37,27 @@ where
         msg,
         width,
         diff_mode,
-        jcode_tui_messages::MessageCacheContext {
-            diagram_mode: crate::config::config().display.diagram_mode,
-            centered: markdown::center_code_blocks(),
-            // Message lines contain Mermaid placeholder rows. Size clicks must
-            // invalidate this cache just like a completed deferred render does.
-            mermaid_epoch: crate::tui::mermaid::deferred_render_epoch()
-                .wrapping_add(crate::tui::mermaid::mermaid_inline_expand_epoch()),
-            mermaid_aspect_bucket: crate::tui::mermaid::current_preferred_aspect_ratio_bucket(),
-            show_agentgrep_output: crate::config::config().display.show_agentgrep_output,
-            show_bash_output: crate::config::config().display.show_bash_output,
-            tool_call_details: crate::config::config().display.tool_call_details,
-            latex_rendering: crate::config::config().display.latex_rendering,
-            show_link_urls: crate::config::config().display.show_link_urls,
-        },
+        message_cache_context(),
         render,
         project,
     )
+}
+
+fn message_cache_context() -> jcode_tui_messages::MessageCacheContext {
+    jcode_tui_messages::MessageCacheContext {
+        diagram_mode: crate::config::config().display.diagram_mode,
+        centered: markdown::center_code_blocks(),
+        // Message lines contain Mermaid placeholder rows. Size clicks must
+        // invalidate this cache just like a completed deferred render does.
+        mermaid_epoch: crate::tui::mermaid::deferred_render_epoch()
+            .wrapping_add(crate::tui::mermaid::mermaid_inline_expand_epoch()),
+        mermaid_aspect_bucket: crate::tui::mermaid::current_preferred_aspect_ratio_bucket(),
+        show_agentgrep_output: crate::config::config().display.show_agentgrep_output,
+        show_bash_output: crate::config::config().display.show_bash_output,
+        tool_call_details: crate::config::config().display.tool_call_details,
+        latex_rendering: crate::config::config().display.latex_rendering,
+        show_link_urls: crate::config::config().display.show_link_urls,
+    }
 }
 
 #[cfg(test)]
@@ -63,19 +67,36 @@ mod tests {
     #[test]
     fn projection_shares_rendered_lines_with_owned_api() {
         let msg = DisplayMessage::assistant("projection_shares_rendered_lines_with_owned_api");
-        let visible = project_cached_message_lines(
-            &msg,
-            81,
-            crate::config::DiffDisplayMode::Off,
-            |_, _, _| vec![Line::from("shared projection")],
-            |lines| !lines.is_empty(),
-        );
-        assert!(visible);
-        let owned =
-            get_cached_message_lines(&msg, 81, crate::config::DiffDisplayMode::Off, |_, _, _| {
-                panic!("projection must populate the same cache")
-            });
-        assert_eq!(owned[0].to_string(), "shared projection");
+        // Other tests advance the process-wide Mermaid epochs, which re-key the
+        // cache. Only two calls under one context can prove the entry is shared.
+        for _ in 0..100 {
+            let context = message_cache_context();
+            let visible = project_cached_message_lines(
+                &msg,
+                81,
+                crate::config::DiffDisplayMode::Off,
+                |_, _, _| vec![Line::from("shared projection")],
+                |lines| !lines.is_empty(),
+            );
+            assert!(visible);
+            let mut rendered_again = false;
+            let owned = get_cached_message_lines(
+                &msg,
+                81,
+                crate::config::DiffDisplayMode::Off,
+                |_, _, _| {
+                    rendered_again = true;
+                    vec![Line::from("shared projection")]
+                },
+            );
+            if message_cache_context() != context {
+                continue;
+            }
+            assert!(!rendered_again, "projection must populate the same cache");
+            assert_eq!(owned[0].to_string(), "shared projection");
+            return;
+        }
+        panic!("the render context changed during every attempt");
     }
 
     #[test]

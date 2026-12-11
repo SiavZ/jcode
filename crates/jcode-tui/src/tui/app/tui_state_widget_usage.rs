@@ -49,10 +49,57 @@ impl App {
             output_tps,
             limit_reached: false,
             available: true,
+            stale: false,
             account_hint: None,
         };
 
         match route.provider {
+            WidgetProviderKind::ClaudeCode => {
+                let label = if route.is_remote {
+                    self.window_accounts
+                        .iter()
+                        .find(|account| account.provider == "claude-code")
+                        .and_then(|account| account.label.clone())
+                } else {
+                    self.provider.resolved_account_label(
+                        jcode_provider_core::AccountProviderKind::ClaudeCode,
+                    )
+                };
+                let local;
+                let reports = if route.is_remote {
+                    &self.usage_reset.remote_cli_accounts
+                } else {
+                    local = jcode_provider_core::cli_usage::cli_account_usage();
+                    &local
+                };
+                let usage =
+                    cli_widget_usage(label.as_deref(), reports, chrono::Utc::now(), output_tps);
+                if usage.available || usage.limit_reached {
+                    return Some(usage);
+                }
+                let linked_account = if route.is_remote {
+                    self.remote_provider_oauth_account_label.clone()
+                } else {
+                    self.provider.serving_oauth_account_label()
+                };
+                if let Some(label) = linked_account {
+                    let snapshot = if route.is_remote {
+                        crate::usage::cached_account_usage_status_snapshot(
+                            crate::usage::MultiAccountProviderKind::Anthropic,
+                            &label,
+                        )
+                    } else {
+                        crate::usage::get_anthropic_usage_for_label_sync(&label)
+                    };
+                    return Some(remote_oauth_widget_usage(
+                        crate::tui::info_widget::UsageProvider::Anthropic,
+                        snapshot.as_ref(),
+                        false,
+                        output_tps,
+                    ));
+                }
+                Some(usage)
+            }
             WidgetProviderKind::Copilot => Some(crate::tui::info_widget::UsageInfo {
                 provider: crate::tui::info_widget::UsageProvider::Copilot,
                 primary_limit_label: None,
@@ -71,6 +118,7 @@ impl App {
                 output_tps,
                 limit_reached: false,
                 available: display_input_tokens > 0 || display_output_tokens > 0,
+                stale: false,
                 account_hint: None,
             }),
             WidgetProviderKind::Anthropic => {
@@ -101,6 +149,19 @@ impl App {
                     ));
                 }
 
+                if let Some(label) = self
+                    .provider
+                    .resolved_account_label(jcode_provider_core::AccountProviderKind::Claude)
+                {
+                    return Some(remote_oauth_widget_usage_for_route(
+                        crate::tui::info_widget::UsageProvider::Anthropic,
+                        None,
+                        Some(&label),
+                        false,
+                        output_tps,
+                        crate::usage::get_anthropic_usage_for_label_sync,
+                    ));
+                }
                 let usage = crate::usage::get_sync();
                 Some(crate::tui::info_widget::UsageInfo {
                     provider: crate::tui::info_widget::UsageProvider::Anthropic,
@@ -120,6 +181,7 @@ impl App {
                     output_tps,
                     limit_reached: false,
                     available: usage.last_error.is_none() && usage.fetched_at.is_some(),
+                    stale: false,
                     account_hint: None,
                 })
             }
@@ -199,6 +261,7 @@ impl App {
                     limit_reached: openai_usage.hard_limit_reached
                         || self.usage_reset.openai_quota_rejected,
                     available: openai_usage.has_limits() && openai_usage.last_error.is_none(),
+                    stale: false,
                     account_hint: None,
                 })
             }
@@ -224,5 +287,161 @@ impl App {
             }
             WidgetProviderKind::Unknown => None,
         }
+    }
+}
+
+fn cli_widget_usage(
+    instance: Option<&str>,
+    reports: &[jcode_provider_core::cli_usage::CliAccountUsage],
+    now: chrono::DateTime<chrono::Utc>,
+    output_tps: Option<f32>,
+) -> crate::tui::info_widget::UsageInfo {
+    use crate::tui::info_widget::{UsageInfo, UsageProvider};
+    let mut info = UsageInfo {
+        provider: UsageProvider::Anthropic,
+        output_tps,
+        ..Default::default()
+    };
+    let Some(report) = instance.and_then(|instance| {
+        reports.iter().find(|report| {
+            !instance.is_empty() && report.instance_id == instance && report.provider == "anthropic"
+        })
+    }) else {
+        return info;
+    };
+    let fresh = chrono::DateTime::parse_from_rfc3339(&report.checked_at)
+        .is_ok_and(|at| (0..=300).contains(&(now - at.with_timezone(&chrono::Utc)).num_seconds()));
+    if !fresh {
+        return info;
+    }
+    let window = |kind: &str| {
+        report.windows.iter().find(|window| {
+            window.kind == kind
+                && window.used_percent.is_finite()
+                && (0.0..=100.0).contains(&window.used_percent)
+                && window.resets_at.as_deref().is_none_or(|reset| {
+                    chrono::DateTime::parse_from_rfc3339(reset).is_ok_and(|reset| reset > now)
+                })
+        })
+    };
+    if let Some(window) = window("session").or_else(|| window("other")) {
+        info.primary_limit_label = Some(window.label.clone());
+        info.five_hour = (window.used_percent / 100.0) as f32;
+        info.five_hour_resets_at = window.resets_at.clone();
+    }
+    if let Some(window) = window("weekly") {
+        info.secondary_limit_label = Some(window.label.clone());
+        info.seven_day = (window.used_percent / 100.0) as f32;
+        info.seven_day_resets_at = window.resets_at.clone();
+    }
+    info.available = info.primary_limit_label.is_some() || info.secondary_limit_label.is_some();
+    info.limit_reached = report.exhausted && (info.available || report.windows.is_empty());
+    info
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jcode_provider_core::cli_usage::{CliAccountUsage, CliUsageWindow};
+
+    fn report(instance: &str, percent: f64, now: chrono::DateTime<chrono::Utc>) -> CliAccountUsage {
+        CliAccountUsage {
+            instance_id: instance.into(),
+            provider: "anthropic".into(),
+            label: "Same display name".into(),
+            checked_at: now.to_rfc3339(),
+            exhausted: false,
+            windows: vec![CliUsageWindow {
+                id: "five_hour".into(),
+                kind: "session".into(),
+                label: "5h".into(),
+                used_percent: percent,
+                resets_at: Some((now + chrono::Duration::hours(1)).to_rfc3339()),
+                window_duration_mins: Some(300),
+            }],
+        }
+    }
+
+    #[test]
+    fn cli_usage_tracks_selected_instance_and_rejects_stale_invalid_or_legacy_reports() {
+        let now = chrono::Utc::now();
+        let mut reports = vec![report("personal", 10.0, now), report("work", 85.0, now)];
+        let personal = cli_widget_usage(Some("personal"), &reports, now, None);
+        let work = cli_widget_usage(Some("work"), &reports, now, None);
+        assert_eq!(personal.five_hour, 0.1);
+        assert_eq!(work.five_hour, 0.85);
+        assert!(work.available);
+        for instance in [None, Some("missing"), Some("")] {
+            assert!(!cli_widget_usage(instance, &reports, now, None).available);
+        }
+        assert!(
+            !cli_widget_usage(
+                Some("work"),
+                &reports,
+                now + chrono::Duration::minutes(6),
+                None
+            )
+            .available
+        );
+        reports[1].windows[0].used_percent = f64::NAN;
+        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
+        reports[1].windows[0].used_percent = 85.0;
+        reports[1].windows[0].resets_at = Some((now - chrono::Duration::seconds(1)).to_rfc3339());
+        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
+        reports[1].instance_id.clear();
+        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
+    }
+
+    #[test]
+    fn cli_model_specific_quota_rejection_retains_its_reported_limit() {
+        let now = chrono::Utc::now();
+        let mut usage = report("work", 100.0, now);
+        usage.exhausted = true;
+        usage.windows[0].kind = "other".into();
+        usage.windows[0].label = "Opus 7d".into();
+        let info = cli_widget_usage(Some("work"), &[usage], now, None);
+        assert!(info.available);
+        assert!(info.limit_reached);
+        assert_eq!(info.primary_limit_label.as_deref(), Some("Opus 7d"));
+        assert_eq!(info.five_hour, 1.0);
+    }
+
+    #[test]
+    fn remote_cli_usage_payload_replaces_previous_accounts_and_drives_the_panel() {
+        use crate::protocol::{ServerEvent, SessionAccountInfo};
+        use crate::tui::TuiState;
+        let mut app = crate::tui::app::tests::create_test_app();
+        app.is_remote = true;
+        app.remote_provider_name = Some("Claude Code".into());
+        app.remote_provider_model = Some("claude-sonnet-4-6".into());
+        app.window_accounts = vec![SessionAccountInfo {
+            provider: "claude-code".into(),
+            label: Some("work".into()),
+            pinned: true,
+            is_default: false,
+        }];
+        let event = |reports| ServerEvent::AccountUsage {
+            id: 1,
+            anthropic: Vec::new(),
+            openai: Vec::new(),
+            recoveries: Vec::new(),
+            cli_accounts: reports,
+        };
+        app.apply_remote_account_usage(event(vec![report("work", 85.0, chrono::Utc::now())]));
+        let data = app.info_widget_data();
+        assert_eq!(data.usage_info.as_ref().unwrap().five_hour, 0.85);
+        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
+        assert!(text.contains("claude code"), "{text}");
+        assert!(text.contains("Account work"), "{text}");
+        assert!(text.contains("15% left"), "{text}");
+        app.apply_remote_account_usage(event(Vec::new()));
+        let data = app.info_widget_data();
+        assert!(!data.usage_info.as_ref().unwrap().available);
+        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
+        assert!(text.contains("Usage unavailable"), "{text}");
+        assert!(!text.contains("15% left"), "{text}");
+        app.usage_reset.remote_cli_accounts = vec![report("work", 85.0, chrono::Utc::now())];
+        app.reset_account_requests_for_new_connection();
+        assert!(app.usage_reset.remote_cli_accounts.is_empty());
     }
 }

@@ -23,7 +23,10 @@ fn jarvis_detail_wraps_at_narrow_width_without_losing_sections() {
         14,
         crate::config::DiffDisplayMode::Inline,
     );
-    assert_eq!(prepared.user_prompt_texts.as_slice(), &[detail.clone()]);
+    assert_eq!(
+        prepared.user_prompt_texts.as_slice(),
+        std::slice::from_ref(&detail)
+    );
     assert_eq!(prepared.raw_plain_lines.join("\n"), detail);
     assert!(prepared.wrapped_lines.len() > prepared.raw_plain_lines.len());
     assert_eq!(prepared.wrapped_user_prompt_starts.len(), 1);
@@ -100,6 +103,9 @@ fn tool_fixture() -> Vec<DisplayMessage> {
 #[test]
 fn viewport_preview_matches_old_algorithm_at_boundaries() {
     use crate::config::DiffDisplayMode::*;
+    // Compares styled lines from separate renders; a palette test recoloring
+    // in between changed only the colors. Palette writers hold the env lock.
+    let _env = crate::storage::lock_test_env();
     let fixtures = [
         vec![],
         vec![message("user", "".into())],

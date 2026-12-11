@@ -35,7 +35,8 @@ impl AcpRuntime {
         match self.create_new_session(cwd, mcp_servers).await {
             Ok(session) => {
                 let session_id = session.session_id.clone();
-                let planning = permission::set_tool_approval(&session, false).await;
+                let planning =
+                    permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -45,6 +46,7 @@ impl AcpRuntime {
                     .insert(session_id.clone(), Arc::clone(&session));
                 let mut result = json!({"sessionId":session_id});
                 insert_session_configuration(&mut result, &state);
+                session.note_config_options(&session_config_options(&state));
                 self.write_result(id, result).await?;
                 self.write_available_commands(&session_id).await?;
                 self.spawn_idle_events(session);
@@ -104,7 +106,8 @@ impl AcpRuntime {
             .await
         {
             Ok(session) => {
-                let planning = permission::set_tool_approval(&session, false).await;
+                let planning =
+                    permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
                 session.ui_state.lock().await.planning_mode = planning;
                 let state = session.ui_state.lock().await.clone();
                 let session = Arc::new(session);
@@ -114,6 +117,7 @@ impl AcpRuntime {
                     .insert(session.session_id.clone(), Arc::clone(&session));
                 let mut result = json!({});
                 insert_session_configuration(&mut result, &state);
+                session.note_config_options(&session_config_options(&state));
                 self.write_result(id, result).await?;
                 self.write_available_commands(&session_id).await?;
                 self.spawn_idle_events(session);
@@ -178,7 +182,7 @@ impl AcpRuntime {
         let guard = control::PromptGuard(Arc::clone(&session));
         let runtime = self.clone();
         tokio::spawn(async move {
-            let _guard = guard;
+            let mut guard = guard;
             permission::route_approvals_for_prompt(&session, true).await;
             let result = runtime
                 .run_prompt_inner(
@@ -187,26 +191,25 @@ impl AcpRuntime {
                     text,
                     images,
                     explicit_skill,
+                    &mut guard,
                 )
                 .await;
-            // A daemon restart may have moved the prompt to a new connection.
-            let current = runtime
-                .sessions
-                .lock()
-                .await
-                .get(&session.session_id)
-                .cloned();
-            permission::route_approvals_for_prompt(current.as_deref().unwrap_or(&session), false)
-                .await;
-            if let Err(error) = result
-                && let Err(error) = runtime
-                    .write_error_value(
-                        id,
-                        JSONRPC_INTERNAL_ERROR,
-                        format!("Prompt failed: {error:#}"),
-                    )
-                    .await
-            {
+            // The guard follows a reattached session through daemon restarts.
+            permission::route_approvals_for_prompt(&guard.0, runtime.routes_idle_approvals()).await;
+            drop(guard);
+            let output = match result {
+                Ok(response) => runtime.write_value(response).await,
+                Err(error) => {
+                    runtime
+                        .write_error_value(
+                            id,
+                            JSONRPC_INTERNAL_ERROR,
+                            format!("Prompt failed: {error:#}"),
+                        )
+                        .await
+                }
+            };
+            if let Err(error) = output {
                 crate::logging::warn(&format!("Failed to report ACP prompt error: {error:#}"));
             }
         });
@@ -273,6 +276,7 @@ impl AcpRuntime {
             Err(error) => Err(error),
         };
         if let Err(error) = result {
+            drop(_guard);
             self.write_error_value(
                 id,
                 JSONRPC_SERVER_ERROR,
@@ -282,13 +286,14 @@ impl AcpRuntime {
             return Ok(());
         }
         session.ui_state.lock().await.planning_mode = planning;
-        self.write_result(id, json!({})).await?;
         let mode = if planning { MODE_PLAN } else { MODE_DEFAULT };
         self.write_notification(
             "session/update",
             json!({"sessionId":session_id,"update":{"sessionUpdate":"current_mode_update","currentModeId":mode}}),
         )
-        .await
+        .await?;
+        drop(_guard);
+        self.write_result(id, json!({})).await
     }
 
     pub(super) async fn handle_session_cancel(&self, message: JsonRpcMessage) -> Result<()> {

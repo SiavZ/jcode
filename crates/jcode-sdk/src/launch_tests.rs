@@ -87,7 +87,6 @@ fn sibling_executable_fallback_uses_platform_suffix() {
 #[cfg(unix)]
 #[test]
 fn relative_global_home_uses_launcher_working_directory() {
-    use std::os::unix::fs::PermissionsExt;
     const ROOT: &str = "JCODE_SDK_RELATIVE_HOME_TEST_ROOT";
     if let Some(root) = std::env::var_os(ROOT) {
         let root = fs::canonicalize(root).unwrap();
@@ -98,12 +97,10 @@ fn relative_global_home_uses_launcher_working_directory() {
         fs::create_dir(root.join("state")).unwrap();
         fs::create_dir(root.join("elsewhere")).unwrap();
         fs::write(root.join("state/config.toml"), "shared settings").unwrap();
-        fs::write(
+        super::write_fake_runtime(
             &binary,
-            "#!/bin/sh\nprintf '%s\\n' \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\ncat \"$JCODE_GLOBAL_HOME/config.toml\" >> \"$CAPTURE_PATH\"\nexit 1\n",
-        )
-        .unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+            "printf '%s\\n' \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\ncat \"$JCODE_GLOBAL_HOME/config.toml\" >> \"$CAPTURE_PATH\"\nexit 1",
+        );
         let mut options = LaunchOptions {
             jcode_home: Some(root.join("instance")),
             working_dir: Some(root.join("elsewhere")),

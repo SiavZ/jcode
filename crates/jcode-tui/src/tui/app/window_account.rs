@@ -291,7 +291,46 @@ impl App {
             // API keys have no stored account.
             _ => return None,
         };
-        let info = match self.window_accounts.iter().find(|i| i.provider == family) {
+        let linked_claude = if family == CLAUDE_CODE_FAMILY {
+            if self.is_remote {
+                self.remote_provider_oauth_account_label.clone()
+            } else {
+                self.provider.serving_oauth_account_label()
+            }
+        } else {
+            None
+        };
+        let reported_family = if linked_claude.is_some() {
+            "claude"
+        } else {
+            family
+        };
+        let reported = self
+            .window_accounts
+            .iter()
+            .find(|i| i.provider == reported_family);
+        let runtime_label = linked_claude.or_else(|| {
+            if self.is_remote {
+                matches!(
+                    auth_method,
+                    AuthMethod::AnthropicOAuth | AuthMethod::OpenAIOAuth
+                )
+                .then(|| self.remote_provider_oauth_account_label.clone())
+                .flatten()
+            } else {
+                AccountProviderKind::from_key(family)
+                    .and_then(|kind| self.provider.resolved_account_label(kind))
+            }
+        });
+        if let Some(label) = runtime_label {
+            let matching = reported.filter(|info| info.label.as_ref() == Some(&label));
+            return Some(crate::tui::info_widget::WindowAccount {
+                label,
+                pinned: matching.is_some_and(|info| info.pinned),
+                is_default: matching.is_some_and(|info| info.is_default),
+            });
+        }
+        let info = match reported {
             Some(info) => info.clone(),
             None if !self.is_remote => {
                 let kind = AccountProviderKind::from_key(family)?;
@@ -322,6 +361,7 @@ impl App {
     /// answered, and the bootstrap History is authoritative.
     pub(crate) fn reset_account_requests_for_new_connection(&mut self) {
         self.pending_account_requests.clear();
+        self.usage_reset.remote_cli_accounts.clear();
     }
 
     /// Server says this window's account changed. A `reason` means the server
@@ -934,6 +974,23 @@ impl App {
             PendingAccountRequest::Superseded | PendingAccountRequest::Overtaken(_) => {}
         }
         true
+    }
+
+    /// Whether this window's same-provider account policy allows an automatic
+    /// switch to `target`. A remote window that has not set the policy defers
+    /// to the server, which checks it again before switching.
+    pub(super) fn window_allows_automatic_switch(&self, target: &str) -> bool {
+        let policy = self.window_account_failover.or(if self.is_remote {
+            None
+        } else {
+            self.session.account_failover
+        });
+        (self.is_remote && policy.is_none())
+            || crate::provider::window_allows_automatic_switch(
+                &self.current_provider_label_for_fallback(),
+                target,
+                policy,
+            )
     }
 
     fn effective_account_failover(&self) -> bool {

@@ -374,6 +374,11 @@ fn apply_set_route(
             != crate::config::CrossProviderFailoverMode::Countdown
         {
             Some("countdown auto-switch is disabled")
+        } else if !super::turn_failover::window_allows_failover_to(
+            agent,
+            &selection.routed_model_spec(),
+        ) {
+            Some("same-provider account failover is off for this window")
         } else if !automatic_failover_source_is_pool_member(agent) {
             Some("source account is not in the auto-switch group")
         } else if !crate::provider::MultiProvider::is_failover_route_pool_approved(
@@ -848,6 +853,7 @@ pub(super) async fn handle_notify_auth_changed(
     agent: &Arc<Mutex<Agent>>,
     client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
 ) {
+    let preserve_model = auth.as_ref().is_some_and(|auth| auth.preserve_model);
     let refresh_started = Instant::now();
     crate::auth::AuthStatus::invalidate_cache();
     let (session_id, before_snapshot) = if let Ok(agent_guard) = agent.try_lock() {
@@ -921,7 +927,11 @@ pub(super) async fn handle_notify_auth_changed(
             }
         }
         for provider in providers {
-            provider.on_auth_changed();
+            if preserve_model {
+                provider.on_auth_changed_preserve_current_provider();
+            } else {
+                provider.on_auth_changed();
+            }
         }
         for provider in session_providers {
             provider.on_auth_changed_preserve_current_provider();
@@ -937,7 +947,7 @@ pub(super) async fn handle_notify_auth_changed(
         // configured credentials, but the automatic post-login model switch is
         // session-local. A user logging Groq/Cerebras into one workspace should
         // not silently move unrelated sessions off their chosen provider/model.
-        if auth_refresh_is_current(&session_id, auth_refresh_generation) {
+        if !preserve_model && auth_refresh_is_current(&session_id, auth_refresh_generation) {
             apply_auth_runtime_model_to_agent(
                 &activation,
                 activation.activated_model.as_deref(),
@@ -1030,11 +1040,16 @@ pub(super) async fn handle_notify_auth_changed(
             let agent_guard = agent_clone.lock().await;
             agent_guard.user_selected_provider_model_after(auth_selection_generation)
         };
-        if manual_model_selected_during_auth_refresh {
+        if preserve_model || manual_model_selected_during_auth_refresh {
+            let reason = if preserve_model {
+                "preserve_model_requested"
+            } else {
+                "user_selected_provider_model_during_refresh"
+            };
             crate::logging::auth_event(
-                "auth_changed_auto_model_skipped_after_manual_switch",
+                "auth_changed_auto_model_skipped",
                 activation.provider_id.as_deref().unwrap_or("auth"),
-                &[("reason", "user_selected_provider_model_during_refresh")],
+                &[("reason", reason)],
             );
             latest_snapshot = available_models_snapshot(&agent_clone).await;
             let _ = client_event_tx_clone.send(available_models_snapshot_into_event(
@@ -1080,11 +1095,15 @@ pub(super) async fn handle_notify_auth_changed(
             before_snapshot.model_routes,
             latest_snapshot.model_routes.clone(),
         );
-        let catalog_invariants = crate::auth::lifecycle::validate_catalog_invariants(
+        let mut catalog_invariants = crate::auth::lifecycle::validate_catalog_invariants(
             &activation,
             latest_snapshot.provider_model.as_deref(),
             &latest_snapshot.model_routes,
         );
+        // A catalog-only refresh keeps the selected model by design.
+        if preserve_model && catalog_invariants.selectable_provider_routes > 0 {
+            catalog_invariants.applicable = false;
+        }
         let catalog_warning = catalog_invariants.warning_message();
         let catalog_message = format_auth_catalog_refresh_complete(
             activation
@@ -1245,8 +1264,31 @@ async fn handle_set_session_account(
     let apply = move |agent_guard: &mut Agent,
                       client_event_tx: &mpsc::UnboundedSender<ServerEvent>|
           -> bool {
+        let before = (
+            agent_guard.provider_name(),
+            agent_guard.provider_handle().serving_oauth_account_label(),
+        );
         match agent_guard.set_account_pin(kind, pin) {
             Ok(()) => {
+                let after = (
+                    agent_guard.provider_name(),
+                    agent_guard.provider_handle().serving_oauth_account_label(),
+                );
+                if before != after {
+                    let cli = crate::provider::AccountProviderKind::ClaudeCode;
+                    if send_account_event && kind != cli && after.0 == "Claude Code" {
+                        let provider = agent_guard.provider_handle();
+                        let _ = client_event_tx.send(
+                            crate::session_accounts::account_changed_event_with_pins(
+                                provider.as_ref(),
+                                agent_guard.account_pins(),
+                                cli,
+                                None,
+                            ),
+                        );
+                    }
+                    let _ = client_event_tx.send(model_changed_snapshot(0, agent_guard));
+                }
                 if send_account_event {
                     let provider = agent_guard.provider_handle();
                     let _ = client_event_tx.send(

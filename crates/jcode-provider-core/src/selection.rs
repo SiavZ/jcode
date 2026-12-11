@@ -428,6 +428,19 @@ pub fn fallback_sequence(active: ActiveProvider) -> Vec<ActiveProvider> {
     }
 }
 
+impl crate::RouteSelection {
+    /// Stable identity of a picker route, independent of changing catalog details.
+    pub fn picker_choice_id(&self) -> String {
+        serde_json::json!([
+            &self.model,
+            &self.runtime_key,
+            &self.api_method,
+            &self.provider_label,
+        ])
+        .to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -900,18 +913,5 @@ mod tests {
             ""
         );
         assert_eq!(strip_own_model_prefix("   ", "antigravity:"), "");
-    }
-}
-
-impl crate::RouteSelection {
-    /// Stable identity of a picker route, independent of changing catalog details.
-    pub fn picker_choice_id(&self) -> String {
-        serde_json::json!([
-            &self.model,
-            &self.runtime_key,
-            &self.api_method,
-            &self.provider_label,
-        ])
-        .to_string()
     }
 }

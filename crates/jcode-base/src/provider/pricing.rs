@@ -461,8 +461,12 @@ mod tests {
         // endpoint cache and the catalog and fall back to generic defaults.
         let _guard = crate::storage::lock_test_env();
         let prev_ns = std::env::var_os("JCODE_OPENROUTER_CACHE_NAMESPACE");
+        let prev_home = std::env::var_os("JCODE_HOME");
         let namespace = format!("pricing-test-{}", std::process::id());
         env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", &namespace);
+        // No JCODE_HOME, as in a plain `cargo test`: the direct cache write
+        // must still land in the test process's temp home.
+        env::remove_var("JCODE_HOME");
 
         let model = "deepseek/deepseek-v4-pro-0813";
         let endpoints: Vec<openrouter::EndpointInfo> = serde_json::from_value(serde_json::json!([
@@ -487,18 +491,24 @@ mod tests {
         let bare = openrouter_route_pricing(model, "auto").expect("auto route priced");
         assert_eq!(bare.input_price_per_mtok_micros, Some(300_000));
 
-        let _ = std::fs::remove_file(
-            dirs::home_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join(".jcode")
-                .join("cache")
-                .join(format!(
-                    "{namespace}_endpoints_deepseek__deepseek-v4-pro-0813.json"
-                )),
-        );
+        let cache_file = format!("{namespace}_endpoints_deepseek__deepseek-v4-pro-0813.json");
+        let written = crate::storage::jcode_dir()
+            .expect("jcode dir")
+            .join("cache")
+            .join(&cache_file);
+        let landed = written.is_file();
+        let _ = std::fs::remove_file(&written);
+        if let Some(prev) = prev_home {
+            env::set_var("JCODE_HOME", prev);
+        }
         match prev_ns {
             Some(prev) => env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", prev),
             None => env::remove_var("JCODE_OPENROUTER_CACHE_NAMESPACE"),
+        }
+        assert!(landed, "endpoint cache must be written under the jcode dir");
+        if let Some(home) = dirs::home_dir() {
+            assert!(!written.starts_with(home.join(".jcode")));
+            assert!(!home.join(".jcode/cache").join(&cache_file).exists());
         }
     }
 

@@ -331,7 +331,7 @@ fn reload_recovery_prepared_send_failure_restores_draft_without_exiting() {
     app.is_remote = true;
     let mut connection = crate::tui::backend::RemoteConnection::dummy();
     connection.mark_history_loaded();
-    drop(connection.take_dummy_peer());
+    connection.close_dummy_peer();
     let images = vec![("image/png".to_string(), "preserved-image".to_string())];
     let result = rt.block_on(remote::submit_prepared_remote_input(
         &mut app,
@@ -382,7 +382,7 @@ fn reload_recovery_keyboard_send_failure_keeps_client_and_draft_alive() {
     app.pending_images = images.clone();
     let mut connection = crate::tui::backend::RemoteConnection::dummy();
     connection.mark_history_loaded();
-    drop(connection.take_dummy_peer());
+    connection.close_dummy_peer();
     let result =
         rt.block_on(app.handle_remote_key(KeyCode::Enter, KeyModifiers::empty(), &mut connection));
     assert!(result.is_ok());
@@ -425,7 +425,7 @@ fn reload_recovery_deferred_send_failure_preserves_newer_draft() {
         app.cursor_pos = app.input.len();
         connection.mark_history_loaded();
         app.remote_model_switch_in_flight = false;
-        drop(connection.take_dummy_peer());
+        connection.close_dummy_peer();
         rt.block_on(remote::process_remote_followups(&mut app, &mut connection));
         assert_eq!(app.input, "Newer unsent draft [image 1]");
         assert_eq!(app.pending_images, vec![new_image]);

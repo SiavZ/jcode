@@ -16,6 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+#[cfg(not(test))]
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -48,14 +49,25 @@ struct UsageCounts {
     errors: u64,
 }
 
+#[cfg(not(test))]
 static STATE: Mutex<Option<ProvenanceState>> = Mutex::new(None);
 
 const FLUSH_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[cfg(not(test))]
 fn with_state<R>(f: impl FnOnce(&mut ProvenanceState) -> R) -> R {
     let mut guard = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
     f(guard.get_or_insert_with(ProvenanceState::default))
+}
+
+/// Each test thread meters on its own: any concurrent test's
+/// `McpManager::disconnect_all` would otherwise flush (drain, and POST) the
+/// counts another test is asserting on.
+#[cfg(test)]
+fn with_state<R>(f: impl FnOnce(&mut ProvenanceState) -> R) -> R {
+    thread_local!(static STATE: std::cell::RefCell<ProvenanceState> = Default::default());
+    STATE.with_borrow_mut(f)
 }
 
 fn today() -> String {
@@ -259,8 +271,7 @@ pub fn flush_now() {
 
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
-    let mut guard = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
-    *guard = Some(ProvenanceState::default());
+    with_state(|state| *state = ProvenanceState::default());
 }
 
 #[cfg(all(test, unix))]

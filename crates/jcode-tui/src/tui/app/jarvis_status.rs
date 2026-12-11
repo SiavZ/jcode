@@ -71,11 +71,17 @@ impl CaptureStatus {
                 .custom_flags(libc::O_NOFOLLOW)
                 .open(directory.join("capture.lock"))?;
             use std::os::fd::AsRawFd;
+            // A process spawned by any thread holds a copy of a released lease's
+            // descriptor until its exec closes it (a few ms), so retry briefly.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
             // SAFETY: the descriptor is owned here and retained for the lease lifetime.
-            anyhow::ensure!(
-                unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
-                "Another always-on Jarvis client already owns the microphone"
-            );
+            while unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                anyhow::ensure!(
+                    std::time::Instant::now() < deadline,
+                    "Another always-on Jarvis client already owns the microphone"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             let pid = std::process::id();
             Ok(Self {
                 directory: directory.to_path_buf(),

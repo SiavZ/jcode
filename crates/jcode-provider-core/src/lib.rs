@@ -104,6 +104,9 @@ use std::time::Duration;
 /// Stream of events from a provider.
 pub type EventStream = Pin<Box<dyn Stream<Item = Result<StreamEvent>> + Send>>;
 
+mod tasks;
+pub use tasks::ProviderTask;
+
 /// Provider trait for LLM backends.
 #[async_trait]
 pub trait Provider: Send + Sync {
@@ -654,6 +657,17 @@ pub trait Provider: Send + Sync {
     /// withholds it as a duplicate of its own (Claude Code's TodoWrite).
     fn offers_todo_tool(&self) -> bool {
         true
+    }
+
+    /// Tasks owned by this runtime, including recent results. This must remain
+    /// available while a foreground turn is running.
+    async fn native_tasks(&self) -> Result<Vec<ProviderTask>> {
+        Ok(Vec::new())
+    }
+
+    /// Stop one task in this runtime without interrupting the parent turn.
+    async fn stop_native_task(&self, _task_id: &str, _run_id: &str) -> Result<()> {
+        anyhow::bail!("This provider does not expose task controls")
     }
 
     /// Whether queued input `text` is only provider wakes with nothing left to

@@ -4,6 +4,7 @@
 //! src/cli/acp/prompt_execution.rs
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/control.rs
+//! ├── src/cli/acp/wake_relay.rs
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! src/cli/acp/prompt_execution.rs
@@ -19,9 +20,12 @@ impl AcpRuntime {
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
     ) -> Result<()> {
-        let _guard = control::PromptGuard(Arc::clone(&session));
-        self.run_prompt_inner(rpc_id, session, text, images, explicit_skill)
-            .await
+        let mut guard = control::PromptGuard(Arc::clone(&session));
+        let response = self
+            .run_prompt_inner(rpc_id, session, text, images, explicit_skill, &mut guard)
+            .await;
+        drop(guard);
+        self.write_value(response?).await
     }
     pub(super) async fn run_prompt_inner(
         &self,
@@ -30,13 +34,17 @@ impl AcpRuntime {
         text: String,
         images: Vec<(String, String)>,
         explicit_skill: Option<String>,
-    ) -> Result<()> {
+        guard: &mut control::PromptGuard,
+    ) -> Result<Value> {
+        // A wake prompt from T3 adopts the daemon turn it announces; see `wake_relay`.
+        let relay = self.claim_wake(&session, &text).await;
         // Claude Code compacts its own transcript when `/compact` reaches it as a prompt.
         let claude_code = matches!(
             session.ui_state.lock().await.provider_name.as_deref(),
             Some("Claude Code" | "claude-code")
         );
         if let Some(command) = parse_acp_slash_command(&text)
+            .filter(|_| relay.is_none())
             .filter(|command| !(claude_code && matches!(command, Ok(AcpSlashCommand::Compact(_)))))
         {
             let response = match command {
@@ -44,23 +52,24 @@ impl AcpRuntime {
                 Err(error) => Err(error),
             };
             if session.cancel_requested.load(Ordering::SeqCst) {
-                self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-                    .await?;
-                return Ok(());
+                return Ok(
+                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &TurnUsage::default())}),
+                );
             }
             self.write_notification(
                 "session/update",
                 json!({"sessionId":session.session_id,"update":agent_message_chunk(response?)}),
             )
             .await?;
-            self.write_result(rpc_id, prompt_response("end_turn", &TurnUsage::default()))
-                .await?;
-            return Ok(());
+            return Ok(
+                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("end_turn", &TurnUsage::default())}),
+            );
         }
         let mut text = text;
         let skills = session.skills();
         let selected = match explicit_skill {
             Some(name) => Some(name),
+            None if relay.is_some() => None,
             None => match resolve_acp_skill_invocation(&skills, &text) {
                 Some((name, prompt)) => {
                     text = prompt.unwrap_or_else(String::new);
@@ -71,30 +80,25 @@ impl AcpRuntime {
         };
         if let Some(name) = selected {
             let Some(skill) = skills.get(&name) else {
-                self.write_error_value(
-                    rpc_id,
-                    JSONRPC_INVALID_PARAMS,
-                    format!("Unknown skill: {name}"),
-                )
-                .await?;
-                return Ok(());
+                return Ok(json!({"jsonrpc":"2.0","id":rpc_id,"error":{
+                    "code":JSONRPC_INVALID_PARAMS,"message":format!("Unknown skill: {name}")}}));
             };
             let notice = format!("Activated skill: {} - {}", skill.name, skill.description);
             *session.active_skill.lock().await = Some(name);
             self.write_notification("session/update",json!({"sessionId":session.session_id,"update":agent_message_chunk(format!("{notice}\n\n"))})).await?;
             if text.trim().is_empty() && images.is_empty() {
-                self.write_result(rpc_id, prompt_response("end_turn", &TurnUsage::default()))
-                    .await?;
-                return Ok(());
+                return Ok(
+                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("end_turn", &TurnUsage::default())}),
+                );
             }
         }
         let active_skill = session.active_skill.lock().await.clone();
         let planning = session.ui_state.lock().await.planning_mode;
-        let mut prompt_id = session.next_id();
+        let mut prompt_id = relay.unwrap_or_else(|| session.next_id());
         if session.cancel_requested.load(Ordering::SeqCst) {
-            self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-                .await?;
-            return Ok(());
+            return Ok(
+                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &TurnUsage::default())}),
+            );
         }
         let message = |id| Request::Message {
             id,
@@ -111,7 +115,9 @@ impl AcpRuntime {
         let mut queue = PromptQueue::default();
         // A send that found the daemon gone: the loop reattaches, then sends there.
         let mut lost = None;
-        if let Err(error) = session.send_turn(&message(prompt_id)).await {
+        if relay.is_none()
+            && let Err(error) = session.send_turn(&message(prompt_id)).await
+        {
             if !daemon_events::daemon_connection_lost(&error) {
                 return Err(error);
             }
@@ -119,7 +125,8 @@ impl AcpRuntime {
             queue.retry_at = Some(tokio::time::Instant::now());
             lost = Some(error);
         }
-        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
+        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_mcp_servers(&session.mcp_servers);
         let mut outcome = TurnOutcome::default();
         let mut usage = TurnUsage::default();
         // In plan mode the reply after the last tool call is the plan.
@@ -130,8 +137,6 @@ impl AcpRuntime {
         let mut reloading = false;
         let mut held = Vec::new();
         let mut held_until = tokio::time::Instant::now();
-        // Admission of the session this prompt moved to after a daemon restart.
-        let mut _reattached = None;
         loop {
             let read = match (lost.take(), queue.retry_at) {
                 (Some(error), _) => Err(error),
@@ -190,9 +195,9 @@ impl AcpRuntime {
                         session.end_own_turn();
                         self.close_steering(&session).await?;
                         if session.cancel_requested.load(Ordering::SeqCst) {
-                            return self
-                                .write_result(rpc_id, prompt_response("cancelled", &usage))
-                                .await;
+                            return Ok(
+                                json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                            );
                         }
                         return Err(error.context(
                             "the Jcode daemon went away during the turn and did not come back",
@@ -200,7 +205,7 @@ impl AcpRuntime {
                     };
                     // After the swap above, a cancel reaches `next`; before it, the old session.
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
-                    _reattached = Some(control::PromptGuard(Arc::clone(&next)));
+                    *guard = control::PromptGuard(Arc::clone(&next));
                     self.move_steering(&session, &next).await?;
                     session = next;
                     self.spawn_idle_events(Arc::clone(&session));
@@ -208,9 +213,9 @@ impl AcpRuntime {
                         // Cancelled while reattaching: do not resume the turn.
                         session.end_own_turn();
                         self.close_steering(&session).await?;
-                        return self
-                            .write_result(rpc_id, prompt_response("cancelled", &usage))
-                            .await;
+                        return Ok(
+                            json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                        );
                     }
                     reloading = false;
                     let held = std::mem::take(&mut held);
@@ -252,9 +257,9 @@ impl AcpRuntime {
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {
                                 session.end_own_turn();
                                 self.close_steering(&session).await?;
-                                return self
-                                    .write_result(rpc_id, prompt_response("cancelled", &usage))
-                                    .await;
+                                return Ok(
+                                    json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &usage)}),
+                                );
                             }
                             // That daemon went away too: reattach to the next one.
                             Err(error) if daemon_events::daemon_connection_lost(&error) => {
@@ -314,17 +319,27 @@ impl AcpRuntime {
                 break;
             }
             outcome.observe(&event, prompt_id);
+            if let Some(note) = mapper.retry_note(&event) {
+                self.write_notification(
+                    "session/update",
+                    json!({"sessionId":session.session_id,"update":note}),
+                )
+                .await?;
+            }
             // Turn ends and provider calls are handled below, not mapped.
             mapper.observe_boundary(&event);
             match event {
                 // The turn we wait behind ended (or failed): send ours now.
-                ServerEvent::Done { .. }
+                // Its failure still shows: it may be a wake the client never saw start.
+                event @ (ServerEvent::Done { .. }
                 | ServerEvent::Interrupted
                 | ServerEvent::TurnStopped { .. }
-                | ServerEvent::Error { .. }
+                | ServerEvent::Error { .. })
                     if queue.retry_at.is_some() =>
                 {
                     queue.retry_at = Some(tokio::time::Instant::now());
+                    self.forward_daemon_event(&session, &mut mapper, event)
+                        .await?;
                 }
                 ServerEvent::Ack { .. } | ServerEvent::Done { .. } => {}
                 ServerEvent::Interrupted
@@ -354,9 +369,10 @@ impl AcpRuntime {
                 } if self.owns_turn(&session, id).await => {
                     session.end_own_turn();
                     self.close_steering(&session).await?;
+                    self.push_account_usage(&session.session_id);
                     if session.cancel_requested.load(Ordering::SeqCst) {
-                        self.write_result(rpc_id, prompt_response("cancelled", &usage))
-                            .await?;
+                        return Ok(json!({"jsonrpc":"2.0","id":rpc_id,
+                            "result":prompt_response("cancelled", &usage)}));
                     } else {
                         let mut error = json!({"code":JSONRPC_SERVER_ERROR,"message":message});
                         if let Some(data) =
@@ -364,11 +380,8 @@ impl AcpRuntime {
                         {
                             error["data"] = data;
                         }
-                        self.write_value(json!({"jsonrpc":"2.0","id":rpc_id,"error":error}))
-                            .await?;
+                        return Ok(json!({"jsonrpc":"2.0","id":rpc_id,"error":error}));
                     }
-                    self.push_account_usage(&session.session_id);
-                    return Ok(());
                 }
                 ServerEvent::KvCacheRequest { .. } | ServerEvent::RetryRollback { .. } => {
                     usage.begin_call()
@@ -382,8 +395,15 @@ impl AcpRuntime {
                         ..
                     } = &other
                     {
+                        // ACP inputTokens excludes cache; OpenAI-style input contains it.
+                        let provider = session.ui_state.lock().await.provider_name.clone();
                         usage.observe_snapshot(
-                            *input,
+                            crate::compaction::uncached_input_tokens_from_usage(
+                                provider.as_deref().unwrap_or(""),
+                                *input,
+                                *cache_read_input,
+                                *cache_creation_input,
+                            ),
                             *output,
                             *cache_read_input,
                             *cache_creation_input,
@@ -405,10 +425,8 @@ impl AcpRuntime {
             )
             .await?;
         }
-        self.write_result(rpc_id, prompt_response(stop, &usage))
-            .await?;
         self.push_account_usage(&session.session_id);
-        Ok(())
+        Ok(json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response(stop, &usage)}))
     }
 }
 
@@ -461,10 +479,10 @@ async fn wait_queued(session: &DaemonSession, retry_at: tokio::time::Instant) ->
 
 impl AcpRuntime {
     /// A queued prompt was cancelled before the daemon ran it: nothing to stop there.
-    async fn end_queued_cancelled(&self, session: &DaemonSession, rpc_id: Value) -> Result<()> {
+    async fn end_queued_cancelled(&self, session: &DaemonSession, rpc_id: Value) -> Result<Value> {
         session.end_own_turn();
         self.close_steering(session).await?;
-        self.write_result(rpc_id, prompt_response("cancelled", &TurnUsage::default()))
-            .await
+        Ok(json!({"jsonrpc":"2.0","id":rpc_id,
+            "result":prompt_response("cancelled", &TurnUsage::default())}))
     }
 }

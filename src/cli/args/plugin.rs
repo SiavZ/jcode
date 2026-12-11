@@ -60,13 +60,13 @@ pub(crate) enum MarketplaceCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::args::{Args, Command};
-    use clap::Parser;
+    use crate::cli::args::Command;
+    use crate::cli::args::tests::parse_args;
 
     #[test]
     fn plugin_commands_parse_with_global_output_and_scope_flags() {
         for command in ["install", "uninstall", "enable", "disable", "update"] {
-            let args = Args::try_parse_from([
+            let args = parse_args([
                 "jcode",
                 "plugin",
                 command,
@@ -82,7 +82,7 @@ mod tests {
             assert!(plugin.json);
             assert_eq!(plugin.scope, PluginScopeArg::Project);
         }
-        let args = Args::try_parse_from(["jcode", "plugin", "--json", "list"]).unwrap();
+        let args = parse_args(["jcode", "plugin", "--json", "list"]).unwrap();
         let Some(Command::Plugin(plugin)) = args.command else {
             panic!("plugin command")
         };
@@ -94,7 +94,7 @@ mod tests {
     fn marketplace_commands_and_validation_parse() {
         for command in ["add", "remove", "update"] {
             assert!(
-                Args::try_parse_from([
+                parse_args([
                     "jcode",
                     "plugin",
                     "marketplace",
@@ -105,15 +105,13 @@ mod tests {
                 .is_ok()
             );
         }
-        assert!(Args::try_parse_from(["jcode", "plugin", "marketplace", "list", "--json"]).is_ok());
-        assert!(
-            Args::try_parse_from(["jcode", "plugin", "validate", ".", "--scope", "local"]).is_ok()
-        );
+        assert!(parse_args(["jcode", "plugin", "marketplace", "list", "--json"]).is_ok());
+        assert!(parse_args(["jcode", "plugin", "validate", ".", "--scope", "local"]).is_ok());
     }
 
     #[test]
     fn invalid_scope_and_missing_operands_are_rejected() {
-        assert!(Args::try_parse_from(["jcode", "plugin", "list", "--scope", "workspace"]).is_err());
+        assert!(parse_args(["jcode", "plugin", "list", "--scope", "workspace"]).is_err());
         for command in [
             "install",
             "uninstall",
@@ -122,7 +120,7 @@ mod tests {
             "update",
             "validate",
         ] {
-            assert!(Args::try_parse_from(["jcode", "plugin", command]).is_err());
+            assert!(parse_args(["jcode", "plugin", command]).is_err());
         }
     }
 }

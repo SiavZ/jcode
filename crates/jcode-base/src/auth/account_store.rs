@@ -24,7 +24,18 @@ static STORE_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<StoreLock>>>> =
 /// removed, since replacing the inode would split the cross-process lock.
 pub(crate) struct StoreLockGuard {
     lock: Arc<StoreLock>,
+    _home_pin: Option<crate::storage::JcodeDirPin>,
     _not_send: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+/// Lock a store in the jcode home and pin that home for this thread until the
+/// guard drops, so the lock, read, saved-grant home check and write of one
+/// transaction all use the same directory.
+pub(crate) fn lock_home_store(store_name: &str) -> Result<StoreLockGuard> {
+    let (home, pin) = crate::storage::pin_jcode_dir()?;
+    let mut guard = lock_store(&home, store_name)?;
+    guard._home_pin = Some(pin);
+    Ok(guard)
 }
 
 impl Drop for StoreLockGuard {
@@ -42,8 +53,7 @@ impl Drop for StoreLockGuard {
 
 /// Lock one store in the jcode home directory for a complete read/modify/write
 /// transaction. Nested acquisitions on the same thread are supported, including
-/// load-time migration calling save. Unix also serializes independent processes.
-/// Other platforms retain process-local serialization (no cross-process flock).
+/// load-time migration calling save. File locks also serialize independent processes.
 pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard> {
     anyhow::ensure!(
         !store_name.is_empty()
@@ -84,6 +94,7 @@ pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard
     drop(owner);
     Ok(StoreLockGuard {
         lock,
+        _home_pin: None,
         _not_send: std::marker::PhantomData,
     })
 }
@@ -144,12 +155,14 @@ fn open_store_lock(_home: &Path, path: &Path) -> Result<std::fs::File> {
             "Unsafe account store lock path"
         );
     }
-    Ok(std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(path)?)
+        .open(path)?;
+    file.lock()?;
+    Ok(file)
 }
 
 /// Runtime (process-local) active-account overrides, keyed by provider

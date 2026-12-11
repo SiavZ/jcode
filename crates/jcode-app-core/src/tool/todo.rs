@@ -1231,8 +1231,6 @@ impl Tool for TodoTool {
             "type": "string",
             "description": "New unique name; preserves identity and dependencies."
         });
-        schema["properties"]["add"]["items"]["properties"] = add_properties;
-        schema["properties"]["add"]["items"]["additionalProperties"] = json!(false);
         // Like update, phase items refer to add rather than repeating its
         // fields. Runtime validation rejects unknown fields and membership.
         let item = json!({
@@ -1240,12 +1238,14 @@ impl Tool for TodoTool {
             "required": ["name", "status", "priority", "confidence"],
             "properties": {
                 "name": {"type": "string", "minLength": 1},
-                "status": {"type": "string"},
+                "status": {"type": "string", "enum": add_properties["status"]["enum"]},
                 "priority": {"type": "string"},
-                "confidence": {"type": "string"}
+                "confidence": {"type": "string", "enum": add_properties["confidence"]["enum"]}
             },
             "additionalProperties": true
         });
+        schema["properties"]["add"]["items"]["properties"] = add_properties;
+        schema["properties"]["add"]["items"]["additionalProperties"] = json!(false);
         if let Some(properties) = schema["properties"].as_object_mut() {
             properties.remove("todos");
         }
@@ -1273,9 +1273,7 @@ impl Tool for TodoTool {
         // and point the other two routes at it.
         let phase_items = &mut schema["properties"]["phases"]["items"]["properties"]["lanes"]["items"]
             ["properties"]["items"];
-        phase_items["description"] = json!(
-            "Item fields as in add, except after and phase/lane membership (set on containers)."
-        );
+        phase_items["description"] = json!("See add.");
         schema
     }
 

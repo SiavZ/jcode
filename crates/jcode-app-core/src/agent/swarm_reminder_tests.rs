@@ -124,7 +124,10 @@ async fn swarm_effort_appends_reminder_to_user_message() {
     let text = last_user_text(Some("swarm"), "fix the parser").await;
     assert_eq!(
         text,
-        "fix the parser\n\nUse swarms to get things done in parallel."
+        format!(
+            "fix the parser\n\n{}",
+            crate::prompt::SWARM_USER_MESSAGE_REMINDER
+        )
     );
 }
 
@@ -176,7 +179,7 @@ async fn run_once_path_also_appends_reminder() {
         .expect("user text");
     assert_eq!(
         text,
-        "ship it\n\nUse swarms to get things done in parallel."
+        format!("ship it\n\n{}", crate::prompt::SWARM_USER_MESSAGE_REMINDER)
     );
 }
 

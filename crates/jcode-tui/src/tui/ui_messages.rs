@@ -1061,11 +1061,11 @@ pub(crate) fn render_todos_message(
     let Some(body) = render_todo_card_body(&msg.content, width.saturating_sub(4), true) else {
         return render_system_message(msg, width, diff_mode);
     };
-    let (done, total) = todo_payload_counts(&msg.content).unwrap_or((0, 0));
+    let (done, total) = todo_payload_counts(&msg.content).unwrap_or_default();
     let mut lines = render_rounded_box(
-        &format!("Todos {}/{}", done, total),
+        &format!("Todos {done}/{total}"),
         body,
-        width as usize,
+        usize::from(width),
         Style::default().fg(todo_border_color()),
     );
     if markdown::center_code_blocks() {
@@ -1074,10 +1074,20 @@ pub(crate) fn render_todos_message(
     lines
 }
 
-/// Border colour shared by the inline todo card and the pinned todo band.
-/// Clearly brighter than the dim info-box border so the list stands out.
 pub(crate) fn todo_border_color() -> Color {
     rgb(130, 115, 175)
+}
+
+pub(crate) fn todo_payload_counts(content: &str) -> Option<(usize, usize)> {
+    let payload = cached_todo_payload(content)?;
+    let todos = payload.todos();
+    Some((
+        todos
+            .iter()
+            .filter(|todo| crate::todo::todo_status_is_completed(&todo.status))
+            .count(),
+        todos.len(),
+    ))
 }
 
 /// Dedicated composer chrome, one non-wrapping row per todo awaiting the
@@ -1126,9 +1136,9 @@ pub(super) fn todo_blocker_notes(payload: Option<&str>) -> Vec<Line<'static>> {
 pub(crate) fn render_pinned_todos_message(
     msg: &DisplayMessage,
     width: u16,
-    _diff_mode: crate::config::DiffDisplayMode,
+    diff_mode: crate::config::DiffDisplayMode,
 ) -> Vec<Line<'static>> {
-    render_todo_card_body(&msg.content, width, false).unwrap_or_default()
+    pinned_todo_rows(msg, width, diff_mode, false)
 }
 
 pub(super) fn pinned_todo_rows(
@@ -1145,8 +1155,8 @@ pub(super) fn pinned_todo_rows(
 }
 
 /// Unboxed todo card rows for `content` at `width` columns. Returns `None`
-/// when the payload is not a todo card. Callers add the border. `cap_width`
-/// applies the transcript's readability cap.
+/// when the payload is not a todo card. `cap_width` applies the transcript's
+/// readability cap.
 pub(crate) fn render_todo_card_body(
     content: &str,
     width: u16,
@@ -1165,17 +1175,36 @@ fn render_todo_card_body_with_order(
         return Some(Vec::new());
     }
     let payload = serde_json::from_str::<TodoCardPayload>(content).ok()?;
-    let (todos, plan, goals, agents, background_tasks) = payload.into_parts();
+    let (todos, plan, goals, mut agents, background_tasks) = payload.into_parts();
+    if !cap_width {
+        // Keep task status/progress while live agent activity moves below the composer.
+        for agent in &mut agents {
+            if agent.wait_reason.is_some()
+                && jcode_tui_render::swarm_gallery::is_active_status(&agent.status)
+            {
+                agent.status = "waiting".into();
+            }
+            agent.live_status = None;
+            if !matches!(
+                agent.status.as_str(),
+                "failed" | "crashed" | "stopped" | "cancelled"
+            ) {
+                agent.activity = None;
+            }
+            agent.age_secs = None;
+            agent.activity_age_secs = None;
+        }
+    }
 
     let centered = false;
     let meta_style = Style::default().fg(todo_meta_color());
     let card_width = if cap_width {
-        (width as usize).clamp(1, 120)
+        usize::from(width).clamp(1, 120)
     } else {
-        (width as usize).max(1)
+        usize::from(width).max(1)
     };
     let base_indent = "";
-    let inner_width = card_width.saturating_sub(base_indent.width());
+    let inner_width = card_width;
     // Long assessment prose is useful in a wide transcript, but wrapping it
     // with a hanging label quickly overwhelms the actual task list in a narrow
     // terminal. Keep those details to one ellipsized line at small widths.
@@ -1241,6 +1270,7 @@ fn render_todo_card_body_with_order(
                 &agents,
                 base_indent,
                 inner_width,
+                cap_width,
             ));
             let goal = todo_card_goal_for_group(&goals, None);
             push_todo_goal_details(&mut lines, goal, base_indent, inner_width, compact_details);
@@ -1259,6 +1289,7 @@ fn render_todo_card_body_with_order(
                 &agents,
                 base_indent,
                 inner_width,
+                cap_width,
             ));
             let mut groups: Vec<(Option<String>, Vec<&crate::todo::TodoItem>)> = Vec::new();
             for todo in &todos {
@@ -1313,6 +1344,7 @@ fn render_todo_card_body_with_order(
                 &agents,
                 base_indent,
                 inner_width,
+                cap_width,
             ));
             if goal.is_some() {
                 push_todo_goal_details(&mut lines, goal, base_indent, inner_width, compact_details);
@@ -1540,9 +1572,14 @@ fn render_todo_stage_status_header(
     agents: &[TodoCardAgent],
     base_indent: &str,
     inner_width: usize,
+    show_agents: bool,
 ) -> Line<'static> {
     let mut spans = Vec::new();
-    let roster = agent_roster_spans(todos, agents);
+    let roster = if show_agents {
+        agent_roster_spans(todos, agents)
+    } else {
+        Vec::new()
+    };
     let blocked = todo_stages::blocked_phase_spans(todos, agents);
     let side: usize = roster
         .iter()
@@ -3162,7 +3199,7 @@ pub(crate) const SWARM_EXPAND_BADGE: &str = "⊞";
 pub(crate) const SWARM_COLLAPSE_BADGE: &str = "⊟";
 pub(crate) const SWARM_DIFF_EXPAND_BADGE: &str = "▸ diff";
 pub(crate) const SWARM_DIFF_COLLAPSE_BADGE: &str = "▾ hide";
-pub(crate) const SWARM_AGENT_SNAPSHOT_TITLE: &str = "swarm-agent-snapshot";
+const SWARM_AGENT_SNAPSHOT_TITLE: &str = "swarm-agent-snapshot";
 
 pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
     let body = message
@@ -3264,18 +3301,6 @@ pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
         }
         Some(wait_outcome) => format!("{wait_outcome} · {member_outcome}"),
         None => member_outcome,
-    }
-}
-
-pub(crate) fn encode_swarm_agent_snapshot(
-    member: &crate::protocol::SwarmMemberStatus,
-) -> Option<String> {
-    match serde_json::to_string(member) {
-        Ok(snapshot) => Some(snapshot),
-        Err(error) => {
-            crate::logging::warn(&format!("Could not encode swarm agent snapshot: {error}"));
-            None
-        }
     }
 }
 
@@ -4249,16 +4274,6 @@ mod agent_color_tests;
 #[cfg(test)]
 #[path = "ui_messages/tests.rs"]
 mod tests;
-
-/// `(done, total)` todo counts for a todo-card payload, used by the pinned
-/// band's border title. Returns `None` for unparseable payloads.
-pub(crate) fn todo_payload_counts(content: &str) -> Option<(usize, usize)> {
-    let (todos, ..) = serde_json::from_str::<TodoCardPayload>(content)
-        .ok()?
-        .into_parts();
-    let done = todos.iter().filter(|t| t.status == "completed").count();
-    Some((done, todos.len()))
-}
 
 #[cfg(test)]
 #[path = "ui_messages/kv_cache_footer_tests.rs"]

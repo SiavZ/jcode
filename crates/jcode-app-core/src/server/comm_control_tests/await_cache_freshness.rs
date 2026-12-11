@@ -317,3 +317,44 @@ async fn await_cache_expired_pending_preserves_deadline_and_timeout() {
         assert!(!saved.final_response.unwrap().completed);
     }
 }
+
+#[tokio::test]
+async fn await_cache_partial_availability_prefers_current_rows() {
+    let (_env, _runtime_dir) = RuntimeEnvGuard::new();
+    let state = cached_wait(
+        vec![
+            cached_row("done", "failed", "old failure"),
+            cached_row("gone", "completed", "old report"),
+        ],
+        vec!["done".into(), "gone".into()],
+        Some("any"),
+    );
+    let (completed, rows, _, background_started) = issue_cached_wait(
+        &state,
+        vec![current_worker("done", "completed", "current report")],
+        true,
+    )
+    .await;
+    assert!(completed);
+    assert!(!background_started);
+    assert_eq!(rows[0].status, "completed");
+    assert_eq!(rows[0].completion_report.as_deref(), Some("current report"));
+    assert_eq!(rows[1].status, "unknown");
+    assert!(!rows[1].done);
+    assert!(rows[1].completion_report.is_none());
+}
+
+#[tokio::test]
+async fn unavailable_members_without_a_durable_result_do_not_imply_completion() {
+    let (_env, _runtime_dir) = RuntimeEnvGuard::new();
+    let mut state = cached_wait(vec![], vec!["gone".into()], None);
+    state.final_response = None;
+    state.deadline_unix_ms = state.created_at_unix_ms.saturating_sub(1000);
+    let (completed, rows, summary, background_started) =
+        issue_cached_wait(&state, vec![], false).await;
+    assert!(!completed);
+    assert!(!background_started);
+    assert_eq!(rows[0].status, "unknown");
+    assert!(!rows[0].done);
+    assert!(summary.contains("Timed out"));
+}

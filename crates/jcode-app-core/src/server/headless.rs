@@ -53,6 +53,10 @@ pub(super) async fn create_headless_session(
     mcp_pool: Option<Arc<crate::mcp::SharedMcpPool>>,
     report_back_to_session_id: Option<String>,
     memory_scope: HeadlessMemoryScope,
+    worker_profile: Option<(
+        crate::agent_profile::AgentProfile,
+        crate::agent_profile::ToolNarrowing,
+    )>,
 ) -> Result<String> {
     let _runtime_activity = crate::runtime_activity::global().try_enter()?;
     let memory_enabled = crate::config::config().features.memory;
@@ -177,6 +181,11 @@ pub(super) async fn create_headless_session(
 
     // Workers bill the same subscription as their coordinator.
     new_agent.apply_account_inheritance(&accounts);
+
+    // Before registration: nothing can assign to the worker before it is shaped.
+    if let Some((profile, narrowing)) = worker_profile {
+        new_agent.apply_worker_profile(&profile, narrowing)?;
+    }
 
     new_agent.set_debug(true);
 

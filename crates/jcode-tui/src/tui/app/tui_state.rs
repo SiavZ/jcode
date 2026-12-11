@@ -25,6 +25,7 @@ const REMOTE_LOADING_HEADER_GRACE: Duration = Duration::from_secs(3);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WidgetProviderKind {
     Anthropic,
+    ClaudeCode,
     OpenAI,
     OpenCode,
     OpenRouter,
@@ -37,6 +38,14 @@ enum WidgetProviderKind {
 impl WidgetProviderKind {
     fn from_provider_key(raw: Option<&str>) -> Self {
         match raw.map(|provider| provider.trim().to_ascii_lowercase()) {
+            Some(provider)
+                if matches!(
+                    provider.as_str(),
+                    "claude-code" | "claude_code" | "claudecode" | "claude code"
+                ) =>
+            {
+                Self::ClaudeCode
+            }
             Some(provider) if provider == "openrouter" => Self::OpenRouter,
             Some(provider) if matches!(provider.as_str(), "opencode" | "opencode-go") => {
                 Self::OpenCode
@@ -103,6 +112,7 @@ fn remote_oauth_widget_usage(
             ..Default::default()
         };
     };
+    let has_windows = snapshot.five_hour_ratio.is_some() || snapshot.seven_day_ratio.is_some();
     UsageInfo {
         provider,
         account_hint: snapshot
@@ -124,8 +134,10 @@ fn remote_oauth_widget_usage(
             .and(snapshot.resets_at.clone()),
         output_tps,
         limit_reached: quota_rejected,
-        available: snapshot.error.is_none()
-            && (snapshot.five_hour_ratio.is_some() || snapshot.seven_day_ratio.is_some()),
+        available: snapshot.error.is_none() && has_windows,
+        stale: provider == crate::tui::info_widget::UsageProvider::Anthropic
+            && snapshot.error.is_some()
+            && has_windows,
         ..Default::default()
     }
 }
@@ -513,6 +525,7 @@ impl App {
                 }
             }
             WidgetProviderKind::Unknown => crate::tui::info_widget::AuthMethod::Unknown,
+            WidgetProviderKind::ClaudeCode => crate::tui::info_widget::AuthMethod::Unknown,
         }
     }
 
@@ -1968,6 +1981,10 @@ impl crate::tui::TuiState for App {
             }
         }
         members
+    }
+
+    fn native_tasks(&self) -> &[jcode_provider_core::ProviderTask] {
+        &self.task_stop.native_tasks
     }
 
     fn swarm_members_for_transcript(&self) -> Vec<crate::protocol::SwarmMemberStatus> {

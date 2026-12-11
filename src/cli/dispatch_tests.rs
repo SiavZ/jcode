@@ -202,8 +202,7 @@ fn owned_server_argv_requests_the_temporary_lifecycle() {
             4321,
         ))
         .collect::<Vec<_>>();
-    let parsed = <crate::cli::args::Args as clap::Parser>::try_parse_from(argv)
-        .expect("parse owned serve argv");
+    let parsed = crate::cli::args::parse_args(argv).expect("parse owned serve argv");
     assert!(matches!(
         parsed.command,
         Some(Command::Serve {

@@ -5,6 +5,8 @@ mod agent_profile_commands;
 mod completion_contract_boundaries;
 #[path = "tests/plugin_commands.rs"]
 mod plugin_commands;
+#[path = "tests/rewind_boundaries.rs"]
+mod rewind_boundaries;
 #[path = "tests/rewind_checkpoint.rs"]
 mod rewind_checkpoint;
 #[path = "tests/rewind_recovery.rs"]
@@ -63,6 +65,7 @@ include!("tests/resize_viewport.rs");
 include!("tests/issue_1642_panel_dismiss.rs");
 include!("tests/resize_anchor.rs");
 include!("tests/recent_history.rs");
+include!("tests/resume_selection_intent.rs");
 include!("tests/input_copy_selection.rs");
 include!("tests/input_text_selection.rs");
 include!("tests/input_image_selection.rs");
@@ -104,6 +107,8 @@ include!("tests/prompt_history_cross_session.rs");
 include!("tests/prompt_history_lifecycle.rs");
 include!("tests/ssh_remote.rs");
 include!("tests/skill_startup.rs");
+#[path = "tests/remote_feedback_roles.rs"]
+mod remote_feedback_roles;
 
 include!("tests/retained_cache_warning_tests.rs");
 

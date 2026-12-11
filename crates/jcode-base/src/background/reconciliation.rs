@@ -113,7 +113,16 @@ impl BackgroundTaskManager {
             terminal_event_record(BackgroundTaskStatus::Failed, None, Some(&error)),
         );
         self.write_status_file(status_path, &status).await;
-        self.publish_completion(&status, status.wake).await;
+        // Until the startup sweep is done, no session has resumed, so a bus
+        // event reaches no client and no T3 relay: hand it to the resume
+        // drain, like a reload-interrupted task. A later orphan (its owner
+        // died after startup) may belong to a session already resumed here.
+        if self.startup_sweep.initialized() {
+            self.publish_completion(&status, status.wake).await;
+        } else if status.notify || status.wake {
+            let completion = self.completion_event(&status, status.wake).await;
+            self.append_pending_completions(vec![completion]).await;
+        }
 
         status
     }
@@ -230,9 +239,21 @@ impl BackgroundTaskManager {
         task_id: &str,
         _graceful_timeout: std::time::Duration,
     ) -> Result<bool> {
+        let task = {
+            // A saved result still belongs to its completion publisher, which
+            // claims the live-map entry once it has read the output.
+            let _status_guard = self.progress_updates.lock().await;
+            if self
+                .read_status_file(&self.status_path_for(task_id))
+                .await
+                .is_some_and(|status| status.status != BackgroundTaskStatus::Running)
+            {
+                return Ok(false);
+            }
+            self.tasks.write().await.remove(task_id)
+        };
         // Never hold the map or status lock while awaiting the task: completion
         // needs both locks before it can exit.
-        let task = self.tasks.write().await.remove(task_id);
         if let Some(mut task) = task {
             // Read before the abort: dropping the call untracks its shells.
             let pids = match &task.handoff {
@@ -240,32 +261,26 @@ impl BackgroundTaskManager {
                 None => Vec::new(),
             };
             task.handle.abort();
-            if (&mut task.handle).await.is_ok() {
-                // It finished first and already published its own completion.
-                return Ok(false);
-            }
-            Self::terminate_detached_groups(&pids, _graceful_timeout).await;
-            for pid in pids {
-                // Its waiter dropped the child unreaped; do not leave a zombie.
-                if let Err(error) = crate::platform::try_reap_child_process(pid) {
-                    crate::logging::debug(&format!(
-                        "Cannot reap cancelled background process: {error}"
-                    ));
+            if (&mut task.handle).await.is_err() {
+                Self::terminate_detached_groups(&pids, _graceful_timeout).await;
+                for pid in pids {
+                    // Its waiter dropped the child unreaped; do not leave a zombie.
+                    if let Err(error) = crate::platform::try_reap_child_process(pid) {
+                        crate::logging::debug(&format!(
+                            "Cannot reap cancelled background process: {error}"
+                        ));
+                    }
                 }
             }
             let _status_guard = self.progress_updates.lock().await;
-            // The abort can land after the task persisted its own terminal
-            // status but before it published it. Keep that real result and
-            // publish it once, with the task's own delivery.
+            // The task's independent completion job can still persist its real
+            // result after the check above, but this cancel removed the entry,
+            // so that job will not publish. Keep the result and publish it
+            // once, with the task's own delivery.
             if let Some(status) = self.read_status_file(&task.status_path).await
                 && status.status != BackgroundTaskStatus::Running
             {
-                if !task
-                    .completion_started
-                    .load(std::sync::atomic::Ordering::Acquire)
-                {
-                    self.publish_completion(&status, status.wake).await;
-                }
+                self.publish_completion(&status, status.wake).await;
                 return Ok(false);
             }
 

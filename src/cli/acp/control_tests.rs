@@ -7,7 +7,8 @@
 //! ├── external: std [test]
 //! ├── external: tokio [test]
 //! ├── src/cli/acp.rs
-//! └── src/cli/acp/control.rs
+//! ├── src/cli/acp/control.rs
+//! └── src/cli/acp/route_restore_tests.rs
 use super::*;
 use std::time::Duration;
 
@@ -264,11 +265,12 @@ async fn slim_models_update_fetches_full_catalog_once_and_pushes_new_provider_ro
             .forward_daemon_event(&session, &mut mapper, models_updated(vec![]))
             .await
             .unwrap();
-        assert!(has_route(
-            &next_model_options(&mut capture).await,
-            "shared (OpenAI, openai-compatible)"
-        ));
     }
+    // The repeated update is not resent: the next line is the fetched catalog.
+    assert!(has_route(
+        &next_model_options(&mut capture).await,
+        "shared (OpenAI, openai-compatible)"
+    ));
     let (read, mut write) = daemon.into_split();
     let peer = tokio::spawn(async move {
         let mut read = BufReader::new(read);
@@ -314,6 +316,31 @@ async fn slim_models_update_fetches_full_catalog_once_and_pushes_new_provider_ro
     assert!(
         peer.await.unwrap().is_empty(),
         "the second slim update must not fetch again"
+    );
+}
+
+/// T3 Code rebuilds its picker on every update; an unchanged catalog must not be resent.
+#[tokio::test]
+async fn unchanged_model_options_are_not_resent() {
+    let (runtime, session, _daemon, capture) = fixture();
+    let mut capture = BufReader::new(capture);
+    let mut mapper = routed_session(&session).await;
+    for _ in 0..3 {
+        runtime
+            .forward_daemon_event(&session, &mut mapper, models_updated(vec![route("OpenAI")]))
+            .await
+            .unwrap();
+    }
+    let changed = models_updated(vec![route("OpenAI"), route("NewGateway")]);
+    runtime
+        .forward_daemon_event(&session, &mut mapper, changed)
+        .await
+        .unwrap();
+    let gateway = "shared (NewGateway, openai-compatible)";
+    assert!(!has_route(&next_model_options(&mut capture).await, gateway));
+    assert!(
+        has_route(&next_model_options(&mut capture).await, gateway),
+        "the two repeats must be skipped, so the next update is the changed catalog"
     );
 }
 
@@ -385,3 +412,6 @@ async fn failed_catalog_fetch_keeps_known_routes_and_allows_another() {
         Request::GetModelCatalog { id: next, .. } if next != id
     ));
 }
+
+#[path = "route_restore_tests.rs"]
+mod route_restore_tests;

@@ -21,30 +21,6 @@ pub(super) fn append_server_instructions(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn optional_guidance_preserves_schema_capacity_and_the_shared_budget() {
-        let schemas = r#"[{"name":"mcp__test__tool","input_schema":{"type":"object"}}]"#;
-        let text = "Operational guidance. ".repeat(10_000);
-        let mut output = schemas.to_string();
-        append_server_instructions(&mut output, "test", &text, 300);
-        assert!(output.starts_with(schemas));
-        assert!(output.contains("Instructions from MCP server `test`"));
-        assert!(jcode_core::util::estimate_tokens(&output) <= 300);
-        let mut tight = schemas.to_string();
-        append_server_instructions(
-            &mut tight,
-            "test",
-            &text,
-            jcode_core::util::estimate_tokens(schemas),
-        );
-        assert_eq!(tight, schemas);
-    }
-}
-
 /// Clip `text` to `max` chars on a char boundary, marking the cut.
 pub(super) fn clip_description(text: &str, max: usize) -> String {
     let text = text.trim();
@@ -124,4 +100,28 @@ pub(super) fn fit_search_results(
         }
     }
     Ok((render(lo, Some(MIN_SEARCH_DESCRIPTION_CHARS))?, lo))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_guidance_preserves_schema_capacity_and_the_shared_budget() {
+        let schemas = r#"[{"name":"mcp__test__tool","input_schema":{"type":"object"}}]"#;
+        let text = "Operational guidance. ".repeat(10_000);
+        let mut output = schemas.to_string();
+        append_server_instructions(&mut output, "test", &text, 300);
+        assert!(output.starts_with(schemas));
+        assert!(output.contains("Instructions from MCP server `test`"));
+        assert!(jcode_core::util::estimate_tokens(&output) <= 300);
+        let mut tight = schemas.to_string();
+        append_server_instructions(
+            &mut tight,
+            "test",
+            &text,
+            jcode_core::util::estimate_tokens(schemas),
+        );
+        assert_eq!(tight, schemas);
+    }
 }

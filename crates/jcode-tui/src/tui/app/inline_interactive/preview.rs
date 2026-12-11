@@ -83,7 +83,7 @@ impl App {
             match subcommand {
                 "settings" | "login" | "add" | "switch" | "use" | "remove" | "rm" | "delete"
                 | "rename" | "replace" | "reauth" | "reauthenticate" | "refresh" | "default"
-                | "unpin" | "doctor" | "list" | "ls" | "transport" | "effort" | "fast"
+                | "unpin" | "doctor" | "list" | "ls" | "transport" | "effort" | "fast" | "web"
                 | "premium" | "api-base" | "api-key-name" | "env-file" | "default-model" => None,
                 _ => Some(InlinePickerPreviewRequest::Account {
                     provider_filter: Some(provider_filter),

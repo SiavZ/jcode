@@ -5,6 +5,7 @@
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/client_requests.rs
 //! ├── src/cli/acp/event_mapper.rs
+//! ├── src/cli/acp/wake_relay.rs
 //! ├── external: serde_json [runtime]
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
@@ -235,7 +236,11 @@ impl AcpRuntime {
             {
                 Ok(session) => {
                     // Mid-prompt the new connection keeps answering for it.
-                    let planning = permission::set_tool_approval(&session, prompt).await;
+                    let planning = permission::set_tool_approval(
+                        &session,
+                        prompt || self.routes_idle_approvals(),
+                    )
+                    .await;
                     session.ui_state.lock().await.planning_mode = planning;
                     *session
                         .always_allowed
@@ -289,7 +294,8 @@ impl AcpRuntime {
     }
 
     async fn read_idle_events(&self, session: Arc<DaemonSession>) -> Result<()> {
-        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile);
+        let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_mcp_servers(&session.mcp_servers);
         loop {
             // Enabled before the checks below, so a handoff between them still wakes us.
             let handoff = session.reader_handoff.notified();
@@ -316,7 +322,11 @@ impl AcpRuntime {
                 _ = tokio::time::sleep(IDLE_RECHECK) => continue,
                 event = session.read_event() => event?,
             };
+            let event = self.hold_for_wake(&session, event).await;
             drop(reading);
+            let Some(event) = event else {
+                continue;
+            };
             if !self.is_attached(&session).await {
                 return Ok(());
             }

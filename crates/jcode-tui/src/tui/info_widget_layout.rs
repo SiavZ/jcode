@@ -435,8 +435,7 @@ pub(crate) fn calculate_placements_anchored(
             }
         };
 
-        // An incomplete Overview hides all its parts, so re-home only after
-        // trying the resident's current margin for growth.
+        // A clipped Overview suppresses the individual cards it represents.
         if prev.kind == WidgetKind::Overview && row_end - row_start < needed {
             continue;
         }
@@ -600,7 +599,9 @@ fn place_remaining(
         let min_h = phase2_min_height(kind, data);
         let preferred = kind.preferred_side();
         let mut best_idx: Option<usize> = None;
-        let mut best_score = i32::MIN;
+        let full_height = (kind == WidgetKind::ModelInfo && data.window_account.is_some())
+            .then(|| calculate_widget_height(kind, data, MAX_WIDGET_WIDTH, u16::MAX));
+        let mut best_score = (false, i32::MIN);
 
         for (idx, &(side, _top, height, width, _x, _margin_idx)) in all_rects.iter().enumerate() {
             if height < min_h || width < MIN_WIDGET_WIDTH {
@@ -611,6 +612,7 @@ fn place_remaining(
             if side == preferred {
                 score += 1000;
             }
+            let score = (full_height.is_none_or(|needed| height >= needed), score);
             if score > best_score {
                 best_score = score;
                 best_idx = Some(idx);

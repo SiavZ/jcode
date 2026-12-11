@@ -68,7 +68,7 @@ impl ExternalClaudeRefreshSource {
     }
 
     pub(in crate::auth) fn bind_saved(&self, pin: &jcode_provider_core::AccountPin) -> Result<()> {
-        let home = crate::storage::jcode_dir()?;
+        let (home, _home_pin) = crate::storage::pin_jcode_dir()?;
         let _account_lock = crate::auth::account_store::lock_store(&home, "auth.json")?;
         self.source.validate(&self.original)?;
         anyhow::ensure!(
@@ -181,8 +181,7 @@ impl ExternalClaudeRefreshSource {
 
     pub(in crate::auth) fn preflight_binding(&self) -> Result<()> {
         self.reload()?;
-        let _account =
-            crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+        let _account = crate::auth::account_store::lock_home_store("auth.json")?;
         save_auth_file(&load_auth_file()?)
     }
 
@@ -192,7 +191,7 @@ impl ExternalClaudeRefreshSource {
         auth: &JcodeAuthFile,
         admitted_refresh: &str,
     ) -> Result<()> {
-        let home = crate::storage::jcode_dir()?;
+        let (home, _home_pin) = crate::storage::pin_jcode_dir()?;
         let _account = crate::auth::account_store::lock_store(&home, "auth.json")?;
         let _overlay = crate::auth::account_store::lock_store(&home, FILE)?;
         self.source.validate(&self.original)?;
@@ -252,7 +251,7 @@ impl ExternalClaudeRefreshSource {
         expected: &ClaudeCredentials,
         tokens: &OAuthTokens,
     ) -> Result<()> {
-        let home = crate::storage::jcode_dir()?;
+        let (home, _home_pin) = crate::storage::pin_jcode_dir()?;
         let _account_lock = crate::auth::account_store::lock_store(&home, "auth.json")?;
         let _lock = crate::auth::account_store::lock_store(&home, FILE)?;
         let current = self.reload()?;
@@ -320,7 +319,7 @@ impl ExternalClaudeRefreshSource {
         expected: &ClaudeCredentials,
         tokens: &OAuthTokens,
     ) -> Result<bool> {
-        let home = crate::storage::jcode_dir()?;
+        let (home, _home_pin) = crate::storage::pin_jcode_dir()?;
         let _account = crate::auth::account_store::lock_store(&home, "auth.json")?;
         let _overlay = crate::auth::account_store::lock_store(&home, FILE)?;
         let pin = primary_pin(&load_auth_file()?, &self.key, &self.original)?;
@@ -349,7 +348,7 @@ impl ExternalClaudeRefreshSource {
 }
 
 pub(in crate::auth) fn prepare_saved_refresh(pin: &jcode_provider_core::AccountPin) -> Result<()> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let credentials = crate::auth::account_pins::load_claude(pin)?.0;
     let auth = load_auth_file()?;
     let stored = if auth

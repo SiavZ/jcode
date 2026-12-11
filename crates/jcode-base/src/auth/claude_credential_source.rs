@@ -164,7 +164,7 @@ fn load_credentials_with_candidate(
 fn load_jcode_credentials(
     use_runtime_override: bool,
 ) -> Result<(ClaudeCredentials, ClaudeRefreshSource)> {
-    let _lock = crate::auth::account_store::lock_store(&crate::storage::jcode_dir()?, "auth.json")?;
+    let _lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let auth = load_auth_file()?;
     if auth.anthropic_accounts.is_empty() {
         anyhow::bail!("No anthropic accounts configured in jcode auth.json");

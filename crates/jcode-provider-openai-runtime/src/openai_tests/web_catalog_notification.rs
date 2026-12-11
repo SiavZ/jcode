@@ -16,6 +16,7 @@ async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes(
     let _key = EnvVarGuard::remove("OPENAI_API_KEY");
     let _anthropic = EnvVarGuard::remove("ANTHROPIC_API_KEY");
     let _openrouter = EnvVarGuard::remove("OPENROUTER_API_KEY");
+    jcode_base::config::Config::set_chatgpt_web_enabled(true).unwrap();
     jcode_base::config::Config::invalidate_cache();
     jcode_base::bus::reset_models_updated_publish_state_for_tests();
     let bus = Bus::global();

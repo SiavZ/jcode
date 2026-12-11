@@ -1128,14 +1128,18 @@ pub fn render_swarm_strip_vertical(
         let mut used = head_w;
         spans.push(Span::styled(head, style));
 
-        // What the agent is doing right now beats what it was spawned for:
-        // working agents show their active todo step, falling back to the
-        // spawn-derived task label when they keep no todo list (or are done).
+        // Prefer a running tool's intent, then the active todo, then the assignment.
         let activity = if is_active_status(&m.status) {
             m.todo_items
                 .iter()
                 .find(|t| t.status == "in_progress")
-                .map(|t| t.content.as_str())
+                .map(|todo| {
+                    todo.tool_intents
+                        .iter()
+                        .rev()
+                        .find(|tool| tool.status == "running" && !tool.intent.trim().is_empty())
+                        .map_or(todo.content.as_str(), |tool| tool.intent.as_str())
+                })
                 .filter(|t| !t.trim().is_empty())
         } else {
             None
