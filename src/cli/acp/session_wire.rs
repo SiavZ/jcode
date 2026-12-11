@@ -212,8 +212,34 @@ impl DaemonSession {
         if first == 0 {
             return Err(std::io::Error::from(std::io::ErrorKind::WriteZero).into());
         }
-        writer.write_all(&line[first..]).await?;
-        writer.flush().await?;
+        // The daemon handles requests inline, so it reads nothing while it writes
+        // a reply. If nothing here reads either (a starting prompt stops the idle
+        // reader), a request larger than the socket buffer and a large reply
+        // block each other forever. Keep reading until this write lands.
+        let write = async {
+            writer.write_all(&line[first..]).await?;
+            writer.flush().await
+        };
+        tokio::pin!(write);
+        let mut draining = true;
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut write => break result?,
+                event = self.read_wire_event(false), if draining => match event {
+                    Ok(event) => self
+                        .deferred
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push_back(event),
+                    // The next reader meets the same failure; the write still decides.
+                    Err(error) => {
+                        draining = false;
+                        crate::logging::warn(&format!("ACP stopped reading during a daemon write: {error:#}"));
+                    }
+                },
+            }
+        }
         Ok(())
     }
 
@@ -242,15 +268,26 @@ impl DaemonSession {
     }
 
     pub(super) async fn read_event(&self) -> Result<ServerEvent> {
-        if let Some(event) = self
-            .deferred
+        if let Some(event) = self.pop_deferred() {
+            return Ok(event);
+        }
+        self.read_wire_event(true).await
+    }
+
+    fn pop_deferred(&self) -> Option<ServerEvent> {
+        self.deferred
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .pop_front()
-        {
+    }
+
+    /// `take_deferred`: a reader that waited behind a draining write takes what
+    /// that write queued first. The drain itself must not, or it re-queues them.
+    async fn read_wire_event(&self, take_deferred: bool) -> Result<ServerEvent> {
+        let mut line = self.wire_frame.lock().await;
+        if take_deferred && let Some(event) = self.pop_deferred() {
             return Ok(event);
         }
-        let mut line = self.wire_frame.lock().await;
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut line).await?;
         // A frame cut short by EOF: the daemon died mid-write.

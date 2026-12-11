@@ -242,3 +242,56 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
     assert!(session.reader.try_lock().is_ok());
     assert!(!runtime.sessions.lock().await.contains_key("fixture"));
 }
+
+/// A prompt's message and a large daemon reply (the model catalog) once
+/// blocked each other: the daemon reads no request while it writes, and a
+/// starting prompt stops the idle reader. `send` must read until it lands.
+#[tokio::test]
+async fn send_drains_daemon_events_while_its_write_is_blocked() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let session = DaemonSession::new("fixture".into(), reader, writer, 1);
+    const EVENTS: u64 = 20_000;
+    let (daemon_reader, mut daemon_writer) = daemon.into_split();
+    let daemon = tokio::spawn(async move {
+        // Write far past both socket buffers before reading anything.
+        for id in 0..EVENTS {
+            let line = format!(
+                "{}\n",
+                serde_json::to_string(&ServerEvent::Ack { id }).unwrap()
+            );
+            daemon_writer.write_all(line.as_bytes()).await.unwrap();
+        }
+        let mut line = String::new();
+        BufReader::new(daemon_reader)
+            .read_line(&mut line)
+            .await
+            .unwrap();
+        serde_json::from_str::<Request>(&line).unwrap()
+    });
+    let content = "x".repeat(256 * 1024);
+    let request = Request::Message {
+        id: 9,
+        jarvis_voice: false,
+        content: content.clone(),
+        images: Vec::new(),
+        system_reminder: None,
+        active_skill: None,
+        no_reply: false,
+    };
+    tokio::time::timeout(Duration::from_secs(10), session.send(&request))
+        .await
+        .expect("send deadlocked against a blocked daemon write")
+        .unwrap();
+    let Request::Message { content: got, .. } = daemon.await.unwrap() else {
+        panic!("daemon should receive the message");
+    };
+    assert_eq!(got, content);
+    // Every drained event is still delivered, in wire order.
+    for expected in 0..EVENTS {
+        let ServerEvent::Ack { id } = session.read_event().await.unwrap() else {
+            panic!("expected ack {expected}");
+        };
+        assert_eq!(id, expected);
+    }
+}
