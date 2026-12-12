@@ -276,11 +276,11 @@ fn capture(
     );
     let captured = (|| -> Result<_> {
         let (target, origin, cli_source) = pending?;
-        let pins = account_selectors::resolve(&input.selectors)?;
+        let mut pins = account_selectors::resolve(&input.selectors)?;
         let model = input
             .model
             .as_deref()
-            .map(|model| account_selectors::capture_model(model, &pins))
+            .map(|model| account_selectors::capture_model(model, &mut pins))
             .transpose()?;
         Ok(Captured {
             target,

@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::io::{self, Write};
 use std::sync::{Arc, OnceLock};
 
@@ -1501,6 +1501,13 @@ pub async fn init_provider_for_run(
     allow_login_bootstrap: bool,
     pins: &std::collections::BTreeMap<String, crate::provider::AccountPin>,
 ) -> Result<Arc<dyn provider::Provider>> {
+    if let Some(provider) = gateway_provider_if_requested(model)? {
+        anyhow::ensure!(
+            pins.is_empty(),
+            "This gateway cannot select saved local accounts"
+        );
+        return Ok(provider);
+    }
     init_provider_with_model_policy(
         choice,
         model,
@@ -1519,13 +1526,8 @@ pub async fn init_provider_for_serve(
     choice: &ProviderChoice,
     model: Option<&str>,
 ) -> Result<Arc<dyn provider::Provider>> {
-    if std::env::var(crate::serverless_client::SERVERLESS_GRANT_ENV)
-        .map(|v| !v.trim().is_empty())
-        .unwrap_or(false)
-    {
-        return Ok(Arc::new(
-            crate::serverless_client::ServerlessGatewayProvider::from_env()?,
-        ));
+    if let Some(provider) = gateway_provider_if_requested(model)? {
+        return Ok(provider);
     }
     init_provider_with_options(choice, model, true, false, true).await
 }
@@ -1534,6 +1536,9 @@ pub async fn init_provider_quiet(
     choice: &ProviderChoice,
     model: Option<&str>,
 ) -> Result<Arc<dyn provider::Provider>> {
+    if let Some(provider) = gateway_provider_if_requested(model)? {
+        return Ok(provider);
+    }
     init_provider_with_options(choice, model, false, true, false).await
 }
 
@@ -1542,6 +1547,44 @@ pub async fn init_provider_for_validation(
     model: Option<&str>,
 ) -> Result<Arc<dyn provider::Provider>> {
     init_provider_with_options(choice, model, false, false, false).await
+}
+
+/// Cloud intent must be checked before interpreting a model against local accounts.
+fn gateway_provider_if_requested(
+    model: Option<&str>,
+) -> Result<Option<Arc<dyn provider::Provider>>> {
+    let optional = |key| match std::env::var(key) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            anyhow::bail!("Serverless configuration {key} is not valid Unicode")
+        }
+    };
+    let grant = optional(crate::serverless_client::SERVERLESS_GRANT_ENV)?;
+    let requested = optional(crate::serverless_client::SERVERLESS_RUNTIME_ENV)?
+        .is_some_and(|runtime| runtime.trim().eq_ignore_ascii_case("serverless"))
+        || grant
+            .as_deref()
+            .is_some_and(|grant| !grant.trim().is_empty());
+    if !requested {
+        return Ok(None);
+    }
+    anyhow::ensure!(
+        grant
+            .as_deref()
+            .is_some_and(|grant| !grant.trim().is_empty()),
+        "Serverless runtime requires a gateway grant, refusing local provider initialization"
+    );
+    let gateway: Arc<dyn provider::Provider> =
+        Arc::new(crate::serverless_client::ServerlessGatewayProvider::from_env()?);
+    if let Some(model) = model.filter(|model| !model.trim().is_empty())
+        && model != gateway.model()
+    {
+        gateway.set_model(model).with_context(|| format!(
+            "This gateway cannot select requested model/account route '{model}'; no local provider was initialized"
+        ))?;
+    }
+    Ok(Some(gateway))
 }
 
 #[allow(deprecated)]
@@ -1588,6 +1631,9 @@ pub async fn init_provider_and_registry_for_validation(
     Ok((provider, registry))
 }
 
+#[cfg(test)]
+#[path = "provider_init_gateway_tests.rs"]
+mod gateway_tests;
 #[cfg(test)]
 #[path = "provider_init_tests.rs"]
 mod tests;

@@ -40,6 +40,19 @@ commands, so it can be small, start on demand and stop when idle.
   `crates/jcode-app-core/src/tool/mod.rs`, which wraps the call with hooks,
   policy, telemetry and the context guard. That single call site is the seam.
 
+## Gateway provider selection
+
+A serverless runtime or nonempty gateway grant routes `run`, `repl`, `serve`
+and quiet provider startup through `ServerlessGatewayProvider`. A missing grant
+fails before local provider or saved-account initialization.
+
+The gateway turn protocol accepts a provider family and uses its backend model
+configuration. It has no model/account catalog, discovery endpoint or per-turn
+model/account selection field. Exact model overrides and qualified saved-account
+routes therefore fail explicitly when the gateway cannot honor them; they never
+fall back to a local account or a different default model. Local `--account`
+selection is unavailable in serverless sessions.
+
 ## The execution seam (prototype, measured)
 
 `crates/jcode-app-core/src/tool/remote_exec.rs`.

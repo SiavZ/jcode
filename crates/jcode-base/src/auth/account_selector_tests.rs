@@ -67,14 +67,14 @@ fn qualified_model_must_match_captured_account_but_explicit_api_route_is_preserv
     let _home = crate::auth::account_pins::tests::TestHome::new();
     let selected = claude_account("selected", "first@example.invalid");
     let other = claude_account("other", "second@example.invalid");
-    let pins = resolve(std::slice::from_ref(&selected)).unwrap();
+    let mut pins = resolve(std::slice::from_ref(&selected)).unwrap();
     assert_eq!(
-        capture_model(&format!("claude-oauth@{selected}:future-model"), &pins).unwrap(),
+        capture_model(&format!("claude-oauth@{selected}:future-model"), &mut pins).unwrap(),
         "claude-oauth:future-model"
     );
-    assert!(capture_model(&format!("claude-oauth@{other}:future-model"), &pins).is_err());
+    assert!(capture_model(&format!("claude-oauth@{other}:future-model"), &mut pins).is_err());
     assert_eq!(
-        capture_model("anthropic-api:future-model", &pins).unwrap(),
+        capture_model("anthropic-api:future-model", &mut pins).unwrap(),
         "anthropic-api:future-model"
     );
 }
@@ -85,14 +85,107 @@ fn explicit_independent_claude_cli_instance_is_a_third_family() {
     let openai = openai_account("openai", "workspace");
     std::fs::write(crate::storage::jcode_dir().unwrap().join("config.toml"), "[provider.claude_code]\ndefault_instance = 'independent'\n[[provider.claude_code.instances]]\nid = 'independent'\n").unwrap();
     crate::config::Config::invalidate_cache();
-    let selected = resolve(&[label, openai, "independent".into()]).unwrap();
+    let mut selected = resolve(&[label, openai, "independent".into()]).unwrap();
     assert_eq!(selected.len(), 3);
     assert_eq!(
         selected["claude-code"],
         crate::auth::claude_code::pin_for_label("independent").unwrap()
     );
     assert_eq!(
-        capture_model("claude-code@independent:future-model", &selected).unwrap(),
+        capture_model("claude-code@independent:future-model", &mut selected).unwrap(),
         "claude-code:future-model"
     );
+}
+
+fn capture_model_without_provider_selector(kind: Kind) {
+    let _home = crate::auth::account_pins::tests::TestHome::new();
+    let (selected, other) = match kind {
+        Kind::Claude => (
+            claude_account("qualified-model", "model@example.test"),
+            openai_account("explicit-other", "other-workspace"),
+        ),
+        Kind::OpenAi => (
+            openai_account("qualified-model", "model-workspace"),
+            claude_account("explicit-other", "other@example.test"),
+        ),
+        Kind::ClaudeCode => unreachable!(),
+    };
+    let original = resolve(std::slice::from_ref(&selected)).unwrap()[kind.key()].clone();
+    let mut pins = resolve(&[other]).unwrap();
+    let other_pin = pins.clone();
+    let model = capture_model(
+        &format!("{}-oauth@{selected}:future-model", kind.key()),
+        &mut pins,
+    )
+    .unwrap();
+    assert_eq!(model, format!("{}-oauth:future-model", kind.key()));
+    assert_eq!(pins.len(), 2);
+    assert_eq!(pins[kind.key()], original);
+    for (family, pin) in other_pin {
+        assert_eq!(pins[&family], pin);
+    }
+    match kind {
+        Kind::Claude => claude::rename_account(&selected, "qualified-renamed"),
+        Kind::OpenAi => codex::rename_account(&selected, "qualified-renamed"),
+        Kind::ClaudeCode => unreachable!(),
+    }
+    .unwrap();
+    match kind {
+        Kind::Claude => {
+            claude_account(&selected, "replacement@example.test");
+        }
+        Kind::OpenAi => {
+            openai_account(&selected, "replacement-workspace");
+        }
+        Kind::ClaudeCode => unreachable!(),
+    }
+    let renamed = normalize(&pins).unwrap();
+    assert_eq!(renamed[kind.key()].label, "qualified-renamed");
+    assert_eq!(renamed[kind.key()].record_id, original.record_id);
+    match kind {
+        Kind::Claude => claude::remove_account("qualified-renamed"),
+        Kind::OpenAi => codex::remove_account("qualified-renamed"),
+        Kind::ClaudeCode => unreachable!(),
+    }
+    .unwrap();
+    assert!(
+        normalize(&pins).is_err(),
+        "the replacement must not satisfy the captured UUID"
+    );
+}
+
+#[test]
+fn qualified_model_without_provider_selector_captures_claude_identity() {
+    capture_model_without_provider_selector(Kind::Claude);
+}
+
+#[test]
+fn qualified_model_without_provider_selector_captures_openai_identity() {
+    capture_model_without_provider_selector(Kind::OpenAi);
+}
+
+#[test]
+fn qualified_model_without_provider_selector_rejects_missing_login() {
+    let _home = crate::auth::account_pins::tests::TestHome::new();
+    for (kind, other) in [
+        (
+            Kind::Claude,
+            openai_account("explicit-openai", "other-workspace"),
+        ),
+        (
+            Kind::OpenAi,
+            claude_account("explicit-claude", "other@example.test"),
+        ),
+    ] {
+        let mut pins = resolve(&[other]).unwrap();
+        let before = pins.clone();
+        assert!(
+            capture_model(
+                &format!("{}-oauth@missing-login:future-model", kind.key()),
+                &mut pins
+            )
+            .is_err()
+        );
+        assert_eq!(pins, before);
+    }
 }

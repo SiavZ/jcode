@@ -35,6 +35,7 @@ pub const SERVERLESS_GRANT_ENV: &str = "JCODE_SERVERLESS_GRANT";
 pub const SERVERLESS_PROVIDER_ENV: &str = "JCODE_SERVERLESS_PROVIDER";
 pub const SERVERLESS_TENANT_ENV: &str = "JCODE_SERVERLESS_TENANT";
 pub const SERVERLESS_STORED_PROVIDERS_ENV: &str = "JCODE_SERVERLESS_STORED_PROVIDERS";
+pub const SERVERLESS_RUNTIME_ENV: &str = "JCODE_SERVERLESS_RUNTIME";
 
 /// Exchange the user's Jcode account token + local BYOK auths and populate the
 /// process environment so the full Jcode TUI launches directly against the
@@ -66,6 +67,7 @@ pub async fn bootstrap_serverless_tui_env(
     crate::env::set_var(SERVERLESS_GRANT_ENV, &ex.grant);
     crate::env::set_var(SERVERLESS_PROVIDER_ENV, &ex.provider);
     crate::env::set_var(SERVERLESS_TENANT_ENV, &ex.tenant_id);
+    crate::env::set_var(SERVERLESS_RUNTIME_ENV, "serverless");
     crate::env::set_var(
         SERVERLESS_STORED_PROVIDERS_ENV,
         ex.stored_providers.join(","),
@@ -75,6 +77,7 @@ pub async fn bootstrap_serverless_tui_env(
 
 /// Provider backed by the remote multi-tenant `ServerlessGateway` so the full
 /// local Jcode TUI can run turns seamlessly over HTTPS using `X-Jcode-Tenant-Grant`.
+/// This gateway protocol has no model/account discovery or selection API.
 pub struct ServerlessGatewayProvider {
     gateway_url: String,
     grant: String,
@@ -88,6 +91,10 @@ impl ServerlessGatewayProvider {
             .unwrap_or_else(|_| DEFAULT_SERVERLESS_URL.to_string());
         let grant =
             std::env::var(SERVERLESS_GRANT_ENV).context("JCODE_SERVERLESS_GRANT is not set")?;
+        anyhow::ensure!(
+            !grant.trim().is_empty(),
+            "Serverless gateway grant is empty"
+        );
         let provider_name =
             std::env::var(SERVERLESS_PROVIDER_ENV).unwrap_or_else(|_| "anthropic".to_string());
         let session_id = format!(

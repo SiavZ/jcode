@@ -104,6 +104,12 @@ fn reset_global_auth_state() {
 fn tracked_env_vars() -> Vec<String> {
     let mut keys = [
         "JCODE_HOME",
+        "JCODE_SERVERLESS_RUNTIME",
+        "JCODE_SERVERLESS_GRANT",
+        "JCODE_SERVERLESS_URL",
+        "JCODE_SERVERLESS_PROVIDER",
+        "JCODE_SERVERLESS_TENANT",
+        "JCODE_SERVERLESS_STORED_PROVIDERS",
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_CODE_OAUTH_TOKEN",
         "JCODE_TRUSTED_EXTERNAL_AUTH_SOURCES",

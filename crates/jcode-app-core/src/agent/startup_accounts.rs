@@ -55,9 +55,9 @@ impl Agent {
         requested: &BTreeMap<String, AccountPin>,
         model: Option<&str>,
     ) -> Result<()> {
-        let pins = crate::auth::account_selectors::normalize(requested)?;
+        let mut pins = crate::auth::account_selectors::normalize(requested)?;
         let model = model
-            .map(|model| crate::auth::account_selectors::capture_model(model, &pins))
+            .map(|model| crate::auth::account_selectors::capture_model(model, &mut pins))
             .transpose()?;
         // Capability checks run against an independent fork before this window changes.
         select(self.provider.fork().as_ref(), &pins, model.as_deref())?;

@@ -39,6 +39,12 @@ fn optional_env(key: &str) -> Option<String> {
 pub(crate) async fn run_main(mut args: Args) -> Result<()> {
     args.validate_agent_profile_selection()
         .map_err(anyhow::Error::msg)?;
+    if args.serverless {
+        crate::env::set_var(
+            crate::serverless_client::SERVERLESS_RUNTIME_ENV,
+            "serverless",
+        );
+    }
     arm_debug_client_parent_death_signal();
     // Plugin management is filesystem-only and must not bootstrap providers or a daemon.
     if matches!(args.command, Some(Command::Plugin(_))) {

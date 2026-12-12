@@ -115,7 +115,7 @@ pub fn normalize(requested: &BTreeMap<String, AccountPin>) -> Result<BTreeMap<St
 }
 
 /// Capture a qualified model's account before startup can wait or labels can change.
-pub fn capture_model(model: &str, pins: &BTreeMap<String, AccountPin>) -> Result<String> {
+pub fn capture_model(model: &str, pins: &mut BTreeMap<String, AccountPin>) -> Result<String> {
     let Some((prefix, model_id)) = model.split_once(':') else {
         return Ok(model.to_owned());
     };
@@ -128,9 +128,6 @@ pub fn capture_model(model: &str, pins: &BTreeMap<String, AccountPin>) -> Result
         "openai-oauth" => Kind::OpenAi,
         "claude-code" | "claude_code" => Kind::ClaudeCode,
         _ => return Ok(model.to_owned()),
-    };
-    let Some(pin) = pins.get(kind.key()) else {
-        return Ok(model.to_owned());
     };
     let label = if kind == Kind::ClaudeCode {
         prefix.split_once('@').map(|(_, label)| label)
@@ -145,10 +142,14 @@ pub fn capture_model(model: &str, pins: &BTreeMap<String, AccountPin>) -> Result
         Kind::OpenAi => account_pins::openai_pin(label)?,
         Kind::ClaudeCode => super::claude_code::pin_for_label(label)?,
     };
-    anyhow::ensure!(
-        qualified == *pin || (pin.record_id.is_some() && qualified.record_id == pin.record_id),
-        "The model's saved account conflicts with --account"
-    );
+    if let Some(pin) = pins.get(kind.key()) {
+        anyhow::ensure!(
+            qualified == *pin || (pin.record_id.is_some() && qualified.record_id == pin.record_id),
+            "The model's saved account conflicts with --account"
+        );
+    } else {
+        pins.insert(kind.key().into(), qualified);
+    }
     Ok(if kind == Kind::ClaudeCode {
         format!("claude-code:{model_id}")
     } else {
