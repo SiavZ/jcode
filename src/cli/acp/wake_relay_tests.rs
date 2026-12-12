@@ -368,6 +368,7 @@ fn turn_event(turn_id: u64, event: ServerEvent) -> ServerEvent {
 /// The daemon's note that a TUI started turn 3.
 fn peer_message() -> ServerEvent {
     ServerEvent::PeerUserMessage {
+        session_id: None,
         content: "push it".into(),
         turn: Some(turn(3)),
     }
@@ -524,6 +525,7 @@ async fn an_untagged_peer_message_from_an_older_daemon_leaves_the_approval_to_t3
     emit(
         &mut write,
         ServerEvent::PeerUserMessage {
+            session_id: None,
             content: "push it".into(),
             turn: None,
         },
@@ -555,6 +557,7 @@ async fn a_tui_voice_soft_interrupt_turn_keeps_t3_out_of_its_approvals() {
     emit(
         &mut write,
         ServerEvent::PeerUserMessage {
+            session_id: None,
             content: String::new(),
             turn: Some(turn(3)),
         },

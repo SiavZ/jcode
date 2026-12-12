@@ -54,6 +54,13 @@ impl App {
                 self.provider.name(),
                 self.session.provider_key.as_deref(),
             );
+        if let Some(kind) = jcode_provider_core::AccountProviderKind::from_key(self.provider.name())
+            && let Some(pin) = self.provider.account_pin(kind)
+        {
+            self.session
+                .account_pins
+                .insert(kind.key().to_string(), pin);
+        }
         if let Some(label) = self.provider.oauth_account_label() {
             let method = if self.provider.name().eq_ignore_ascii_case("openai") {
                 "openai-oauth"
@@ -785,26 +792,8 @@ impl App {
         match self.provider.set_route_selection(&offer.selection) {
             Ok(()) => {
                 let spec = offer.selection.routed_model_spec();
-                self.provider_session_id = None;
-                self.session.provider_session_id = None;
-                self.upstream_provider = None;
-                self.status_detail = None;
-                self.invalidate_model_picker_cache();
-                let active_model = self.provider.model();
-                self.update_context_limit_for_model(&active_model, None);
-                self.session.provider_key =
-                    crate::provider::MultiProvider::session_provider_key_after_model_switch(
-                        &spec,
-                        self.provider.name(),
-                        self.session.provider_key.as_deref(),
-                    );
-                self.session.model = Some(active_model.clone());
                 self.session.route_api_method = Some(offer.selection.api_method.clone());
-                if let Err(error) = self.session.save() {
-                    self.push_display_message(DisplayMessage::error(format!(
-                "Model switched for this session, but the saved route could not be persisted: {error}"
-            )));
-                }
+                let active_model = self.finalize_model_switch(&spec);
                 self.push_display_message(DisplayMessage::system(format!(
                     "↪ Switched to {} and resending (was {}).",
                     offer.target_label, offer.from_label,

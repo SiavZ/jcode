@@ -78,6 +78,8 @@ include!("tests/smoothness_benchmark.rs");
 include!("tests/long_transcript_scroll_perf.rs");
 include!("tests/hotkey_feedback_e2e.rs");
 include!("tests/todo_card.rs");
+#[path = "tests/todo_live_worker_lane_tests.rs"]
+mod todo_live_worker_lane_tests;
 include!("tests/long_session_todo_mouse.rs");
 include!("tests/jump_to_bottom.rs");
 include!("tests/background_todo_dependencies.rs");
@@ -1773,3 +1775,7 @@ use additional_materialized_provider_messages_share_payload_and_detach_on_edit::
 
 #[path = "tests_turn_finalization.rs"]
 mod turn_finalization;
+
+include!("tests/local_account_route_pins.rs");
+
+include!("tests/prompt_history_peer_owner.rs");

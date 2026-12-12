@@ -237,6 +237,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
     remote: &mut RemoteConnection,
     prepared: input::PreparedInput,
 ) -> Result<()> {
+    if app.rewind_ui.restore_request.is_some() || app.rewind_ui.replaced_session.is_some() {
+        restore_prepared_remote_input(app, prepared);
+        app.set_status_notice("Wait for the restored conversation");
+        return Ok(());
+    }
     if app.remote_model_switch_in_flight || app.auth_catalog_refresh_pending {
         crate::logging::info(&format!(
             "RECOVERY_SUBMISSION_DEFERRED session_id={:?} request_id={:?} reason=model_setup content_bytes={} images={} replacing_pending={}",
@@ -706,6 +711,7 @@ pub(in crate::tui::app) fn apply_transcript_event(
         return;
     }
 
+    app.cancel_prompt_history_search();
     match mode {
         TranscriptMode::Insert => {
             input::insert_input_text(app, &text);
@@ -813,6 +819,7 @@ pub(in crate::tui::app) async fn apply_remote_transcript_event(
         return Ok(());
     }
 
+    app.cancel_prompt_history_search();
     match mode {
         TranscriptMode::Send => {
             let text = transcript_send_text(&text);

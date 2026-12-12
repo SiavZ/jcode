@@ -159,3 +159,84 @@ fn client_reload_safety_explicit_reload_still_writes_forced_reload() {
         "manual server reload must not exec the test client"
     );
 }
+
+#[test]
+fn pending_server_reload_has_priority_over_rewind_history_wait() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    for peer in [false, true] {
+        let mut app = create_test_app();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.pending_server_reload = true;
+        app.auto_server_reload = true;
+        app.input = "unsent draft while restoring".into();
+        app.cursor_pos = app.input.len();
+        let draft = app.input_draft_snapshot();
+        if peer {
+            app.rewind_ui.replaced_session = Some("rewound-session".into());
+        } else {
+            app.rewind_ui.restore_request = Some((
+                77,
+                "rewound-session".into(),
+                crate::protocol::RewindMode::ConversationOnly,
+            ));
+        }
+        rt.block_on(process_remote_followups(&mut app, &mut remote));
+        assert!(
+            !app.pending_server_reload,
+            "reload must run before rewind history waiting, peer={peer}"
+        );
+        assert_eq!(
+            app.display_messages().last().unwrap().title.as_deref(),
+            Some("Reload")
+        );
+        assert_eq!(app.input_draft_snapshot(), draft);
+        assert!(!app.is_processing);
+        assert!(app.current_message_id.is_none());
+        assert!(
+            app.rewind_ui.restore_request.is_some() || app.rewind_ui.replaced_session.is_some(),
+            "reload must not discard the history gate"
+        );
+        if peer {
+            app.input = "/server-reload".into();
+            app.cursor_pos = app.input.len();
+            let command = crate::tui::app::input::take_prepared_input(&mut app);
+            rt.block_on(
+                super::super::key_handling::submit_prepared_remote_enter_input(
+                    &mut app,
+                    &mut remote,
+                    command,
+                ),
+            )
+            .unwrap();
+            assert!(
+                app.input.is_empty(),
+                "manual server reload must remain available while peer history is pending"
+            );
+            assert!(!app.is_processing);
+            assert!(app.rewind_ui.replaced_session.is_some());
+        }
+    }
+}
+
+#[test]
+fn manual_account_switch_disconnect_releases_pending_cycle_target_and_keeps_draft() {
+    let mut app = create_test_app();
+    app.remote_provider_oauth_account_label = Some("confirmed".into());
+    app.pending_account_switch_target = Some(crate::tui::AccountPickerAction::Switch {
+        provider_id: "openai".into(),
+        label: "unconfirmed".into(),
+    });
+    app.input = "keep active draft".into();
+    app.cursor_pos = app.input.len();
+    let draft = app.input_draft_snapshot();
+    let mut state = crate::tui::app::remote::RemoteRunState::default();
+    crate::tui::app::remote::handle_disconnect(&mut app, &mut state, None);
+    assert!(app.pending_account_switch_target.is_none());
+    assert_eq!(
+        app.remote_provider_oauth_account_label.as_deref(),
+        Some("confirmed")
+    );
+    assert_eq!(app.input_draft_snapshot(), draft);
+    assert!(app.pending_prompt_after_model_switch.is_none());
+}

@@ -620,6 +620,7 @@ pub(super) async fn announce_peer_turn(
     }
     let tag = ServerEvent::PeerUserMessage {
         content,
+        session_id: Some(session_id.to_string()),
         turn: Some(turn),
     };
     fanout_peer_client_event(swarm_members, session_id, exclude_connection_id, tag).await;

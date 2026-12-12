@@ -112,6 +112,7 @@ pub(in super::super) fn handle_disconnect(
     state: &mut RemoteRunState,
     reason: Option<RemoteDisconnectReason>,
 ) {
+    app.pending_account_switch_target = None;
     app.invalidate_rewind_ui();
     app.close_ask_user_dialogs_on_disconnect();
     // The daemon may have applied the switch, but the acknowledgement was

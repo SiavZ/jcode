@@ -155,6 +155,10 @@ pub enum ServerEvent {
         checkpoints: Vec<RewindCheckpoint>,
     },
 
+    /// Session-wide invalidation; clients must refresh history and preserve held input as drafts.
+    #[serde(rename = "conversation_replaced")]
+    ConversationReplaced { session_id: String },
+
     /// Sent after replacement History for modes that restore conversation.
     #[serde(rename = "rewind_complete")]
     RewindComplete {
@@ -545,6 +549,9 @@ pub enum ServerEvent {
     #[serde(rename = "peer_user_message")]
     PeerUserMessage {
         content: String,
+        /// Captured owner; a target can publish before its History is delivered.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
         /// The turn this message started. Older daemons omit it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         turn: Option<TurnIdentity>,

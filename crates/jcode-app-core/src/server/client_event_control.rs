@@ -103,3 +103,92 @@ pub(super) async fn refresh_session_control_handle(
     )
     .with_provider(agent_guard.provider_handle())
 }
+
+/// Forward prompts only to their owning attachment and retain response senders.
+pub(super) async fn forward_client_input(
+    mut requests: mpsc::UnboundedReceiver<crate::tool::ClientInputRequest>,
+    client_event_tx: mpsc::UnboundedSender<ServerEvent>,
+    stdin_responses: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<String>>>>,
+    ask_user_responses: AskUserResponses,
+    supports_ask_user: Arc<AtomicBool>,
+    tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>>,
+) {
+    while let Some(req) = requests.recv().await {
+        let event = match req {
+            crate::tool::ClientInputRequest::Stdin(req) => {
+                stdin_responses
+                    .lock()
+                    .await
+                    .insert(req.request_id.clone(), req.response_tx);
+                ServerEvent::StdinRequest {
+                    request_id: req.request_id,
+                    prompt: req.prompt,
+                    is_password: req.is_password,
+                    tool_call_id: String::new(),
+                }
+            }
+            crate::tool::ClientInputRequest::AskUser(req) => {
+                // Disconnect clears the flag, then the map, under this lock.
+                let mut responses = ask_user_responses.lock().await;
+                if !supports_ask_user.load(std::sync::atomic::Ordering::Relaxed) {
+                    continue;
+                }
+                responses.insert(req.request_id.clone(), req.response_tx);
+                drop(responses);
+                ServerEvent::AskUser {
+                    request_id: req.request_id,
+                    tool_call_id: req.tool_call_id,
+                    questions: req.questions,
+                }
+            }
+            crate::tool::ClientInputRequest::ToolApproval(req) => {
+                tool_approvals
+                    .lock()
+                    .await
+                    .insert(req.request_id.clone(), req.response_tx);
+                ServerEvent::ToolApproval {
+                    request_id: req.request_id,
+                    tool_call_id: req.tool_call_id,
+                    tool_name: req.tool_name,
+                    input: req.input,
+                }
+            }
+            crate::tool::ClientInputRequest::AskUserClosed(request_id) => {
+                if ask_user_responses
+                    .lock()
+                    .await
+                    .remove(&request_id)
+                    .is_none()
+                {
+                    continue;
+                }
+                ServerEvent::AskUserClosed {
+                    request_id,
+                    error: None,
+                }
+            }
+        };
+        if let Err(error) = client_event_tx.send(event) {
+            // No attachment can answer. Drop its sender now instead of leaving
+            // the tool waiting until timeout or a later disconnect cleanup.
+            match error.0 {
+                ServerEvent::StdinRequest { request_id, .. } => {
+                    stdin_responses.lock().await.remove(&request_id);
+                }
+                ServerEvent::AskUser { request_id, .. } => {
+                    ask_user_responses.lock().await.remove(&request_id);
+                }
+                ServerEvent::ToolApproval { request_id, .. } => {
+                    tool_approvals.lock().await.remove(&request_id);
+                }
+                _ => {}
+            }
+            crate::logging::debug("Client input attachment closed; forwarding stopped");
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "client_input_forwarding_tests.rs"]
+mod forwarding_tests;

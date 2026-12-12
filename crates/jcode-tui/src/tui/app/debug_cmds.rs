@@ -113,7 +113,6 @@ impl App {
             self.debug_trace.record("reload", "triggered".to_string());
             "OK: reload triggered".to_string()
         } else if cmd == "state" {
-            // Return current state as JSON for easier parsing
             serde_json::json!({
                 "processing": self.is_processing,
                 "processing_status": format!("{:?}", self.status),
@@ -535,7 +534,6 @@ impl App {
                 "wait: idle".to_string()
             }
         } else if cmd == "last_response" {
-            // Get last assistant message
             self.display_messages
                 .iter()
                 .rev()
@@ -543,7 +541,6 @@ impl App {
                 .map(|m| format!("last_response: [{}] {}", m.role, m.content))
                 .unwrap_or_else(|| "last_response: none".to_string())
         } else if cmd == "history" {
-            // Return all messages as JSON
             let msgs: Vec<serde_json::Value> = self
                 .display_messages
                 .iter()
@@ -581,6 +578,8 @@ impl App {
                 Ok(t) => t,
                 Err(e) => return format!("cells error: {}", e),
             };
+            let _render_state =
+                crate::tui::ui::interactive_state::preserve_interactive_render_state();
             let draw_result = if synthetic {
                 let saved_messages = std::mem::replace(
                     &mut self.display_messages,

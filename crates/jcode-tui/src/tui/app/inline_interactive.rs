@@ -732,6 +732,12 @@ fn model_picker_route_is_current(
     if model_name != current_model {
         return false;
     }
+    let method_matches = current_api_method.is_none_or(|method| {
+        crate::provider::ModelRouteApiMethod::parse(&route.api_method)
+            == crate::provider::ModelRouteApiMethod::parse(method)
+            && jcode_provider_core::oauth_account_label(&route.api_method)
+                == jcode_provider_core::oauth_account_label(method)
+    });
     // Remote sessions whose catalog arrives as names-only do not carry a
     // provider name, so `current_provider` is the generic "remote"
     // placeholder. The model name was synthesized into a real provider route
@@ -739,14 +745,10 @@ fn model_picker_route_is_current(
     // and the current model would not preselect. Fall back to name-only
     // matching in that case.
     if current_provider.trim().eq_ignore_ascii_case("remote") {
-        return current_api_method
-            .map(|method| route.api_method.eq_ignore_ascii_case(method))
-            .unwrap_or(true);
+        return method_matches;
     }
     jcode_provider_core::model_route_provider_labels_match(&route.provider, current_provider)
-        && current_api_method
-            .map(|method| route.api_method.eq_ignore_ascii_case(method))
-            .unwrap_or(true)
+        && method_matches
 }
 
 const RECOMMENDED_MODELS: &[&str] = &[
@@ -3373,22 +3375,8 @@ impl App {
             match self.provider.set_route_selection(&route_selection) {
                 Ok(()) => {
                     self.inline_interactive_state = None;
-                    self.provider_session_id = None;
-                    self.session.provider_session_id = None;
-                    self.upstream_provider = None;
-                    self.status_detail = None;
-                    self.invalidate_model_picker_cache();
-                    let active_model = self.provider.model();
-                    self.update_context_limit_for_model(&active_model, None);
-                    self.session.provider_key =
-                        crate::provider::MultiProvider::session_provider_key_after_model_switch(
-                            &spec,
-                            self.provider.name(),
-                            self.session.provider_key.as_deref(),
-                        );
-                    self.session.model = Some(active_model.clone());
                     self.session.route_api_method = Some(route_selection.api_method.clone());
-                    let _ = self.session.save();
+                    let active_model = self.finalize_model_switch(&spec);
                     crate::logging::event_info(
                         "model_picker_select_applied",
                         vec![
@@ -3596,8 +3584,12 @@ impl App {
         // level. Match by name only when no row knows the current route
         // (for example a names-only remote catalog).
         let any_row_is_current = parent.entries.iter().any(|entry| entry.is_current);
-        let is_current_model =
-            model.is_current || (!any_row_is_current && model.name == current_model);
+        let current_transport_unknown = self
+            .current_route_api_method()
+            .as_deref()
+            .is_none_or(placeholder_routes::is_placeholder_route_method);
+        let is_current_model = model.is_current
+            || (!any_row_is_current && current_transport_unknown && model.name == current_model);
         let current_effort = current_effort.filter(|_| is_current_model);
         let saved_effort = saved_default_reasoning_effort(&model.name, &route);
         let selected = model_effort_step_preselection(

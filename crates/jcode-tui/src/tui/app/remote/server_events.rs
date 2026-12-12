@@ -2409,7 +2409,11 @@ fn handle_server_event_inner(
                 restore_pending_startup_prompt_echo(app);
                 app.note_runtime_memory_event_force("history_loaded", "remote_history_applied");
                 crate::process_memory::release_retained_heap("client_history_loaded");
-                app.rewind_ui.restore_history_received |= checkpoint_history;
+                if checkpoint_history {
+                    app.rewind_ui.restore_history_received = true;
+                    app.rewind_ui.replaced_session = None;
+                    app.idle_hibernation.history_reload_needed = false;
+                }
                 app.finish_legacy_rewind_notice();
             } else {
                 crate::logging::info(
@@ -3456,8 +3460,12 @@ fn handle_server_event_inner(
             app.set_status_notice("⌨ Interactive terminal detected (command will timeout)");
             false
         }
-        ServerEvent::PeerUserMessage { content, .. } => {
-            app.handle_peer_user_message(&content);
+        ServerEvent::PeerUserMessage {
+            content,
+            session_id,
+            ..
+        } => {
+            app.handle_peer_user_message(session_id.as_deref(), &content);
             true
         }
         _ => false,

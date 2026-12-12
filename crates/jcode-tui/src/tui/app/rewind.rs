@@ -11,6 +11,7 @@ pub(super) struct RewindUiState {
     pub restore_request: Option<(u64, String, RewindMode)>,
     /// A conversation restore completes only after its own History arrived.
     pub restore_history_received: bool,
+    pub replaced_session: Option<String>,
     pub local_restore: Option<(String, RewindMode)>,
     pub local_provider_reset_pending: bool,
 }
@@ -22,10 +23,14 @@ impl App {
     }
 
     pub(super) fn checkpoint_conversation_restore_pending(&self, session_id: &str) -> bool {
-        self.rewind_ui
-            .restore_request
-            .as_ref()
-            .is_some_and(|(_, session, mode)| mode.restores_conversation() && session == session_id)
+        self.rewind_ui.replaced_session.as_deref() == Some(session_id)
+            || self
+                .rewind_ui
+                .restore_request
+                .as_ref()
+                .is_some_and(|(_, session, mode)| {
+                    mode.restores_conversation() && session == session_id
+                })
     }
 
     pub(super) fn finish_legacy_rewind_notice(&mut self) {
@@ -50,12 +55,14 @@ impl App {
 
     /// Whether this History answers the pending conversation restore.
     pub(super) fn is_checkpoint_history(&self, id: u64, session_id: &str) -> bool {
-        self.rewind_ui
-            .restore_request
-            .as_ref()
-            .is_some_and(|(request, session, mode)| {
-                *request == id && session == session_id && mode.restores_conversation()
-            })
+        self.rewind_ui.replaced_session.as_deref() == Some(session_id)
+            || self
+                .rewind_ui
+                .restore_request
+                .as_ref()
+                .is_some_and(|(request, session, mode)| {
+                    *request == id && session == session_id && mode.restores_conversation()
+                })
     }
 
     pub(super) fn invalidate_rewind_ui(&mut self) {
@@ -339,12 +346,16 @@ impl App {
             .last_submitted_draft
             .take()
             .map(|(_, prepared)| prepared)
+            .into_iter()
+            .chain(self.pending_prompt_after_model_switch.take())
+            .chain(self.pending_prompt_before_history.take())
             .filter(|prepared| {
                 crate::session::is_authentic_user_input(
                     &prepared.expanded,
                     !prepared.images.is_empty(),
                 )
-            });
+            })
+            .collect::<Vec<_>>();
         // Retry/fallback holds are not replayed after a restore; keep human
         // payloads that differ from the submitted draft as editable drafts.
         let mut held: Vec<(String, Vec<(String, String)>)> = Vec::new();
@@ -362,8 +373,8 @@ impl App {
             if !system
                 && !super::commands::is_poke_message(text)
                 && submitted
-                    .as_ref()
-                    .is_none_or(|p| p.expanded != *text || p.images != *images)
+                    .iter()
+                    .all(|p| p.expanded != *text || p.images != *images)
                 && !held.iter().any(|(t, i)| t == text && i == images)
             {
                 held.push((text.clone(), images.clone()));
@@ -382,7 +393,7 @@ impl App {
         if !prompts.is_empty()
             || !images.is_empty()
             || !commands.is_empty()
-            || submitted.is_some()
+            || !submitted.is_empty()
             || !held.is_empty()
         {
             // Saving queued drafts must not normalize legacy image markers in
@@ -390,7 +401,7 @@ impl App {
             self.input_typing_undo = None;
             let draft = self.input_draft_snapshot();
             self.save_rewind_draft(draft);
-            if let Some(prepared) = submitted {
+            for prepared in submitted {
                 let cursor = prepared.raw_input.len();
                 self.save_rewind_draft((
                     prepared.raw_input,
@@ -528,6 +539,21 @@ pub(super) fn handle_checkpoint_event(
     remote: &mut impl RemoteEventState,
 ) -> bool {
     match event {
+        ServerEvent::ConversationReplaced { session_id } => {
+            if app.remote_session_id.as_ref() == Some(session_id) {
+                app.wake_idle_hibernation_for("conversation_replaced");
+                app.clear_rewind_continuation_state();
+                if app.rewind_ui.restore_request.is_none()
+                    && app.pending_remote_rewind_notice.is_none()
+                {
+                    app.rewind_ui.replaced_session = Some(session_id.clone());
+                    app.idle_hibernation.history_reload_needed = true;
+                }
+                remote.clear_pending();
+                remote.reset_call_output_tokens_seen();
+            }
+            true
+        }
         ServerEvent::RewindCheckpoints {
             id,
             session_id,

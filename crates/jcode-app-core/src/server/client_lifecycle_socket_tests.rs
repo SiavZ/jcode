@@ -520,7 +520,13 @@ async fn sdk_socket_cancel_workflow(
         // message path and on the idle soft-interrupt path alike.
         let peer_turn = std::cell::RefCell::new(None);
         let note_peer = |event: &ServerEvent| {
-            if let ServerEvent::PeerUserMessage { turn, .. } = event {
+            if let ServerEvent::PeerUserMessage {
+                turn,
+                session_id: owner,
+                ..
+            } = event
+            {
+                assert_eq!(owner.as_deref(), Some(session_id.as_str()));
                 *peer_turn.borrow_mut() = Some(turn.clone());
             }
         };
@@ -1026,8 +1032,17 @@ async fn start_message_as(
     replacement: Option<crate::server::usage_limit_resume::Replacement>,
 ) -> (ServerEvent, bool) {
     let session_id = agent.lock().await.session_id().to_string();
-    start_message_in(&session_id, agent, id, content, active_skill, member, claimed, replacement)
-        .await
+    start_message_in(
+        &session_id,
+        agent,
+        id,
+        content,
+        active_skill,
+        member,
+        claimed,
+        replacement,
+    )
+    .await
 }
 
 /// [`start_message_as`] for a known session, so the agent may already be held.

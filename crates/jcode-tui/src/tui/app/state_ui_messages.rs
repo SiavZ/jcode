@@ -140,7 +140,15 @@ impl App {
         self.status_detail = Some(detail);
     }
 
-    pub fn push_display_message(&mut self, mut message: DisplayMessage) {
+    pub fn push_display_message(&mut self, message: DisplayMessage) {
+        self.push_display_message_with_prompt_import(message, true);
+    }
+
+    pub(super) fn push_display_message_with_prompt_import(
+        &mut self,
+        mut message: DisplayMessage,
+        import_prompt: bool,
+    ) {
         message.normalize_jarvis_role();
         if is_background_task_lifecycle_message(&message.content) {
             if matches!(message.role.as_str(), "user" | "system") {
@@ -153,7 +161,7 @@ impl App {
             message.duration_secs = DisplayMessage::tool_duration_from_output(&message.content);
         }
         compact_display_message_tool_data(&mut message);
-        if message.role == "user" {
+        if import_prompt && message.role == "user" {
             self.import_prompt_history(&message.content);
         }
         // Keep Ctrl+L's spacer as a clear boundary when new content arrives.

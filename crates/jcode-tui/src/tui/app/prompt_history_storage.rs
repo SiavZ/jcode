@@ -29,7 +29,13 @@ pub(crate) fn load_from_path(path: &Path) -> Vec<String> {
 
 pub(super) fn read_history(path: &Path) -> std::io::Result<Vec<String>> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut file = std::fs::File::open(path)?;
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::File::open(path.with_extension("bak"))?
+        }
+        Err(error) => return Err(error),
+    };
     let start = file
         .metadata()?
         .len()
@@ -82,6 +88,14 @@ pub(super) fn lock_history(path: &Path) -> std::io::Result<std::fs::File> {
         .write(true)
         .open(path.with_extension("lock"))?;
     file.lock()?;
+    // Recover before create/append can hide a staged-away journal.
+    if !path.try_exists()? {
+        match std::fs::rename(path.with_extension("bak"), path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
     Ok(file)
 }
 
@@ -146,7 +160,7 @@ pub(super) fn append_snapshot_locked(
     };
     let merged = backfill_history(&latest, entries.to_vec());
     if merged != latest
-        && let Err(error) = append_locked(path, merged.iter().map(String::as_str))
+        && let Err(error) = rewrite_history(path, &merged)
     {
         crate::logging::warn(&format!("prompt history: backfill failed: {error}"));
         return None;
@@ -192,16 +206,23 @@ pub(super) fn maybe_compact(path: &Path) -> std::io::Result<bool> {
         return Ok(false);
     }
     let entries = read_history(path)?;
-    let mut out = String::new();
-    for entry in &entries {
-        let line = serde_json::to_string(entry).map_err(std::io::Error::other)?;
-        out.push_str(&line);
-        out.push('\n');
-    }
-    let tmp = path.with_extension("jsonl.tmp");
-    std::fs::write(&tmp, out)?;
-    std::fs::rename(&tmp, path)?;
+    rewrite_history(path, &entries)?;
     Ok(true)
+}
+
+fn rewrite_history(path: &Path, entries: &[String]) -> std::io::Result<()> {
+    let mut lines = Vec::new();
+    for entry in entries {
+        let mut line = serde_json::to_string(entry).map_err(std::io::Error::other)?;
+        if line.len() >= MAX_PERSISTED_BYTES {
+            crate::logging::warn("prompt history: skipping entry beyond journal byte limit");
+            continue;
+        }
+        line.push('\n');
+        lines.push(line);
+    }
+    cap_history(&mut lines);
+    crate::storage::write_text_secret(path, &lines.concat()).map_err(std::io::Error::other)
 }
 
 pub(super) fn cap_history(entries: &mut Vec<String>) {
@@ -278,3 +299,7 @@ pub(super) fn single_line_preview(text: &str) -> String {
     }
     line
 }
+
+#[cfg(test)]
+#[path = "prompt_history_storage_tests.rs"]
+mod tests;

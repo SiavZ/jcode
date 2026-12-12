@@ -55,10 +55,16 @@ pub(super) struct PromptHistoryScope {
     pub(super) switch_had_history: bool,
     pub(super) history_identity_after: Option<u64>,
     pending_submissions: Vec<String>,
+    pub(super) pending_peer_messages: Vec<(String, String)>,
     writer: PromptHistoryWriter,
     #[cfg(test)]
     pub(super) persistence_test_path: Option<PathBuf>,
+    #[cfg(test)]
+    pub(super) persistence_test_enabled: bool,
 }
+
+#[path = "prompt_history_peer.rs"]
+mod peer;
 
 #[path = "prompt_history_switch.rs"]
 mod switch;
@@ -101,7 +107,11 @@ impl App {
 
     fn prompt_history_path(&self, _session_id: &str) -> Option<PathBuf> {
         #[cfg(test)]
-        return self.prompt_history_scope.persistence_test_path.clone();
+        if !self.prompt_history_scope.persistence_test_enabled {
+            return self.prompt_history_scope.persistence_test_path.clone();
+        }
+        #[cfg(test)]
+        return history_file_path(_session_id);
         #[cfg(not(test))]
         history_file_path(_session_id)
     }
@@ -132,28 +142,11 @@ impl App {
         let cached = self.prompt_history_scope.sessions.remove(session_id);
         if let Some(previous) = self.prompt_history_scope.session_id.take() {
             if let Some(history) = self.persisted_prompt_history.take() {
-                let bytes = |history: &Vec<String>| {
-                    history.capacity() * std::mem::size_of::<String>()
-                        + history.iter().map(String::capacity).sum::<usize>()
-                };
-                let retained = bytes(&history);
-                if self.prompt_history_scope.sessions.len() >= MAX_CACHED_SESSIONS
-                    || self
-                        .prompt_history_scope
-                        .sessions
-                        .values()
-                        .map(|(history, _)| bytes(history))
-                        .sum::<usize>()
-                        > MAX_PERSISTED_BYTES.saturating_sub(retained)
-                {
-                    self.prompt_history_scope.sessions.clear();
-                }
-                if retained <= MAX_PERSISTED_BYTES {
-                    self.prompt_history_scope.sessions.insert(
-                        previous,
-                        (history, self.prompt_history_scope.loaded_revision),
-                    );
-                }
+                self.cache_prompt_history(
+                    previous,
+                    history,
+                    self.prompt_history_scope.loaded_revision,
+                );
             }
             // A search preview or saved history draft must never cross sessions.
             self.cancel_prompt_history_search();
@@ -168,20 +161,11 @@ impl App {
                     .take()
                     .map(|history| (history, self.prompt_history_scope.loaded_revision))
             })
-            .unwrap_or_else(|| {
-                if let Some(path) = &path {
-                    self.prompt_history_scope.writer.load(path)
-                } else {
-                    (Vec::new(), revision)
-                }
-            });
-        let (history, loaded_revision) = if loaded_revision < revision {
-            if let Some(path) = &path {
-                let (latest, covered) = self.prompt_history_scope.writer.load(path);
-                (backfill_history(&latest, history), covered)
-            } else {
-                (history, loaded_revision)
-            }
+            .unwrap_or_else(|| (Vec::new(), revision));
+        // Another process can save prompts without advancing this writer's revision.
+        let (history, loaded_revision) = if let Some(path) = &path {
+            let (latest, covered) = self.prompt_history_scope.writer.load(path);
+            (backfill_history(&latest, history), covered)
         } else {
             (history, loaded_revision)
         };
@@ -250,6 +234,7 @@ impl App {
 
     /// Called only after the old transcript has been cleared/replaced.
     pub(super) fn adopt_prompt_history_display(&mut self) {
+        self.prompt_history_scope.pending_peer_messages.clear();
         self.ensure_persisted_prompt_history_loaded();
         self.prompt_history_scope.display_session_id = self.prompt_history_scope.session_id.clone();
         self.prompt_history_scope.display_is_backfill = true;

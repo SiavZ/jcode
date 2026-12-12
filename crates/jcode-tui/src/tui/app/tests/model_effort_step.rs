@@ -600,3 +600,123 @@ fn effort_step_catalog_refresh_returns_to_updated_models_without_losing_filter()
     assert_eq!(picker.filter, expected_filter);
     assert!(picker.entries.iter().any(|entry| entry.name == "gpt-5.5"));
 }
+
+fn r24_api_key_alias_app() -> App {
+    let mut app = create_test_app();
+    configure_test_remote_models_with_openai_recommendations(&mut app);
+    app.remote_provider_name = Some("OpenAI".into());
+    app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::ApiKey);
+    app.remote_reasoning_effort = Some("low".into());
+    app.remote_model_options
+        .retain(|route| route.model != "gpt-5.2");
+    for (provider, api_method) in [("OpenAI", "openai-api-key"), ("auto", "openrouter")] {
+        app.remote_model_options.push(crate::provider::ModelRoute {
+            model: "gpt-5.2".into(),
+            provider: provider.into(),
+            api_method: api_method.into(),
+            available: true,
+            detail: String::new(),
+            usage: None,
+            cheapness: None,
+            catalog_metadata: None,
+        });
+    }
+    assert_eq!(
+        app.current_route_api_method().as_deref(),
+        Some("openai-api")
+    );
+    app
+}
+
+#[test]
+fn r24_route_alias_keeps_manual_effort_with_its_transport() {
+    with_temp_jcode_home(|| {
+        crate::config::Config::set_openai_reasoning_effort(Some("xhigh")).unwrap();
+        for include_current in [true, false] {
+            let mut app = r24_api_key_alias_app();
+            if !include_current {
+                app.remote_model_options
+                    .retain(|route| route.api_method != "openai-api-key");
+            }
+            app.open_model_picker();
+            select_model_row(&mut app, "gpt-5.2", "openrouter");
+            press(&mut app, KeyCode::Enter);
+            assert_eq!(
+                selected_row_name(&app),
+                "high",
+                "another transport starts on its own level"
+            );
+            assert!(
+                app.pending_route_selection.is_none(),
+                "manual choice still waits for confirmation"
+            );
+            press(&mut app, KeyCode::Enter);
+            assert_eq!(app.pending_reasoning_effort.as_deref(), Some("high"));
+            assert_eq!(
+                app.pending_route_selection.as_ref().unwrap().api_method,
+                "openrouter"
+            );
+            if include_current {
+                app.open_model_picker();
+                select_model_row(&mut app, "gpt-5.2", "openai-api-key");
+                press(&mut app, KeyCode::Enter);
+                assert_eq!(
+                    selected_row_name(&app),
+                    "low",
+                    "the active API-key alias keeps its session level"
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn r24_route_alias_favorite_confirms_the_selected_transports_level() {
+    with_temp_jcode_home(|| {
+        crate::config::Config::set_openai_reasoning_effort(Some("xhigh")).unwrap();
+        let mut app = r24_api_key_alias_app();
+        app.open_model_picker();
+        select_model_row(&mut app, "gpt-5.2", "openrouter");
+        app.handle_key(KeyCode::Char('n'), KeyModifiers::CONTROL)
+            .unwrap();
+        assert!(
+            app.inline_interactive_state
+                .as_ref()
+                .unwrap()
+                .selected_entry()
+                .unwrap()
+                .is_favorite
+        );
+        press(&mut app, KeyCode::Esc);
+        assert!(app.inline_interactive_state.is_none());
+        app.cycle_model_favorite_hotkey();
+        assert!(
+            app.inline_interactive_state.is_none(),
+            "favorite cycling confirms the level"
+        );
+        assert_eq!(
+            app.pending_route_selection.as_ref().unwrap().api_method,
+            "openrouter"
+        );
+        assert_eq!(app.pending_reasoning_effort.as_deref(), Some("high"));
+    });
+}
+
+#[test]
+fn r24_route_alias_unknown_current_transport_retains_the_current_level() {
+    with_temp_jcode_home(|| {
+        for method in [None, Some("remote-catalog"), Some("current")] {
+            let mut app = r24_api_key_alias_app();
+            app.remote_provider_name = None;
+            app.remote_resolved_credential = None;
+            app.session.route_api_method = method.map(str::to_owned);
+            app.remote_model_options
+                .retain(|route| route.api_method == "openai-api-key");
+            app.remote_available_entries = vec!["gpt-5.2".into()];
+            app.open_model_picker();
+            assert_eq!(app.current_route_api_method().as_deref(), method);
+            enter_and_confirm_level(&mut app);
+            assert_eq!(app.pending_reasoning_effort.as_deref(), Some("low"));
+        }
+    });
+}

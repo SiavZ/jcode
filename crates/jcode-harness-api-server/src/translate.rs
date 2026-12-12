@@ -2158,6 +2158,15 @@ impl BridgeState {
                 .take_simple(event["id"].as_u64().unwrap_or(0), SimpleKind::Ping)
                 .map(|api_id| vec![ServerFrame::reply(api_id, ApiEvent::Pong)])
                 .unwrap_or_default(),
+            "conversation_replaced" => {
+                event["session_id"]
+                    .as_str()
+                    .map_or_else(Vec::new, |session_id| {
+                        vec![ServerFrame::event(ApiEvent::ConversationReplaced {
+                            session_id: session_id.into(),
+                        })]
+                    })
+            }
             "rewind_checkpoints" | "rewind_complete" => self.rewind_event(event),
             "history" => {
                 let id = event["id"].as_u64().unwrap_or(0);

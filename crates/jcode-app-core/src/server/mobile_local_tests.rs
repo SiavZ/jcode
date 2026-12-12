@@ -92,7 +92,7 @@ async fn idle_session_is_reported_live_and_a_phone_message_starts_a_turn() {
     let events = until_done(&mut f.events).await;
     assert!(
         events.iter().any(|event| matches!(event,
-            ServerEvent::PeerUserMessage { content, turn: Some(_) } if content == "phone: run the tests")),
+            ServerEvent::PeerUserMessage { content, turn: Some(_), session_id: Some(owner) } if content == "phone: run the tests" && owner == &f.session_id)),
         "the session's own window must show the prompt, tagged with its turn: {events:?}"
     );
     let transcript = transcript(&f.agent).await;

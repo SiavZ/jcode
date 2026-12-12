@@ -46,3 +46,28 @@ fn out_of_order_replies_reach_the_right_waiter() {
     let attached = slow.join().expect("thread").expect("attach must succeed");
     assert_eq!(attached.session_id, "slow-session");
 }
+
+#[test]
+fn conversation_replacement_events_remain_session_filtered() {
+    let client = fake_harness(|frame, writer| {
+        if matches!(frame.request, ApiRequest::SendMessage { .. }) {
+            for id in ["different", "s1"] {
+                push(
+                    ApiEvent::ConversationReplaced {
+                        session_id: id.into(),
+                    },
+                    writer,
+                );
+            }
+        }
+    });
+    let events = client.events(Some("s1"));
+    client
+        .send_message("s1", "private routing fixture", vec![], None)
+        .unwrap();
+    let event = events
+        .next_timeout(Duration::from_secs(2))
+        .expect("session event");
+    assert!(matches!(event, ApiEvent::ConversationReplaced { session_id } if session_id == "s1"));
+    assert!(events.next_timeout(Duration::from_millis(50)).is_none());
+}

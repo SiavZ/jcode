@@ -16,6 +16,7 @@ impl App {
         {
             self.reset_remote_effort_for_session();
         }
+        self.prompt_history_scope.pending_peer_messages.clear();
         self.tasks_session_changed(session_id);
         self.capture_visible_prompt_history();
         let adopting_startup = self.remote_session_id.is_none() && self.resume_session_id.is_none();
@@ -57,6 +58,15 @@ impl App {
         self.prompt_history_scope.switch_had_history = false;
         for prompt in std::mem::take(&mut self.prompt_history_scope.pending_submissions) {
             self.store_prompt_history(&prompt);
+        }
+        for (owner, prompt) in std::mem::take(&mut self.prompt_history_scope.pending_peer_messages)
+        {
+            if self.peer_prompt_owner_is_visible(&owner) {
+                self.push_display_message_with_prompt_import(
+                    super::super::DisplayMessage::user(prompt),
+                    false,
+                );
+            }
         }
     }
 
@@ -118,6 +128,7 @@ impl App {
     }
 
     pub(in crate::tui::app) fn reset_prompt_history_connection(&mut self) {
+        self.prompt_history_scope.pending_peer_messages.clear();
         self.prompt_history_scope.switch_request = None;
         self.prompt_history_scope.switch_target = None;
         self.prompt_history_scope.switch_had_history = false;

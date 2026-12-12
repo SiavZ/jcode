@@ -105,6 +105,7 @@ impl DaemonSessions {
                     session_id,
                     ServerEvent::PeerUserMessage {
                         content: text.to_string(),
+                        session_id: Some(session_id.to_string()),
                         turn: Some(turn),
                     },
                 )

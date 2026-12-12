@@ -587,81 +587,20 @@ pub(super) async fn handle_client(
     let mut tool_approval_session: Option<String> = None;
     // Forward model updates that arrive after the initial History.
     let mut bus_rx = Bus::global().subscribe();
-    let (stdin_req_tx, mut stdin_req_rx) =
+    let (stdin_req_tx, stdin_req_rx) =
         tokio::sync::mpsc::unbounded_channel::<crate::tool::ClientInputRequest>();
     {
         let mut agent_guard = agent.lock().await;
         agent_guard.set_stdin_request_tx(stdin_req_tx.clone());
     }
-    let stdin_forwarder = {
-        let client_event_tx = client_event_tx.clone();
-        let stdin_responses = stdin_responses.clone();
-        let ask_user_responses = ask_user_responses.clone();
-        let supports_ask_user = supports_ask_user.clone();
-        let tool_approvals = tool_approvals.clone();
-        let tool_call_id = String::new();
-        tokio::spawn(async move {
-            while let Some(req) = stdin_req_rx.recv().await {
-                match req {
-                    crate::tool::ClientInputRequest::Stdin(req) => {
-                        let request_id = req.request_id.clone();
-                        stdin_responses
-                            .lock()
-                            .await
-                            .insert(request_id.clone(), req.response_tx);
-                        let _ = client_event_tx.send(ServerEvent::StdinRequest {
-                            request_id,
-                            prompt: req.prompt,
-                            is_password: req.is_password,
-                            tool_call_id: tool_call_id.clone(),
-                        });
-                    }
-                    crate::tool::ClientInputRequest::AskUser(req) => {
-                        // Check the flag under the map lock: disconnect clears
-                        // it, then the map, so no sender can slip in between.
-                        // Dropping the sender tells the tool nobody can answer.
-                        let mut responses = ask_user_responses.lock().await;
-                        if !supports_ask_user.load(std::sync::atomic::Ordering::Relaxed) {
-                            continue;
-                        }
-                        responses.insert(req.request_id.clone(), req.response_tx);
-                        drop(responses);
-                        let _ = client_event_tx.send(ServerEvent::AskUser {
-                            request_id: req.request_id,
-                            tool_call_id: req.tool_call_id,
-                            questions: req.questions,
-                        });
-                    }
-                    // Only reaches the connection that routed approvals here.
-                    crate::tool::ClientInputRequest::ToolApproval(req) => {
-                        tool_approvals
-                            .lock()
-                            .await
-                            .insert(req.request_id.clone(), req.response_tx);
-                        let _ = client_event_tx.send(ServerEvent::ToolApproval {
-                            request_id: req.request_id,
-                            tool_call_id: req.tool_call_id,
-                            tool_name: req.tool_name,
-                            input: req.input,
-                        });
-                    }
-                    crate::tool::ClientInputRequest::AskUserClosed(request_id) => {
-                        if ask_user_responses
-                            .lock()
-                            .await
-                            .remove(&request_id)
-                            .is_some()
-                        {
-                            let _ = client_event_tx.send(ServerEvent::AskUserClosed {
-                                request_id,
-                                error: None,
-                            });
-                        }
-                    }
-                }
-            }
-        })
-    };
+    let stdin_forwarder = tokio::spawn(forward_client_input(
+        stdin_req_rx,
+        client_event_tx.clone(),
+        stdin_responses.clone(),
+        ask_user_responses.clone(),
+        supports_ask_user.clone(),
+        tool_approvals.clone(),
+    ));
     // Subscribe first so noisy global bus traffic cannot starve attachment.
     let mut client_subscribed = false;
     let mut last_pushed_todos: Option<(String, String)> = None;
