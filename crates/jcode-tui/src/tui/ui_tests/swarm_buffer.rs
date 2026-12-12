@@ -537,11 +537,10 @@ fn overscroll_model_is_pink() {
     );
 }
 
-/// End to end: with widgets on and the status line pinned, the frame
-/// shows each status-line fact once (on the line) while the widgets carry
-/// only the detail behind it.
+/// The selected route stays in the info panel alongside runtime and changes.
+/// Each panel and directory fallback summary contains its route facts once.
 #[test]
-fn widgets_render_detail_layer_without_repeating_status_line_facts() {
+fn widgets_retain_selected_route_and_detail_without_repeating_panel_facts() {
     let _lock = viewport_snapshot_test_lock();
     clear_flicker_frame_history_for_tests();
     crate::tui::info_widget::clear_widget_placements_for_tests();
@@ -600,20 +599,21 @@ fn widgets_render_detail_layer_without_repeating_status_line_facts() {
         "Changes detail:\n{frame}"
     );
     assert!(widgets.contains("62 tok/s"), "Runtime detail:\n{frame}");
-    for owned in [
-        "GPT-5.6", "74k", "256k", "29%", "OAuth", "OpenAI", "main", "~3", "↑1",
+    for fact in [
+        "GPT-5.6", "74k", "256k", "29%", "OAuth", "openai", "main", "~3", "↑1",
     ] {
-        assert!(
-            !widgets.contains(owned),
-            "{owned:?} is a status-line fact and must not repeat in widgets:\n{frame}"
+        assert_eq!(
+            widgets.matches(fact).count(),
+            1,
+            "the panel must retain {fact:?} exactly once:\n{frame}"
         );
     }
     let line = rows
         .iter()
         .rev()
         .find(|r| r.contains("~/jcode"))
-        .expect("status line");
+        .expect("compact directory row");
     for owned in ["GPT-5.6 Sol", "74k/256k", "29%", "OAuth", "main"] {
-        assert!(line.contains(owned), "line owns {owned:?}: {line}");
+        assert_eq!(line.matches(owned).count(), 1, "directory summary: {line}");
     }
 }

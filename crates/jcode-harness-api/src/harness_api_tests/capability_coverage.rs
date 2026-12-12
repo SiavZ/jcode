@@ -60,6 +60,14 @@ const LEDGER: &[(&str, Disposition)] = &[
         ),
     ),
     (
+        "CommMessage",
+        Gap(
+            "clients cannot deliver direct or channel-scoped messages to a swarm peer \
+             or wake its session; Swarm only reports status and SendMessage starts \
+             a normal turn in the attached session",
+        ),
+    ),
+    (
         "CommStop",
         Gap(
             "clients can list swarm members through the Swarm runtime command, which \

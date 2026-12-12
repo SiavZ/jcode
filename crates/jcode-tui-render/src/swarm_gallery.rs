@@ -1956,73 +1956,9 @@ fn display_index_to_tile_index(
     display_idx
 }
 
-/// One row in the agent list: a selection marker, optional role glyph, the
-/// label, a status badge, and an age hint, all bounded to `width`.
-fn list_row(member: &GalleryMember, selected: bool, focused: bool, width: usize) -> Line<'static> {
-    let accent = status_accent(&member.status);
-    let marker = if selected { "▸ " } else { "  " };
-    let glyph = role_glyph(member.role.as_deref())
-        .map(|g| format!("{g} "))
-        .unwrap_or_default();
-
-    // Badge + age live on the right; build them first to know how much room the
-    // label gets.
-    let badge = format!("[{}]", member.status);
-    let age = member
-        .body
-        .iter()
-        .rev()
-        .find_map(|l| l.strip_prefix("· ").map(|s| s.trim_end_matches(" ago")))
-        .map(|a| a.to_string());
-
-    let marker_w = 2;
-    let glyph_w = disp_w(&glyph);
-    let badge_w = disp_w(&badge);
-    let age_w = age.as_ref().map(|a| disp_w(a) + 1).unwrap_or(0);
-    // Reserve: marker + glyph + label + space + badge + space + age.
-    let reserved = marker_w + glyph_w + 1 + badge_w + age_w + 1;
-    let label_budget = width.saturating_sub(reserved).max(4);
-    let label = truncate_label(&member.label, label_budget);
-    let label_w = disp_w(&label);
-
-    let label_style = if selected {
-        Style::default().fg(rgb(235, 235, 245))
-    } else {
-        Style::default().fg(rgb(170, 170, 180))
-    };
-    let marker_style = if selected && focused {
-        Style::default().fg(accent)
-    } else if selected {
-        Style::default().fg(rgb(150, 150, 160))
-    } else {
-        Style::default().fg(rgb(90, 90, 100))
-    };
-
-    // Compute filler so the badge/age right-align.
-    let used = marker_w + glyph_w + label_w;
-    let right_w = badge_w + age_w;
-    let filler = width.saturating_sub(used + right_w).max(1);
-
-    let mut spans = vec![Span::styled(marker.to_string(), marker_style)];
-    if !glyph.is_empty() {
-        spans.push(Span::styled(glyph, Style::default().fg(accent)));
-    }
-    spans.push(Span::styled(label, label_style));
-    spans.push(Span::raw(" ".repeat(filler)));
-    spans.push(Span::styled(badge, Style::default().fg(accent)));
-    if let Some(age) = age {
-        spans.push(Span::styled(
-            format!(" {age}"),
-            Style::default().fg(rgb(110, 110, 120)),
-        ));
-    }
-    Line::from(spans)
-}
-
-/// Truncate `s` to at most `max` display columns (wide glyphs count as 2),
-/// appending an ellipsis when truncated.
 #[path = "swarm_gallery_labels.rs"]
 mod labels;
+use labels::list_row;
 pub(super) use labels::{count_digits, disp_w, truncate_label};
 
 #[cfg(test)]

@@ -265,7 +265,7 @@ async fn user_response_multiclient_subscribe_resume_and_disconnect() {
     .await;
     catalog(&mut creator_reader, &mut creator_writer, true).await;
 
-    // Target-aware attachment must rebind even while the selected Agent is busy.
+    // Busy attachment stays responsive; its MCP catalog changes after the turn.
     let live_project = home._home.path().join("live-project-b");
     write_mcp_config(&live_project, "live-project-marker");
     let live_agent = sessions.read().await.get(&target).unwrap().clone();
@@ -290,6 +290,8 @@ async fn user_response_multiclient_subscribe_resume_and_disconnect() {
     })
     .await;
     let source_tools = mcp_servers(&registry, &disk_target.id, &next_project).await;
+    let target_tools_while_busy = mcp_servers(&live_registry, &target, &live_project).await;
+    drop(busy);
     assert!(
         source_tools.contains("post-resume-marker"),
         "{source_tools}"
@@ -299,11 +301,19 @@ async fn user_response_multiclient_subscribe_resume_and_disconnect() {
         "{source_tools}"
     );
     assert!(
-        mcp_servers(&live_registry, &target, &live_project)
+        !target_tools_while_busy.contains("live-project-marker"),
+        "MCP catalog changed during the held turn: {target_tools_while_busy}"
+    );
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !mcp_servers(&live_registry, &target, &live_project)
             .await
             .contains("live-project-marker")
-    );
-    drop(busy);
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("target canonical MCP registry did not reconcile after the turn");
 
     done(
         &mut creator_reader,

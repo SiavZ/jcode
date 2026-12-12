@@ -709,6 +709,7 @@ async fn structured_wire_version_replays_unchanged_snapshots_once() {
         ("JCODE_API_BASE", std::ffi::OsStr::new(&base)),
     ]);
     let mut session = Session::create_with_id("schema-replay".into(), None, None);
+    session.is_debug = false; // Model an ordinary user record inside this private fixture.
     session.messages = vec![msg(
         Role::Assistant,
         vec![ContentBlock::ToolUse {

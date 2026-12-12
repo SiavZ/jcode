@@ -259,6 +259,7 @@ mod tests {
         let _home = IsolatedHome::new();
 
         let mut session = Session::create(None, None);
+        session.is_debug = false; // Exercise normal lazy persistence even under test-session isolation.
         session.working_dir = Some("/workspace/jcode-desktop".to_string());
         session.model = Some("gemini-4-neon-low".to_string());
         session.provider_key = Some("antigravity".to_string());

@@ -266,7 +266,7 @@ async fn a_failed_permission_handler_defers_instead_of_rejecting() {
 
 #[tokio::test]
 async fn a_failed_permission_request_in_t3s_own_turn_is_rejected_not_deferred() {
-    let (mut runtime, session, daemon, mut output) = fixture();
+    let (runtime, session, daemon, mut output) = fixture();
     runtime
         .jcode_ext
         .set(vec!["background_tasks".to_string()])

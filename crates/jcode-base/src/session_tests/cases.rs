@@ -517,6 +517,7 @@ fn untouched_session_is_not_persisted_until_real_conversation_starts() -> Result
 
     let id = "session_untouched_lazy_save";
     let mut session = Session::create_with_id(id.to_string(), None, None);
+    session.is_debug = false; // Model an ordinary user record inside this private fixture.
     assert!(session.ensure_initial_session_context_message());
     session.save()?;
     assert!(!session_path(id)?.exists());

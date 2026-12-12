@@ -248,6 +248,7 @@ async fn disable_reenable_during_upload_fences_remaining_chunks_and_progress() {
     })
     .unwrap();
     let mut session = Session::create_with_id("generation-cycle".into(), None, None);
+    session.is_debug = false; // Model an ordinary user record inside this private fixture.
     session.messages = (0..MAX_MESSAGES_PER_UPLOAD + 1)
         .map(|index| {
             let mut message = msg(
@@ -448,6 +449,7 @@ async fn persistence_notifications_upload_under_one_second_and_retain_inflight_w
     // Consume the initial reconciliation while disabled.
     tokio::time::sleep(Duration::from_millis(30)).await;
     let mut session = Session::create_with_id("event-sync".into(), None, None);
+    session.is_debug = false; // Model an ordinary user record inside this private fixture.
     session.add_message(
         Role::User,
         vec![ContentBlock::Text {
@@ -541,6 +543,7 @@ async fn persistence_notifications_upload_under_one_second_and_retain_inflight_w
     // backlog. Block the first old upload, then durably save a fresh session.
     for id in ["old-a", "old-b", "old-c"] {
         let mut old = Session::create_with_id(id.into(), None, None);
+        old.is_debug = false; // Model an ordinary user record inside this private fixture.
         old.custom_title = Some(id.into());
         old.messages = vec![msg(
             Role::User,
@@ -559,6 +562,7 @@ async fn persistence_notifications_upload_under_one_second_and_retain_inflight_w
     let old_id = old["title"].as_str().unwrap().to_owned();
     assert!(old_id.starts_with("old-"));
     let mut fresh = Session::create_with_id("fresh-save".into(), None, None);
+    fresh.is_debug = false; // Model an ordinary user record inside this private fixture.
     fresh.custom_title = Some("fresh-save".into());
     fresh.messages = vec![msg(
         Role::User,

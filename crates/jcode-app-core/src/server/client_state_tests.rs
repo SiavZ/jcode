@@ -580,7 +580,8 @@ async fn handle_get_history_busy_fresh_session_returns_empty_without_waiting() {
     crate::env::set_var("JCODE_HOME", temp_home.path());
 
     let session_id = "session_fresh_busy_history";
-    let session = crate::session::Session::create_with_id(session_id.into(), None, None);
+    let mut session = crate::session::Session::create_with_id(session_id.into(), None, None);
+    session.is_debug = false; // Ordinary empty panel under isolated test mode.
     let provider: Arc<dyn Provider> = Arc::new(MockProvider(Some("priority")));
     let agent = Arc::new(Mutex::new(Agent::new_with_session(
         provider.clone(),

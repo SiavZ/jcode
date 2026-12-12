@@ -217,11 +217,30 @@ async fn done(reader: &mut Reader, writer: &mut Writer, value: Value) {
     .await;
     // Done may be queued before the server finishes attachment bookkeeping.
     // A same-transport read-only request is an ordering barrier for other clients.
-    send(writer, json!({"type":"list_tools","id":901})).await;
-    until(reader, |event| {
-        matches!(event, ServerEvent::Tools { id: 901, .. })
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            send(writer, json!({"type":"list_tools","id":901})).await;
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                let event: ServerEvent = serde_json::from_str(&line).unwrap();
+                match event {
+                    ServerEvent::Tools { id: 901, .. } => return,
+                    ServerEvent::Error {
+                        id: 901, message, ..
+                    } if message == "Session is busy" => {
+                        // Deferred MCP reconciliation may briefly own the Agent.
+                        tokio::task::yield_now().await;
+                        break;
+                    }
+                    ServerEvent::Error { .. } => panic!("{event:?}"),
+                    _ => {}
+                }
+            }
+        }
     })
-    .await;
+    .await
+    .expect("attachment catalog did not settle");
 }
 
 async fn catalog(reader: &mut Reader, writer: &mut Writer, enabled: bool) {

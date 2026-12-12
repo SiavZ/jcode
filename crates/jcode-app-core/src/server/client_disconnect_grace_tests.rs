@@ -70,6 +70,7 @@ impl Fixture {
         let provider: Arc<dyn Provider> = Arc::new(NoRequests);
         let registry = Registry::new(provider.clone()).await;
         let mut session = Session::create(None, None);
+        session.is_debug = false; // Model ordinary panels, including lazy unsaved roots.
         if persisted {
             session.title = Some("Explicit saved panel".into());
             session.save().unwrap();

@@ -114,6 +114,8 @@ fn test_prepare_messages_restored_history_matches_live_tool_rows() {
     // Both renders read the header's changelog override, which render tests set
     // under this lock; without it one render could carry an Updates box.
     let _render_lock = crate::tui::ui::render_state_test_lock();
+    let _changelog =
+        crate::tui::ui::header::scoped_unseen_changelog_entries_override_for_tests(Vec::new());
     // History restore populates assistant `tool_calls`; live turns do not.
     // The prepared transcript must be identical so a reload never adds a
     // purple `tool: bash` summary above the real tool rows.

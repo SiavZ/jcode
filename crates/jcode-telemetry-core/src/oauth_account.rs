@@ -692,9 +692,28 @@ mod tests {
         let first = private_file(&path).unwrap();
         first.try_lock().unwrap();
         let second = private_file(&path).unwrap();
-        assert!(second.try_lock().is_err());
+        assert!(matches!(
+            second.try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
         drop(first);
-        second.try_lock().unwrap();
+        // Parallel child-spawn tests can briefly inherit the locked description.
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        loop {
+            match second.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "private lease {path:?} remains held after owner drop in pid {}; \
+                         a parallel fork/exec may still own an inherited descriptor",
+                        std::process::id()
+                    );
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => panic!("private lease reacquisition failed: {error}"),
+            }
+        }
         let marker = dir
             .path()
             .join(format!("oauth_notice_{}.displayed", hash("install-a")));

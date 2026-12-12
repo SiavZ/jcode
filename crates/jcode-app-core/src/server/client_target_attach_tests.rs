@@ -77,6 +77,7 @@ async fn live_agent(id: &str, root: &str) -> Arc<Mutex<Agent>> {
     let provider: Arc<dyn Provider> = Arc::new(NoRequests);
     let registry = Registry::new(provider.clone()).await;
     let mut session = crate::session::Session::create_with_id(id.into(), None, None);
+    session.is_debug = false; // Exercise ordinary lazy persistence under the isolated test runner.
     session.working_dir = Some(root.into());
     Arc::new(Mutex::new(Agent::new_with_session(
         provider, registry, session, None,
@@ -285,7 +286,9 @@ async fn target_subscribe_reattaches_unpersisted_empty_session_after_server_relo
     let _lock = crate::storage::lock_test_env();
     let _home = Home::new();
 
-    let mut agent = Agent::new(Arc::new(NoRequests), Registry::empty());
+    let mut session = crate::session::Session::create(None, None);
+    session.is_debug = false; // Set before construction can persist hidden context.
+    let mut agent = Agent::new_with_session(Arc::new(NoRequests), Registry::empty(), session, None);
     let session_id = agent.session_id().to_string();
     agent.set_working_dir("/workspace/jcode-desktop");
     assert!(!crate::session::session_exists(&session_id));

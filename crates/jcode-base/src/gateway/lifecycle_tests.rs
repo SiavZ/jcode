@@ -244,7 +244,25 @@ async fn gateway_revoke_immediately_after_upgrade_cannot_miss_relay_waiter() {
             .0;
         // Do not wait for the virtual client stream. The revoke can happen
         // before the relay has first polled its revision-wait future.
-        authority::revoke(fixture.path.clone(), &id).unwrap();
+        // A concurrent admission/monitor transaction can briefly own the file
+        // lock. Retry only this documented precondition; close is still required
+        // after a confirmed revoke, without waiting for the virtual stream.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match authority::revoke(fixture.path.clone(), &id) {
+                Ok(removed) => {
+                    assert_eq!(removed, vec![id.clone()]);
+                    break;
+                }
+                Err(error)
+                    if error.to_string() == "Gateway registry busy; retry the operation"
+                        && tokio::time::Instant::now() < deadline =>
+                {
+                    tokio::task::yield_now().await;
+                }
+                Err(error) => panic!("revocation failed: {error:#}"),
+            }
+        }
         closed(&mut socket).await;
         fixture.denied(&token).await;
     }

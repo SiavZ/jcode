@@ -188,7 +188,7 @@ fn test_alt_shift_i_is_inert_without_inline_images() {
         app.inline_images_visible,
         "toggle must stay inert when no images exist"
     );
-    assert!(app.status_notice().is_none());
+    assert!(app.status_notice.is_none());
 }
 
 #[test]

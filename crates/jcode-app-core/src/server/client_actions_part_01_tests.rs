@@ -378,10 +378,12 @@ impl Drop for SplitTestHome {
 async fn new_split_test_agent() -> Arc<Mutex<Agent>> {
     let provider: Arc<dyn Provider> = Arc::new(MockProvider);
     let registry = Registry::new(provider.clone()).await;
-    Arc::new(Mutex::new(Agent::new_with_initial_working_dir(
-        provider,
-        registry,
-        Some("/project/empty-split"),
+    let mut session = crate::session::Session::create(None, None);
+    session.is_debug = false; // Ordinary empty panel under isolated test mode.
+    session.working_dir = Some("/project/empty-split".into());
+    session.model = Some(provider.model());
+    Arc::new(Mutex::new(Agent::new_with_session(
+        provider, registry, session, None,
     )))
 }
 
