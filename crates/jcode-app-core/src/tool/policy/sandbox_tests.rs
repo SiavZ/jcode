@@ -88,7 +88,7 @@ fn non_unicode_sandbox_setting_fails_closed() {
 
 #[test]
 fn off_builds_plain_bash_and_adds_no_metadata() {
-    let cmd = shell_command(None);
+    let cmd = shell_command(None, "bash");
     assert_eq!(cmd.get_program(), "bash");
     assert_eq!(cmd.get_args().count(), 0);
     let session = "sandbox-test-off-no-roots";

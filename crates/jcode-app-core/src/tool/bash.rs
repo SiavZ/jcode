@@ -683,7 +683,7 @@ fn build_contained_shell_command(cmd_str: &str, sandbox: Option<&SandboxPlan>) -
     }
     #[cfg(not(windows))]
     {
-        let mut cmd = TokioCommand::from(sandbox::shell_command(sandbox));
+        let mut cmd = TokioCommand::from(sandbox::shell_command(sandbox, "bash"));
         cmd.arg("-c").arg(cmd_str);
         configure_tool_env(cmd.as_std_mut());
         configure_non_interactive(&mut cmd);
@@ -708,10 +708,10 @@ use environment::{ProcessGroupKillGuard, wrap_repo_cargo_commands};
 
 #[cfg(unix)]
 fn build_detached_shell_wrapper(command: &str, sandbox: Option<&SandboxPlan>) -> StdCommand {
-    let mut cmd = sandbox::shell_command(sandbox);
-    cmd.arg("-lc")
+    let mut cmd = sandbox::shell_command(sandbox, "sh");
+    cmd.arg("-c")
         .arg(
-            r#"(eval "$JCODE_RELOAD_DETACH_COMMAND"); status=$?; printf '\n--- Command finished with exit code: %s ---\n' "$status"; exit "$status""#,
+            r#"bash -lc "$JCODE_RELOAD_DETACH_COMMAND"; status=$?; printf '\n--- Command finished with exit code: %s ---\n' "$status"; exit "$status""#,
         )
         .env("JCODE_RELOAD_DETACH_COMMAND", command)
         .envs(NON_INTERACTIVE_ENV.iter().copied())

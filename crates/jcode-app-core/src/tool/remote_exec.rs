@@ -91,6 +91,9 @@ enum Frame {
     Cancel {
         id: u64,
     },
+    HandoffRequest {
+        id: u64,
+    },
     ProbeEnv {
         id: u64,
         working_dir: Option<PathBuf>,
@@ -243,7 +246,8 @@ pub fn has_remote_worker(session_id: &str) -> bool {
     session_worker_config(session_id).is_some()
 }
 
-type Pending = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<ToolOutput>>>>>;
+// None relays the worker's deadline; Some carries its final result.
+type Pending = Arc<StdMutex<HashMap<u64, mpsc::UnboundedSender<Result<Option<ToolOutput>>>>>>;
 type PendingEnv = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<WorkerEnvInfo>>>>>;
 type PendingHook = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<RemoteHookOutcome>>>>>;
 
@@ -332,7 +336,7 @@ where
                         && tx
                             .send(match error {
                                 Some(error) => Err(anyhow::anyhow!("{error}")),
-                                None => Ok(ToolOutput {
+                                None => Ok(Some(ToolOutput {
                                     output,
                                     title,
                                     metadata,
@@ -344,13 +348,23 @@ where
                                             label: image.label,
                                         })
                                         .collect(),
-                                }),
+                                })),
                             })
                             .is_err()
                     {
                         crate::logging::debug(&format!(
                             "Execution result receiver dropped for call {id}"
                         ));
+                    }
+                }
+                Ok(Frame::HandoffRequest { id }) => {
+                    if let Some(tx) = reader_pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .get(&id)
+                        && tx.send(Ok(None)).is_err()
+                    {
+                        crate::logging::debug("Execution handoff receiver dropped");
                     }
                 }
                 Ok(Frame::EnvInfo { id, info }) => {
@@ -525,7 +539,7 @@ async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolO
 async fn call(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
     let (client, configured_dir) = client_for(&ctx.session_id).await?;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = oneshot::channel();
+    let (tx, mut rx) = mpsc::unbounded_channel();
     client
         .pending
         .lock()
@@ -550,9 +564,16 @@ async fn call(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput>
             outer_handoff: crate::background::ToolHandoff::current_owner().is_some(),
         })
         .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?;
-    let result = rx
-        .await
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?;
+    let result = loop {
+        match rx.recv().await {
+            Some(Ok(None)) => {
+                crate::background::ToolHandoff::request_handoff();
+            }
+            Some(Ok(Some(output))) => break Ok(output),
+            Some(Err(error)) => break Err(error),
+            None => return Err(anyhow::anyhow!("execution worker disconnected")),
+        }
+    };
     guard.armed = false;
     result
 }
@@ -609,7 +630,7 @@ pub async fn run_hook(
         .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?
 }
 
-struct NoModel;
+pub(crate) struct NoModel;
 #[async_trait::async_trait]
 impl crate::provider::Provider for NoModel {
     async fn complete(
@@ -698,9 +719,18 @@ where
                         };
                         let call = registry.execute_local(&name, input, ctx);
                         if outer_handoff {
-                            Arc::new(crate::background::ToolHandoff::default())
-                                .scope(call)
-                                .await
+                            let owner = Arc::new(crate::background::ToolHandoff::default());
+                            let requested = owner.request_signal();
+                            let call = owner.scope(call);
+                            tokio::pin!(call);
+                            tokio::select! {
+                                biased;
+                                result = &mut call => result,
+                                _ = requested.notified() => {
+                                    if results.send(Frame::HandoffRequest { id }).is_err() { return; }
+                                    call.await
+                                }
+                            }
                         } else {
                             call.await
                         }
@@ -778,6 +808,7 @@ where
                 Frame::Result { .. }
                 | Frame::EnvInfo { .. }
                 | Frame::HookResult { .. }
+                | Frame::HandoffRequest { .. }
                 | Frame::OutputChunk { .. },
             )
             | Err(_) => {}
@@ -948,7 +979,7 @@ pub async fn connect_worker_to_gateway(
     stream.write_all(req.as_bytes()).await?;
     stream.flush().await?;
 
-    let mut reader = BufReader::new(&mut stream);
+    let mut reader = BufReader::new(stream);
     let mut status_line = String::new();
     reader.read_line(&mut status_line).await?;
     if !status_line.starts_with("HTTP/1.1 101") {
@@ -961,9 +992,8 @@ pub async fn connect_worker_to_gateway(
             break;
         }
     }
-    drop(reader);
-
-    let (read_half, write_half) = stream.into_split();
+    // The upgrade read may also buffer the gateway's first protocol frame.
+    let (read_half, write_half) = tokio::io::split(reader);
     run_worker_inner(read_half, write_half, false).await
 }
 
@@ -992,192 +1022,5 @@ impl Registry {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn hook_input_failure_is_reported_instead_of_running_with_partial_input() {
-        let input = "x".repeat(1024 * 1024);
-        let outcome = execute_worker_hook("exec 0<&-; sleep 0.01", &input, None, 5_000).await;
-        assert_eq!(outcome.exit_code, -1);
-        assert!(outcome.stderr.contains("failed to write hook input"));
-        assert!(!outcome.timed_out);
-    }
-
-    #[tokio::test]
-    async fn hook_receives_complete_input_and_eof() {
-        let input = r#"{"event":"pre_tool","tool":"read"}"#;
-        let outcome = execute_worker_hook("cat", input, None, 5_000).await;
-        assert_eq!(outcome.exit_code, 0);
-        assert_eq!(outcome.stdout, input);
-        assert!(outcome.stderr.is_empty());
-        assert!(!outcome.timed_out);
-    }
-
-    async fn call(
-        to_worker: &mut (impl AsyncWrite + Unpin),
-        from_worker: &mut tokio::io::Lines<BufReader<tokio::io::DuplexStream>>,
-        id: u64,
-        name: &str,
-        input: Value,
-        dir: &std::path::Path,
-    ) -> Frame {
-        let frame = Frame::Call {
-            id,
-            name: name.into(),
-            input,
-            session_id: "exec-test".into(),
-            message_id: "m".into(),
-            tool_call_id: format!("call-{id}"),
-            working_dir: Some(dir.to_path_buf()),
-            outer_handoff: true,
-        };
-        let line = serde_json::to_string(&frame).unwrap() + "\n";
-        to_worker.write_all(line.as_bytes()).await.unwrap();
-        let line = from_worker.next_line().await.unwrap().unwrap();
-        serde_json::from_str(&line).unwrap()
-    }
-
-    #[test]
-    fn worker_call_ownership_defaults_for_older_clients_and_roundtrips() {
-        let mut value = serde_json::json!({"type":"call", "id":1, "name":"agentgrep", "input":{},
-            "session_id":"worker-session", "message_id":"message", "tool_call_id":"call"});
-        let Frame::Call { outer_handoff, .. } = serde_json::from_value(value.clone()).unwrap()
-        else {
-            panic!("call frame")
-        };
-        assert!(!outer_handoff);
-        value["outer_handoff"] = Value::Bool(true);
-        let frame: Frame = serde_json::from_value(value).unwrap();
-        assert_eq!(serde_json::to_value(frame).unwrap()["outer_handoff"], true);
-    }
-
-    /// The worker performs file and shell work in its own directory, and
-    /// refuses tools that belong to the runtime.
-    #[tokio::test]
-    async fn worker_runs_workspace_tools_and_refuses_runtime_tools() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut to_worker, worker_in) = tokio::io::duplex(1 << 16);
-        let (worker_out, from_worker) = tokio::io::duplex(1 << 16);
-        let worker = tokio::spawn(run_worker(worker_in, worker_out));
-        let mut from_worker = BufReader::new(from_worker).lines();
-
-        let wrote = call(
-            &mut to_worker,
-            &mut from_worker,
-            1,
-            "write",
-            serde_json::json!({"file_path": "note.txt", "content": "from the worker\n"}),
-            dir.path(),
-        )
-        .await;
-        assert!(matches!(
-            wrote,
-            Frame::Result {
-                id: 1,
-                error: None,
-                ..
-            }
-        ));
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("note.txt")).unwrap(),
-            "from the worker\n"
-        );
-
-        let ran = call(
-            &mut to_worker,
-            &mut from_worker,
-            2,
-            "bash",
-            serde_json::json!({"command": "cat note.txt && pwd"}),
-            dir.path(),
-        )
-        .await;
-        let Frame::Result { output, error, .. } = ran else {
-            panic!("expected a result")
-        };
-        assert_eq!(error, None);
-        assert!(output.contains("from the worker"), "{output}");
-        let real = dir.path().canonicalize().unwrap();
-        assert!(output.contains(&*real.to_string_lossy()), "{output}");
-
-        let refused = call(
-            &mut to_worker,
-            &mut from_worker,
-            3,
-            "todo",
-            serde_json::json!({}),
-            dir.path(),
-        )
-        .await;
-        let Frame::Result { error, .. } = refused else {
-            panic!("expected a result")
-        };
-        assert!(error.unwrap().contains("does not run in the execution"));
-
-        drop(to_worker);
-        worker.await.unwrap().unwrap();
-        WORKER_MODE.store(false, Ordering::Relaxed);
-    }
-
-    #[tokio::test]
-    async fn worker_probes_env_and_runs_shell_hooks() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut to_worker, worker_in) = tokio::io::duplex(1 << 16);
-        let (worker_out, from_worker) = tokio::io::duplex(1 << 16);
-        let worker = tokio::spawn(run_worker(worker_in, worker_out));
-        let mut from_worker = BufReader::new(from_worker).lines();
-
-        let probe = Frame::ProbeEnv {
-            id: 10,
-            working_dir: Some(dir.path().to_path_buf()),
-        };
-        to_worker
-            .write_all((serde_json::to_string(&probe).unwrap() + "\n").as_bytes())
-            .await
-            .unwrap();
-        let line = from_worker.next_line().await.unwrap().unwrap();
-        let Frame::EnvInfo { id: 10, info } = serde_json::from_str(&line).unwrap() else {
-            panic!("expected EnvInfo frame, got {line}");
-        };
-        assert_eq!(info.os, std::env::consts::OS);
-        assert_eq!(info.arch, std::env::consts::ARCH);
-        assert_eq!(info.working_dir.as_deref(), Some(dir.path()));
-
-        let hook = Frame::RunHook {
-            id: 11,
-            command: "cat && pwd".into(),
-            stdin_json: r#"{"event":"pre_tool"}"#.into(),
-            working_dir: Some(dir.path().to_path_buf()),
-            timeout_ms: 5_000,
-        };
-        to_worker
-            .write_all((serde_json::to_string(&hook).unwrap() + "\n").as_bytes())
-            .await
-            .unwrap();
-        let line = from_worker.next_line().await.unwrap().unwrap();
-        let Frame::HookResult { id: 11, outcome } = serde_json::from_str(&line).unwrap() else {
-            panic!("expected HookResult frame, got {line}");
-        };
-        assert_eq!(outcome.exit_code, 0);
-        assert!(!outcome.timed_out);
-        assert!(outcome.stdout.contains("pre_tool"), "{}", outcome.stdout);
-
-        drop(to_worker);
-        worker.await.unwrap().unwrap();
-        WORKER_MODE.store(false, Ordering::Relaxed);
-    }
-
-    #[tokio::test]
-    async fn per_session_worker_registration_isolates_routing() {
-        WORKER_MODE.store(false, Ordering::Relaxed);
-        assert!(!has_remote_worker("session-local-only"));
-        register_session_worker("session-remote-1", "cat", Some(PathBuf::from("/tmp/w1")));
-        assert!(has_remote_worker("session-remote-1"));
-        assert!(routes("bash", "session-remote-1"));
-        assert!(!routes("todo", "session-remote-1"));
-        assert!(!has_remote_worker("session-local-only"));
-        unregister_session_worker("session-remote-1").await;
-        assert!(!has_remote_worker("session-remote-1"));
-    }
-}
+#[path = "remote_exec_tests.rs"]
+mod tests;

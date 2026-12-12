@@ -162,24 +162,24 @@ pub(crate) fn prepare(
     }))
 }
 
-/// The shell program: plain `bash` when Off; otherwise bash inside the backend.
+/// Build the selected shell inside the prepared sandbox, or directly when Off.
 /// Children inherit the confinement.
 #[cfg(unix)]
-pub(crate) fn shell_command(plan: Option<&SandboxPlan>) -> Command {
+pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command {
     let Some(plan) = plan else {
-        return Command::new("bash");
+        return Command::new(shell);
     };
     #[cfg(target_os = "macos")]
     {
         let mut cmd = Command::new(SANDBOX_EXEC);
-        cmd.arg("-p").arg(sbpl_profile(&plan.writable)).arg("bash");
+        cmd.arg("-p").arg(sbpl_profile(&plan.writable)).arg(shell);
         cmd
     }
     #[cfg(target_os = "linux")]
     {
         use std::os::fd::AsRawFd;
         use std::os::unix::process::CommandExt;
-        let mut cmd = Command::new("bash");
+        let mut cmd = Command::new(shell);
         let ruleset = std::sync::Arc::clone(&plan.ruleset);
         unsafe {
             cmd.pre_exec(move || landlock::restrict_self(ruleset.as_raw_fd()));
