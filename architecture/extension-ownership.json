@@ -55,7 +55,7 @@
     },
     "crates/jcode-base/src/hooks.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "native lifecycle observer, gate and feedback dispatch", "build_identity": "jcode-base", "reusable": true,
-      "purpose": "Dispatch native lifecycle hooks and preserve gate, rewrite and feedback contracts.", "invariants": "Hook failures preserve documented fail-open semantics and client terminal identity remains task scoped.",
+      "purpose": "Dispatch native lifecycle hooks and preserve gate, rewrite and feedback contracts.", "invariants": "Hook failures preserve documented fail-open semantics; structured gate overflow fails closed; each logical hook batch captures worker identity presence or absence once and client terminal identity remains task scoped.",
       "public_api": ["HookEvent", "GateDecision", "native hook dispatch API"], "tests": ["crates/jcode-base/src/hooks_tests.rs", "crates/jcode-base/src/hooks_json_prefix_tests.rs", "crates/jcode-base/src/hooks/native_process_tests.rs"], "registrations": ["configured lifecycle hook events"],
       "outbound": [
         {"target": "crates/jcode-base/src/hooks/types.rs", "kind": "static", "usage": "runtime", "evidence": "shared public event and verdict contracts"},
@@ -75,13 +75,16 @@
         {"target": "external: dirs", "kind": "static", "usage": "runtime", "evidence": "home path expansion"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "asynchronous process interaction"},
         {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows process creation flags"},
-        {"target":"crates/jcode-base/src/hooks/dispatch.rs","kind":"declaration","usage":"runtime","evidence":"mod dispatch; re-export prepared dispatch and pre-tool gate","relation":"module-declaration"}
+        {"target":"crates/jcode-base/src/hooks/dispatch.rs","kind":"declaration","usage":"runtime","evidence":"mod dispatch; re-export prepared dispatch and pre-tool gate","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/hooks/identity.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod identity; public immutable worker identity lifecycle reexports"},
+        {"target":"crates/jcode-base/src/hooks/payload.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod payload; public bounded common hook payload reexports"},
+        {"target":"crates/jcode-base/src/hooks/feedback.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod feedback; pub use feedback::run_post_tool_feedback preserves existing API"}
       ]
     },
     "crates/jcode-base/src/hooks/plugin_hooks.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "plugin lifecycle hook dispatch and match policy", "build_identity": "jcode-base", "reusable": true,
       "purpose": "Discover enabled plugin command hooks and adapt their execution to native hook outcomes.", "invariants": "Discovery is inert and scoped to enabled plugin roots; execution uses the bounded owned-process runner.",
-      "public_api": ["plugin hook matching and dispatch"], "tests": ["crates/jcode-base/src/hooks/plugin_hooks.rs"], "registrations": ["installed plugin hook registrations"],
+      "public_api": ["plugin hook matching and dispatch"], "tests": ["crates/jcode-base/src/hooks/plugin_hooks.rs", "crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs"], "registrations": ["installed plugin hook registrations"],
       "outbound": [
         {"target": "crates/jcode-base/src/hooks/types.rs", "kind": "static", "usage": "runtime", "evidence": "GateDecision and HookEvent types"},
         {"target": "crates/jcode-base/src/hooks/context.rs", "kind": "static", "usage": "runtime", "evidence": "shared task identity and payload environment"},
@@ -99,13 +102,14 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "async hook execution"},
         {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows child flags"},
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"},
-        {"target":"crates/jcode-base/src/hooks/plugin_hooks/observers.rs","kind":"declaration","usage":"runtime","evidence":"mod observers; prepare_observer dispatch","relation":"module-declaration"}
+        {"target":"crates/jcode-base/src/hooks/plugin_hooks/observers.rs","kind":"declaration","usage":"runtime","evidence":"mod observers; prepare_observer dispatch","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs","kind":"declaration","relation":"module-declaration","usage":"test","evidence":"cfg(all(test, unix)) path plugin_hooks/qualification_tests.rs mod qualification_tests preserves data, argv and captured payload regressions"}
       ]
     },
     "crates/jcode-base/src/mcp/client.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "MCP child connection and JSON-RPC client lifecycle", "build_identity": "jcode-base", "reusable": true,
       "purpose": "Own MCP connection transports and correlate shared requests with server replies.", "invariants": "MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.",
-      "public_api": ["McpClient", "connection and request lifecycle"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client.rs"], "registrations": ["configured MCP server launch"],
+      "public_api": ["McpClient", "connection and request lifecycle"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs"], "registrations": ["configured MCP server launch"],
       "outbound": [
         {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "MCP JSON-RPC protocol"},
         {"target": "crates/jcode-base/src/mcp/child_env.rs", "kind": "static", "usage": "runtime", "evidence": "effective child environment filtering"},
@@ -121,7 +125,8 @@
         {"target": "external: libc", "kind": "conditional", "usage": "runtime", "evidence": "Unix owned child cleanup"},
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "child fixture workspace"},
         {"target":"crates/jcode-base/src/mcp/client_pagination_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_pagination_tests.rs","relation":"module-declaration"},
-        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_unit_tests.rs mod tests","relation":"module-declaration"}
+        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_unit_tests.rs mod tests","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/mcp/channel_project_tests.rs","kind":"declaration","relation":"module-declaration","usage":"test","evidence":"cfg(test) path channel_project_tests.rs mod channel_project_tests verifies incoming and queued channel revocation"}
       ]
     },
     "crates/jcode-base/src/hooks/process.rs": {

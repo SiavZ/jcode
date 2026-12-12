@@ -201,11 +201,13 @@
         "register_session_tool_policy",
         "register_session_tool_policy_with_grant",
         "SessionToolPolicy::admits_mcp_identities",
-        "SessionToolPolicy::admit_mcp_surface"
+        "SessionToolPolicy::admit_mcp_surface",
+        "inherited_tool_restriction"
       ],
       "tests": [
         "crates/jcode-app-core/src/tool/policy/tests.rs",
-        "crates/jcode-app-core/src/tool/policy/guard_tests.rs"
+        "crates/jcode-app-core/src/tool/policy/guard_tests.rs",
+        "crates/jcode-app-core/src/tool/policy/inherited_policy_tests.rs"
       ],
       "registrations": [
         "policy/mod.rs mod session"
@@ -234,6 +236,13 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "LazyLock RwLock HashMap HashSet atomics"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/inherited_policy_tests.rs",
+          "kind": "declaration",
+          "relation": "module-declaration",
+          "usage": "test",
+          "evidence": "cfg(test) path inherited_policy_tests.rs mod inherited_tests verifies full immutable child ceilings"
         }
       ]
     },

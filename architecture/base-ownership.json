@@ -115,7 +115,9 @@
         {"target": "crates/jcode-base/src/transport/mod.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod transport"},
         {"target": "crates/jcode-base/src/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
         {"target": "crates/jcode-base/src/util.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod util"},
-        {"target": "crates/jcode-base/src/voice_intent.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod voice_intent"}
+        {"target": "crates/jcode-base/src/voice_intent.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod voice_intent"},
+        {"target":"crates/jcode-base/src/agent_def.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"pub mod agent_def exposes inert definition discovery and policy parsing"},
+        {"target":"crates/jcode-base/src/project_trust.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"pub mod project_trust exposes explicit per-scope digest review and trust-store operations"}
       ]
     }
   }

@@ -128,7 +128,8 @@
         {"target": "crates/jcode-app-core/src/tool/webfetch.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod webfetch"},
         {"target": "crates/jcode-app-core/src/tool/websearch.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod websearch"},
         {"target": "crates/jcode-app-core/src/tool/withheld_identity.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod withheld_identity"},
-        {"target": "crates/jcode-app-core/src/tool/write.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod write"}
+        {"target": "crates/jcode-app-core/src/tool/write.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod write"},
+        {"target":"crates/jcode-app-core/src/tool/registry_mcp.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod registry_mcp owns retained-manager reconciliation and captured registration publication"}
       ]
     }
   }
