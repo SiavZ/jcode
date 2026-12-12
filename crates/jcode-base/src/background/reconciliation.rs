@@ -15,8 +15,10 @@ impl BackgroundTaskManager {
         }
         // Settle from a fresh read under the status lock, so a concurrent
         // cancel or finalizer cannot publish this completion a second time.
-        let _status_guard = self.progress_updates.lock().await;
-        let mut status = self.read_status_file(status_path).await.unwrap_or(status);
+        let mut status_guard = Some(self.progress_updates.lock().await);
+        let Some(mut status) = self.read_status_file(status_path).await else {
+            return status;
+        };
         if status.status != BackgroundTaskStatus::Running || !status.detached {
             return status;
         }
@@ -24,18 +26,36 @@ impl BackgroundTaskManager {
             return status;
         };
 
-        let reaped_exit = match crate::platform::try_reap_child_process(pid) {
-            Ok(exit) => exit,
-            Err(error) => {
-                crate::logging::debug(&format!("Cannot reap detached background process: {error}"));
-                None
-            }
-        };
+        let reaped_exit =
+            status
+                .exit_code
+                .or_else(|| match crate::platform::try_reap_child_process(pid) {
+                    Ok(exit) => exit,
+                    Err(error) => {
+                        crate::logging::debug(&format!(
+                            "Cannot reap detached background process: {error}"
+                        ));
+                        None
+                    }
+                });
 
         if reaped_exit.is_none() && crate::platform::is_process_running(pid) {
             return status;
         }
 
+        // A reaped exit is consumed; persist it before another reader can finalize.
+        let exit_is_shared = if reaped_exit.is_some() && status.exit_code != reaped_exit {
+            status.exit_code = reaped_exit;
+            self.write_status_file(status_path, &status).await;
+            self.read_status_file(status_path)
+                .await
+                .is_some_and(|saved| saved.exit_code == reaped_exit)
+        } else {
+            true
+        };
+        if exit_is_shared {
+            drop(status_guard.take());
+        }
         let output = match fs::read_to_string(self.output_path_for(&status.task_id)).await {
             Ok(output) => output,
             Err(error) => {
@@ -43,7 +63,26 @@ impl BackgroundTaskManager {
                 String::new()
             }
         };
-        let exit_code = reaped_exit.or_else(|| Self::parse_exit_code_from_output(&output));
+        if status_guard.is_none() {
+            status_guard = Some(self.progress_updates.lock().await);
+        }
+        let Some(latest) = self.read_status_file(status_path).await else {
+            return status;
+        };
+        if latest.status != BackgroundTaskStatus::Running
+            || latest.detached != status.detached
+            || latest.task_id != status.task_id
+            || latest.pid != status.pid
+            || latest.started_at != status.started_at
+            || latest.owner_pid != status.owner_pid
+            || latest.owner_instance != status.owner_instance
+        {
+            return latest;
+        }
+        status = latest;
+        let exit_code = reaped_exit
+            .or(status.exit_code)
+            .or_else(|| Self::parse_exit_code_from_output(&output));
         let completed_at = Utc::now();
         let duration_secs = Self::status_duration_secs(&status.started_at, completed_at);
         let final_status = if matches!(exit_code, Some(0)) {
@@ -72,7 +111,8 @@ impl BackgroundTaskManager {
         );
 
         self.write_status_file(status_path, &status).await;
-        self.publish_completion(&status, status.wake).await;
+        self.publish_completion_with_output(&status, status.wake, &output);
+        drop(status_guard);
 
         status
     }
@@ -90,12 +130,32 @@ impl BackgroundTaskManager {
             return status;
         }
 
+        let output = match fs::read_to_string(self.output_path_for(&status.task_id)).await {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                crate::logging::warn(&format!(
+                    "Cannot read background completion output for {}: {error}",
+                    status.task_id
+                ));
+                String::new()
+            }
+        };
         let _status_guard = self.progress_updates.lock().await;
+        let previous = status;
         status = match self.read_status_file(status_path).await {
             Some(status) => status,
-            None => return status,
+            None => return previous,
         };
-        if !Self::status_is_reconcilable_orphan(&status) {
+        if !Self::status_is_reconcilable_orphan(&status)
+            || self.is_live_task(&status.task_id)
+            || status.task_id != previous.task_id
+            || status.detached != previous.detached
+            || status.pid != previous.pid
+            || status.started_at != previous.started_at
+            || status.owner_pid != previous.owner_pid
+            || status.owner_instance != previous.owner_instance
+        {
             return status;
         }
         let completed_at = Utc::now();
@@ -118,9 +178,9 @@ impl BackgroundTaskManager {
         // drain, like a reload-interrupted task. A later orphan (its owner
         // died after startup) may belong to a session already resumed here.
         if self.startup_sweep.initialized() {
-            self.publish_completion(&status, status.wake).await;
+            self.publish_completion_with_output(&status, status.wake, &output);
         } else if status.notify || status.wake {
-            let completion = self.completion_event(&status, status.wake).await;
+            let completion = self.completion_event_from_output(&status, status.wake, &output);
             self.append_pending_completions(vec![completion]).await;
         }
 
@@ -344,7 +404,46 @@ impl BackgroundTaskManager {
                 return Ok(false);
             };
 
-            Self::terminate_detached_groups(&[pid], _graceful_timeout).await;
+            #[cfg(unix)]
+            if let Err(error) = crate::platform::signal_detached_process_group(pid, libc::SIGTERM) {
+                crate::logging::debug(&format!(
+                    "Detached task {task_id} TERM signal failed: {error}"
+                ));
+            }
+            #[cfg(windows)]
+            if let Err(error) = crate::platform::signal_detached_process_group(pid, 0) {
+                crate::logging::debug(&format!(
+                    "Detached task {task_id} termination failed: {error}"
+                ));
+            }
+            drop(_status_guard);
+            #[cfg(unix)]
+            tokio::time::sleep(_graceful_timeout).await;
+
+            let _status_guard = self.progress_updates.lock().await;
+            let Some(latest) = self.read_status_file(&status_path).await else {
+                return Ok(false);
+            };
+            if latest.status != BackgroundTaskStatus::Running
+                || !latest.detached
+                || latest.task_id != status.task_id
+                || latest.pid != Some(pid)
+                || latest.started_at != status.started_at
+                || latest.owner_pid != status.owner_pid
+                || latest.owner_instance != status.owner_instance
+            {
+                return Ok(false);
+            }
+            status = latest;
+            #[cfg(unix)]
+            if crate::platform::signal_detached_process_group(pid, 0).is_ok()
+                && let Err(error) =
+                    crate::platform::signal_detached_process_group(pid, libc::SIGKILL)
+            {
+                crate::logging::warn(&format!(
+                    "Detached task {task_id} KILL signal failed: {error}"
+                ));
+            }
 
             let completed_at = Utc::now();
             status.status = BackgroundTaskStatus::Failed;
@@ -363,5 +462,78 @@ impl BackgroundTaskManager {
             self.publish_completion(&status, false).await;
             Ok(true)
         }
+    }
+    /// Publish a settled task's completion. Like Claude Code's TaskStop, a
+    /// stop someone asked for passes `wake: false` so it never wakes the model.
+    pub(super) async fn completion_event(
+        &self,
+        status: &TaskStatusFile,
+        wake: bool,
+    ) -> BackgroundTaskCompleted {
+        let output = match fs::read_to_string(self.output_path_for(&status.task_id)).await {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                crate::logging::warn(&format!(
+                    "Cannot read background completion output for {}: {error}",
+                    status.task_id
+                ));
+                String::new()
+            }
+        };
+        self.completion_event_from_output(status, wake, &output)
+    }
+
+    fn completion_event_from_output(
+        &self,
+        status: &TaskStatusFile,
+        wake: bool,
+        output: &str,
+    ) -> BackgroundTaskCompleted {
+        let output_file = self.output_path_for(&status.task_id);
+        let output = if output.is_empty() {
+            status.error.as_deref().unwrap_or("")
+        } else {
+            output
+        };
+        let output_preview = if output.len() > 500 {
+            format!("{}...", crate::util::truncate_str(output, 500))
+        } else {
+            output.to_string()
+        };
+        BackgroundTaskCompleted {
+            task_id: status.task_id.clone(),
+            tool_name: status.tool_name.clone(),
+            display_name: status.display_name.clone(),
+            session_id: status.session_id.clone(),
+            status: status.status.clone(),
+            exit_code: status.exit_code,
+            output_preview,
+            output_file,
+            duration_secs: status.duration_secs.unwrap_or(0.0),
+            notify: status.notify,
+            wake,
+        }
+    }
+
+    pub(super) async fn publish_completion(&self, status: &TaskStatusFile, wake: bool) {
+        let output = match fs::read_to_string(self.output_path_for(&status.task_id)).await {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                crate::logging::warn(&format!(
+                    "Cannot read background completion output for {}: {error}",
+                    status.task_id
+                ));
+                String::new()
+            }
+        };
+        self.publish_completion_with_output(status, wake, &output);
+    }
+
+    fn publish_completion_with_output(&self, status: &TaskStatusFile, wake: bool, output: &str) {
+        let mut event = self.completion_event_from_output(status, wake, output);
+        event.wake = held_wake(&self.held_deliveries, status, wake);
+        Bus::global().publish(BusEvent::BackgroundTaskCompleted(event));
     }
 }

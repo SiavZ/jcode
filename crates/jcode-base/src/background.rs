@@ -1531,46 +1531,6 @@ impl BackgroundTaskManager {
         }
     }
 
-    /// Publish a settled task's completion. Like Claude Code's TaskStop, a
-    /// stop someone asked for passes `wake: false` so it never wakes the model.
-    async fn completion_event(
-        &self,
-        status: &TaskStatusFile,
-        wake: bool,
-    ) -> BackgroundTaskCompleted {
-        let output_file = self.output_path_for(&status.task_id);
-        let output = fs::read_to_string(&output_file).await.unwrap_or_default();
-        let output = if output.is_empty() {
-            status.error.as_deref().unwrap_or_default()
-        } else {
-            &output
-        };
-        let output_preview = if output.len() > 500 {
-            format!("{}...", crate::util::truncate_str(output, 500))
-        } else {
-            output.to_string()
-        };
-        BackgroundTaskCompleted {
-            task_id: status.task_id.clone(),
-            tool_name: status.tool_name.clone(),
-            display_name: status.display_name.clone(),
-            session_id: status.session_id.clone(),
-            status: status.status.clone(),
-            exit_code: status.exit_code,
-            output_preview,
-            output_file,
-            duration_secs: status.duration_secs.unwrap_or_default(),
-            notify: status.notify,
-            wake,
-        }
-    }
-
-    async fn publish_completion(&self, status: &TaskStatusFile, wake: bool) {
-        let mut event = self.completion_event(status, wake).await;
-        event.wake = held_wake(&self.held_deliveries, status, wake);
-        Bus::global().publish(BusEvent::BackgroundTaskCompleted(event));
-    }
-
     /// Best-effort synchronous snapshot of currently running tasks.
     /// This avoids async calls in render paths.
     pub fn running_snapshot(&self) -> (usize, Vec<String>, Option<RunningBackgroundProgress>) {
@@ -1730,3 +1690,7 @@ mod claim_tests;
 #[cfg(test)]
 #[path = "background/live_output_tests.rs"]
 mod live_output_tests;
+
+#[cfg(test)]
+#[path = "background/responsiveness_tests.rs"]
+mod responsiveness_tests;

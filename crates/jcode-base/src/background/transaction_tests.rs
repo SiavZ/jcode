@@ -195,7 +195,10 @@ fn cancelled_orphan_reconciliation_keeps_its_callers_status_lock() -> Result<()>
             std::fs::write(&info.status_file, serde_json::to_vec_pretty(&running)?)?;
             std::fs::write(&info.output_file, "orphan output")?;
             let mut request = Box::pin(manager.status(&info.task_id));
-            for write_queued in [false, true] {
+            let mut observed_owned_io = false;
+            // Output now reads before taking the status lock. Gate on actual
+            // ownership rather than assuming a fixed number of I/O stages.
+            for _stage in 0..8 {
                 let (release, blocked) = std::sync::mpsc::channel();
                 let (entered, started) = tokio::sync::oneshot::channel();
                 let blocker = tokio::task::spawn_blocking(move || {
@@ -205,7 +208,8 @@ fn cancelled_orphan_reconciliation_keeps_its_callers_status_lock() -> Result<()>
                 started.await?;
                 assert!(futures::poll!(&mut request).is_pending());
                 tokio::task::yield_now().await;
-                if write_queued {
+                if manager.progress_updates.try_lock().is_err() {
+                    observed_owned_io = true;
                     drop(request);
                     let retained = manager.progress_updates.try_lock().is_err();
                     let newer = manager.update_delivery(&info.task_id, true, true);
@@ -227,6 +231,7 @@ fn cancelled_orphan_reconciliation_keeps_its_callers_status_lock() -> Result<()>
                 blocker.await??;
                 tokio::task::spawn_blocking(|| ()).await?;
             }
+            assert!(observed_owned_io, "orphan reconciliation never reached owned status I/O");
             Ok::<_, anyhow::Error>(())
         })
 }
