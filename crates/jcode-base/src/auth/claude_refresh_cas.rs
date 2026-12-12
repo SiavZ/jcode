@@ -136,14 +136,16 @@ pub(super) fn commit_refresh_account(
 ) -> Result<()> {
     let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
     let mut auth = load_auth_file()?;
-    let (label, previous_access) = apply_refresh_account(&mut auth, expected, tokens)?;
+    let updated = apply_refresh_account(&mut auth, expected, tokens)?;
     save_auth_file(&auth)?;
-    crate::usage::carry_anthropic_usage_across_token_refresh(
-        &label,
-        &previous_access,
-        &tokens.access_token,
-    );
-    crate::usage::invalidate_anthropic_usage_auth_failure(&label);
+    for (label, previous_access) in updated {
+        crate::usage::carry_anthropic_usage_across_token_refresh(
+            &label,
+            &previous_access,
+            &tokens.access_token,
+        );
+        crate::usage::invalidate_anthropic_usage_auth_failure(&label);
+    }
     Ok(())
 }
 
@@ -151,15 +153,12 @@ pub(super) fn apply_refresh_account(
     auth: &mut JcodeAuthFile,
     expected: &AnthropicAccount,
     tokens: &crate::auth::oauth::OAuthTokens,
-) -> Result<(String, String)> {
-    auth.verified_refresh = Some((
-        expected
-            .record_id
-            .clone()
-            .context("Claude refresh record has no UUID")?,
-        expected.refresh.clone(),
-    ));
-    let mut matches = auth.anthropic_accounts.iter_mut().filter(|account| {
+) -> Result<Vec<(String, String)>> {
+    let expected_id = expected
+        .record_id
+        .as_ref()
+        .context("Claude refresh record has no UUID")?;
+    let matches = |account: &AnthropicAccount| {
         let known_email = |account: &AnthropicAccount| {
             account
                 .email
@@ -172,27 +171,39 @@ pub(super) fn apply_refresh_account(
             .zip(known_email(expected))
             .is_some_and(|(current, original)| current != original);
         account.refresh == expected.refresh && !conflicting_email
-    });
-    let account = matches.next().ok_or_else(|| {
+    };
+    let mut initiators = auth
+        .anthropic_accounts
+        .iter()
+        .filter(|account| account.record_id.as_ref() == Some(expected_id) && matches(account));
+    initiators.next().ok_or_else(|| {
         anyhow::anyhow!(
             "Claude login changed while token refresh was pending; refreshed tokens were not saved"
         )
     })?;
     anyhow::ensure!(
-        matches.next().is_none(),
+        initiators.next().is_none(),
         "Claude refresh login is ambiguous; refreshed tokens were not saved"
     );
-    anyhow::ensure!(
-        account.record_id == expected.record_id,
-        "Claude refresh record was replaced; refreshed tokens were not saved"
-    );
-    let label = account.label.clone();
-    let previous_access = account.access.clone();
-    account.access = tokens.access_token.clone();
-    account.refresh = tokens.refresh_token.clone();
-    account.expires = tokens.expires_at;
-    if !tokens.scopes.is_empty() {
-        account.scopes = tokens.scopes.clone();
+    let mut updated = Vec::new();
+    for account in auth
+        .anthropic_accounts
+        .iter_mut()
+        .filter(|account| matches(account))
+    {
+        let record = account
+            .record_id
+            .clone()
+            .context("Claude refresh record has no UUID")?;
+        auth.verified_refresh
+            .push((record, account.refresh.clone()));
+        updated.push((account.label.clone(), account.access.clone()));
+        account.access = tokens.access_token.clone();
+        account.refresh = tokens.refresh_token.clone();
+        account.expires = tokens.expires_at;
+        if !tokens.scopes.is_empty() {
+            account.scopes = tokens.scopes.clone();
+        }
     }
-    Ok((label, previous_access))
+    Ok(updated)
 }

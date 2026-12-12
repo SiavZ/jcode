@@ -345,17 +345,22 @@ async fn fetch_anthropic_usage_data_uncached(
     if anthropic_usage_cache_key(&access_token, None) == cache_key
         && quota_known
         && !usage.is_stale()
-        && [usage.five_hour, usage.seven_day]
+    {
+        let has_headroom = [usage.five_hour, usage.seven_day]
             .into_iter()
             .chain(usage.seven_day_opus)
             .chain(usage.model_scoped.iter().map(|window| window.utilization))
-            .all(|ratio| ratio.is_finite() && (0.0..0.99).contains(&ratio))
-    {
+            .all(|ratio| ratio.is_finite() && (0.0..0.99).contains(&ratio));
         let recovered = (|| -> Result<()> {
             let _lock = auth::account_store::lock_home_store("auth.json")?;
             for account in auth::claude::list_accounts()? {
                 if account.access == access_token {
-                    recovery::record_available("claude", &account.label, probe_started);
+                    recovery::record_probe_outcome(
+                        "claude",
+                        &account.label,
+                        probe_started,
+                        has_headroom,
+                    );
                 }
             }
             Ok(())

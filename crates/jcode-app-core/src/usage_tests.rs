@@ -188,10 +188,9 @@ fn test_format_reset_time_under_one_minute_rounds_up() {
 
 #[test]
 fn test_format_reset_time_uses_days_for_long_windows() {
-    let timestamp = (chrono::Utc::now()
-        + chrono::TimeDelta::hours(109)
-        + chrono::TimeDelta::minutes(5))
-    .to_rfc3339();
+    let timestamp =
+        (chrono::Utc::now() + chrono::TimeDelta::hours(109) + chrono::TimeDelta::minutes(5))
+            .to_rfc3339();
     assert_eq!(format_reset_time(&timestamp), "4d 13h");
 }
 
@@ -521,6 +520,8 @@ fn test_account_usage_probe_prefers_best_available_alternative() {
                 five_hour_ratio: Some(1.0),
                 secondary_label: None,
                 seven_day_ratio: Some(1.0),
+                five_hour_resets_at: None,
+                seven_day_resets_at: None,
                 resets_at: Some("2026-01-01T00:00:00Z".to_string()),
                 error: None,
             },
@@ -533,6 +534,8 @@ fn test_account_usage_probe_prefers_best_available_alternative() {
                 five_hour_ratio: Some(0.45),
                 secondary_label: None,
                 seven_day_ratio: Some(0.10),
+                five_hour_resets_at: None,
+                seven_day_resets_at: None,
                 resets_at: Some("2026-01-01T01:00:00Z".to_string()),
                 error: None,
             },
@@ -545,6 +548,8 @@ fn test_account_usage_probe_prefers_best_available_alternative() {
                 five_hour_ratio: Some(0.70),
                 secondary_label: None,
                 seven_day_ratio: Some(0.20),
+                five_hour_resets_at: None,
+                seven_day_resets_at: None,
                 resets_at: Some("2026-01-01T02:00:00Z".to_string()),
                 error: None,
             },
@@ -576,6 +581,8 @@ fn test_account_usage_probe_detects_all_accounts_exhausted() {
                 five_hour_ratio: Some(1.0),
                 secondary_label: None,
                 seven_day_ratio: Some(1.0),
+                five_hour_resets_at: None,
+                seven_day_resets_at: None,
                 resets_at: None,
                 error: None,
             },
@@ -588,6 +595,8 @@ fn test_account_usage_probe_detects_all_accounts_exhausted() {
                 five_hour_ratio: Some(1.0),
                 secondary_label: None,
                 seven_day_ratio: Some(1.0),
+                five_hour_resets_at: None,
+                seven_day_resets_at: None,
                 resets_at: None,
                 error: None,
             },

@@ -7,6 +7,9 @@ mod external_selection;
 #[path = "claude_shared_grant_tests.rs"]
 mod shared_grant;
 
+#[path = "claude_standalone_usage_tests.rs"]
+mod standalone_usage;
+
 #[path = "claude_intermediate_grant_tests.rs"]
 mod intermediate_grant;
 

@@ -32,6 +32,8 @@ fn snapshot() -> AccountUsageSnapshot {
         five_hour_ratio: Some(1.0),
         secondary_label: Some("7-day".into()),
         seven_day_ratio: Some(0.0),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: Some("2099-01-01T00:00:00Z".into()),
         error: None,
     }
@@ -42,6 +44,29 @@ fn providers() -> [(UsageProvider, &'static str); 2] {
         (UsageProvider::Anthropic, "claude-oauth"),
         (UsageProvider::OpenAI, "openai-oauth"),
     ]
+}
+
+#[test]
+fn local_sidebar_preserves_distinct_reset_windows_and_legacy_remote_primary() {
+    let mut usage = snapshot();
+    let short = "2099-01-01T01:00:00Z".to_string();
+    let weekly = "2099-01-06T00:00:00Z".to_string();
+    usage.five_hour_resets_at = Some(short.clone());
+    usage.seven_day_resets_at = Some(weekly.clone());
+    usage.resets_at = Some(short.clone());
+    let info = remote_oauth_widget_usage(UsageProvider::Anthropic, Some(&usage), false, None);
+    assert_eq!(info.five_hour_resets_at, Some(short.clone()));
+    assert_eq!(info.seven_day_resets_at, Some(weekly.clone()));
+    usage.five_hour_resets_at = None;
+    usage.resets_at = Some(weekly.clone());
+    let info = remote_oauth_widget_usage(UsageProvider::Anthropic, Some(&usage), false, None);
+    assert_eq!(info.five_hour_resets_at, None);
+    assert_eq!(info.seven_day_resets_at, Some(weekly));
+    usage.seven_day_resets_at = None;
+    usage.resets_at = Some(short.clone());
+    let info = remote_oauth_widget_usage(UsageProvider::Anthropic, Some(&usage), false, None);
+    assert_eq!(info.five_hour_resets_at, Some(short));
+    assert_eq!(info.seven_day_resets_at, None);
 }
 
 #[test]

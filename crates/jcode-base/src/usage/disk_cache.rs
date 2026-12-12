@@ -495,18 +495,17 @@ pub(super) fn rename(from: &str, to: &str) {
         return;
     };
     if let Some(current) = map.get_mut(to) {
-        current.adaptive_interval_secs = current
+        let adaptive_interval_secs = current
             .adaptive_interval_secs
             .max(entry.adaptive_interval_secs);
-        current.retry_not_before_ms = deadline(current).into_iter().chain(deadline(&entry)).max();
-        if let Some(good) = entry.last_good
-            && current
-                .last_good
-                .as_ref()
-                .is_none_or(|have| have.fetched_unix_ms < good.fetched_unix_ms)
+        let retry_not_before_ms = deadline(current).into_iter().chain(deadline(&entry)).max();
+        if entry.last_good.as_ref().map(|good| good.fetched_unix_ms)
+            > current.last_good.as_ref().map(|good| good.fetched_unix_ms)
         {
-            current.last_good = Some(good);
+            *current = entry;
         }
+        current.retry_not_before_ms = retry_not_before_ms;
+        current.adaptive_interval_secs = adaptive_interval_secs;
     } else {
         map.insert(to.to_string(), entry);
     }

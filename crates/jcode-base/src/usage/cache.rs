@@ -334,6 +334,8 @@ mod account_snapshot_tests {
             let mut usage = UsageData {
                 five_hour,
                 seven_day,
+                five_hour_resets_at: Some("2099-01-01T01:00:00Z".into()),
+                seven_day_resets_at: Some("2099-01-06T00:00:00Z".into()),
                 fetched_at: Some(Instant::now()),
                 ..Default::default()
             };
@@ -341,6 +343,8 @@ mod account_snapshot_tests {
             assert_eq!(snapshot.exhausted, expected);
             assert_eq!(snapshot.five_hour_ratio, Some(five_hour));
             assert_eq!(snapshot.seven_day_ratio, Some(seven_day));
+            assert_eq!(snapshot.five_hour_resets_at, usage.five_hour_resets_at);
+            assert_eq!(snapshot.seven_day_resets_at, usage.seven_day_resets_at);
             usage.last_error = Some("transport failed".into());
             let unknown = anthropic_snapshot_from_usage("scope".into(), None, &usage);
             assert!(!unknown.exhausted);
@@ -960,6 +964,14 @@ pub(super) fn openai_snapshot_from_usage(
             .as_ref()
             .map(|window| window.name.trim_end_matches(" window").to_string()),
         seven_day_ratio,
+        five_hour_resets_at: usage
+            .five_hour
+            .as_ref()
+            .and_then(|window| window.resets_at.clone()),
+        seven_day_resets_at: usage
+            .seven_day
+            .as_ref()
+            .and_then(|window| window.resets_at.clone()),
         resets_at: usage
             .five_hour
             .as_ref()
@@ -1039,6 +1051,8 @@ pub(super) fn anthropic_snapshot_from_usage(
         five_hour_ratio,
         secondary_label: Some("7d".to_string()),
         seven_day_ratio,
+        five_hour_resets_at: five_hour_ratio.and(usage.five_hour_resets_at.clone()),
+        seven_day_resets_at: seven_day_ratio.and(usage.seven_day_resets_at.clone()),
         resets_at: five_hour_ratio
             .and(usage.five_hour_resets_at.clone())
             .or_else(|| seven_day_ratio.and(usage.seven_day_resets_at.clone())),

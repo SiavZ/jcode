@@ -415,16 +415,16 @@ pub(super) async fn fetch_openai_usage_for_account(
 
     if let Some(label) = account_label
         && generation == openai_usage_generation()
-        && !parsed.hard_limit_reached
-        && !parsed.limits.is_empty()
+        && (parsed.hard_limit_reached || !parsed.limits.is_empty())
         && !super::display::usage_reset_passed(
             parsed.limits.iter().map(|limit| limit.resets_at.as_deref()),
         )
-        && parsed.limits.iter().all(|limit| {
-            limit.usage_percent.is_finite() && (0.0..99.0).contains(&limit.usage_percent)
-        })
     {
-        super::recovery::record_available("openai", label, probe_started);
+        let has_headroom = !parsed.hard_limit_reached
+            && parsed.limits.iter().all(|limit| {
+                limit.usage_percent.is_finite() && (0.0..99.0).contains(&limit.usage_percent)
+            });
+        super::recovery::record_probe_outcome("openai", label, probe_started, has_headroom);
     }
 
     // Read-only detail lookup. Failure must not hide otherwise valid usage.

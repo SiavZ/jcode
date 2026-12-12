@@ -82,12 +82,12 @@ pub(super) async fn refresh_recovery(label: &str) {
     if let Ok(Ok(usage)) = tokio::time::timeout(Duration::from_secs(20), probe(instance)).await
         && !usage.limits_unavailable
         && !usage.windows.is_empty()
-        && usage
+    {
+        let has_headroom = usage
             .windows
             .iter()
-            .all(|window| window.percent.is_finite() && (0.0..99.0).contains(&window.percent))
-    {
-        super::recovery::record_available("claude-code", label, started);
+            .all(|window| window.percent.is_finite() && (0.0..99.0).contains(&window.percent));
+        super::recovery::record_probe_outcome("claude-code", label, started, has_headroom);
     }
 }
 

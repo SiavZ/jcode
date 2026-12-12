@@ -108,10 +108,8 @@ fn publish_at(
             if next != grant.refresh {
                 let verified = auth
                     .verified_refresh
-                    .as_ref()
-                    .is_some_and(|(record, original)| {
-                        record == id && digest(original) == grant.refresh
-                    });
+                    .iter()
+                    .any(|(record, original)| record == id && digest(original) == grant.refresh);
                 if !verified {
                     grant.epoch = uuid::Uuid::new_v4().to_string();
                     ledger.revoked.extend(grant.aliases.iter().cloned());

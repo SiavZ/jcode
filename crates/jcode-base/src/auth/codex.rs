@@ -381,7 +381,9 @@ pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
         auth.active_openai_account = Some(new_label.to_string());
     }
 
-    save_auth_file_unlocked(&auth)?;
+    super::account_pool::save_renamed_account("openai", old_label, new_label, || {
+        save_auth_file_unlocked(&auth)
+    })?;
 
     if get_active_account_override().as_deref() == Some(old_label) {
         set_active_account_override(Some(new_label.to_string()));

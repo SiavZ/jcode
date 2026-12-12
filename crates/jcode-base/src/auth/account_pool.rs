@@ -16,6 +16,10 @@ use std::path::PathBuf;
 
 const FILE_NAME: &str = "account-pool.json";
 
+#[path = "account_pool_rename.rs"]
+mod rename;
+pub(super) use rename::save_renamed_account;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountPool {
     /// Auto-switch members in rotation order within each priority tier.

@@ -55,6 +55,52 @@ fn snapshot(account: &OpenAiAccount) -> RefreshAccount {
 }
 
 #[test]
+fn shared_grant_refresh_keeps_distinct_openai_records_and_grants() {
+    let mut original = account();
+    original.record_id = Some(uuid::Uuid::new_v4().to_string());
+    let mut alias = original.clone();
+    alias.record_id = Some(uuid::Uuid::new_v4().to_string());
+    alias.label = "alias".into();
+    let mut separate = original.clone();
+    separate.record_id = Some(uuid::Uuid::new_v4().to_string());
+    separate.label = "separate-grant".into();
+    separate.refresh_token = "separate-refresh".into();
+    let mut other_workspace = original.clone();
+    other_workspace.record_id = Some(uuid::Uuid::new_v4().to_string());
+    other_workspace.label = "other-workspace".into();
+    other_workspace.account_id = Some("other-workspace".into());
+    let before = JcodeOpenAiAuthFile {
+        openai_accounts: vec![original, alias, separate, other_workspace],
+        active_openai_account: Some("work".into()),
+    };
+    for initiator in 0..2 {
+        let mut auth = before.clone();
+        let expected = snapshot(&auth.openai_accounts[initiator]);
+        apply_refresh(&mut auth, &expected, &response()).unwrap();
+        assert_eq!(auth.active_openai_account, before.active_openai_account);
+        for (index, (saved, original)) in auth
+            .openai_accounts
+            .iter()
+            .zip(&before.openai_accounts)
+            .enumerate()
+        {
+            assert_eq!(saved.record_id, original.record_id);
+            assert_eq!(saved.label, original.label);
+            assert_eq!(saved.account_id, original.account_id);
+            if index < 2 {
+                assert_eq!(saved.access_token, "new-access");
+                assert_eq!(saved.refresh_token, "new-refresh");
+            } else {
+                assert_eq!(
+                    serde_json::to_value(saved).unwrap(),
+                    serde_json::to_value(original).unwrap()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn refresh_cas_rejects_removed_rotated_reidentified_and_ambiguous_login() {
     let original = account();
     let expected = snapshot(&original);

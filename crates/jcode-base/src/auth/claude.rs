@@ -108,7 +108,7 @@ pub struct JcodeAuthFile {
     #[serde(skip)]
     saved_grants: Option<saved_grants::Ledger>,
     #[serde(skip)]
-    verified_refresh: Option<(String, String)>,
+    verified_refresh: Vec<(String, String)>,
     #[serde(skip)]
     retired_grants: std::collections::BTreeSet<String>,
 }

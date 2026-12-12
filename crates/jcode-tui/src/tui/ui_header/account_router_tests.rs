@@ -25,6 +25,8 @@ fn remote_rows_mask_email_and_show_quota() {
         five_hour_ratio: Some(0.15),
         secondary_label: None,
         seven_day_ratio: None,
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };
@@ -50,6 +52,8 @@ fn inline_account_rows_prioritize_all_limits_at_80_cells() {
         five_hour_ratio: Some(0.15),
         secondary_label: Some("7-day".into()),
         seven_day_ratio: Some(0.42),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         additional_windows: vec![crate::protocol::AccountUsageWindow {
             label: "Fable 7d".into(),
             usage_ratio: 0.73,
@@ -100,6 +104,8 @@ fn account_headers_render_all_usage_windows_and_fit_unicode_widths() {
         five_hour_ratio: Some(0.15),
         secondary_label: Some("7-day".into()),
         seven_day_ratio: Some(0.42),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         additional_windows: vec![
             crate::protocol::AccountUsageWindow {
                 label: "Fable 7d".into(),
@@ -478,6 +484,8 @@ fn router_priorities_only_dim_original_identity_colors_and_fit_narrow_headers() 
         five_hour_ratio: Some(0.48),
         secondary_label: None,
         seven_day_ratio: None,
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };
@@ -522,6 +530,8 @@ fn router_inventory_usability_requires_account_scoped_evidence() {
         five_hour_ratio: Some(0.48),
         secondary_label: None,
         seven_day_ratio: None,
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };
@@ -652,6 +662,8 @@ fn router_inventory_missing_usage_has_explicit_safe_status() {
         five_hour_ratio: None,
         secondary_label: None,
         seven_day_ratio: None,
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };
@@ -753,6 +765,8 @@ fn router_inventory_weekly_only_usage_shows_reported_window() {
         five_hour_ratio: None,
         secondary_label: Some("7-day window".into()),
         seven_day_ratio: Some(0.0),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };
@@ -784,6 +798,8 @@ fn router_inventory_remaining_bar_rejects_unknown_and_invalid_usage() {
         five_hour_ratio: Some(0.48),
         secondary_label: None,
         seven_day_ratio: None,
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: None,
     };

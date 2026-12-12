@@ -101,7 +101,9 @@ pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
         auth.active_anthropic_account = Some(new_label.to_string());
     }
 
-    save_auth_file(&auth)?;
+    crate::auth::account_pool::save_renamed_account("claude", old_label, new_label, || {
+        save_auth_file(&auth)
+    })?;
 
     if super::get_active_account_override().as_deref() == Some(old_label) {
         super::set_active_account_override(Some(new_label.to_string()));
