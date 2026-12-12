@@ -640,3 +640,6 @@ async fn the_current_clients_terminal_var_is_read_only_inside_its_scope() {
     .await;
     assert_eq!(seen, (Some("agent-7".to_string()), None));
 }
+
+#[path = "hooks/swarm_identity_gate_tests.rs"]
+mod swarm_identity_gate_tests;

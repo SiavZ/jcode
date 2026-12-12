@@ -33,4 +33,5 @@ pub mod startup;
 mod startup_accounts;
 pub mod telemetry;
 pub mod terminal;
+mod trust;
 pub mod tui_launch;

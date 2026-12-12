@@ -38,7 +38,9 @@ impl PreparedHooks {
     ///
     /// Detached and fire-and-forget: failures are logged, never propagated, and
     /// the hook process cannot block the agent.
-    pub fn dispatch_observer(self, event: HookEvent) {
+    pub fn dispatch_observer(self, mut event: HookEvent) {
+        // Queue the captured worker metadata before lifecycle cleanup forgets it.
+        context::capture_event_context(&mut event);
         plugin_hooks::observe(&event, self.plugin);
         let command_lines = hook_commands(event.event);
         if command_lines.is_empty() {
@@ -48,11 +50,32 @@ impl PreparedHooks {
         for command_line in command_lines {
             match build_hook_process(&command_line, &event) {
                 Ok(mut cmd) => {
-                    cmd.stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null());
+                    cmd.stdin(if event.stdin_json.is_some() {
+                        std::process::Stdio::piped()
+                    } else {
+                        std::process::Stdio::null()
+                    })
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
                     match crate::platform::spawn_detached_without_console_window(&mut cmd) {
-                        Ok(child) => {
+                        Ok(mut child) => {
+                            if let (Some(json), Some(mut stdin)) =
+                                (event.stdin_json.clone(), child.stdin.take())
+                                && let Err(error) = std::thread::Builder::new()
+                                    .name("jcode-hook-stdin".into())
+                                    .spawn(move || {
+                                        use std::io::Write;
+                                        if let Err(error) = stdin.write_all(json.as_bytes()) {
+                                            crate::logging::debug(&format!(
+                                                "Hook stdin write failed: {error}"
+                                            ));
+                                        }
+                                    })
+                            {
+                                crate::logging::debug(&format!(
+                                    "Hook stdin thread failed: {error}"
+                                ));
+                            }
                             crate::platform::reap_detached(child);
                             crate::logging::debug(&format!(
                                 "Hook '{event_name}' dispatched to '{command_line}' (session={:?})",
@@ -99,6 +122,7 @@ impl PreparedHooks {
         if let Some(cwd) = working_dir {
             event = event.cwd(cwd);
         }
+        context::capture_event_context(&mut event);
 
         let decision = plugin_hooks::gate_commands(self.plugin, &event, tool_input_json).await;
         match decision {
@@ -112,15 +136,10 @@ impl PreparedHooks {
             None => tool_input_json.to_string(),
         };
         for command_line in command_lines {
-            let mut event = HookEvent::new("pre_tool")
-                .session_id(session_id)
-                .field("TOOL_NAME", tool_name)
-                .field(
-                    "TOOL_INPUT",
-                    truncate_bytes(&current_input, TOOL_INPUT_ENV_LIMIT),
-                );
-            if let Some(cwd) = working_dir {
-                event = event.cwd(cwd);
+            for (key, value) in &mut event.fields {
+                if *key == "TOOL_INPUT" {
+                    *value = truncate_bytes(&current_input, TOOL_INPUT_ENV_LIMIT).to_string();
+                }
             }
             let verdict =
                 run_pre_tool_command(&command_line, &event, tool_name, &current_input).await;

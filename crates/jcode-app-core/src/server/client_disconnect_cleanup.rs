@@ -370,6 +370,7 @@ pub(super) async fn cleanup_client_connection(
         )
         .await;
 
+        crate::hooks::forget_swarm_identity(client_session_id);
         let (swarm_id, removed_name) = {
             let mut members = swarm_members.write().await;
             if let Some(member) = members.remove(client_session_id) {

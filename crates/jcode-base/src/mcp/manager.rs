@@ -204,20 +204,53 @@ impl McpManager {
         servers: std::collections::BTreeMap<String, McpServerConfig>,
     ) -> Self {
         self.session_servers = servers;
-        self.apply_session_servers();
+        Self::apply_session_servers(&mut self.config, &self.session_servers);
         self
     }
 
-    fn apply_session_servers(&mut self) {
-        for (name, config) in &self.session_servers {
-            let mut config = config.clone();
-            config.shared = false;
-            self.config.servers.insert(name.clone(), config);
-            self.config
+    fn apply_session_servers(config: &mut McpConfig, servers: &BTreeMap<String, McpServerConfig>) {
+        for (name, server) in servers {
+            let mut server = server.clone();
+            server.shared = false;
+            config.servers.insert(name.clone(), server);
+            config
                 .sources
                 .insert(name.clone(), SESSION_MCP_SOURCE.to_string());
-            self.config.pending_approval.remove(name);
+            config.pending_approval.remove(name);
         }
+    }
+
+    pub fn same_context(&self, other: &Self) -> bool {
+        self.session_id() == other.session_id()
+            && self.project_dir == other.project_dir
+            && self.pool.is_some() == other.pool.is_some()
+    }
+
+    /// Replace changed servers while keeping unchanged processes and manual disconnections.
+    pub async fn reconcile_config(&mut self, fresh: Self) -> Result<Vec<String>> {
+        anyhow::ensure!(self.same_context(&fresh), "MCP session context changed");
+        let names: std::collections::BTreeSet<_> = self
+            .config
+            .servers
+            .keys()
+            .chain(fresh.config.servers.keys())
+            .cloned()
+            .collect();
+        let changed: Vec<_> = names
+            .into_iter()
+            .filter(|name| {
+                self.config.servers.get(name) != fresh.config.servers.get(name)
+                    || self.config.sources.get(name) != fresh.config.sources.get(name)
+                    || self.config.pending_approval.contains(name)
+                        != fresh.config.pending_approval.contains(name)
+            })
+            .collect();
+        for name in &changed {
+            self.disconnect(name).await?;
+        }
+        self.config = fresh.config;
+        self.session_servers = fresh.session_servers;
+        Ok(changed)
     }
 
     /// Whether this manager has a shared pool available
@@ -427,6 +460,19 @@ impl McpManager {
         let mut clients = self.owned_clients.write().await;
         let result = match connection {
             Ok(client) => {
+                if self
+                    .config
+                    .sources
+                    .get(name)
+                    .is_some_and(|source| super::is_project_mcp_source(source))
+                {
+                    let root = self
+                        .project_dir
+                        .clone()
+                        .map(Ok)
+                        .unwrap_or_else(std::env::current_dir)?;
+                    client.handle().bind_channel_project(root, config.clone());
+                }
                 if self.pool.is_some() {
                     client.handle().set_channel_owner(&self.session_id());
                 }
@@ -782,8 +828,7 @@ impl McpManager {
         self.disconnect_all().await;
 
         // Reload config
-        self.config = McpConfig::load_for_dir(self.project_dir.as_deref());
-        self.apply_session_servers();
+        self.config = self.load_fresh_config();
 
         // If we have a pool, reload it too (reconnects shared servers)
         if let Some(pool) = &self.pool {
@@ -802,7 +847,9 @@ impl McpManager {
     /// Load a fresh copy of the config from disk, resolved against this
     /// manager's project directory (or the process cwd when unset).
     pub fn load_fresh_config(&self) -> McpConfig {
-        McpConfig::load_for_dir(self.project_dir.as_deref())
+        let mut config = McpConfig::load_for_dir(self.project_dir.as_deref());
+        Self::apply_session_servers(&mut config, &self.session_servers);
+        config
     }
 
     pub fn debug_memory_profile(&self) -> McpManagerMemoryProfile {

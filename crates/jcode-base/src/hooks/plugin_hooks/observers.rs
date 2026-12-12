@@ -42,6 +42,7 @@ impl Job {
                 &event.cwd,
                 &event.fields,
                 &event.plugin_tool_payload,
+                &event.stdin_json,
                 &terminal_env,
             ),
         );

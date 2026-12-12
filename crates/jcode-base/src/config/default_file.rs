@@ -869,6 +869,9 @@ swarm_stall_after_secs = 600
 # the tool result the model sees, so linters can report findings inline.
 # post_tool_feedback = "~/bin/jcode-vale"
 # post_tool_feedback_timeout_ms = 10000
+# Worker observers run in the coordinator context, with SubagentStart/Stop JSON on stdin.
+# swarm_member_start = "~/bin/jcode-worker-start"
+# swarm_member_end = "~/bin/jcode-worker-end"
 
 [ambient]
 # Ambient mode: background agent that maintains your codebase

@@ -166,17 +166,25 @@ async fn dispatch(session_id: String, lanes: Vec<String>) {
         }
         // Re-read from disk: the triggering event may predate an assignment
         // persisted by an earlier dispatch of the same lane.
-        let label = crate::todo::load_todos(&session_id).ok().and_then(|todos| {
-            if !dispatchable_lanes(&todos).contains(&lane) {
-                return None;
+        let label = match crate::todo::load_todos(&session_id) {
+            Ok(todos) => {
+                if dispatchable_lanes(&todos).contains(&lane) {
+                    todos
+                        .iter()
+                        .find(|todo| crate::todo::stages::lane_id(todo) == lane)
+                        .map(|todo| {
+                            crate::todo::stages::lane_group(todo)
+                                .unwrap_or_else(|| todo.content.clone())
+                        })
+                } else {
+                    None
+                }
             }
-            todos
-                .iter()
-                .find(|todo| crate::todo::stages::lane_id(todo) == lane)
-                .map(|todo| {
-                    crate::todo::stages::lane_group(todo).unwrap_or_else(|| todo.content.clone())
-                })
-        });
+            Err(error) => {
+                crate::logging::warn(&format!("Cannot read lanes for {session_id}: {error}"));
+                None
+            }
+        };
         let Some(label) = label else {
             in_flight()
                 .lock()

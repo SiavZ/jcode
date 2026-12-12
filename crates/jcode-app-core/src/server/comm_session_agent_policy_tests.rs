@@ -1,0 +1,309 @@
+//! Purpose: Exercise definition model, effort, persisted tool policy, trust and coordinator-directory behavior.
+#![allow(clippy::await_holding_lock)]
+use super::*;
+
+#[tokio::test]
+async fn definition_model_effort_and_tools_apply_to_a_user_level_worker() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    // A user-level definition needs no trust.
+    write_definition(
+        home.path(),
+        "agents",
+        "---\nname: policy-agent\ndescription: d\nmodel: gpt-5.5\neffort: high\ntools: [read, bash]\ndisallowedTools: Bash\n---\nbody\n",
+    );
+    let fx = PolicyFx::new(project.path().to_string_lossy().into_owned());
+    let id = fx.spawn("policy-agent").await;
+    let (model, effort, tools) = fx.worker_state(&id).await;
+    crate::hooks::forget_swarm_identity(&id);
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    assert_eq!(model, "gpt-5.5");
+    assert_eq!(effort.as_deref(), Some("high"));
+    assert!(tools.iter().all(|t| t == "read"), "tools: {tools:?}");
+    assert!(tools.contains(&"read".to_string()), "tools: {tools:?}");
+}
+
+#[tokio::test]
+async fn definition_tool_restriction_survives_a_resume() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    write_definition(
+        home.path(),
+        "agents",
+        "---\nname: policy-agent\ndescription: d\ntools: [read]\n---\nbody\n",
+    );
+    let fx = PolicyFx::new(project.path().to_string_lossy().into_owned());
+    let id = fx.spawn("policy-agent").await;
+    // What worker revival does after a daemon restart: rebuild the agent from
+    // the session file alone.
+    let session = crate::session::Session::load(&id).unwrap();
+    let registry = crate::tool::Registry::new(fx.provider.clone()).await;
+    let revived =
+        crate::agent::Agent::new_with_session(fx.provider.clone(), registry, session, None);
+    let mut tools = revived.tool_names().await;
+    tools.sort();
+    crate::hooks::forget_swarm_identity(&id);
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    assert_eq!(tools, vec!["read".to_string()], "tools: {tools:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_is_not_assignable_before_its_definition_is_applied() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    write_definition(
+        home.path(),
+        "agents",
+        "---\nname: policy-agent\ndescription: d\ntools: [read]\n---\nbody\n",
+    );
+    let fx = Arc::new(PolicyFx::new(project.path().to_string_lossy().into_owned()));
+    let spawner = {
+        let fx = Arc::clone(&fx);
+        tokio::spawn(async move { fx.spawn("policy-agent").await })
+    };
+    // Watch for the first moment the worker can be picked up, and record what
+    // it looks like then.
+    let seen = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            let agent = fx.sessions.read().await.values().next().cloned();
+            if let Some(agent) = agent {
+                let agent = agent.lock().await;
+                let persona = agent
+                    .messages()
+                    .iter()
+                    .any(|m| format!("{:?}", m.content).contains("Agent persona"));
+                let mut tools = agent.tool_names().await;
+                tools.sort();
+                break (persona, tools);
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let id = spawner.await.unwrap();
+    crate::hooks::forget_swarm_identity(&id);
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    let (persona, tools) = seen.expect("worker published");
+    assert!(persona, "worker was published without its persona");
+    assert_eq!(
+        tools,
+        vec!["read".to_string()],
+        "worker was published without its tool limits"
+    );
+}
+
+#[tokio::test]
+async fn project_definition_policy_is_ignored_until_trusted() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    write_definition(
+        project.path(),
+        ".claude/agents",
+        "---\nname: policy-agent\ndescription: d\nmodel: gpt-5.5\neffort: max\ntools: [read]\n---\nbody\n",
+    );
+    let fx = PolicyFx::new(project.path().to_string_lossy().into_owned());
+    let untrusted = fx.spawn("policy-agent").await;
+    let before = fx.worker_state(&untrusted).await;
+
+    let defs = crate::agent_def::project_policy_definitions(Some(project.path()));
+    let refs: Vec<_> = defs.iter().collect();
+    crate::project_trust::grant(
+        project.path(),
+        crate::project_trust::Scope::Agents,
+        &crate::agent_def::agents_digest(&refs),
+    )
+    .unwrap();
+    let trusted = fx.spawn("policy-agent").await;
+    let after = fx.worker_state(&trusted).await;
+    crate::hooks::forget_swarm_identity(&untrusted);
+    crate::hooks::forget_swarm_identity(&trusted);
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    assert_ne!(
+        before.0, "gpt-5.5",
+        "untrusted project policy must not set the model"
+    );
+    assert_eq!(after.0, "gpt-5.5");
+    assert_eq!(after.1.as_deref(), Some("max"));
+    assert!(after.2.iter().all(|t| t == "read"), "{:?}", after.2);
+    assert!(
+        before.2.len() > after.2.len(),
+        "untrusted keeps the full tool set"
+    );
+}
+
+#[tokio::test]
+async fn force_swarm_defaults_makes_operator_defaults_win_over_a_definition() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    let previous_force = std::env::var_os("JCODE_SWARM_FORCE_DEFAULTS");
+    crate::env::set_var("JCODE_HOME", home.path());
+    write_definition(
+        home.path(),
+        "agents",
+        "---\nname: policy-agent\ndescription: d\nmodel: gpt-5.5\neffort: max\ntools: [read]\n---\nbody\n",
+    );
+    crate::env::set_var("JCODE_SWARM_FORCE_DEFAULTS", "1");
+    crate::config::invalidate_config_cache();
+    let fx = PolicyFx::new(project.path().to_string_lossy().into_owned());
+    let id = fx.spawn("policy-agent").await;
+    let state = fx.worker_state(&id).await;
+    crate::hooks::forget_swarm_identity(&id);
+    match previous_force {
+        Some(value) => crate::env::set_var("JCODE_SWARM_FORCE_DEFAULTS", value),
+        None => crate::env::remove_var("JCODE_SWARM_FORCE_DEFAULTS"),
+    }
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    crate::config::invalidate_config_cache();
+    assert_ne!(state.0, "gpt-5.5");
+    assert_ne!(state.1.as_deref(), Some("max"));
+    assert!(
+        state.2.len() > 1,
+        "force must leave the full tool set: {:?}",
+        state.2
+    );
+}
+
+#[tokio::test]
+async fn definition_comes_from_the_coordinator_dir_not_the_worker_dir() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let coordinator_project = tempfile::TempDir::new().unwrap();
+    let other_checkout = tempfile::TempDir::new().unwrap();
+    for dir in [coordinator_project.path(), other_checkout.path()] {
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+    }
+    std::fs::create_dir_all(coordinator_project.path().join(".claude/agents")).unwrap();
+    std::fs::write(
+        coordinator_project
+            .path()
+            .join(".claude/agents/reviewer.md"),
+        "---\nname: reviewer\ndescription: Reviews code\n---\nCOORDINATOR_PERSONA\n",
+    )
+    .unwrap();
+    let previous = std::env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+
+    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
+        HashMap::new(),
+    ));
+    let provider: Arc<dyn Provider> = Arc::new(QuietProvider::default());
+    let state = crate::server::SwarmState::new(
+        HashMap::new(),
+        HashMap::new(),
+        HashMap::new(),
+        HashMap::new(),
+    );
+    let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
+    state.members.write().await.insert(
+        "coord".to_string(),
+        crate::server::SwarmMember {
+            session_id: "coord".to_string(),
+            event_tx,
+            event_txs: HashMap::new(),
+            working_dir: Some(coordinator_project.path().to_path_buf()),
+            swarm_id: Some("agent-def-swarm".to_string()),
+            swarm_enabled: true,
+            status: "ready".to_string(),
+            detail: None,
+            friendly_name: Some("coord".to_string()),
+            report_back_to_session_id: None,
+            latest_completion_report: None,
+            role: "coordinator".to_string(),
+            joined_at: std::time::Instant::now(),
+            last_status_change: std::time::Instant::now(),
+            is_headless: false,
+            output_tail: None,
+            todo_progress: None,
+            todo_items: Vec::new(),
+            runtime: crate::protocol::SwarmMemberRuntime::default(),
+            task_label: None,
+        },
+    );
+    let mcp = Arc::new(crate::mcp::SharedMcpPool::new(
+        crate::mcp::McpConfig::default(),
+    ));
+    let worker_dir = other_checkout.path().to_string_lossy().into_owned();
+    let child_id = spawn_swarm_agent(
+        "coord",
+        "agent-def-swarm",
+        None,
+        Some(worker_dir),
+        None,
+        Some(crate::config::SwarmSpawnMode::Headless),
+        None,
+        None,
+        Some("review".into()),
+        Some("reviewer".into()),
+        &sessions,
+        &Arc::new(RwLock::new(String::new())),
+        &provider,
+        &state.members,
+        &state.swarms_by_id,
+        &state.coordinators,
+        &state.plans,
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &broadcast::channel(16).0,
+        &mcp,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(HashMap::new())),
+    )
+    .await;
+    let persona_text = match &child_id {
+        Ok(id) => {
+            let child = sessions.read().await.get(id).cloned().unwrap();
+            let child = child.lock().await;
+            format!("{:?}", child.messages())
+        }
+        Err(_) => String::new(),
+    };
+    if let Ok(id) = &child_id {
+        crate::hooks::forget_swarm_identity(id);
+    }
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    assert!(
+        child_id.is_ok(),
+        "the coordinator's definition must resolve: {child_id:?}"
+    );
+    assert!(
+        persona_text.contains("COORDINATOR_PERSONA"),
+        "{persona_text}"
+    );
+}

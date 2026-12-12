@@ -11,7 +11,13 @@ mod manager;
 pub mod oauth;
 mod plugin_source;
 pub mod pool;
+mod project_approval;
 mod protocol;
+mod trust;
+pub use trust::{
+    ProjectMcpReview, ProjectMcpServerReview, mcp_scope_review, project_mcp_is_trusted,
+    project_mcp_review, revoke_project_mcp, trust_project_mcp,
+};
 mod remote;
 pub mod schema_cache;
 mod tool;

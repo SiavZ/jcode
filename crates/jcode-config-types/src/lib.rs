@@ -651,12 +651,12 @@ pub struct AuthConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AgentsConfig {
-    /// Optional default model override for spawned swarm/subagent sessions.
-    ///
     /// Leave unset (or use `"inherit"` / `"coordinator"`) to have spawned swarm
     /// agents inherit the spawning coordinator's model. Set to a concrete model
     /// string to change the worker default.
     pub swarm_model: Option<String>,
+    /// Keep operator defaults instead of definition model, effort and tools.
+    pub force_swarm_defaults: bool,
     /// Opt in to agent-selected worker models, restricted to the exact allowlist.
     pub swarm_model_selection: bool,
     /// Exact model/route strings the agent may request. Empty denies all overrides.
@@ -958,6 +958,12 @@ pub struct HooksConfig {
     /// ("ok"/"error"), DURATION_MS, OUTPUT_BYTES, ERROR.
     /// Env override: JCODE_HOOK_POST_TOOL.
     pub post_tool: Option<HookCommands>,
+    /// Observer when a worker starts; receives SubagentStart JSON on stdin.
+    /// Env override: JCODE_HOOK_SWARM_MEMBER_START.
+    pub swarm_member_start: Option<HookCommands>,
+    /// Observer when a running worker ends; receives SubagentStop JSON on stdin.
+    /// Env override: JCODE_HOOK_SWARM_MEMBER_END.
+    pub swarm_member_end: Option<HookCommands>,
     /// Synchronous hook after each successful tool call. Same fields as
     /// post_tool, tool input JSON on stdin. Its stdout is appended to the tool
     /// result the model sees (e.g. linter output for edited files).
@@ -982,6 +988,8 @@ impl Default for HooksConfig {
             session_end: None,
             pre_tool: None,
             post_tool: None,
+            swarm_member_start: None,
+            swarm_member_end: None,
             post_tool_feedback: None,
             post_tool_feedback_timeout_ms: 10_000,
             pre_tool_timeout_ms: 5000,
@@ -1662,30 +1670,5 @@ pub struct LaunchHotkeysConfig {
 mod reasoning_display_defaults_tests;
 
 #[cfg(test)]
-mod exhausted_usage_failover_tests {
-    use super::*;
-
-    #[test]
-    fn exhaustion_immediate_defaults_on_and_is_independent_of_manual_mode() {
-        let defaults: ProviderConfig = serde_json::from_str("{}").unwrap();
-        assert!(defaults.exhausted_usage_immediate_failover);
-        assert!(defaults.anthropic_retry_recoverable_rate_limits);
-        let rotate: ProviderConfig =
-            serde_json::from_str(r#"{"anthropic_retry_recoverable_rate_limits":false}"#).unwrap();
-        assert!(!rotate.anthropic_retry_recoverable_rate_limits);
-        let countdown: ProviderConfig =
-            serde_json::from_str(r#"{"exhausted_usage_immediate_failover":false}"#).unwrap();
-        assert!(!countdown.exhausted_usage_immediate_failover);
-        assert_eq!(
-            countdown.cross_provider_failover,
-            CrossProviderFailoverMode::Countdown
-        );
-        let manual: ProviderConfig =
-            serde_json::from_str(r#"{"cross_provider_failover":"manual"}"#).unwrap();
-        assert!(manual.exhausted_usage_immediate_failover);
-        assert_eq!(
-            manual.cross_provider_failover,
-            CrossProviderFailoverMode::Manual
-        );
-    }
-}
+#[path = "exhausted_usage_failover_tests.rs"]
+mod exhausted_usage_failover_tests;

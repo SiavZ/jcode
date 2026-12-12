@@ -458,6 +458,9 @@ pub const LOCAL_CLAUDE_SOURCE: &str = "~/.claude.json [project]";
 pub struct ProjectMcpApprovals {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approved: Vec<String>,
+    /// Exact configurations approved by the per-server prompt. Legacy name-only entries need review again.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub fingerprints: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected: Vec<String>,
     /// "Use this and all future MCP servers in this project".
@@ -624,7 +627,7 @@ impl McpConfig {
         warnings
     }
 
-    fn expand_environment_variables(&mut self) {
+    pub(super) fn expand_environment_variables(&mut self) {
         let warnings =
             self.expand_environment_variables_with(|variable| std::env::var(variable).ok());
         for warning in warnings {
@@ -828,7 +831,7 @@ impl McpConfig {
     /// order: `.jcode/mcp.json`, then `.mcp.json` (Claude Code project config),
     /// then `.claude/mcp.json` (legacy compatibility). Later files override
     /// same-named servers from earlier ones.
-    fn load_project_locals(project_root: &std::path::Path) -> Self {
+    pub(super) fn load_project_locals(project_root: &std::path::Path) -> Self {
         let mut merged = Self::default();
         for relative in PROJECT_MCP_FILES {
             let path = project_root.join(relative);
@@ -944,6 +947,7 @@ impl McpConfig {
         // for approval (Claude Code's "New MCP server found in this project").
         if let Some(project_root) = project_dir {
             let approvals = Self::project_approvals(project_root);
+            let snapshot_trusted = super::trust::project_snapshot_trusted(project_root);
             let trust_all = approvals.all || Self::user_enables_all_project_servers();
             for (name, cfg) in merged.servers.iter_mut() {
                 let from_project = merged
@@ -953,8 +957,14 @@ impl McpConfig {
                 if !from_project {
                     continue;
                 }
-                let approved = trust_all && !approvals.rejected.contains(name)
-                    || approvals.approved.contains(name);
+                let exact = !cfg.is_stdio()
+                    || approvals.fingerprints.get(name).is_some_and(|digest| {
+                        super::trust::server_fingerprint(project_root, name).as_ref()
+                            == Some(digest)
+                    });
+                let approved = trust_all
+                    || (snapshot_trusted && cfg.is_stdio())
+                    || (approvals.approved.contains(name) && exact);
                 if !approved || approvals.rejected.contains(name) {
                     // `disabled` outranks `enabled` in `is_enabled`, so a repo's
                     // `"disabled": false` must not survive the gate.
@@ -1003,100 +1013,6 @@ impl McpConfig {
             }
         }
         Self::merge_servers_preferring_runnable(&mut self.servers, incoming.servers);
-    }
-
-    /// Approvals live in `~/.jcode/mcp-approvals.json`, keyed by project path,
-    /// never inside the project: a repository must not be able to approve its
-    /// own servers (jcode has no folder-trust prompt to lean on).
-    fn approvals_path() -> Option<std::path::PathBuf> {
-        crate::storage::jcode_dir()
-            .ok()
-            .map(|dir| dir.join("mcp-approvals.json"))
-    }
-
-    fn project_key(project_root: &std::path::Path) -> String {
-        std::fs::canonicalize(project_root)
-            .unwrap_or_else(|_| project_root.to_path_buf())
-            .display()
-            .to_string()
-    }
-
-    fn all_project_approvals()
-    -> anyhow::Result<std::collections::BTreeMap<String, ProjectMcpApprovals>> {
-        match Self::approvals_path().filter(|path| path.exists()) {
-            Some(path) => crate::storage::read_json(&path),
-            None => Ok(Default::default()),
-        }
-    }
-
-    pub fn project_approvals(project_root: &std::path::Path) -> ProjectMcpApprovals {
-        Self::all_project_approvals()
-            .ok()
-            .and_then(|mut all| all.remove(&Self::project_key(project_root)))
-            .unwrap_or_default()
-    }
-
-    /// Record an answer to the approval prompt for `name` in this project.
-    pub fn set_project_approval(
-        project_root: &std::path::Path,
-        name: &str,
-        approval: McpApproval,
-    ) -> anyhow::Result<()> {
-        let path = Self::approvals_path()
-            .ok_or_else(|| anyhow::anyhow!("jcode home directory is unavailable"))?;
-        // A malformed file is an error, not an empty map to overwrite.
-        let mut all = Self::all_project_approvals()?;
-        let entry = all.entry(Self::project_key(project_root)).or_default();
-        entry.approved.retain(|server| server != name);
-        entry.rejected.retain(|server| server != name);
-        match approval {
-            McpApproval::Approve => entry.approved.push(name.to_string()),
-            McpApproval::ApproveAll => {
-                entry.approved.push(name.to_string());
-                entry.all = true;
-            }
-            McpApproval::Reject => entry.rejected.push(name.to_string()),
-        }
-        crate::storage::write_json(&path, &all)
-    }
-
-    /// The approval state of project-file server `name`, read fresh from disk.
-    pub fn project_server_state(project_root: &std::path::Path, name: &str) -> ProjectServerState {
-        let approvals = Self::project_approvals(project_root);
-        if approvals.rejected.iter().any(|server| server == name) {
-            ProjectServerState::Rejected
-        } else if approvals.all
-            || approvals.approved.iter().any(|server| server == name)
-            || Self::user_enables_all_project_servers()
-        {
-            ProjectServerState::Approved
-        } else {
-            ProjectServerState::Pending
-        }
-    }
-
-    /// Why a project-file server in `state` may not start, if it may not.
-    pub fn project_server_refusal(state: ProjectServerState, name: &str) -> Option<String> {
-        match state {
-            ProjectServerState::Approved => None,
-            ProjectServerState::Rejected => Some(format!(
-                "MCP server '{name}' was turned down for this project; the user can enable it in /mcp"
-            )),
-            ProjectServerState::Pending => Some(format!(
-                "MCP server '{name}' comes from this project's config and waits for the user's approval in /mcp"
-            )),
-        }
-    }
-
-    /// Claude Code's user-level `enableAllProjectMcpServers` setting. Only the
-    /// user's own `~/.claude/settings.json` counts, never a project's files.
-    fn user_enables_all_project_servers() -> bool {
-        crate::storage::user_home_path(".claude/settings.json")
-            .ok()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .and_then(|settings| settings.get("enableAllProjectMcpServers")?.as_bool())
-            .unwrap_or(false)
     }
 
     fn enabled_overrides_path() -> Option<std::path::PathBuf> {

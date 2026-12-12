@@ -1,11 +1,14 @@
 //! Purpose: Dispatch native lifecycle hooks and preserve gate, rewrite and feedback contracts.
-//! Invariants: Hook failures preserve documented fail-open semantics and client terminal identity remains task scoped.
+//! Invariants: Hook failures preserve documented fail-open semantics; structured gate overflow fails closed; each logical hook batch captures worker identity presence or absence once and client terminal identity remains task scoped.
 //! Outbound module/file tree:
 //! crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/hooks/context.rs
 //! ├── crates/jcode-base/src/hooks/dispatch.rs
+//! ├── crates/jcode-base/src/hooks/feedback.rs
+//! ├── crates/jcode-base/src/hooks/identity.rs
 //! ├── crates/jcode-base/src/hooks/native_process_tests.rs
+//! ├── crates/jcode-base/src/hooks/payload.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
 //! ├── crates/jcode-base/src/hooks/process.rs
 //! ├── crates/jcode-base/src/hooks/types.rs
@@ -28,6 +31,8 @@
 //! └── crates/jcode-base/src/lib.rs
 
 mod dispatch;
+mod feedback;
+pub use feedback::run_post_tool_feedback;
 mod plugin_hooks;
 pub use dispatch::{PreparedHooks, dispatch_observer, prepare_hooks, run_pre_tool_gate};
 mod process;
@@ -47,7 +52,16 @@ const FEEDBACK_LIMIT: usize = 8 * 1024;
 
 /// Maximum bytes of `additionalContext` accepted from one pre_tool hook.
 const GATE_CONTEXT_LIMIT: usize = 8 * 1024;
+/// Large structured input rewrites must be complete documents, up to 64 MiB.
+const STRUCTURED_OUTPUT_LIMIT: usize = 64 * 1024 * 1024;
 
+mod payload;
+pub use payload::{TEXT_FIELD_LIMIT, common_payload, jcode_object, truncate_marked};
+mod identity;
+pub use identity::{
+    SwarmIdentity, forget_swarm_identity, register_swarm_identity, set_swarm_coordinator,
+    set_swarm_parent, swarm_identity,
+};
 mod types;
 pub use types::{GateDecision, GateOutcome, HookEvent};
 mod context;
@@ -164,6 +178,8 @@ pub fn hook_commands(event: &str) -> Vec<String> {
         "pre_tool" => hooks.pre_tool.as_ref(),
         "post_tool" => hooks.post_tool.as_ref(),
         "post_tool_feedback" => hooks.post_tool_feedback.as_ref(),
+        "swarm_member_start" => hooks.swarm_member_start.as_ref(),
+        "swarm_member_end" => hooks.swarm_member_end.as_ref(),
         _ => None,
     };
     raw.into_iter()
@@ -219,6 +235,7 @@ pub async fn transform_tool_input(
     if let Some(cwd) = working_dir {
         event = event.cwd(cwd);
     }
+    context::capture_event_context(&mut event);
 
     let timeout = std::time::Duration::from_millis(
         crate::config::config()
@@ -238,8 +255,19 @@ pub async fn transform_tool_input(
                 continue;
             }
         };
-        let output = match process::run(std_cmd, serialized.as_bytes(), timeout).await {
-            Ok(output) if output.status.success() => output,
+        let output = match process::run_with_limit(
+            std_cmd,
+            serialized.as_bytes(),
+            timeout,
+            STRUCTURED_OUTPUT_LIMIT,
+        )
+        .await
+        {
+            Ok(output)
+                if output.status.success() && output.stdout.len() <= STRUCTURED_OUTPUT_LIMIT =>
+            {
+                output
+            }
             _ => continue,
         };
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -383,7 +411,14 @@ async fn run_pre_tool_command(
 
     let timeout =
         std::time::Duration::from_millis(crate::config::config().hooks.pre_tool_timeout_ms.max(1));
-    let output = match process::run(std_cmd, tool_input_json.as_bytes(), timeout).await {
+    let output = match process::run_with_limit(
+        std_cmd,
+        tool_input_json.as_bytes(),
+        timeout,
+        STRUCTURED_OUTPUT_LIMIT,
+    )
+    .await
+    {
         Ok(output) => output,
         Err(error) => {
             crate::logging::warn(&format!(
@@ -395,6 +430,11 @@ async fn run_pre_tool_command(
 
     match output.status.code() {
         Some(0) => {
+            if output.stdout.len() > STRUCTURED_OUTPUT_LIMIT {
+                return CommandVerdict::block(format!(
+                    "pre_tool hook output exceeded {STRUCTURED_OUTPUT_LIMIT} bytes and could not be read"
+                ));
+            }
             let verdict = parse_gate_stdout(&String::from_utf8_lossy(&output.stdout));
             if let Some(reason) = &verdict.block {
                 crate::logging::info(&format!(
@@ -423,71 +463,6 @@ async fn run_pre_tool_command(
             CommandVerdict::default()
         }
     }
-}
-
-/// Run the `post_tool_feedback` hooks for a completed tool call, in
-/// declaration order, and collect what they print to stdout.
-///
-/// Each hook receives the event env vars plus the full tool input JSON on
-/// stdin. Trimmed stdout (capped at 8 KB per hook) is returned regardless of
-/// exit code, because linters conventionally exit non-zero when they report
-/// findings. Timeouts, spawn failures, and empty stdout contribute nothing.
-pub async fn run_post_tool_feedback(event: &HookEvent, tool_input_json: &str) -> Option<String> {
-    let command_lines = hook_commands("post_tool_feedback");
-    if command_lines.is_empty() {
-        return None;
-    }
-    let timeout = std::time::Duration::from_millis(
-        crate::config::config()
-            .hooks
-            .post_tool_feedback_timeout_ms
-            .max(1),
-    );
-    let mut sections = Vec::new();
-    for command_line in command_lines {
-        if let Some(text) =
-            run_post_tool_feedback_command(&command_line, event, tool_input_json, timeout).await
-        {
-            sections.push(text);
-        }
-    }
-    (!sections.is_empty()).then(|| sections.join("\n\n"))
-}
-
-async fn run_post_tool_feedback_command(
-    command_line: &str,
-    event: &HookEvent,
-    tool_input_json: &str,
-    timeout: std::time::Duration,
-) -> Option<String> {
-    let std_cmd = match build_hook_process(command_line, event) {
-        Ok(cmd) => cmd,
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "Hook 'post_tool_feedback' command '{command_line}' is invalid: {error}"
-            ));
-            return None;
-        }
-    };
-    let output = match process::run(std_cmd, tool_input_json.as_bytes(), timeout).await {
-        Ok(output) => output,
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "Hook 'post_tool_feedback' command '{command_line}' failed: {error}"
-            ));
-            return None;
-        }
-    };
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let text = stdout.trim();
-    if text.is_empty() {
-        return None;
-    }
-    let mut text = truncate_bytes(text, FEEDBACK_LIMIT).to_string();
-    if text.len() < stdout.trim().len() {
-        text.push_str("\n[feedback truncated]");
-    }
-    Some(text)
 }
 
 #[cfg(test)]

@@ -177,3 +177,41 @@ pub(super) async fn rename_swarm_member_session(
     }
     rename
 }
+
+/// Pick the swarm a resumed session should belong to.
+///
+/// A persisted member for the resumed session is authoritative: it records the
+/// swarm the session actually joined. Without one, a temporary member's
+/// session-derived swarm id (`session:<temp id>`) names a throwaway swarm, so
+/// it is re-derived for the resumed id. An explicitly shared swarm id (e.g.
+/// `JCODE_SWARM_ID`) is kept as is.
+///
+/// Older builds stored the temporary swarm id on the resumed member itself, so
+/// a persisted root member (no spawn owner) can claim `session:<other id>`.
+/// Such a member never joined that swarm: it is healed back to its own
+/// session-scoped swarm.
+fn resumed_member_swarm_id(
+    old_session_id: &str,
+    new_session_id: &str,
+    temporary_swarm_id: Option<&str>,
+    existing: Option<(Option<&str>, bool)>,
+) -> Option<String> {
+    if let Some((existing_swarm_id, has_spawn_owner)) = existing {
+        let own_default = super::super::util::default_swarm_id_for_session(new_session_id);
+        let claims_foreign_session_swarm = existing_swarm_id.is_some_and(|swarm_id| {
+            swarm_id.starts_with("session:") && Some(swarm_id) != own_default.as_deref()
+        });
+        if claims_foreign_session_swarm && !has_spawn_owner {
+            return swarm_id_for_session(new_session_id);
+        }
+        return existing_swarm_id.map(str::to_string);
+    }
+    let temporary_swarm_id = temporary_swarm_id?;
+    if super::super::util::default_swarm_id_for_session(old_session_id).as_deref()
+        == Some(temporary_swarm_id)
+    {
+        swarm_id_for_session(new_session_id)
+    } else {
+        Some(temporary_swarm_id.to_string())
+    }
+}

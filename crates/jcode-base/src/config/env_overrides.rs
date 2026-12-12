@@ -416,6 +416,11 @@ impl Config {
         }
 
         // Agents (spawned helper sessions)
+        if let Ok(value) = std::env::var("JCODE_SWARM_FORCE_DEFAULTS")
+            && let Some(enabled) = parse_env_bool(&value)
+        {
+            self.agents.force_swarm_defaults = enabled;
+        }
         if let Ok(v) = std::env::var("JCODE_SWARM_MODEL") {
             let trimmed = v.trim();
             self.agents.swarm_model = if trimmed.is_empty() {
@@ -571,6 +576,14 @@ impl Config {
             self.hooks.pre_tool_transform_timeout_ms = parsed;
         }
         hook_env_override(&mut self.hooks.post_tool, "JCODE_HOOK_POST_TOOL");
+        hook_env_override(
+            &mut self.hooks.swarm_member_start,
+            "JCODE_HOOK_SWARM_MEMBER_START",
+        );
+        hook_env_override(
+            &mut self.hooks.swarm_member_end,
+            "JCODE_HOOK_SWARM_MEMBER_END",
+        );
         hook_env_override(
             &mut self.hooks.post_tool_feedback,
             "JCODE_HOOK_POST_TOOL_FEEDBACK",

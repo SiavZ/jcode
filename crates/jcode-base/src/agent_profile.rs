@@ -5,6 +5,7 @@
 
 #[path = "agent_profile_tools.rs"]
 mod tools;
+pub(crate) use tools::map_entries as map_worker_tool_entries;
 pub use tools::{MAX_WORKER_PERSONA_BYTES, ToolNarrowing, apply_to_worker_session};
 
 use anyhow::{Context, Result, bail};

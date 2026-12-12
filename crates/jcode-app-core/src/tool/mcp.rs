@@ -526,6 +526,8 @@ fn validate_remote_url(value: &str) -> Result<()> {
 pub struct McpManagementTool {
     manager: Arc<RwLock<McpManager>>,
     registry: Option<crate::tool::WeakRegistry>,
+    // Order connection changes through catalog publication without blocking inspection.
+    connection_changes: tokio::sync::Mutex<()>,
 }
 
 impl McpManagementTool {
@@ -533,6 +535,7 @@ impl McpManagementTool {
         Self {
             manager,
             registry: None,
+            connection_changes: Default::default(),
         }
     }
 
@@ -631,6 +634,39 @@ impl Tool for McpManagementTool {
         }
         super::ensure_mcp_action_allowed(&ctx.session_id, "mcp")?;
         let params: McpToolInput = serde_json::from_value(input)?;
+        let _change = match params.action.as_str() {
+            "connect" | "disconnect" | "reload" => Some(self.connection_changes.lock().await),
+            _ => None,
+        };
+        super::ensure_mcp_action_allowed(&ctx.session_id, "mcp")?;
+        let registry = self
+            .registry
+            .as_ref()
+            .and_then(|registry| registry.upgrade());
+        // Registration and plugin reload hold the writer through reconciliation.
+        // Acquire before manager reads, and keep it through catalog publication:
+        // a queued writer must not race a reused manager's configuration snapshot.
+        let registration = match (&registry, params.action.as_str()) {
+            (Some(registry), "connect" | "disconnect" | "reload") => {
+                Some(registry.plugin_mcp_refresh.read().await)
+            }
+            _ => None,
+        };
+        if let Some(current) = registration.as_ref().and_then(|state| state.as_ref()) {
+            anyhow::ensure!(
+                Arc::ptr_eq(&current.manager, &self.manager),
+                "MCP management registration was replaced; retry the action"
+            );
+        }
+        // A queued registration writer is another permission-changing await.
+        super::ensure_mcp_action_allowed(&ctx.session_id, "mcp")?;
+        if matches!(params.action.as_str(), "connect" | "disconnect" | "reload") {
+            anyhow::ensure!(
+                super::policy::session_execution_mode(&ctx.session_id).mode
+                    != super::policy::SessionExecutionMode::Planning,
+                "Planning permits management inspection only"
+            );
+        }
         let started = std::time::Instant::now();
         let action = params.action.clone();
         let server = params.server.clone().unwrap_or_else(|| "none".to_string());
@@ -1159,3 +1195,7 @@ impl McpManagementTool {
 #[cfg(test)]
 #[path = "mcp_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "mcp_ordering_tests.rs"]
+mod ordering_tests;

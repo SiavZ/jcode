@@ -62,6 +62,29 @@ pub(super) fn truncate_bytes(value: &str, limit: usize) -> &str {
     }
     &value[..end]
 }
+pub(super) fn effective_fields(event: &HookEvent) -> Vec<(&'static str, String)> {
+    let mut fields = event.fields.clone();
+    if !event.swarm_identity_captured
+        && let Some(session_id) = &event.session_id
+        && let Some(identity) = super::swarm_identity(session_id)
+    {
+        for (key, value) in identity.env_pairs(session_id) {
+            if !fields.iter().any(|(existing, _)| *existing == key) {
+                fields.push((key, value));
+            }
+        }
+    }
+    fields
+}
+
+pub(super) fn capture_event_context(event: &mut HookEvent) {
+    if !event.swarm_identity_captured {
+        event.fields = effective_fields(event);
+        // Absence is a snapshot too: later registration cannot change this event.
+        event.swarm_identity_captured = true;
+    }
+}
+
 pub(super) fn payload_json(event: &HookEvent) -> String {
     let mut map = serde_json::Map::new();
     map.insert(
@@ -74,7 +97,7 @@ pub(super) fn payload_json(event: &HookEvent) -> String {
     if let Some(cwd) = &event.cwd {
         map.insert("cwd".into(), serde_json::Value::String(cwd.clone()));
     }
-    for (key, value) in &event.fields {
+    for (key, value) in &effective_fields(event) {
         map.insert(
             key.to_ascii_lowercase(),
             serde_json::Value::String(value.clone()),
@@ -87,6 +110,18 @@ pub(super) fn payload_json(event: &HookEvent) -> String {
     .to_string()
 }
 pub(super) fn apply_event_env(cmd: &mut std::process::Command, event: &HookEvent) {
+    for key in [
+        "SESSION_ID",
+        "CWD",
+        "SWARM_ID",
+        "COORDINATOR_SESSION_ID",
+        "PARENT_SESSION_ID",
+        "AGENT_ID",
+        "AGENT_TYPE",
+        "SWARM_LABEL",
+    ] {
+        cmd.env_remove(format!("JCODE_HOOK_{key}"));
+    }
     cmd.env("JCODE_HOOKS_DISABLED", "1");
     cmd.env("JCODE_HOOK_EVENT", event.event);
     if let Some(id) = &event.session_id {
@@ -95,7 +130,7 @@ pub(super) fn apply_event_env(cmd: &mut std::process::Command, event: &HookEvent
     if let Some(cwd) = &event.cwd {
         cmd.env("JCODE_HOOK_CWD", cwd);
     }
-    for (key, value) in &event.fields {
+    for (key, value) in &effective_fields(event) {
         cmd.env(format!("JCODE_HOOK_{key}"), value);
     }
     cmd.env("JCODE_HOOK_PAYLOAD", payload_json(event));

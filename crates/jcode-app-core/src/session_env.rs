@@ -254,6 +254,13 @@ pub fn inherit_session_env(parent: &str, child: &str) {
 
 /// Forget a destroyed session. Already-launched jobs retain their snapshots.
 pub fn remove_session_env(session_id: &str) {
+    crate::hooks::forget_swarm_identity(session_id);
+    remove_session_env_keeping_hook_identity(session_id);
+}
+
+/// Clear runtime state while closing hooks still need the worker identity.
+/// The caller forgets that identity after dispatching its closing hooks.
+pub fn remove_session_env_keeping_hook_identity(session_id: &str) {
     SESSION_MCP
         .write()
         .unwrap_or_else(|e| e.into_inner())

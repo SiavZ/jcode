@@ -4,6 +4,7 @@
 //! crates/jcode-app-core/src/tool/policy/session.rs
 //! ├── crates/jcode-app-core/src/tool/mod.rs
 //! ├── crates/jcode-app-core/src/tool/name_policy.rs
+//! ├── crates/jcode-app-core/src/tool/policy/inherited_policy_tests.rs
 //! ├── crates/jcode-app-core/src/tool/sdk.rs
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
@@ -191,6 +192,33 @@ pub(crate) fn register_session_tool_policy_with_grant(
     }
 }
 
+/// Capture the complete current names-only ceiling for a child. SDK filters
+/// and immutable grants attenuate the same policy; no argument/path constraint
+/// is converted into a tool-name grant here.
+pub(crate) fn inherited_tool_restriction(
+    session_id: &str,
+) -> Option<crate::agent_profile::ToolNarrowing> {
+    let policy = session_tool_policy(session_id)?;
+    let mut ceiling = PolicyGrant::new(policy.allowed_tools, policy.disabled_tools);
+    for allowed in policy.additional_allowlists {
+        ceiling = ceiling.attenuate(&PolicyGrant::new(Some(allowed), HashSet::new()));
+    }
+    if let Some(grant) = policy.grant {
+        ceiling = ceiling.attenuate(&grant);
+    }
+    let tools = ceiling.allowed_tools.map(|names| {
+        let mut names = names.into_iter().collect::<Vec<_>>();
+        names.sort();
+        names
+    });
+    let mut disallowed_tools = ceiling.denied_tools.into_iter().collect::<Vec<_>>();
+    disallowed_tools.sort();
+    Some(crate::agent_profile::ToolNarrowing {
+        tools,
+        disallowed_tools,
+    })
+}
+
 /// Apply a worker's persisted profile narrowing to a tool selection. It only
 /// narrows: the allowlist is intersected and denied tools join the disabled set.
 pub(crate) fn apply_tool_restriction(
@@ -289,3 +317,7 @@ pub(crate) fn session_tool_policy_allows_tool_for_test(
                 .is_none_or(|grant| grant.allows(tool_name))
     })
 }
+
+#[cfg(test)]
+#[path = "inherited_policy_tests.rs"]
+mod inherited_tests;

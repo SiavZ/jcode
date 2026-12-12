@@ -60,6 +60,7 @@ pub async fn run() -> Result<()> {
                 Command::Auth(super::args::AuthCommand::Import { .. })
                     | Command::PublishBuild(_)
                     | Command::Mcp { .. }
+                    | Command::Trust { .. }
                     | Command::Plugin(_)
             )
         )

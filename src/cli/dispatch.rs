@@ -77,12 +77,10 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
     }
     // Explicit MCP management is independent of provider profiles, sessions,
     // and the daemon. In particular, list must remain offline and scriptable.
-    if matches!(args.command, Some(Command::Mcp { .. })) {
-        let Some(Command::Mcp { action }) = args.command else {
-            unreachable!("MCP command checked above");
-        };
-        return super::mcp::run(action).await;
+    if super::trust::is_offline_command(args.command.as_ref()) {
+        return super::trust::run_offline_command(args.command).await;
     }
+    super::trust::maybe_prompt_for_project_trust(args.command.as_ref())?;
     // The standalone picker is the entire command, not a resume ID lookup.
     // In particular, cancelling it must not continue into provider/agent startup
     // with an empty session ID.
@@ -166,6 +164,7 @@ pub(crate) async fn run_main(mut args: Args) -> Result<()> {
     match args.command {
         Some(Command::Plugin(plugin)) => super::plugin::run(plugin, args.cwd.as_deref())?,
         Some(Command::Mcp { action }) => super::mcp::run(action).await?,
+        Some(Command::Trust { action }) => super::trust::run_trust_command(action)?,
         Some(Command::Serve {
             temporary_server,
             owner_pid,

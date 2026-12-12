@@ -29,6 +29,9 @@ use tokio::sync::{Mutex, RwLock, broadcast, mpsc};
 
 use super::SessionAgents;
 
+#[path = "client_session_mcp.rs"]
+pub(super) mod session_mcp;
+
 type ChannelSubscriptions = Arc<RwLock<HashMap<String, HashMap<String, HashSet<String>>>>>;
 const RELOAD_RESTORE_MARKER_MAX_AGE: Duration = Duration::from_secs(60);
 
@@ -874,14 +877,15 @@ pub(super) async fn handle_subscribe(
                         .and_then(|session| session.working_dir.map(PathBuf::from))
                 }),
         };
-        registry
-            .register_mcp_tools_for_dir(
-                Some(client_event_tx.clone()),
-                Some(Arc::clone(mcp_pool)),
-                Some(client_session_id.to_string()),
-                mcp_working_dir,
-            )
-            .await;
+        session_mcp::register(
+            agent,
+            registry,
+            client_event_tx,
+            mcp_pool,
+            client_session_id,
+            mcp_working_dir,
+        )
+        .await;
         mcp_register_start.elapsed().as_millis()
     } else {
         0
@@ -984,44 +988,6 @@ pub(super) struct SwarmMemberRename {
     pub new_swarm_id: Option<String>,
     /// A foreign swarm the persisted member wrongly claimed before healing.
     pub healed_swarm_id: Option<String>,
-}
-
-/// Pick the swarm a resumed session should belong to.
-///
-/// A persisted member for the resumed session is authoritative: it records the
-/// swarm the session actually joined. Without one, a temporary member's
-/// session-derived swarm id (`session:<temp id>`) names a throwaway swarm, so
-/// it is re-derived for the resumed id. An explicitly shared swarm id (e.g.
-/// `JCODE_SWARM_ID`) is kept as is.
-///
-/// Older builds stored the temporary swarm id on the resumed member itself, so
-/// a persisted root member (no spawn owner) can claim `session:<other id>`.
-/// Such a member never joined that swarm: it is healed back to its own
-/// session-scoped swarm.
-fn resumed_member_swarm_id(
-    old_session_id: &str,
-    new_session_id: &str,
-    temporary_swarm_id: Option<&str>,
-    existing: Option<(Option<&str>, bool)>,
-) -> Option<String> {
-    if let Some((existing_swarm_id, has_spawn_owner)) = existing {
-        let own_default = super::util::default_swarm_id_for_session(new_session_id);
-        let claims_foreign_session_swarm = existing_swarm_id.is_some_and(|swarm_id| {
-            swarm_id.starts_with("session:") && Some(swarm_id) != own_default.as_deref()
-        });
-        if claims_foreign_session_swarm && !has_spawn_owner {
-            return swarm_id_for_session(new_session_id);
-        }
-        return existing_swarm_id.map(str::to_string);
-    }
-    let temporary_swarm_id = temporary_swarm_id?;
-    if super::util::default_swarm_id_for_session(old_session_id).as_deref()
-        == Some(temporary_swarm_id)
-    {
-        swarm_id_for_session(new_session_id)
-    } else {
-        Some(temporary_swarm_id.to_string())
-    }
 }
 
 /// A resumed user-facing root session takes back its swarm's coordinator slot
@@ -1524,6 +1490,7 @@ pub(super) async fn handle_resume_session(
         .await;
         rebind_mcp_dir(
             registry,
+            live_target_agent,
             working_dir_override,
             client_event_tx,
             mcp_pool,
@@ -2019,14 +1986,15 @@ pub(super) async fn handle_resume_session(
             let _ = client_event_tx.send(model_changed);
             // Resolve project-local MCP config against the restored session's
             // working dir captured before publication (issue #420).
-            restored_registry
-                .register_mcp_tools_for_dir(
-                    Some(client_event_tx.clone()),
-                    Some(Arc::clone(mcp_pool)),
-                    Some(session_id.clone()),
-                    mcp_working_dir,
-                )
-                .await;
+            session_mcp::register(
+                agent,
+                &restored_registry,
+                client_event_tx,
+                mcp_pool,
+                &session_id,
+                mcp_working_dir,
+            )
+            .await;
             spawn_model_prefetch_update(Arc::clone(provider), Arc::clone(agent));
             crate::logging::event_info(
                 "SESSION_LIFECYCLE",

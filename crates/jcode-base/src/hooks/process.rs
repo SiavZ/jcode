@@ -31,7 +31,7 @@ impl Drop for Group {
     }
 }
 
-async fn capture(mut pipe: impl AsyncRead + Unpin) -> io::Result<Vec<u8>> {
+async fn capture(mut pipe: impl AsyncRead + Unpin, limit: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0; 8192];
     loop {
@@ -39,15 +39,23 @@ async fn capture(mut pipe: impl AsyncRead + Unpin) -> io::Result<Vec<u8>> {
         if count == 0 {
             return Ok(bytes);
         }
-        let keep = count.min(OUTPUT_LIMIT.saturating_sub(bytes.len()));
+        let keep = count.min(limit.saturating_sub(bytes.len()));
         bytes.extend_from_slice(&chunk[..keep]);
     }
 }
 
-pub(super) async fn run(
+pub(super) async fn run(command: Command, input: &[u8], budget: Duration) -> io::Result<Output> {
+    let mut output = run_with_limit(command, input, budget, OUTPUT_LIMIT).await?;
+    output.stdout.truncate(OUTPUT_LIMIT);
+    Ok(output)
+}
+
+/// One extra retained byte distinguishes an exact-size document from overflow.
+pub(super) async fn run_with_limit(
     mut command: Command,
     input: &[u8],
     budget: Duration,
+    stdout_limit: usize,
 ) -> io::Result<Output> {
     let deadline = tokio::time::Instant::now() + budget;
     #[cfg(unix)]
@@ -75,8 +83,12 @@ pub(super) async fn run(
             }
             drop(stdin);
         };
-        let ((), stdout, stderr, status) =
-            tokio::join!(write, capture(stdout), capture(stderr), child.wait());
+        let ((), stdout, stderr, status) = tokio::join!(
+            write,
+            capture(stdout, stdout_limit.saturating_add(1)),
+            capture(stderr, OUTPUT_LIMIT),
+            child.wait()
+        );
         Ok(Output {
             status: status?,
             stdout: stdout?,

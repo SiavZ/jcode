@@ -5,6 +5,7 @@
 //! ├── crates/jcode-base/src/bus.rs
 //! ├── crates/jcode-base/src/inherited_children.rs
 //! ├── crates/jcode-base/src/logging.rs
+//! ├── crates/jcode-base/src/mcp/channel_project_tests.rs
 //! ├── crates/jcode-base/src/mcp/child_env.rs
 //! ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
 //! ├── crates/jcode-base/src/mcp/client_unit_tests.rs
@@ -68,6 +69,22 @@ pub struct McpHandle {
 struct ChannelRoute {
     owner: Option<String>,
     pending: Vec<String>,
+    project: Option<(std::path::PathBuf, McpServerConfig)>,
+}
+
+impl ChannelRoute {
+    fn project_is_current(&self, server: &str) -> bool {
+        self.project.as_ref().is_none_or(|(root, config)| {
+            let current = super::McpConfig::load_for_dir(Some(root));
+            super::McpConfig::project_server_state(root, server)
+                == super::ProjectServerState::Approved
+                && current.servers.get(server) == Some(config)
+                && current
+                    .sources
+                    .get(server)
+                    .is_some_and(|source| super::is_project_mcp_source(source))
+        })
+    }
 }
 
 const CLAUDE_CHANNEL_METHOD: &str = "notifications/claude/channel";
@@ -130,6 +147,13 @@ fn handle_server_notification(
     let mut route = route
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !route.project_is_current(server) {
+        route.pending.clear();
+        crate::logging::warn(
+            "MCP channel notification rejected after project approval or configuration changed",
+        );
+        return;
+    }
     match route.owner.clone() {
         Some(owner) => publish_channel_message(&owner, notification),
         None => route.pending.push(notification),
@@ -248,9 +272,20 @@ impl McpHandle {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         route.owner = Some(session_id.to_string());
+        if !route.project_is_current(&self.name) {
+            route.pending.clear();
+            return;
+        }
         for notification in route.pending.drain(..) {
             publish_channel_message(session_id, notification);
         }
+    }
+
+    pub(super) fn bind_channel_project(&self, root: std::path::PathBuf, config: McpServerConfig) {
+        self.channel_route
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .project = Some((root, config));
     }
 
     pub fn is_closed(&self) -> bool {
@@ -870,3 +905,7 @@ mod process_isolation_tests;
 #[cfg(all(test, unix))]
 #[path = "client_unit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "channel_project_tests.rs"]
+mod channel_project_tests;

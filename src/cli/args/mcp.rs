@@ -21,6 +21,16 @@ pub(crate) enum McpCommand {
         #[arg(long)]
         no_browser: bool,
     },
+    /// Trust the exact project MCP commands (alias of `trust grant --scope mcp`). Legacy name-only approvals require review again.
+    Trust {
+        /// Project directory (defaults to current directory)
+        path: Option<std::path::PathBuf>,
+        /// Approve without prompting after reviewing the commands
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+    /// Revoke project MCP trust (alias of `trust revoke --scope mcp`)
+    Revoke { path: Option<std::path::PathBuf> },
     /// Forget local OAuth credentials (does not revoke tokens or remove static headers)
     Logout {
         /// Server name from the merged MCP configuration

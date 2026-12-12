@@ -10,11 +10,13 @@ mod cloud_ephemeral;
 mod cloud_runtime;
 mod google;
 mod mcp;
+mod trust;
 pub(crate) use cloud_ephemeral::CloudEphemeralCommand;
 pub(crate) use cloud_runtime::CloudRuntimeCommand;
 #[allow(unused_imports)]
 pub(crate) use google::{GoogleAccessTierArg, GoogleLoginArgs};
 pub(crate) use mcp::McpCommand;
+pub(crate) use trust::{TrustCommand, TrustScopeArg};
 
 mod value_enums;
 pub(crate) use value_enums::{ProviderAuthArg, TranscriptModeArg};
@@ -210,6 +212,12 @@ pub(crate) enum Command {
     Mcp {
         #[command(subcommand)]
         action: McpCommand,
+    },
+
+    /// Review and approve exact project configuration snapshots
+    Trust {
+        #[command(subcommand)]
+        action: TrustCommand,
     },
 
     /// Start the agent server (background daemon)
@@ -961,3 +969,7 @@ pub(crate) use management::SessionCommand;
 mod tests;
 #[cfg(test)]
 pub(crate) use tests::parse_args;
+
+#[cfg(test)]
+#[path = "args/trust_tests.rs"]
+mod trust_tests;

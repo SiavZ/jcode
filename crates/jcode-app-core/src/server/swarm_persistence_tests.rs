@@ -1054,3 +1054,6 @@ fn member_listed_in_several_snapshots_loads_only_into_its_newest_swarm() {
     let reloaded = load_runtime_state();
     assert_eq!(reloaded.swarms_by_id.len(), 1);
 }
+
+#[path = "swarm_persistence_hook_tests.rs"]
+mod hook_identity;

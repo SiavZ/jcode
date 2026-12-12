@@ -39,7 +39,7 @@ pub(crate) use management::McpManagementAction;
 mod session;
 pub(super) use session::session_tool_policy;
 pub(crate) use session::{
-    PolicyGrant, SessionToolPolicyRegistration, apply_tool_restriction,
+    PolicyGrant, SessionToolPolicyRegistration, apply_tool_restriction, inherited_tool_restriction,
     register_session_tool_policy, register_session_tool_policy_with_grant,
 };
 #[cfg(test)]

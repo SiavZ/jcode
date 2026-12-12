@@ -69,7 +69,7 @@ fn map_entry(name: &str) -> Vec<String> {
         "Glob" | "LS" => &["agentgrep"],
         "WebFetch" => &["webfetch"],
         "WebSearch" | "web_search" => &["websearch"],
-        "Task" => &["swarm", "subagent"],
+        "Task" | "Agent" => &["swarm", "subagent"],
         "TodoWrite" | "TodoRead" => &["todo"],
         other => {
             let resolved = jcode_tool_types::resolve_tool_name(other);

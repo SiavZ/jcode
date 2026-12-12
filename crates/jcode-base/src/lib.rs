@@ -1,19 +1,9 @@
-//! `jcode-base`: foundational layer of the jcode application core.
-//!
-//! This crate holds the downward-closed set of modules that the upper
-//! server/tool/agent layer (`jcode-app-core`) depends on: provider, auth,
-//! config, session, message, memory, telemetry, and their supporting leaves.
-//! Splitting it out lets the two halves compile as separate rustc units so the
-//! largest compilation unit (and its peak memory) is roughly halved.
-//!
-//! `jcode-app-core` re-exports this crate via `pub use jcode_base::*`, so every
-//! existing `crate::<module>` path in the upper layers keeps resolving.
-//!
 //! Purpose: Declare the foundational modules that jcode-app-core re-exports through pub use jcode_base::*.
 //! Invariants: Module declarations only; registration grants no authority and adds no runtime state.
 //! Outbound module/file tree:
 //! crates/jcode-base/src/lib.rs
 //! ├── crates/jcode-base/src/account_login.rs
+//! ├── crates/jcode-base/src/agent_def.rs
 //! ├── crates/jcode-base/src/agent_profile.rs
 //! ├── crates/jcode-base/src/applets.rs
 //! ├── crates/jcode-base/src/artifacts/mod.rs
@@ -82,6 +72,7 @@
 //! ├── crates/jcode-base/src/power_inhibit.rs
 //! ├── crates/jcode-base/src/process_memory.rs
 //! ├── crates/jcode-base/src/process_title.rs
+//! ├── crates/jcode-base/src/project_trust.rs
 //! ├── crates/jcode-base/src/prompt.rs
 //! ├── crates/jcode-base/src/protocol.rs
 //! ├── crates/jcode-base/src/provider/mod.rs
@@ -132,6 +123,7 @@
 )]
 
 pub mod account_login;
+pub mod agent_def;
 pub mod agent_profile;
 pub mod applets;
 pub mod artifacts;
@@ -202,6 +194,7 @@ mod plugin_components;
 pub mod power_inhibit;
 pub mod process_memory;
 pub mod process_title;
+pub mod project_trust;
 pub mod prompt;
 pub mod protocol;
 pub mod provider;

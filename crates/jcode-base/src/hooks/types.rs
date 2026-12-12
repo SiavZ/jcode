@@ -37,7 +37,10 @@ pub struct HookEvent {
     pub session_id: Option<String>,
     pub cwd: Option<String>,
     pub fields: Vec<(&'static str, String)>,
+    /// Observer-only stdin JSON; never mirrored into the bounded environment payload.
+    pub stdin_json: Option<String>,
     pub(super) plugin_tool_payload: Option<(Value, Value)>,
+    pub(super) swarm_identity_captured: bool,
 }
 impl HookEvent {
     pub fn new(event: &'static str) -> Self {
@@ -46,8 +49,14 @@ impl HookEvent {
             session_id: None,
             cwd: None,
             fields: Vec::new(),
+            stdin_json: None,
             plugin_tool_payload: None,
+            swarm_identity_captured: false,
         }
+    }
+    pub fn stdin_json(mut self, json: impl Into<String>) -> Self {
+        self.stdin_json = Some(json.into());
+        self
     }
     pub fn session_id(mut self, session_id: impl Into<String>) -> Self {
         self.session_id = Some(session_id.into());

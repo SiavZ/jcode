@@ -333,7 +333,7 @@ async fn register_visible_spawned_member(
 mod spawn_policy;
 use spawn_policy::{inherit_coordinator_selection, resolve_spawn_working_dir};
 #[path = "swarm_spawn_profile.rs"]
-mod swarm_spawn_profile;
+pub(super) mod swarm_spawn_profile;
 pub(super) use spawn_policy::{
     is_inherit_sentinel, resolve_swarm_spawn_effort, resolve_swarm_spawn_mode,
 };
@@ -372,8 +372,6 @@ pub(super) async fn spawn_swarm_agent(
         .map_err(anyhow::Error::msg)?;
     let coordinator_dir =
         resolve_spawn_working_dir(None, req_session_id, sessions, swarm_members).await;
-    let worker_profile =
-        swarm_spawn_profile::resolve(agent.as_deref(), coordinator_dir.as_deref())?;
     let resolved_working_dir =
         resolve_spawn_working_dir(working_dir, req_session_id, sessions, swarm_members).await;
     let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await;
@@ -386,6 +384,20 @@ pub(super) async fn spawn_swarm_agent(
     let configured_swarm_model =
         session_swarm_model(req_session_id, sessions, agents_config.swarm_model.clone()).await;
     let resolved_spawn_mode = resolve_swarm_spawn_mode(spawn_mode, agents_config.swarm_spawn_mode);
+    let (mut worker_profile, definition_request) = swarm_spawn_profile::resolve_spawn(
+        agent.as_deref(),
+        coordinator_dir.as_deref(),
+        agents_config,
+        requested_model,
+        requested_effort,
+        matches!(
+            resolved_spawn_mode,
+            SwarmSpawnMode::Visible | SwarmSpawnMode::Auto
+        ),
+    )?;
+    swarm_spawn_profile::inherit_parent_policy(req_session_id, &mut worker_profile)?;
+    let requested_model = definition_request.model;
+    let requested_effort = definition_request.effort;
     let selection = resolve_swarm_spawn_selection(
         requested_model.clone(),
         configured_swarm_model.clone(),
@@ -458,10 +470,24 @@ pub(super) async fn spawn_swarm_agent(
                 }
                 // Tag the headed window as a swarm-agent spawn so spawn hooks
                 // and terminals can identify and reroute it (JCODE_SPAWN_*).
-                let context = crate::session_launch::SessionSpawnContext::kind("swarm-agent")
-                    .env("JCODE_SPAWN_SWARM_ID", swarm_id)
-                    .env("JCODE_SPAWN_COORDINATOR_SESSION_ID", req_session_id)
-                    .with_client_terminal_env(client_terminal_env.clone());
+                crate::hooks::register_swarm_identity(
+                    session_id,
+                    super::swarm::swarm_hooks::worker_identity(
+                        swarm_id,
+                        req_session_id,
+                        label.as_deref(),
+                        agent
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty()),
+                    ),
+                );
+                let context = super::swarm::swarm_hooks::spawn_context(
+                    swarm_id,
+                    req_session_id,
+                    label.as_deref(),
+                )
+                .with_client_terminal_env(client_terminal_env.clone());
                 spawn_visible_session_window_with_context(
                     session_id,
                     cwd,
@@ -501,6 +527,15 @@ pub(super) async fn spawn_swarm_agent(
                 Some(req_session_id.to_string()),
                 super::headless::HeadlessMemoryScope::RealProject,
                 worker_profile.clone(),
+                Some(super::swarm::swarm_hooks::worker_identity(
+                    swarm_id,
+                    req_session_id,
+                    label.as_deref(),
+                    agent
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty()),
+                )),
             )
             .await
             .and_then(|result_json| {
@@ -565,6 +600,26 @@ pub(super) async fn spawn_swarm_agent(
     if let Some(label_text) = label.as_deref().or(initial_message.as_deref()) {
         set_member_task_label(&new_session_id, label_text, swarm_members).await;
     }
+    super::swarm::swarm_hooks::worker_spawned(&super::swarm::swarm_hooks::SpawnedWorker::new(
+        &new_session_id,
+        swarm_id,
+        req_session_id,
+        label.as_deref(),
+        agent
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty()),
+        if is_headless_fallback {
+            if resolved_spawn_mode == SwarmSpawnMode::Inline {
+                "inline"
+            } else {
+                "headless"
+            }
+        } else {
+            "visible"
+        },
+        coordinator_dir.as_deref(),
+    ));
     let swarm_state = SwarmState {
         members: Arc::clone(swarm_members),
         swarms_by_id: Arc::clone(swarms_by_id),
@@ -816,203 +871,9 @@ pub(super) async fn handle_comm_list_models(
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn handle_comm_stop(
-    id: u64,
-    req_session_id: String,
-    target_session: String,
-    force: bool,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-    sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    swarm_coordinators: &Arc<RwLock<HashMap<String, String>>>,
-    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    channel_subscriptions: &ChannelSubscriptions,
-    channel_subscriptions_by_session: &ChannelSubscriptions,
-    event_history: &Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    event_counter: &Arc<std::sync::atomic::AtomicU64>,
-    swarm_event_tx: &broadcast::Sender<SwarmEvent>,
-    soft_interrupt_queues: &SessionInterruptQueues,
-    swarm_mutation_runtime: &SwarmMutationRuntime,
-) {
-    // Stopping is authorized per-target by ownership (the requester is the
-    // target's spawner or a transitive ancestor) rather than by the swarm-level
-    // coordinator slot, so that any parent can stop agents in its own subtree.
-    // We only require the requester to be a member of a swarm here; the concrete
-    // permission check happens below via `stop_allowed`.
-    let swarm_id = {
-        let members = swarm_members.read().await;
-        members
-            .get(&req_session_id)
-            .and_then(|member| member.swarm_id.clone())
-    };
-    let Some(swarm_id) = swarm_id else {
-        let _ = client_event_tx.send(ServerEvent::Error {
-            id,
-            message: "Not in a swarm.".to_string(),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-        return;
-    };
-
-    let target_session =
-        match resolve_stop_target_session(&swarm_id, &target_session, swarm_members).await {
-            Ok(target_session) => target_session,
-            Err(message) => {
-                let _ = client_event_tx.send(ServerEvent::Error {
-                    id,
-                    message,
-                    retry_after_secs: None,
-                    server_resumes: false,
-                });
-                return;
-            }
-        };
-
-    let stop_allowed = {
-        let members = swarm_members.read().await;
-        members
-            .get(&target_session)
-            .map(|member| {
-                swarm_stop_allowed_by_owner(&req_session_id, member, force)
-                    || (!force
-                        && super::swarm_is_self_or_ancestor(
-                            &members,
-                            &req_session_id,
-                            &target_session,
-                        ))
-            })
-            .unwrap_or(false)
-    };
-    if !stop_allowed {
-        let _ = client_event_tx.send(ServerEvent::Error {
-            id,
-            message: format!(
-                "Refusing to stop session '{target_session}' because it was not spawned by this coordinator. Pass force=true to stop a non-owned/user-created swarm session explicitly."
-            ),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-        return;
-    }
-
-    let _ = fanout_session_event(
-        swarm_members,
-        &target_session,
-        ServerEvent::SessionCloseRequested {
-            reason: format!("Stopped by coordinator {req_session_id}"),
-        },
-    )
-    .await;
-
-    let mutation_key = request_key(&req_session_id, "stop", &[swarm_id, target_session.clone()]);
-    let Some(mutation_state) = begin_or_replay(
-        swarm_mutation_runtime,
-        &mutation_key,
-        "stop",
-        &req_session_id,
-        id,
-        client_event_tx,
-    )
-    .await
-    else {
-        return;
-    };
-
-    // Cancel the worker's in-flight turn before its handles are removed, or it
-    // keeps generating and editing files with nothing left to stop it by.
-    super::swarm::cancel_active_turns(&target_session);
-
-    let removed_agent = super::remove_session_entry(sessions, &target_session).await;
-    let removed_live_agent = removed_agent.is_some();
-    if let Some(agent_arc) = removed_agent {
-        remove_session_interrupt_queue(soft_interrupt_queues, &target_session).await;
-        remove_background_tool_signal(&target_session);
-        if let Ok(mut agent) = agent_arc.try_lock() {
-            agent.mark_closed();
-            let memory_enabled = agent.memory_enabled();
-            let transcript = if memory_enabled {
-                Some(agent.build_transcript_for_extraction())
-            } else {
-                None
-            };
-            let sid = target_session.clone();
-            let working_dir = agent.working_dir().map(|dir| dir.to_string());
-            drop(agent);
-            if let Some(transcript) = transcript {
-                crate::memory_agent::trigger_final_extraction_with_dir(
-                    transcript,
-                    sid,
-                    working_dir,
-                );
-            }
-        } else {
-            // The agent was mid-turn so its lock was busy; still record that
-            // the session is closed, or it looks alive on disk forever (and
-            // reload keeps re-announcing awaits on it).
-            if let Ok(mut session) = crate::session::Session::load(&target_session) {
-                session.mark_closed();
-                // save_prepared: a worker stopped before it wrote any message
-                // must still persist Closed (plain save skips empty sessions).
-                if let Err(error) = session.save_prepared() {
-                    crate::logging::warn(&format!(
-                        "stop {target_session}: failed to persist closed status: {error}"
-                    ));
-                }
-            }
-        }
-    }
-
-    let (removed_swarm_id, removed_name) = {
-        let mut members = swarm_members.write().await;
-        if let Some(member) = members.remove(&target_session) {
-            (member.swarm_id, member.friendly_name)
-        } else {
-            (None, None)
-        }
-    };
-    if let Some(ref swarm_id) = removed_swarm_id {
-        record_swarm_event(
-            event_history,
-            event_counter,
-            swarm_event_tx,
-            target_session.clone(),
-            removed_name.clone(),
-            Some(swarm_id.clone()),
-            SwarmEventType::MemberChange {
-                action: "left".to_string(),
-            },
-        )
-        .await;
-        remove_session_from_swarm(
-            &target_session,
-            swarm_id,
-            swarm_members,
-            swarms_by_id,
-            swarm_coordinators,
-            swarm_plans,
-        )
-        .await;
-    }
-    remove_session_channel_subscriptions(
-        &target_session,
-        channel_subscriptions,
-        channel_subscriptions_by_session,
-    )
-    .await;
-
-    let response = if removed_live_agent || removed_swarm_id.is_some() {
-        PersistedSwarmMutationResponse::Done
-    } else {
-        PersistedSwarmMutationResponse::Error {
-            message: format!("Unknown session '{target_session}'"),
-            retry_after_secs: None,
-        }
-    };
-    finish_request(swarm_mutation_runtime, &mutation_state, response).await;
-}
+#[path = "comm_session_stop.rs"]
+mod stop;
+pub(super) use stop::handle_comm_stop;
 
 #[path = "swarm_stop_target.rs"]
 mod swarm_stop_target;
@@ -1233,3 +1094,7 @@ mod comm_session_tests;
 #[cfg(test)]
 #[path = "comm_spawn_recovery_tests.rs"]
 mod comm_spawn_recovery_tests;
+
+#[cfg(test)]
+#[path = "comm_session_agent_def_tests.rs"]
+mod agent_definition_tests;

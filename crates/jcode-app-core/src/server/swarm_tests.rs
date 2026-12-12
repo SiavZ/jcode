@@ -1163,3 +1163,6 @@ async fn swarm_task_label_redacts_credentials() {
     assert!(!label.contains("abcd1234efgh"), "{label}");
     assert!(label.contains("fix the build"), "{label}");
 }
+
+#[path = "swarm_hook_identity_tests.rs"]
+mod hook_identity;

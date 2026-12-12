@@ -4,6 +4,7 @@ impl Default for AgentsConfig {
     fn default() -> Self {
         Self {
             swarm_model: None,
+            force_swarm_defaults: false,
             swarm_model_selection: false,
             swarm_model_allowlist: Vec::new(),
             swarm_effort: None,

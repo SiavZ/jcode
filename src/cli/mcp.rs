@@ -97,6 +97,19 @@ fn render_list(rows: &[Value]) -> String {
 pub(crate) async fn run(action: McpCommand) -> Result<()> {
     let config = McpConfig::load();
     match action {
+        McpCommand::Trust { path, yes } => {
+            return super::trust::run_trust_command(super::args::TrustCommand::Grant {
+                path,
+                scope: super::args::TrustScopeArg::Mcp,
+                yes,
+            });
+        }
+        McpCommand::Revoke { path } => {
+            return super::trust::run_trust_command(super::args::TrustCommand::Revoke {
+                path,
+                scope: super::args::TrustScopeArg::Mcp,
+            });
+        }
         McpCommand::Test { server: name } => {
             let server = config.servers.get(&name).with_context(|| format!("MCP server '{name}' is not configured. Run `jcode mcp list` to see configured names."))?;
             let mut client = crate::mcp::McpClient::connect(name.clone(), server).await
