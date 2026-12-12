@@ -23,6 +23,9 @@ pub(crate) use copy_pane_drag::*;
 mod frame_rendering;
 pub use frame_rendering::draw;
 pub(crate) use frame_rendering::link_target_from_screen_with_state;
+#[path = "ui/oauth_links.rs"]
+mod oauth_links;
+pub(crate) use oauth_links::apply_native_oauth_links;
 
 use super::info_widget;
 use super::markdown;

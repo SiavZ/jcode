@@ -86,6 +86,8 @@ include!("tests/final_response_followup.rs");
 include!("tests/reload_recovery_replay.rs");
 include!("tests/issue_496_input_routing.rs");
 include!("tests/oauth_login_progress.rs");
+#[path = "tests/oauth_login_link_tests.rs"]
+mod oauth_login_link_tests;
 include!("tests/issue_544_paste_enter.rs");
 include!("tests/keybinding_hot_reload.rs");
 include!("tests/latex_command.rs");

@@ -27,6 +27,18 @@ pub fn str_width(s: &str) -> usize {
 /// common case) are width 1 without a table lookup.
 #[inline]
 pub(crate) fn symbol_width(s: &str) -> usize {
+    let s = s
+        .strip_prefix("\x1b]8;;")
+        .and_then(|rest| rest.split_once("\x1b\\"))
+        .filter(|(target, _)| {
+            !target.is_empty()
+                && !target
+                    .chars()
+                    .any(|ch| ch.is_control() || ch.is_whitespace())
+        })
+        .and_then(|(_, symbol)| symbol.strip_suffix("\x1b]8;;\x1b\\"))
+        .filter(|symbol| !symbol.chars().any(char::is_control))
+        .unwrap_or(s);
     match s.as_bytes() {
         [b] if (0x20..0x7f).contains(b) => 1,
         _ => s.width(),
@@ -36,6 +48,7 @@ pub(crate) fn symbol_width(s: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
 
     #[test]
     fn matches_unicode_width() {
@@ -56,6 +69,34 @@ mod tests {
             assert_eq!(str_width(s), s.width(), "{s:?}");
             assert_eq!(symbol_width(s), s.width(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn hyperlinks_measure_only_the_visible_grapheme() {
+        for glyph in ["x", "界", "e\u{301}", "👨‍👩‍👧‍👦"] {
+            let linked = format!("\x1b]8;;https://example.invalid\x1b\\{glyph}\x1b]8;;\x1b\\");
+            assert_eq!(symbol_width(&linked), glyph.width());
+        }
+        for malformed in [
+            "\x1b]8;;https://example.invalid\x1b\\x",
+            "\x1b]8;;bad\x07target\x1b\\x\x1b]8;;\x1b\\",
+        ] {
+            assert_eq!(symbol_width(malformed), malformed.width());
+        }
+        let before = crate::buffer::Buffer::empty(crate::layout::Rect::new(0, 0, 4, 1));
+        let mut linked = before.clone();
+        linked[(0, 0)].set_symbol("\x1b]8;;https://first.invalid\x1b\\界\x1b]8;;\x1b\\");
+        linked[(2, 0)].set_symbol("N");
+        assert_eq!(
+            before.diff(&linked).len(),
+            2,
+            "wide links must not hide their neighbour"
+        );
+        let mut replaced = linked.clone();
+        replaced[(0, 0)].set_symbol("\x1b]8;;https://second.invalid\x1b\\界\x1b]8;;\x1b\\");
+        assert_eq!(linked.diff(&replaced).len(), 1);
+        replaced[(0, 0)].set_symbol("界");
+        assert_eq!(linked.diff(&replaced).len(), 1);
     }
 }
 

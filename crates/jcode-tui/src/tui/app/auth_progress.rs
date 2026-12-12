@@ -96,7 +96,7 @@ pub(in crate::tui::app) fn encode_oauth_login_card(
     jcode_tui_messages::encode_collapsible_swarm_content(
         "Sign-in details",
         &format!(
-            "{summary}{OAUTH_LOGIN_DETAILS_MARKER}{account_section}Full sign-in URL:\n{url}{extra}"
+            "{summary}{OAUTH_LOGIN_DETAILS_MARKER}{account_section}Full sign-in URL:\n<{url}>{extra}"
         ),
     )
 }
@@ -145,7 +145,7 @@ pub(in crate::tui::app) fn encode_device_login_card(
     };
     jcode_tui_messages::encode_collapsible_swarm_content(
         "Sign-in details",
-        &format!("{summary}{OAUTH_LOGIN_DETAILS_MARKER}Full sign-in URL:\n{url}{extra}"),
+        &format!("{summary}{OAUTH_LOGIN_DETAILS_MARKER}Full sign-in URL:\n<{url}>{extra}"),
     )
 }
 

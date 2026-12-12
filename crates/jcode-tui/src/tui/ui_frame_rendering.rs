@@ -150,6 +150,9 @@ pub fn draw(frame: &mut Frame, app: &dyn TuiState) {
     // Classic Kitty placements must follow all text writes. Unlike Unicode
     // placeholders they survive scrolling, so finalize even an image-free frame.
     crate::tui::mermaid::finish_terminal_image_frame(frame.buffer_mut());
+    if !secondary_render_active() && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        apply_native_oauth_links(frame.buffer_mut(), app);
+    }
     if !secondary_render_active() {
         crate::tui::cloud_latency::rendered();
     }
@@ -185,7 +188,15 @@ pub(crate) fn link_target_from_screen_with_state(
                         .checked_sub(1)
                         .map(|i| boundaries[i].wrapped_len)
                         .unwrap_or(0);
-                    (message.content.as_str(), start, end)
+                    let source = if is_oauth_login_progress_card(message) {
+                        jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
+                            .and_then(|parsed| parsed.body.split_once(OAUTH_LOGIN_DETAILS_MARKER))
+                            .map(|(_, details)| details)
+                            .unwrap_or(&message.content)
+                    } else {
+                        &message.content
+                    };
+                    (source, start, end)
                 }
                 PreparedSectionKind::Streaming => (
                     app.streaming_text(),

@@ -48,7 +48,7 @@ fn render_markdown_lazy_with_link_urls(
     let mut blockquote_depth = 0usize;
     let mut blockquote_starts = Vec::new();
     let mut list_stack: Vec<ListRenderState> = Vec::new();
-    let mut link_targets: Vec<String> = Vec::new();
+    let mut link_targets = Vec::new();
     let mut in_image = false;
     let mut image_url: Option<String> = None;
     let mut image_alt = String::new();
@@ -213,13 +213,21 @@ fn render_markdown_lazy_with_link_urls(
                 }
             }
 
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                link_targets.push(dest_url.to_string());
+            Event::Start(Tag::Link {
+                dest_url,
+                link_type,
+                ..
+            }) => {
+                link_targets.push((
+                    dest_url.to_string(),
+                    link_type == pulldown_cmark::LinkType::Autolink,
+                ));
             }
             Event::End(TagEnd::Link) => {
-                if let Some(url) = link_targets.pop()
+                if let Some((url, autolink)) = link_targets.pop()
                     && show_link_urls
                     && !url.is_empty()
+                    && !autolink
                 {
                     current_spans.push(Span::styled(
                         format!(" ({})", url),
@@ -1008,6 +1016,20 @@ mod link_url_tests {
                     && span.style.fg == Some(link_fg())
                     && span.style.add_modifier.contains(Modifier::UNDERLINED)
             }));
+            let autolink = render_markdown_lazy_with_link_urls(
+                "<https://example.com>",
+                Some(120),
+                0..100,
+                enabled,
+            );
+            assert_eq!(
+                autolink
+                    .iter()
+                    .map(Line::to_string)
+                    .collect::<String>()
+                    .trim(),
+                "https://example.com"
+            );
         }
         let default_lines = render_markdown_lazy(markdown, Some(120), 0..100);
         assert!(
