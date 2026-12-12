@@ -544,9 +544,13 @@ impl Dialog {
                 }
             }
             Some(ItemAction::Plugin(args)) => {
-                if let Some(plugin) = &self.plugin {
-                    plugin.start(args);
+                if let Some(plugin) = &self.plugin
+                    && !plugin.start(args)
+                {
+                    self.status = Some("Plugin registry is busy; wait and retry.".into());
+                    return DialogKey::Handled;
                 }
+                self.status = None;
                 self.pop_to_root();
                 self.rebuild();
                 DialogKey::Handled

@@ -290,6 +290,7 @@ fn slash_operations_execute_against_real_scoped_registry() {
         execute(
             &manager,
             &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            &root.path().join("project"),
         )
         .unwrap()
     };
@@ -403,4 +404,72 @@ fn dependency_errors_appear_in_background_plugin_snapshot() {
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+#[test]
+fn marketplace_source_entry_survives_a_busy_worker() {
+    let mut dialog = dialog(
+        Snapshot {
+            busy: true,
+            ..Snapshot::default()
+        },
+        "marketplaces",
+    );
+    dialog.run(Some(ItemAction::Open(Route::PluginAddMarketplace)));
+    let source = "./catalog with spaces 界";
+    assert!(dialog.paste_plugin_source(source));
+    dialog.handle_key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(
+        dialog.stack.last().unwrap().route,
+        Route::PluginAddMarketplace
+    );
+    assert_eq!(dialog.stack.last().unwrap().filter, source);
+    assert!(dialog.status.as_deref().is_some_and(|s| s.contains("busy")));
+    assert!(
+        dialog
+            .plugin
+            .as_ref()
+            .unwrap()
+            .snapshot
+            .lock()
+            .unwrap()
+            .busy
+    );
+}
+
+#[test]
+fn relative_marketplace_sources_use_the_session_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("project");
+    let catalog = root.path().join("catalog with spaces 界");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(catalog.join(".claude-plugin")).unwrap();
+    std::fs::write(
+        catalog.join(".claude-plugin/marketplace.json"),
+        r#"{"name":"fixture","plugins":[]}"#,
+    )
+    .unwrap();
+    let manager = PluginManager::new(root.path().join("home"), project.clone());
+    let cwd = std::env::current_dir().unwrap();
+    for source in [
+        "../catalog with spaces 界",
+        "../catalog with spaces 界/.claude-plugin/marketplace.json",
+    ] {
+        assert!(!cwd.join(source).exists());
+        execute(
+            &manager,
+            &["marketplace".into(), "add".into(), source.into()],
+            &project,
+        )
+        .unwrap();
+        let rows = manager.list_marketplaces().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "fixture");
+        assert_eq!(
+            PathBuf::from(&rows[0].source),
+            project.join(source).canonicalize().unwrap()
+        );
+        manager.remove_marketplace("fixture").unwrap();
+    }
+    assert_eq!(std::env::current_dir().unwrap(), cwd);
 }
