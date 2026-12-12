@@ -299,8 +299,14 @@ fn macos_process_is_exact_browser_with_clone_root(
         BrowserKind::Chromium => "Chromium",
         BrowserKind::Edge => "Microsoft Edge",
         BrowserKind::Brave => "Brave Browser",
+        BrowserKind::Opera if path.file_name().is_some_and(|name| name == "Opera GX") => "Opera GX",
         BrowserKind::Opera => "Opera",
         BrowserKind::Safari => return false,
+    };
+    let (app_name, bundle_id) = if kind == BrowserKind::Opera && executable == "Opera GX" {
+        ("Opera GX", "com.operasoftware.OperaGX")
+    } else {
+        (kind.macos_app_name(), kind.macos_bundle_id())
     };
     if !path.is_absolute()
         || path
@@ -317,10 +323,7 @@ fn macos_process_is_exact_browser_with_clone_root(
         .map(normalize_macos_var_path);
     let relative = root.as_ref().and_then(|root| path.strip_prefix(root).ok());
     let Some(relative) = relative else {
-        return path.ends_with(format!(
-            "{}.app/Contents/MacOS/{executable}",
-            kind.macos_app_name()
-        ));
+        return path.ends_with(format!("{app_name}.app/Contents/MacOS/{executable}"));
     };
     let components: Vec<_> = relative
         .components()
@@ -332,8 +335,8 @@ fn macos_process_is_exact_browser_with_clone_root(
     if components.len() != 6 {
         return false;
     }
-    let namespace = format!("{}.code_sign_clone", kind.macos_bundle_id());
-    let app = format!("{}.app.bundle", kind.macos_app_name());
+    let namespace = format!("{bundle_id}.code_sign_clone");
+    let app = format!("{app_name}.app.bundle");
     components[0] == namespace
         && components[1]
             .strip_prefix("code_sign_clone.")
