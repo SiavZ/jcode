@@ -35,6 +35,36 @@ fn test_registry_find_by_name() {
     assert!(registry.find_by_name("frozen").is_none());
 }
 
+#[test]
+fn registry_registration_preserves_ids_when_names_match_other_ids() {
+    let mut first = test_server_info("id-b");
+    first.id = "id-a".into();
+    let mut second = test_server_info("other");
+    second.id = "id-b".into();
+    let mut third = test_server_info("other");
+    third.id = "id-c".into();
+    third.socket = PathBuf::from("/test/third.sock");
+    for entries in [
+        vec![first.clone(), second.clone()],
+        vec![second.clone(), first.clone()],
+        vec![first.clone(), second.clone(), third.clone()],
+        vec![third.clone(), second.clone(), first.clone()],
+    ] {
+        let mut registry = ServerRegistry::default();
+        for entry in &entries {
+            registry.register(entry.clone());
+        }
+        assert_eq!(registry.servers.len(), entries.len());
+        for entry in &entries {
+            assert_eq!(
+                registry.find_by_name(&entry.id).unwrap().socket,
+                entry.socket
+            );
+        }
+        assert_eq!(registry.find_by_name("other").is_none(), entries.len() == 3);
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn same_name_registration_preserves_live_socket_and_session_routing() {

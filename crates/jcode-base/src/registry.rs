@@ -74,25 +74,31 @@ impl ServerRegistry {
 
     /// Register a server
     pub fn register(&mut self, info: ServerInfo) {
-        self.servers
-            .retain(|_, existing| existing.id != info.id && existing.socket != info.socket);
+        self.servers = std::mem::take(&mut self.servers)
+            .into_values()
+            .filter(|existing| existing.id != info.id && existing.socket != info.socket)
+            .map(|existing| (existing.id.clone(), existing))
+            .collect();
         self.servers.insert(info.id.clone(), info);
         self.refresh_keys();
     }
 
     fn refresh_keys(&mut self) {
         let mut names = HashMap::new();
+        let ids: std::collections::HashSet<_> =
+            self.servers.values().map(|info| info.id.clone()).collect();
         for existing in self.servers.values() {
             *names.entry(existing.name.clone()).or_insert(0) += 1;
         }
         // Old daemons unregister by name. Neither colliding daemon may own that key.
         let existing = std::mem::take(&mut self.servers);
         for info in existing.into_values() {
-            let key = if names[&info.name] == 1 {
-                &info.name
-            } else {
-                &info.id
-            };
+            let key =
+                if names[&info.name] == 1 && (!ids.contains(&info.name) || info.name == info.id) {
+                    &info.name
+                } else {
+                    &info.id
+                };
             self.servers.insert(key.clone(), info);
         }
     }
