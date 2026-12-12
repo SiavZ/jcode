@@ -526,7 +526,7 @@ fn max_one_hundred_and_failed_capture_never_mutates() {
     assert!(directory.is_dir());
 }
 
-fn user(session: &mut crate::session::Session, prompt: &str) -> RewindCheckpoint {
+pub(super) fn user(session: &mut crate::session::Session, prompt: &str) -> RewindCheckpoint {
     let cp = session.create_rewind_checkpoint(prompt).unwrap();
     let input_id = session.add_message(
         crate::message::Role::User,

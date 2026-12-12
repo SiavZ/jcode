@@ -66,7 +66,7 @@ struct FileMetadata {
     #[cfg(target_os = "macos")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     acl: Vec<u8>,
-    // Self-relative Windows security descriptor (DACL). A file can carry a
+    // Self-relative Windows security descriptor (owner and DACL). A file can carry a
     // stricter DACL than its parent; the atomic replace in `apply` must restore
     // it onto the staged sibling, which otherwise inherits the parent's.
     #[cfg(windows)]
@@ -264,8 +264,8 @@ fn state(dir: &Path, path: &Path) -> Result<FileState> {
         })
     };
     #[cfg(windows)]
-    let metadata_state = read_security_descriptor(path).map(|descriptor| FileMetadata {
-        security_descriptor: descriptor,
+    let metadata_state = Some(FileMetadata {
+        security_descriptor: read_security_descriptor(path)?,
     });
     #[cfg(not(any(unix, windows)))]
     let metadata_state = None;
@@ -581,71 +581,11 @@ fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Read a file's DACL as a self-relative security descriptor. Best effort: a
-/// file whose DACL cannot be read is simply left unrecorded, so normal edits
-/// keep working; the preservation guarantee applies to DACLs we captured.
 #[cfg(windows)]
-fn read_security_descriptor(path: &Path) -> Option<Vec<u8>> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, GetFileSecurityW};
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-    // First call with a null buffer reports the required length.
-    let mut needed = 0u32;
-    unsafe {
-        GetFileSecurityW(
-            wide.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            0,
-            &mut needed,
-        );
-    }
-    if needed == 0 {
-        return None;
-    }
-    let mut buf = vec![0u8; needed as usize];
-    let ok = unsafe {
-        GetFileSecurityW(
-            wide.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            buf.as_mut_ptr().cast(),
-            needed,
-            &mut needed,
-        )
-    };
-    if ok == 0 {
-        return None;
-    }
-    buf.truncate(needed as usize);
-    Some(buf)
-}
-
-/// Apply a captured DACL to the staged file before it replaces the original.
-/// A failure here aborts the atomic replace, so the caller falls back to an
-/// in-place write that keeps the original DACL rather than dropping it.
+#[path = "file_history_windows.rs"]
+mod windows_metadata;
 #[cfg(windows)]
-fn write_security_descriptor(path: &Path, descriptor: &[u8]) -> Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, SetFileSecurityW};
-    if descriptor.is_empty() {
-        return Ok(());
-    }
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-    // SetFileSecurityW takes a mutable pointer but treats the descriptor as
-    // read-only input; only its DACL is applied per the information flag.
-    let ok = unsafe {
-        SetFileSecurityW(
-            wide.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            descriptor.as_ptr() as *mut std::ffi::c_void,
-        )
-    };
-    if ok == 0 {
-        return Err(std::io::Error::last_os_error())
-            .context("Could not restore Windows security descriptor");
-    }
-    Ok(())
-}
+use windows_metadata::{read_security_descriptor, write_security_descriptor};
 
 fn bytes(dir: &Path, state: &FileState) -> Result<Option<Vec<u8>>> {
     let Some(hash) = &state.blob else {
@@ -672,94 +612,9 @@ fn sync_parent(path: &Path) -> Result<()> {
 mod apply_file;
 use apply_file::apply;
 
-fn load(dir: &Path) -> Result<History> {
-    let path = dir.join("history.json");
-    let mut history: History = match fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).context("Invalid file checkpoint history")?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => History::default(),
-        Err(error) => return Err(error.into()),
-    };
-    if let Some(pending) = history.pending.take() {
-        match state(dir, &pending.path) {
-            Ok(actual) => {
-                let completed_new_file =
-                    pending.before.blob.is_none() && actual.blob == pending.after.blob;
-                if !(pending.before.matches(&actual)
-                    || pending.after.matches(&actual)
-                    || completed_new_file)
-                {
-                    // Edited externally after an interrupted mutation: keep the
-                    // user's file and stop offering to rewind it, as mutate() does.
-                    crate::logging::warn(&format!(
-                        "Interrupted file mutation conflicts with external changes; file checkpoints disabled for {}",
-                        pending.path.display()
-                    ));
-                    for checkpoint in &mut history.checkpoints {
-                        checkpoint.blocked.insert(pending.path.clone());
-                    }
-                }
-                history.expected.insert(pending.path, actual);
-            }
-            // Replaced by a symlink or directory, or unreadable: stop tracking
-            // the path, as checkpoint_with_anchor() does.
-            Err(error) => {
-                crate::logging::warn(&format!(
-                    "File checkpoints disabled for {}: {error:#}",
-                    pending.path.display()
-                ));
-                for checkpoint in &mut history.checkpoints {
-                    checkpoint.blocked.insert(pending.path.clone());
-                }
-                history.expected.remove(&pending.path);
-            }
-        }
-        save(dir, &history)?;
-    }
-    if !history.restoring.is_empty() {
-        if history
-            .conversation_commit
-            .as_ref()
-            .is_some_and(conversation_saved)
-        {
-            for change in &history.restoring {
-                ensure!(
-                    change.after.matches(&state(dir, &change.path)?),
-                    "Committed rewind conflicts with external changes: {}",
-                    change.path.display()
-                );
-                history
-                    .expected
-                    .insert(change.path.clone(), change.after.clone());
-            }
-            history.restoring.clear();
-            if let Some(commit) = &history.conversation_commit {
-                let boundary = commit.message_index;
-                conversation::retain_before(&mut history, boundary);
-            }
-            history.conversation_commit = None;
-            save(dir, &history)?;
-            return Ok(history);
-        }
-        // Crash recovery rolls files back to the pre-restore state. Transcript
-        // persistence is owned by Agent and must not observe half a restore.
-        for change in history.restoring.iter().rev() {
-            let actual = state(dir, &change.path)?;
-            if change.before.matches(&actual) {
-                continue;
-            }
-            ensure!(
-                change.after.matches(&actual),
-                "Interrupted restore conflicts with external changes: {}",
-                change.path.display()
-            );
-            apply(dir, change, true)?;
-        }
-        history.restoring.clear();
-        history.conversation_commit = None;
-        save(dir, &history)?;
-    }
-    Ok(history)
-}
+#[path = "file_history_load.rs"]
+mod history_load;
+use history_load::{load, load_optional};
 
 fn note_external(history: &mut History, path: &Path, actual: &FileState) {
     if history
@@ -1120,9 +975,10 @@ impl crate::session::Session {
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
                 let dir = directory(&session_id)?;
-                let mut history = load(&dir)?;
-                conversation::retain_before(&mut history, boundary);
-                save(&dir, &history)?;
+                if let Some(mut history) = load_optional(&dir)? {
+                    conversation::retain_before(&mut history, boundary);
+                    save(&dir, &history)?;
+                }
                 Ok(0)
             })
         };
@@ -1318,3 +1174,11 @@ pub async fn tracked_remove(session_id: &str, path: &Path) -> Result<()> {
 #[cfg(test)]
 #[path = "file_history_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "file_history_listing_tests.rs"]
+mod listing_tests;
+
+#[cfg(all(test, windows))]
+#[path = "file_history_windows_owner_tests.rs"]
+mod windows_owner_tests;
