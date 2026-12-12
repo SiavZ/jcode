@@ -68,6 +68,13 @@ pub(super) mod environment;
 #[path = "cloud_move_latency_tests.rs"]
 mod latency_tests;
 
+#[path = "cloud_lineage.rs"]
+mod lineage;
+use lineage::{
+    cloud_accounts, oauth_selection, record_transferred_accounts, run_credentials,
+    session_credentials,
+};
+
 const FORMAT_VERSION: u32 = 1;
 
 /// Hidden remote subcommands a cloud host must support before anything is
@@ -213,38 +220,6 @@ impl CloudAccount {
     }
 }
 
-/// Never infer OAuth from a bare provider name: it may actually use an API key.
-fn oauth_selection(sess: &session::Session) -> Result<Option<(TransferProvider, Option<&str>)>> {
-    let route = sess.route_api_method.as_deref().or_else(|| {
-        sess.model
-            .as_deref()
-            .and_then(|model| model.split_once(':').map(|(route, _)| route))
-    });
-    let Some(route) = route else { return Ok(None) };
-    let method = route.split('@').next().unwrap_or(route);
-    let provider = match method {
-        "openai-oauth" => TransferProvider::OpenAi,
-        "claude-oauth" => TransferProvider::Claude,
-        _ => return Ok(None),
-    };
-    let label = crate::provider::oauth_account_label(route);
-    if route.contains('@') && label.is_none() {
-        bail!("session has an invalid saved OAuth account route");
-    }
-    Ok(Some((provider, label)))
-}
-
-fn session_credentials(sess: &session::Session) -> Result<Option<CloudCredentialTransfer>> {
-    let Some((provider, label)) = oauth_selection(sess)? else {
-        return Ok(None);
-    };
-    Ok(Some(transfer::export_cloud_account_at(
-        &storage::jcode_dir()?,
-        provider,
-        label,
-    )?))
-}
-
 /// Router credential sources (API-key env files, non-pool OAuth stores and the
 /// auto-switch order) that exist locally. See `auth::router_transfer`.
 fn export_router_credentials() -> Result<router_transfer::RouterBundle> {
@@ -304,34 +279,6 @@ fn notify_daemon_auth_changed() {
     {
         crate::logging::warn("Daemon auth notification thread panicked");
     }
-}
-
-fn cloud_accounts() -> Result<Vec<CloudAccount>> {
-    Ok(transfer::cloud_accounts_at(&storage::jcode_dir()?)?
-        .into_iter()
-        .map(|(provider, label)| CloudAccount { provider, label })
-        .collect())
-}
-
-fn transferred_accounts_path(session_id: &str) -> Result<PathBuf> {
-    Ok(baseline_path(session_id)?.with_extension("accounts.json"))
-}
-
-fn run_credentials(provider: &str, account: &str, export: bool) -> Result<()> {
-    let provider = provider.parse::<TransferProvider>()?;
-    let home = storage::jcode_dir()?;
-    if export {
-        let payload = transfer::export_cloud_account_at(&home, provider, Some(account))?;
-        std::io::stdout().write_all(payload.as_bytes())?;
-        std::io::stdout().flush()?;
-    } else {
-        let mut bytes = Vec::new();
-        std::io::stdin()
-            .take((transfer::MAX_TRANSFER_BYTES + 1) as u64)
-            .read_to_end(&mut bytes)?;
-        transfer::import_cloud_handoff_at(&home, provider, account, &bytes)?;
-    }
-    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -914,13 +861,18 @@ pub(crate) fn run_return(
             "keeping local OAuth credentials; cloud credentials will not be imported",
         );
     }
+    let returned_records = match stage.join("transferred-accounts.json") {
+        path if path.exists() => read_json::<Vec<lineage::TransferredAccount>>(&path)?,
+        _ => Vec::new(),
+    };
     for account in return_accounts.iter().filter(|_| !keep_local_auth) {
         step(
             "credentials",
             "bringing refreshed OAuth credentials back securely",
         );
         let imported = retry_ssh(&host, "credential return", || {
-            target.exchange_credentials(&host, account, None)
+            let expected = lineage::expected_pin(&returned_records, account)?;
+            target.exchange_pinned_credentials(&host, account, None, expected.as_ref())
         })
         .and_then(|bytes| import_return_credentials(&session_id, account, &bytes));
         if let Err(error) = imported {
@@ -969,6 +921,7 @@ pub(crate) fn run_return(
     step("session", "installing the cloud transcript locally");
     let mut sess: session::Session = read_json(&stage.join("session.json"))?;
     sess.migration_epoch = epoch;
+    lineage::bind_local_session(&mut sess, &return_accounts)?;
     let merge_note = match &merge {
         MergeOutcome::Conflicts { files, .. } => format!(
             " Git merge of the cloud work into the local checkout left conflicts in: {}. Resolve them (the cloud side is `{SNAPSHOT_REF_PREFIX}/{session_id}/cloud`) before continuing.",
@@ -1201,10 +1154,9 @@ pub(crate) fn run_activate(session_id: &str, epoch: u64) -> Result<()> {
             bail!("staged OAuth account does not match the session route");
         }
     }
-    storage::write_json_secret(
-        &transferred_accounts_path(session_id)?,
-        &manifest.auth_accounts,
-    )?;
+    record_transferred_accounts(session_id, &manifest.auth_accounts)?;
+    let mut sess = sess;
+    lineage::bind_local_session(&mut sess, &manifest.auth_accounts)?;
     install_session(&sess, &dir)?;
     storage::write_session_lease(&storage::SessionLease {
         session_id: session_id.to_string(),
@@ -1280,7 +1232,9 @@ fn export_return_archive(
         ..lease.clone()
     })?;
     let result = (|| -> Result<Vec<u8>> {
-        let sess = session::Session::load(session_id).context("load cloud return session")?;
+        let mut sess = session::Session::load(session_id).context("load cloud return session")?;
+        let transferred = lineage::transferred_accounts(session_id)?;
+        lineage::restore_departure_route(&mut sess, &transferred)?;
         let staging = tempfile::Builder::new()
             .prefix("jcode-cloud-export-")
             .tempdir()?;
@@ -1329,18 +1283,19 @@ fn export_return_archive(
             toolchain_hints: Vec::new(),
             not_transferred: describe_local_only_state(session_id),
             mcp_servers: Vec::new(),
-            auth_account: session_credentials(&sess)?
-                .as_ref()
-                .map(|credentials| CloudAccount {
-                    provider: credentials.provider(),
-                    label: credentials.label().to_string(),
-                }),
-            auth_accounts: match transferred_accounts_path(session_id)? {
-                path if path.exists() => read_json(&path)?,
-                _ => Vec::new(),
-            },
+            auth_account: oauth_selection(&sess)?.and_then(|(provider, label)| {
+                label.map(|label| CloudAccount {
+                    provider,
+                    label: label.to_owned(),
+                })
+            }),
+            auth_accounts: lineage::account_identities(&transferred),
         };
         std::fs::write(stage.join("session.json"), serde_json::to_vec(&sess)?)?;
+        std::fs::write(
+            stage.join("transferred-accounts.json"),
+            serde_json::to_vec(&transferred)?,
+        )?;
         std::fs::write(
             stage.join("manifest.json"),
             serde_json::to_vec_pretty(&manifest)?,
@@ -1356,6 +1311,7 @@ fn export_return_archive(
             &[
                 "manifest.json",
                 "session.json",
+                "transferred-accounts.json",
                 "todos.json",
                 "repo.bundle",
                 "return-completion-v1",
@@ -2264,7 +2220,8 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
             provider,
             account,
             export,
-        } => run_credentials(&provider, &account, export),
+            expected_pin,
+        } => run_credentials(&provider, &account, export, expected_pin.as_deref()),
         C::RouterCredentials => run_router_credentials(),
         C::Receive { .. } => run_receive(),
         C::Activate { session, epoch } => run_activate(&session, epoch),

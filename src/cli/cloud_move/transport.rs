@@ -565,6 +565,17 @@ impl Target {
         account: &CloudAccount,
         payload: Option<&[u8]>,
     ) -> Result<Vec<u8>> {
+        self.exchange_pinned_credentials(host, account, payload, None)
+    }
+
+    pub(super) fn exchange_pinned_credentials(
+        &self,
+        host: &str,
+        account: &CloudAccount,
+        payload: Option<&[u8]>,
+        expected_pin: Option<&crate::auth::AccountPin>,
+    ) -> Result<Vec<u8>> {
+        let expected = expected_pin.map(serde_json::to_string).transpose()?;
         let mut args = vec![
             "cloud",
             "credentials",
@@ -575,6 +586,9 @@ impl Target {
         ];
         if payload.is_none() {
             args.push("--export");
+        }
+        if let Some(expected) = expected.as_deref() {
+            args.extend(["--expected-pin", expected]);
         }
         let mut command = self.remote_command(host, &args)?;
         command.stdin(if payload.is_some() {

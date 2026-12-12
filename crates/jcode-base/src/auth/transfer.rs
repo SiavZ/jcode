@@ -664,17 +664,8 @@ pub struct CloudCredentialTransfer {
     provider: TransferProvider,
 }
 
-impl CloudCredentialTransfer {
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-    pub fn provider(&self) -> TransferProvider {
-        self.provider
-    }
-}
+#[path = "transfer_cloud_lineage.rs"]
+mod cloud_lineage;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

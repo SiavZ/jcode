@@ -120,18 +120,16 @@ pub(super) fn activate(coordinator: &str, epoch: u64) -> Result<()> {
         }
         for member in &group.members {
             let stage = directory.join("members").join(&member.manifest.session_id);
-            let sess: session::Session = read_json(&stage.join("session.json"))?;
+            let mut sess: session::Session = read_json(&stage.join("session.json"))?;
             if member.todos_sha256.is_none() {
                 let path = todo_file(&sess.id)?;
                 if path.exists() {
                     std::fs::remove_file(path)?;
                 }
             }
+            record_transferred_accounts(&sess.id, &member.manifest.auth_accounts)?;
+            lineage::bind_local_session(&mut sess, &member.manifest.auth_accounts)?;
             install_session(&sess, &stage)?;
-            storage::write_json_secret(
-                &transferred_accounts_path(&sess.id)?,
-                &member.manifest.auth_accounts,
-            )?;
         }
         if let Ok(limits) = std::fs::read(directory.join("limits.json")) {
             crate::usage::import_limits_snapshot(&limits);

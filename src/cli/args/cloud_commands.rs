@@ -238,6 +238,9 @@ pub(crate) enum CloudCommand {
         /// Export to stdout instead of importing from stdin.
         #[arg(long)]
         export: bool,
+        /// Receiver-local immutable record captured by the private cloud handoff.
+        #[arg(long, hide = true)]
+        expected_pin: Option<String>,
     },
 
     /// Internal: import the account router's API keys, provider token stores
