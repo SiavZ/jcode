@@ -181,7 +181,7 @@ fn smart_paste_uses_text_when_no_image_is_available() {
 /// in-process while holding the env lock, so hold it too and run local.
 fn with_local_env<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
-    let previous = std::env::var_os("JCODE_SSH_REMOTE");
+    let previous = jcode_env::var_os("JCODE_SSH_REMOTE");
     crate::env::remove_var("JCODE_SSH_REMOTE");
     let result = f();
     if let Some(previous) = previous {

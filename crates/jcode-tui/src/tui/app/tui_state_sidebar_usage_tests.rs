@@ -113,7 +113,7 @@ fn remote_sidebar_usage_uses_bound_label_not_global_account() {
         assert_eq!(info.five_hour, 1.0);
         assert_eq!(info.seven_day, 0.0);
         assert_eq!(info.output_tps, Some(42.0));
-        assert!(info.five_hour_resets_at.is_some());
+        assert_eq!(info.five_hour_resets_at, snapshot().resets_at);
         assert!(info.seven_day_resets_at.is_none());
     }
 }
@@ -248,12 +248,12 @@ fn sidebar_switches_account_identity_and_usage_with_daemon_binding() {
 
     // Other TUI tests can replace the process-wide daemon usage mirror.
     const WORKER: &str = "JCODE_SIDEBAR_ACCOUNT_USAGE_TEST_WORKER";
-    if std::env::var_os(WORKER).is_none() {
+    if jcode_env::var_os(WORKER).is_none() {
         let home = tempfile::tempdir().unwrap();
         let module = module_path!().split_once("::").unwrap().1;
         let test =
             format!("{module}::sidebar_switches_account_identity_and_usage_with_daemon_binding");
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = jcode_env::command(std::env::current_exe().unwrap())
             .args(["--exact", &test, "--nocapture"])
             .env(WORKER, "1")
             .env("JCODE_HOME", home.path())

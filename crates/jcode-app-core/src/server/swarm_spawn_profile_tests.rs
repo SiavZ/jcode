@@ -13,7 +13,7 @@ impl Drop for Home {
 }
 
 fn isolated_home(home: &std::path::Path) -> Home {
-    let restore = Home(std::env::var_os("JCODE_HOME"));
+    let restore = Home(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home);
     restore
 }

@@ -121,7 +121,7 @@ mod platform {
         request_authorization(&center, authorization.clone());
         recover_interrupted_submissions();
 
-        spawn_inbox_timer(center.clone(), authorization);
+        spawn_inbox_timer(mtm, center.clone(), authorization);
         // Keep both weakly-held delegates alive for the complete application run.
         app.run();
         drop(delegate);
@@ -145,7 +145,14 @@ mod platform {
         );
     }
 
-    fn spawn_inbox_timer(center: Retained<UNUserNotificationCenter>, authorization: Arc<AtomicU8>) {
+    // Inherited NSTimer use: its generated API asks for a sendable block, but
+    // the center is !Send. Keep this timer and its callbacks on the owning main
+    // run loop; no timer/block handle is returned or transferred to another thread.
+    fn spawn_inbox_timer(
+        _mtm: MainThreadMarker,
+        center: Retained<UNUserNotificationCenter>,
+        authorization: Arc<AtomicU8>,
+    ) {
         let ticks = AtomicU32::new(0);
         let block = block2::RcBlock::new(move |_timer: NonNull<NSTimer>| {
             match authorization.load(Ordering::Acquire) {
@@ -163,10 +170,14 @@ mod platform {
                 _ => {}
             }
         });
-        unsafe {
-            let timer =
-                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block);
-            NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+        {
+            // SAFETY: the marker binds installation to the main thread; the block only enters
+            // the timer immediately scheduled on that same owning run loop.
+            let timer = unsafe {
+                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block)
+            };
+            // SAFETY: the live timer is added to the main-thread loop's immutable CommonModes.
+            unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
             // The run loop owns the timer, whose block owns the center.
             std::mem::forget(timer);
         }
@@ -273,9 +284,13 @@ mod platform {
         let metadata_value = NSString::from_str(&route);
         let metadata =
             NSDictionary::<NSString, NSString>::from_slices(&[&*metadata_key], &[&*metadata_value]);
-        // SAFETY: NSString is a property-list type accepted by UserNotifications,
-        // and both key and value remain retained by the immutable dictionary.
-        unsafe { content.setUserInfo(metadata.cast_unchecked()) };
+        {
+            let metadata = metadata
+                .downcast_ref::<NSDictionary>()
+                .context("notification metadata dictionary has unexpected class")?;
+            // SAFETY: both entries are retained NSString property-list objects, copied by the setter.
+            unsafe { content.setUserInfo(metadata) };
+        }
         if let Some(sound) = envelope.sound.as_deref() {
             let sound = UNNotificationSound::soundNamed(&NSString::from_str(sound));
             content.setSound(Some(&sound));
@@ -303,6 +318,27 @@ mod platform {
         });
         center.addNotificationRequest_withCompletionHandler(&request, Some(&completion));
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn checked_metadata_erasure_preserves_string_payload() {
+            objc2::rc::autoreleasepool(|_| {
+                let key = NSString::from_str(ORIGIN_METADATA_KEY);
+                let value = NSString::from_str("{\"session\":\"fixture\",\"route\":\"path/界\"}");
+                let metadata =
+                    NSDictionary::<NSString, NSString>::from_slices(&[&*key], &[&*value]);
+                let erased = metadata
+                    .downcast_ref::<NSDictionary>()
+                    .expect("dictionary class");
+                let actual = erased.objectForKey(&key).expect("origin metadata");
+                let actual = actual.downcast_ref::<NSString>().expect("string payload");
+                assert_eq!(actual.to_string(), value.to_string());
+            });
+        }
     }
 }
 

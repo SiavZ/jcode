@@ -69,7 +69,7 @@ async fn planning_denies_write_before_parent_creation_and_preserves_normal() {
 #[test]
 fn planning_allows_only_claude_codes_own_plan_file() {
     use super::execution_guard::planning_action_allowed;
-    let plans = dirs::home_dir().unwrap().join(".claude/plans");
+    let plans = jcode_env::home_dir().unwrap().join(".claude/plans");
     let at = |path: std::path::PathBuf| serde_json::json!({"file_path": path, "content": "plan"});
     assert!(planning_action_allowed(
         "write",

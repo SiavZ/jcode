@@ -120,20 +120,19 @@ fn stored_message_visible_text(message: &crate::session::StoredMessage) -> Strin
 }
 
 impl App {
-    /// Keep explicit provider overload notices in chat, while transport details
+    /// Keep overload and effort downgrade notices in chat, while transport details
     /// remain transient. Check the current turn to deduplicate replayed notices
     /// even after another detail has replaced the status label.
     pub(super) fn apply_status_detail(&mut self, detail: String) {
-        const OVERLOAD_PREFIX: &str = "OpenAI reported server overload";
-        if detail.starts_with(OVERLOAD_PREFIX)
+        let mut notices =
+            ["OpenAI reported server overload", "Persistent unavailable:"].into_iter();
+        if let Some(prefix) = notices.find(|prefix| detail.starts_with(prefix))
             && !self
                 .display_messages
                 .iter()
                 .rev()
                 .take_while(|message| message.role != "user")
-                .any(|message| {
-                    message.role == "system" && message.content.starts_with(OVERLOAD_PREFIX)
-                })
+                .any(|message| message.role == "system" && message.content.starts_with(prefix))
         {
             self.push_display_message(DisplayMessage::system(detail.clone()));
         }
@@ -167,6 +166,9 @@ impl App {
         // Keep Ctrl+L's spacer as a clear boundary when new content arrives.
         // The renderer packs only the content after it while following the tail,
         // so sending a prompt does not restore the pre-clear conversation.
+        if self.try_collapse_reload_notice(&message) {
+            return;
+        }
         if self.try_coalesce_repeated_display_message(&message) {
             return;
         }
@@ -735,6 +737,32 @@ impl App {
                 .is_some_and(|title| title == "Reload" || title.starts_with("Reload: "))
     }
 
+    /// Reconnect/reload produces several back-to-back status notices
+    /// ("Reconnected successfully", "Reload complete - continuing",
+    /// "Server reloaded; resuming interrupted work"). Keep only one line:
+    /// drop a redundant later notice, or replace a plain UI notice with the
+    /// more informative resume directive. Returns true if `message` was handled.
+    fn try_collapse_reload_notice(&mut self, message: &DisplayMessage) -> bool {
+        let Some(new_rank) = reload_notice_rank(message) else {
+            return false;
+        };
+        let Some(last) = self.display_messages.last() else {
+            return false;
+        };
+        let Some(last_rank) = reload_notice_rank(last) else {
+            return false;
+        };
+        if new_rank <= last_rank {
+            return true;
+        }
+        if last_rank == 1 {
+            // Plain UI-only notice: swap it for the resume directive.
+            self.display_messages.pop();
+            self.bump_display_messages_version();
+        }
+        false
+    }
+
     fn try_coalesce_repeated_display_message(&mut self, message: &DisplayMessage) -> bool {
         if !Self::is_repeat_compactable_display_message(message) {
             return false;
@@ -1244,52 +1272,6 @@ impl App {
         }
         self.compacted_history_lazy = lazy;
     }
-
-    fn apply_local_compacted_history_window(&mut self, visible_messages: usize) {
-        let (rendered_messages, images, compacted_info) =
-            crate::session::render_messages_and_images_with_compacted_history(
-                &self.session,
-                visible_messages,
-            );
-        let Some(compacted_info) = compacted_info else {
-            return;
-        };
-        let display_messages = rendered_messages
-            .into_iter()
-            .map(|msg| DisplayMessage {
-                role: msg.role,
-                content: msg.content,
-                tool_calls: msg.tool_calls,
-                duration_secs: None,
-                title: None,
-                tool_data: msg.tool_data,
-            })
-            .collect();
-        self.apply_compacted_history_window(
-            display_messages,
-            images,
-            compacted_info.total_messages,
-            compacted_info.visible_messages,
-            compacted_info.remaining_messages,
-            compacted_info.hidden_user_prompts,
-        );
-    }
 }
 
-/// Running for `session_id` with a live owner: a status file left behind by a
-/// crashed owner is history, not proof that the task still runs.
-fn running_background_status_for(
-    status: &crate::background::TaskStatusFile,
-    session_id: &str,
-) -> bool {
-    let owner = if status.detached {
-        status.pid
-    } else {
-        status.owner_pid.or(status.pid)
-    };
-    status.session_id == session_id
-        && status.status == crate::bus::BackgroundTaskStatus::Running
-        && owner.is_some_and(|pid| {
-            pid != 0 && pid <= i32::MAX as u32 && crate::platform::is_process_running(pid)
-        })
-}
+include!("state_ui_messages_helpers_01.rs");

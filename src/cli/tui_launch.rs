@@ -184,14 +184,14 @@ pub async fn run_tui_client(options: TuiLaunchOptions) -> Result<()> {
     if let Some(ref session_id) = resume_session {
         set_current_session(session_id);
     }
-    let native_ssh = std::env::var_os("JCODE_SSH_REMOTE").is_some();
+    let native_ssh = jcode_env::var_os("JCODE_SSH_REMOTE").is_some();
     if !native_ssh {
         spawn_session_signal_watchers();
     }
     super::companion_autostart::spawn_if_needed(native_ssh);
 
     if native_ssh {
-        let host = std::env::var("JCODE_SSH_REMOTE").unwrap_or_default();
+        let host = jcode_env::var("JCODE_SSH_REMOTE").unwrap_or_default();
         let label = resume_session.as_deref().unwrap_or("new session");
         crate::process_title::set_client_remote_display_title(
             &host,
@@ -582,6 +582,9 @@ pub async fn run_replay_command(
     );
 
     let mut app = tui::App::new_for_replay(session);
+    if let Some(facts) = replay_facts_from_file(session_id_or_path) {
+        app.set_replay_facts(facts);
+    }
     if let Some(centered) = centered_override {
         app.set_centered(centered);
     }
@@ -627,7 +630,7 @@ fn cloud_resume_target_args(
         return None;
     };
     let mut args = vec!["--ssh".into(), host];
-    if let Ok(binary) = std::env::var("JCODE_CLOUD_REMOTE_BINARY") {
+    if let Ok(binary) = jcode_env::var("JCODE_CLOUD_REMOTE_BINARY") {
         args.extend(["--ssh-binary".into(), binary]);
     }
     if let Some(dir) = working_dir {
@@ -1017,7 +1020,7 @@ mod cloud_resume_tests {
                 }
             }
         }
-        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         let target = jcode_tui_session_picker::ResumeTarget::JcodeSession {
             session_id: "cloud-picker-test".into(),
@@ -1058,4 +1061,34 @@ mod cloud_resume_tests {
         assert!(resume_target_cloud_handoff(&target).is_none());
         assert!(cloud_resume_target_args(&target).is_none());
     }
+}
+
+/// Optional `replay_facts` object an exporter (e.g. the serverless dashboard)
+/// stored next to the session in a replay file. Absent for normal sessions.
+fn replay_facts_from_file(path: &str) -> Option<tui::ReplayFacts> {
+    let path = std::path::Path::new(path);
+    if !path.is_file() {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).map_or_else(
+        |error| {
+            crate::logging::warn(&format!("Replay metadata read failed: {error}"));
+            None
+        },
+        Some,
+    )?)
+    .map_or_else(
+        |error| {
+            crate::logging::warn(&format!("Replay file malformed: {error}"));
+            None
+        },
+        Some,
+    )?;
+    serde_json::from_value(value.get("replay_facts")?.clone()).map_or_else(
+        |error| {
+            crate::logging::warn(&format!("Replay facts malformed: {error}"));
+            None
+        },
+        Some,
+    )
 }

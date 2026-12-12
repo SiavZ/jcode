@@ -2,7 +2,7 @@
 use super::*;
 
 fn config(mode: &str) -> Option<McpServerConfig> {
-    if !std::process::Command::new("python3")
+    if !jcode_env::command("python3")
         .arg("--version")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

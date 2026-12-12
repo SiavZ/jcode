@@ -32,10 +32,10 @@ async fn pause_file_reads() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHa
 
 #[test]
 fn delivery_guard_returns_or_restores_completion_even_when_release_is_cancelled() {
-    if std::env::var_os("JCODE_BG_DELIVERY_CHILD").is_none() {
+    if jcode_env::var_os("JCODE_BG_DELIVERY_CHILD").is_none() {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir(home.path().join("tmp")).unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = jcode_env::command(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "tool::bg::delivery_tests::delivery_guard_returns_or_restores_completion_even_when_release_is_cancelled",

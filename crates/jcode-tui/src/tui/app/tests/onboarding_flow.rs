@@ -137,7 +137,7 @@ fn direct_api_key_login_does_not_advertise_a_static_model_default() {
 #[test]
 fn onboarding_strongest_model_only_runs_without_explicit_defaults() {
     with_temp_jcode_home(|| {
-        let previous_explicit = std::env::var_os("JCODE_INITIAL_PROVIDER_EXPLICIT");
+        let previous_explicit = jcode_env::var_os("JCODE_INITIAL_PROVIDER_EXPLICIT");
         crate::env::remove_var("JCODE_INITIAL_PROVIDER_EXPLICIT");
 
         let mut app = onboarding_test_app();
@@ -330,6 +330,7 @@ fn import_review_cursor_navigation_wraps() {
 #[test]
 fn login_phase_advances_to_model_select_without_telemetry_prompt() {
     with_temp_jcode_home(|| {
+        mark_serverless_offer_answered();
         let mut app = create_test_app();
         app.onboarding_flow = None;
         // Force the bare Login phase (the recovery/import path) so we exercise
@@ -628,7 +629,7 @@ fn openrouter_key_typed_through_full_key_path_does_not_reopen_picker() {
             "the saved key must be immediately resolvable for authentication"
         );
         assert!(
-            std::env::var_os("OPENROUTER_API_KEY").is_none(),
+            jcode_env::var_os("OPENROUTER_API_KEY").is_none(),
             "the key must not be copied into the process env (#1386)"
         );
     });
@@ -1537,6 +1538,7 @@ fn import_continue_reaches_ready_quality_first_openai_model() {
 
         // App construction performs synchronous runtime-backed setup, so build
         // it before entering the async test runtime to avoid nested `block_on`.
+        mark_serverless_offer_answered();
         let mut app = quality_first_openai_test_app();
         let runtime = tokio::runtime::Runtime::new().expect("test runtime");
         runtime.block_on(async {
@@ -1692,7 +1694,7 @@ fn starting_recent_project_review_queues_remote_turn_without_stuck_sending() {
 fn recent_project_review_falls_back_cleanly_when_no_repo_is_known() {
     let mut app = onboarding_test_app();
     app.is_remote = true;
-    app.session.working_dir = dirs::home_dir().map(|path| path.to_string_lossy().into_owned());
+    app.session.working_dir = jcode_env::home_dir().map(|path| path.to_string_lossy().into_owned());
 
     app.onboarding_start_recent_project_review();
 
@@ -1708,48 +1710,5 @@ fn recent_project_review_falls_back_cleanly_when_no_repo_is_known() {
 
 include!("onboarding_flow_telemetry.rs");
 
-#[test]
-fn import_less_enter_on_row_toggles_instead_of_committing() {
-    use crate::external_auth::ExternalAuthReviewCandidate;
-    use crate::tui::app::onboarding_flow::ImportReview;
 
-    with_temp_jcode_home(|| {
-        let mut app = create_test_app();
-        app.onboarding_flow = None;
-        app.begin_onboarding_flow_at_login();
-        let review = ImportReview::new(vec![
-            ExternalAuthReviewCandidate::fixture("OpenAI/Codex", "Codex auth.json"),
-            ExternalAuthReviewCandidate::fixture("Claude", "Claude Code"),
-            ExternalAuthReviewCandidate::fixture("Cursor", "Cursor auth.json"),
-        ])
-        .unwrap();
-        if let Some(flow) = app.onboarding_flow.as_mut() {
-            flow.phase = OnboardingPhase::Login {
-                import: Some(review),
-            };
-        }
-        // Summary -> Import less.
-        assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Right));
-        assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
-        // Move to the second row and press Enter: it must only deselect it.
-        assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Down));
-        assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
-        match app.onboarding_phase() {
-            Some(OnboardingPhase::Login {
-                import: Some(review),
-            }) => {
-                assert!(review.choosing, "still on the Import less list");
-                assert_eq!(review.checked, vec![true, false, true]);
-                // The auto-commit countdown is paused while choosing.
-                let mut stale = review.clone();
-                stale.shown_at = std::time::Instant::now()
-                    - crate::tui::app::onboarding_flow::DECISION_TIMEOUT
-                    - std::time::Duration::from_secs(1);
-                assert!(!stale.timed_out());
-            }
-            other => panic!("Enter on a row must not leave the import list: {other:?}"),
-        }
-        assert!(app.onboarding_import_in_progress.is_none());
-        assert!(app.session_picker_overlay.is_none());
-    });
-}
+include!("onboarding_flow_helpers_01.rs");

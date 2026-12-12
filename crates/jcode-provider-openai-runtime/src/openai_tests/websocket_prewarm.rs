@@ -20,7 +20,7 @@ async fn prewarm_test_provider() -> OpenAIProvider {
     *provider.credentials.write().await = prewarm_test_credentials();
     jcode_base::provider::populate_account_models_for_scope(
         &provider.catalog_scope(),
-        vec!["gpt-5.6-sol".to_string()],
+        vec!["gpt-5.6-sol".to_string(), "gpt-6.3-astra".to_string()],
     );
     provider
 }

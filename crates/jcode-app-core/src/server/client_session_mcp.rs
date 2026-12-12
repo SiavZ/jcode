@@ -31,7 +31,7 @@ pub(in crate::server) async fn register(
             Some(dir) => Some(PathBuf::from(super::effective_subscribe_working_dir(
                 guard.working_dir(),
                 &dir.to_string_lossy(),
-                dirs::home_dir().as_deref(),
+                jcode_env::home_dir().as_deref(),
             ))),
             None => guard.working_dir().map(PathBuf::from),
         };

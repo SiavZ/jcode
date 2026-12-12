@@ -112,7 +112,7 @@ async fn account_usage_answers_while_the_idle_reader_runs() {
             }
         }
     }
-    let _restore = RestoreSocket(std::env::var_os("JCODE_SOCKET"));
+    let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("usage.sock");
     let listener = tokio::net::UnixListener::bind(&path).unwrap();

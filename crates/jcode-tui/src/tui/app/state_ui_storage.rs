@@ -593,6 +593,7 @@ impl App {
             // User already started a new prompt; do not overwrite it.
             return;
         }
+        self.restored_failed_input = Some(prompt.clone());
         self.input = prompt;
         self.cursor_pos = self.input.len();
         self.reset_tab_completion();

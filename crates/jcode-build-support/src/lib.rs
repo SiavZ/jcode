@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 mod linux_prerelease;
 mod paths;
 mod platform_support;
@@ -54,7 +55,6 @@ use serde::{Deserialize, Serialize};
 #[cfg(unix)]
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
@@ -312,7 +312,7 @@ pub fn write_current_dev_binary_source_metadata(
 }
 
 fn read_binary_version_report(binary: &Path) -> Result<BinaryVersionReport> {
-    let output = Command::new(binary)
+    let output = jcode_env::command(binary)
         .args(["version", "--json"])
         .env("JCODE_NON_INTERACTIVE", "1")
         .output()?;
@@ -372,7 +372,7 @@ fn validate_binary_version_matches_source_report(
 }
 
 fn dirty_status_paths(repo_dir: &Path) -> Result<Vec<(PathBuf, bool)>> {
-    let output = Command::new("git")
+    let output = jcode_env::command("git")
         .args(["status", "--porcelain=v1", "-z", "--untracked-files=all"])
         .current_dir(repo_dir)
         .output()?;
@@ -614,7 +614,7 @@ pub fn smoke_test_server_binary(binary: &Path) -> Result<()> {
     let stderr_path = temp.path().join("jcode-smoke.stderr.log");
     let stderr = File::create(&stderr_path)?;
 
-    let mut child = Command::new(binary)
+    let mut child = jcode_env::command(binary)
         .arg("serve")
         .arg("--socket")
         .arg(&socket_path)
@@ -1017,7 +1017,7 @@ impl std::error::Error for AuthGateFailed {}
 /// Blocking and slow (several `cargo test` runs): call it before taking the build store lock,
 /// and from async code only via `spawn_blocking`.
 pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
-    if std::env::var(SKIP_AUTH_GATE_ENV).as_deref() == Ok("1") {
+    if jcode_env::var(SKIP_AUTH_GATE_ENV).as_deref() == Ok("1") {
         eprintln!(
             "WARNING: {SKIP_AUTH_GATE_ENV}=1 -- auth/session regression gate SKIPPED; publishing an unverified build"
         );
@@ -1035,7 +1035,7 @@ pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
         "Running auth/session regression gate ({})...",
         script.display()
     );
-    let mut command = Command::new("bash");
+    let mut command = jcode_env::command("bash");
     command.arg(&script).current_dir(repo_dir);
     if let Some(path) = path_with_cargo_bin_dirs() {
         command.env("PATH", path);
@@ -1063,7 +1063,7 @@ pub fn run_auth_regression_gate_for_source(repo_dir: &Path, source: &SourceState
         return Ok(());
     }
     run_auth_regression_gate(repo_dir)?;
-    if std::env::var(SKIP_AUTH_GATE_ENV).as_deref() != Ok("1") {
+    if jcode_env::var(SKIP_AUTH_GATE_ENV).as_deref() != Ok("1") {
         *PASSED.lock().unwrap_or_else(|e| e.into_inner()) = Some(source.fingerprint.clone());
     }
     Ok(())
@@ -1072,12 +1072,12 @@ pub fn run_auth_regression_gate_for_source(repo_dir: &Path, source: &SourceState
 /// GUI hosts (T3 Code via launchd) can start the daemon with a PATH that lacks the rustup
 /// shims. Appending keeps the caller's cargo first when it has one.
 fn path_with_cargo_bin_dirs() -> Option<std::ffi::OsString> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+    let mut dirs: Vec<PathBuf> = jcode_env::var_os("PATH")
         .iter()
         .flat_map(std::env::split_paths)
         .collect();
-    let cargo_home = std::env::var_os("CARGO_HOME").map(|home| PathBuf::from(home).join("bin"));
-    let home_cargo = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo/bin"));
+    let cargo_home = jcode_env::var_os("CARGO_HOME").map(|home| PathBuf::from(home).join("bin"));
+    let home_cargo = jcode_env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo/bin"));
     for dir in [cargo_home, home_cargo].into_iter().flatten() {
         if !dirs.contains(&dir) {
             dirs.push(dir);
@@ -1131,3 +1131,6 @@ pub fn update_canary_symlink(hash: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod overlay_tests;

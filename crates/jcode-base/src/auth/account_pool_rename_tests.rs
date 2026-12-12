@@ -167,7 +167,7 @@ fn rename_interruption_cases(provider: &str) {
     use crate::auth::account_pool::{AccountPool, account_key};
     const BOUNDARY: &str = "JCODE_TEST_ACCOUNT_RENAME_BOUNDARY";
     const RENAMED: &str = "Interrupted Rename";
-    if let Ok(boundary) = std::env::var(BOUNDARY) {
+    if let Ok(boundary) = jcode_env::var(BOUNDARY) {
         let old = if provider == "claude" {
             claude::list_accounts().unwrap()[0].label.clone()
         } else {
@@ -222,7 +222,7 @@ fn rename_interruption_cases(provider: &str) {
         };
         pool.set_priority(&old, 7);
         pool.save().unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = jcode_env::command(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 &format!("auth::account_pool::rename::tests::rename_interruption_{provider}"),
@@ -295,7 +295,7 @@ fn post_commit_cleanup_failure_keeps_selection(provider: &'static str) {
     pool.save().unwrap();
     let home = crate::storage::jcode_dir().unwrap();
     let permissions = std::fs::metadata(&home).unwrap().permissions();
-    let previous = std::env::var_os("JCODE_TEST_ACCOUNT_RENAME_CLEANUP_FAILURE");
+    let previous = jcode_env::var_os("JCODE_TEST_ACCOUNT_RENAME_CLEANUP_FAILURE");
     crate::env::set_var("JCODE_TEST_ACCOUNT_RENAME_CLEANUP_FAILURE", "1");
     let result = rename(provider, &original, "Cleanup Deferred");
     std::fs::set_permissions(&home, permissions).unwrap();

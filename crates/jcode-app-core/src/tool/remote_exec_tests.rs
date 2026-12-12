@@ -7,8 +7,15 @@ async fn upgrade_keeps_a_pipelined_first_call() {
     std::fs::write(dir.path().join("first.txt"), "first frame survived").unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
+    let workspace = dir.path().to_owned();
     let worker = tokio::spawn(async move {
-        connect_worker_to_gateway(&address, "pipelined-upgrade", "private-grant", None).await
+        connect_worker_to_gateway(
+            &address,
+            "pipelined-upgrade",
+            "private-grant",
+            Some(&workspace),
+        )
+        .await
     });
     let worker = tokio_util::task::AbortOnDropHandle::new(worker);
     let (stream, _) = listener.accept().await.unwrap();

@@ -16,6 +16,7 @@ pub(super) struct RemoteStartupSessionSnapshot {
     pub(super) agent_profile: Option<crate::agent_profile::AgentProfile>,
     #[serde(default)]
     pub(super) tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
+    pub(super) tool_allowlist: Option<Vec<String>>,
     pub(super) created_at: DateTime<Utc>,
     pub(super) updated_at: DateTime<Utc>,
     #[serde(default, deserialize_with = "parallel_messages::deserialize")]
@@ -56,6 +57,8 @@ pub(super) struct RemoteStartupSessionSnapshot {
     pub(super) is_canary: bool,
     #[serde(default)]
     pub(super) testing_build: Option<String>,
+    #[serde(default)]
+    pub(super) runtime: Option<String>,
     #[serde(default)]
     pub(super) working_dir: Option<String>,
     #[serde(default)]

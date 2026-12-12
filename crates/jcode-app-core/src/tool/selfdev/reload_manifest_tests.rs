@@ -83,7 +83,7 @@ async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExec
     assert_eq!(std::fs::read(&manifest).unwrap(), original);
 }
 
-// dirs::home_dir honors HOME on Unix. Windows may resolve its known-folder
+// jcode_env::home_dir honors HOME on Unix. Windows may resolve its known-folder
 // profile independently, so do not remove JCODE_HOME in that environment.
 #[cfg(unix)]
 #[tokio::test]

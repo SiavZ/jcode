@@ -18,7 +18,7 @@ use super::*;
 fn native_metadata_same_future_id_isolated_by_endpoint_and_credential() {
     let _lock = crate::storage::lock_test_env();
     let directory = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", directory.path());
     struct Restore(Option<std::ffi::OsString>);
     impl Drop for Restore {

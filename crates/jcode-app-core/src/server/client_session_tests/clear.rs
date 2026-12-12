@@ -29,7 +29,7 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
     // Clear registers MCP tools for the new session, and any configured server
     // (the runner's ~/.jcode/mcp.json, ~/.claude.json) sends McpStatus first.
     let home = tempfile::tempdir()?;
-    let _home = HomeGuard(std::env::var_os("JCODE_HOME"));
+    let _home = HomeGuard(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
 
     let old_session_id = "session_before_clear";
@@ -197,7 +197,7 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
     );
     assert_eq!(crate::session_env::session_env(old_session_id), session_env);
     assert!(matches!(
-        client_event_rx.recv().await,
+        next_clear_event(&mut client_event_rx).await,
         Some(ServerEvent::Error { id: 6, .. })
     ));
     assert!(
@@ -319,16 +319,18 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
             matches!(viewer_rx.recv().await, Some(ServerEvent::TextDelta { text }) if text == "source still live")
         );
         assert!(
-            matches!(client_event_rx.recv().await, Some(ServerEvent::SessionId { session_id }) if session_id == client_session_id)
+            matches!(next_clear_event(&mut client_event_rx).await, Some(ServerEvent::SessionId { session_id }) if session_id == client_session_id)
         );
         assert!(
-            matches!(client_event_rx.recv().await, Some(ServerEvent::TurnState { session_id, turn_id: None, .. }) if session_id == client_session_id)
+            matches!(next_clear_event(&mut client_event_rx).await, Some(ServerEvent::TurnState { session_id, turn_id: None, .. }) if session_id == client_session_id)
         );
         assert!(matches!(
-            client_event_rx.recv().await,
+            next_clear_event(&mut client_event_rx).await,
             Some(ServerEvent::Done { id: 7 })
         ));
-        assert!(client_event_rx.try_recv().is_err());
+        while let Ok(event) = client_event_rx.try_recv() {
+            assert!(matches!(event, ServerEvent::McpReady { .. }), "{event:?}");
+        }
         crate::session_env::remove_session_env(old_session_id);
         crate::session_env::remove_session_env(&client_session_id);
         return Ok(());
@@ -411,22 +413,28 @@ async fn exercise_clear_session(shared_source: bool) -> Result<()> {
     registered_signal.fire();
     assert!(new_cancel_signal.is_set());
 
-    let first = client_event_rx
-        .recv()
+    let first = next_clear_event(&mut client_event_rx)
         .await
         .ok_or_else(|| anyhow!("session id event"))?;
     assert!(matches!(first, ServerEvent::SessionId { .. }));
-    let state = client_event_rx
-        .recv()
+    let state = next_clear_event(&mut client_event_rx)
         .await
         .ok_or_else(|| anyhow!("turn state event"))?;
     assert!(
         matches!(state, ServerEvent::TurnState { session_id, turn_id: None, .. } if session_id == client_session_id)
     );
-    let terminal = client_event_rx
-        .recv()
+    let terminal = next_clear_event(&mut client_event_rx)
         .await
         .ok_or_else(|| anyhow!("done event"))?;
     assert!(matches!(terminal, ServerEvent::Done { id: 7 }));
     Ok(())
+}
+
+async fn next_clear_event(rx: &mut mpsc::UnboundedReceiver<ServerEvent>) -> Option<ServerEvent> {
+    loop {
+        let event = rx.recv().await?;
+        if !matches!(event, ServerEvent::McpReady { .. }) {
+            return Some(event);
+        }
+    }
 }

@@ -316,7 +316,7 @@ mod processes {
     }
 
     fn helper(home: &Path, action: &str) -> Command {
-        let mut command = Command::new(std::env::current_exe().unwrap());
+        let mut command = jcode_env::command(std::env::current_exe().unwrap());
         command
             .args(["--exact", HELPER, "--nocapture"])
             .env("JCODE_HOME", home)
@@ -350,7 +350,18 @@ mod processes {
                 };
                 publish_prepared_build(&source, &version, channel, &launcher, false).unwrap();
             }
-            "prune" => crate::run_prune_builds_command(Some(0), false).unwrap(),
+            "prune" => {
+                let report = crate::prune_old_versions(0, false).unwrap();
+                std::fs::write(
+                    builds_dir().unwrap().join("prune-outcome.json"),
+                    serde_json::to_vec(&serde_json::json!({
+                        "skipped": report.skipped,
+                        "removed": report.removed,
+                    }))
+                    .unwrap(),
+                )
+                .unwrap();
+            }
             "lock" => {
                 let _guard = acquire_build_store_lock().unwrap();
                 super::super::publication_barrier().unwrap();
@@ -425,7 +436,7 @@ esac
         let prune_listener = UnixListener::bind(&prune_socket).unwrap();
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install_release.sh");
         let mut installer = Process(
-            Command::new("bash")
+            jcode_env::command("bash")
                 .arg(script)
                 .arg("--fast")
                 .current_dir(&repo)
@@ -480,10 +491,26 @@ esac
             launcher.exists(),
             "launcher must not dangle after keep zero"
         );
-        assert!(
-            !old.exists(),
-            "keep zero must still prune unreferenced old builds"
-        );
+        let outcome: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(home.join("builds/prune-outcome.json")).unwrap())
+                .unwrap();
+        if outcome["skipped"].is_null() {
+            assert!(
+                !old.exists(),
+                "a complete inventory must prune unreferenced old builds"
+            );
+        } else {
+            assert_eq!(
+                outcome["skipped"],
+                "running processes cannot be listed on this platform"
+            );
+            assert_eq!(outcome["removed"], serde_json::json!([]));
+            assert!(
+                old.is_dir(),
+                "an incomplete inventory must retain every old build"
+            );
+            assert!(!home.join("builds/versions-prune.stamp").exists());
+        }
     }
 
     #[test]
@@ -565,7 +592,7 @@ esac
                 true,
             )
             .unwrap();
-            let output = Command::new(&launcher)
+            let output = jcode_env::command(&launcher)
                 .arg("argument with space")
                 .output()
                 .unwrap();

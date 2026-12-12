@@ -1,4 +1,5 @@
 // Purpose: Shared tenant, store and credential-transport primitives for local and multi-tenant serverless Jcode.
+#![deny(unsafe_code)]
 //! Unified local-first and multi-tenant serverless primitives for Jcode.
 //!
 //! Both local `jcode` and a hosted multi-tenant runtime share the exact same
@@ -11,6 +12,7 @@
 //!   network hop) and [`CredentialTransport::AuthProxy`] in serverless mode so
 //!   the shared runtime never holds raw user API keys in memory.
 
+pub mod alloc_meter;
 pub mod auth_proxy;
 pub mod gateway;
 
@@ -47,14 +49,7 @@ impl fmt::Display for SecretString {
 
 impl Drop for SecretString {
     fn drop(&mut self) {
-        // SAFETY: zeroing the underlying UTF-8 buffer with NUL bytes preserves
-        // valid UTF-8 before deallocation.
-        unsafe {
-            for b in self.0.as_bytes_mut() {
-                std::ptr::write_volatile(b, 0);
-            }
-        }
-        self.0.clear();
+        zeroize::Zeroize::zeroize(&mut self.0);
     }
 }
 

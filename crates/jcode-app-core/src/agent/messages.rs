@@ -322,7 +322,7 @@ mod durable_error_tests {
     fn worker_profile_narrows_before_its_first_turn_and_survives_resume() {
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         let mut agent = Agent::new(Arc::new(NoNetworkProvider), Registry::empty());
         let profile = crate::agent_profile::AgentProfile {
@@ -364,7 +364,7 @@ mod durable_error_tests {
     fn failed_wake_error_is_saved_without_an_assistant_message() {
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         let mut agent = Agent::new(Arc::new(NoNetworkProvider), Registry::empty());
         agent.add_message_with_display_role(

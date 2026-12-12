@@ -69,7 +69,7 @@ impl AmbientRunnerHandle {
         self.run_cycle_with_visible_launcher(provider, config().ambient.visible, || {
             let jcode_bin =
                 std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("jcode"));
-            std::process::Command::new("kitty")
+            jcode_env::command("kitty")
                 .args([
                     "--title",
                     "🤖 jcode ambient cycle",

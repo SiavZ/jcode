@@ -13,12 +13,7 @@ use tool_handoff::{
 #[path = "stream_request_preparation.rs"]
 mod stream_request_preparation;
 
-pub(super) enum NetworkRecoveryAction {
-    Retry,
-    Cancelled,
-    GiveUp,
-}
-
+pub(super) use turn_network_recovery_mpsc::NetworkRecoveryAction;
 #[path = "turn_network_recovery_mpsc.rs"]
 mod turn_network_recovery_mpsc;
 
@@ -56,16 +51,12 @@ impl Agent {
         let mut empty_post_tool_continuations = 0u32;
         let mut fable_guardrail_reconsiderations = 0u32;
         let mut consecutive_malformed_tool_rounds = 0u32;
-        // Pins restore dropped (account removed or relabeled) not yet announced.
-        for notice in self.take_account_notices() {
-            let _ = event_tx.send(notice);
-        }
-        // Return to the preferred account after its reset, at turn start only.
-        self.return_account_home_at_turn_start(Some(event_tx.raw()));
+        self.publish_starting_account_notices(event_tx.raw());
 
         let mut network_recovery = crate::network_retry::NetworkRecoveryTracker::new();
 
         'turn_loop: loop {
+            self.ensure_turn_policy_supported()?;
             // Never open a new provider request after a cancel. Several paths
             // `continue` this loop (compaction retry, incomplete/stranded
             // continuation, empty-response recovery, soft-interrupt injection),
@@ -182,13 +173,8 @@ impl Agent {
             let request_images = self.image_positions_for_request(send_messages);
             let prompt_has_recent_tool_result = Self::messages_end_with_tool_result(send_messages);
             let provider = Arc::clone(&self.provider);
-            // Capture the model id the request was issued with. A provider may
-            // transparently switch models mid-request (e.g. Anthropic's retired
-            // `claude-fable-5` falls back to `claude-opus-4-8`). When that
-            // happens the provider mutates its own model state, but the session
-            // and clients still believe they are on the originally requested
-            // model. Compare against this after the stream so we can emit a
-            // `ModelChanged` and resync the UI/context-limit.
+            // A provider can fall back to another model during the stream.
+            // Capture its identity so completion syncs the session and clients.
             let model_at_request_start = provider.model().to_string();
             // Out-of-credit failover can move the turn to another
             // OpenAI-compatible profile serving the same model id, so the
@@ -200,18 +186,8 @@ impl Agent {
                 crate::server::provider_oauth_email(provider.as_ref());
             let resume_session_id = self.provider_session_id.clone();
             self.last_status_detail = None;
-            // Hash the whole system prompt, not only the static block.
-            // Providers place the dynamic block ahead of the transcript (in
-            // the system param or right after the latest user prompt), so a
-            // change there is a harness-caused miss and must be attributed.
-            let system_signature_text = if split_prompt.dynamic_part.is_empty() {
-                std::borrow::Cow::Borrowed(split_prompt.static_part.as_str())
-            } else {
-                std::borrow::Cow::Owned(format!(
-                    "{}\n\n{}",
-                    split_prompt.static_part, split_prompt.dynamic_part
-                ))
-            };
+            let system_signature_text =
+                cache_system_signature(&split_prompt.static_part, &split_prompt.dynamic_part);
             let kv_request = kv_cache_request_event(
                 &cache_signature_messages,
                 &tools,
@@ -223,9 +199,6 @@ impl Agent {
             if let Err(error) = event_tx.send(kv_request) {
                 logging::debug(&format!("KV request event receiver disconnected: {error}"));
             }
-            // These vectors are only needed to build the cache telemetry event.
-            // Explicitly release their deeply cloned transcript strings before
-            // waiting for the provider stream.
             drop(cache_signature_messages);
             drop(ephemeral_signature_messages);
             let mut keepalive = stream_keepalive_ticker();
@@ -237,6 +210,7 @@ impl Agent {
             ));
             let mut stream = {
                 provider.set_session_id(&self.session.id);
+                provider.set_soft_interrupt_queue(self.soft_interrupt_queue());
                 let mut complete_future = std::pin::pin!(provider.complete_split(
                     send_messages,
                     &tools,
@@ -374,6 +348,10 @@ impl Agent {
             let mut stop_reason: Option<String> = None;
             let mut sdk_tool_results: std::collections::HashMap<String, (String, bool)> =
                 std::collections::HashMap::new();
+            // Completed remote tool rounds (assistant text + tool_use, then
+            // tool_result), kept so the local transcript matches the gateway's.
+            let mut relayed_rounds: Vec<(Vec<ContentBlock>, Vec<ContentBlock>)> = Vec::new();
+            let relays_remote = self.provider.relays_remote_agent_activity();
             let provider_name = self.provider.name().to_string();
             let store_reasoning_content =
                 crate::provider::stores_reasoning_content_for_context(&provider_name);
@@ -744,6 +722,15 @@ impl Agent {
                                 duration_secs: None,
                             });
                         }
+                        if relays_remote
+                            && let Some(round) = take_relayed_round(
+                                &mut text_content,
+                                &mut tool_calls,
+                                &mut sdk_tool_results,
+                            )
+                        {
+                            relayed_rounds.push(round);
+                        }
                         text_content.push_str(&text);
                         if inline_output_tap {
                             self.inline_tail.set_live(&text_content);
@@ -766,6 +753,15 @@ impl Agent {
                         }
                     }
                     StreamEvent::ToolUseStart { id, name } => {
+                        if relays_remote
+                            && let Some(round) = take_relayed_round(
+                                &mut text_content,
+                                &mut tool_calls,
+                                &mut sdk_tool_results,
+                            )
+                        {
+                            relayed_rounds.push(round);
+                        }
                         if streaming_tools.contains_key(&id)
                             || tool_calls.iter().any(|tool: &ToolCall| tool.id == id)
                         {
@@ -970,6 +966,13 @@ impl Agent {
                         self.last_connection_type = Some(connection.clone());
                         let _ = event_tx.send(ServerEvent::ConnectionType { connection });
                     }
+                    StreamEvent::SoftInterruptRelayed {
+                        content,
+                        client_ids,
+                    } => {
+                        let event = self.record_relayed_soft_interrupt(content, client_ids);
+                        let _ = event_tx.send(event);
+                    }
                     StreamEvent::ConnectionPhase { phase } => {
                         let _ = event_tx.send(ServerEvent::ConnectionPhase {
                             phase: phase.to_string(),
@@ -1025,6 +1028,7 @@ impl Agent {
                         streaming_tools.clear();
                         tool_id_to_name.clear();
                         sdk_tool_results.clear();
+                        relayed_rounds.clear();
                         generated_image_contexts.clear();
                         reasoning_content.clear();
                         reasoning_signature.clear();
@@ -1076,6 +1080,11 @@ impl Agent {
                         message_ended = true;
                         let _ = event_tx.send(ServerEvent::MessageEnd {
                             stop_reason: stop_reason.clone(),
+                        });
+                        let _ = event_tx.send(ServerEvent::StatusDetail {
+                            detail: crate::protocol::turn_step_detail(
+                                "waiting for provider to close stream",
+                            ),
                         });
                     }
                     StreamEvent::SessionId(sid) => {
@@ -1282,6 +1291,15 @@ impl Agent {
                 }
             }
 
+            if saw_message_end {
+                let _ = event_tx.send(ServerEvent::StatusDetail {
+                    detail: crate::protocol::turn_step_detail(if tool_calls.is_empty() {
+                        "saving response"
+                    } else {
+                        "saving response, preparing tools"
+                    }),
+                });
+            }
             // The stream is over, so no timer will flush what is still held.
             event_tx.flush();
             usage_recorder.finish();
@@ -1382,13 +1400,17 @@ impl Agent {
                 || usage_cache_read.is_some()
                 || usage_cache_creation.is_some()
             {
-                let _ = event_tx.send(ServerEvent::TokenUsage {
-                    input: usage_input.unwrap_or(0),
-                    output: usage_output.unwrap_or(0),
-                    cache_read_input: usage_cache_read,
-                    cache_creation_input: usage_cache_creation,
-                    effective_budget: Some(self.effective_context_budget().await),
-                });
+                // Complete snapshots were already published live. Only flush here
+                // for providers that never supplied both required counters.
+                if usage_input.is_none() || usage_output.is_none() {
+                    let _ = event_tx.send(ServerEvent::TokenUsage {
+                        input: usage_input.unwrap_or(0),
+                        output: usage_output.unwrap_or(0),
+                        cache_read_input: usage_cache_read,
+                        cache_creation_input: usage_cache_creation,
+                        effective_budget: Some(self.effective_context_budget().await),
+                    });
+                }
                 // Native compaction is applied and announced below, after
                 // usage. Attribute this response's cache refresh now using
                 // evidence from the completed stream, not the later event or
@@ -1414,6 +1436,15 @@ impl Agent {
                 cache_creation_input_tokens: usage_cache_creation,
             };
 
+            if relays_remote {
+                self.record_relayed_rounds(
+                    &mut text_content,
+                    &mut tool_calls,
+                    &mut sdk_tool_results,
+                    &mut relayed_rounds,
+                );
+            }
+
             // Add assistant message to history
             let mut content_blocks = Vec::new();
             if !provider_native_items.is_empty() {
@@ -1424,15 +1455,21 @@ impl Agent {
                     cache_control: None,
                 });
             }
-            crate::message::push_reasoning_blocks(
-                &mut content_blocks,
-                &provider_name,
-                &reasoning_content,
-                Some(&reasoning_signature),
-                store_reasoning_content,
-            );
-            if store_reasoning_content {
-                content_blocks.extend(openai_reasoning_items.iter().cloned());
+            // Completed remote rounds were stored above. Any tool_use still
+            // here has no result and would corrupt the next turn's history.
+            if self.provider.relays_remote_agent_activity() {
+                tool_calls.clear();
+            } else {
+                crate::message::push_reasoning_blocks(
+                    &mut content_blocks,
+                    &provider_name,
+                    &reasoning_content,
+                    Some(&reasoning_signature),
+                    store_reasoning_content,
+                );
+                if store_reasoning_content {
+                    content_blocks.extend(openai_reasoning_items.iter().cloned());
+                }
             }
             for tc in &tool_calls {
                 content_blocks.push(tc.to_tool_use_block());
@@ -2055,6 +2092,13 @@ impl Agent {
                     let _ = event_tx.send(event);
                 }
             }
+            // No provider stream or foreground tool is live at point D. The
+            // gateway will send a receipt instead of committing a partial answer.
+            if !self.is_graceful_shutdown()
+                && crate::serverless_runtime::yield_after_tools(self).await
+            {
+                break;
+            }
         }
 
         Ok(())
@@ -2064,3 +2108,9 @@ impl Agent {
 #[cfg(test)]
 #[path = "turn_streaming_mpsc_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "relayed_round_tests.rs"]
+mod relayed_round_tests;
+
+include!("turn_streaming_mpsc_helpers.rs");

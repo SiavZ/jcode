@@ -41,7 +41,7 @@ fn buffer_rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
 }
 
 fn fact_test_state(input: String, scheduled: bool) -> TestState {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/test".to_string());
+    let home = jcode_env::var("HOME").unwrap_or_else(|_| "/home/test".to_string());
     let ambient_info = scheduled.then(|| info_widget::AmbientWidgetData {
         show_widget: false,
         status: crate::ambient::AmbientStatus::Idle,
@@ -550,7 +550,7 @@ fn widgets_retain_selected_route_and_detail_without_repeating_panel_facts() {
     let mut state = overscroll_line_state();
     state.suppress_info_widgets = false;
     state.info_widget_data.session_name = Some("sauropod".to_string());
-    state.info_widget_data.tokens_per_second = Some(62.0);
+    state.info_widget_data.service_tier = Some("priority".into());
     state.info_widget_data.context_info = Some(crate::prompt::ContextInfo {
         system_prompt_chars: 16_000,
         tool_defs_chars: 36_000,
@@ -598,7 +598,7 @@ fn widgets_retain_selected_route_and_detail_without_repeating_panel_facts() {
         widgets.contains("turn_execution.rs"),
         "Changes detail:\n{frame}"
     );
-    assert!(widgets.contains("62 tok/s"), "Runtime detail:\n{frame}");
+    assert!(widgets.contains("fast tier"), "Runtime detail:\n{frame}");
     for fact in [
         "GPT-5.6", "74k", "256k", "29%", "OAuth", "openai", "main", "~3", "↑1",
     ] {

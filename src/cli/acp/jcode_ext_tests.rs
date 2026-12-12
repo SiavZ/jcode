@@ -380,7 +380,12 @@ async fn notifications_flow_from_the_prompt_stream_only_when_opted_in() {
             );
             assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
         } else {
-            assert_eq!(first["result"]["stopReason"], "end_turn");
+            assert_eq!(first["method"], "session/update");
+            assert_eq!(
+                first["params"]["update"]["sessionUpdate"],
+                "agent_message_chunk"
+            );
+            assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
         }
     }
 }

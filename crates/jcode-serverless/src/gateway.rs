@@ -18,87 +18,125 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
+mod admin_reads;
+mod cancellation;
+mod client_identity;
+mod disk;
+pub mod handoff;
+mod hardware;
+pub use hardware::TenantHardwareSnapshot;
+mod idle;
+mod inventory;
 mod metrics;
+mod onboarding;
+pub mod oplog;
+pub use onboarding::{OnboardingEvent, TenantOnboardingSnapshot};
+pub mod session_index;
+mod session_usage;
+mod turn_log;
+pub use session_usage::{SessionErrorSnapshot, SessionUsageSnapshot, TurnUsage};
+pub use turn_log::TurnLogEntry;
+mod turn_stream;
 mod turns;
+mod usage;
+pub use cancellation::{
+    InterleaveRequest, LiveTurnEvent, LiveTurnProgress, live_event_reporter, live_interleave_taker,
+    live_text_reporter, live_usage_reporter, report_live_usage,
+};
+pub use disk::DiskProfile;
 pub use metrics::{
-    ConnectedClientSnapshot, GatewayStatusSnapshot, HostResources, MemoryProfile, ReloadHandler,
-    ReloadRequest, TurnCheckpoint, TurnSnapshot, VaultTenantSummary, WorkerSnapshot,
+    ClosedSessionSnapshot, ConnectedClientSnapshot, GatewayStatusSnapshot, HostResources,
+    MemoryProfile, ReloadHandler, ReloadRequest, TurnCheckpoint, TurnSnapshot, VaultTenantSummary,
+    WorkerSnapshot,
 };
 use metrics::{GatewayMetrics, now_unix_s};
 use turns::handle_live_turn;
+pub use usage::meter as meter_worker;
+pub use usage::{TenantEntitlementSnapshot, set_verified_account, set_verified_allowance};
 
 pub const WORKER_UPGRADE_PROTOCOL: &str = "jcode-exec-worker";
+/// Lifetime of gateway-minted Auth Proxy grants used while executing a turn.
+/// Long agentic turns must not outlive their credential lookups.
+const INTERNAL_TURN_GRANT_TTL_SECS: u64 = 24 * 3600;
 pub const WORKDIR_HEADER: &str = "x-jcode-workdir";
+/// Name of the execution environment a worker provides (e.g. laptop hostname).
+pub const ENV_NAME_HEADER: &str = "x-jcode-env";
 pub const ADMIN_TOKEN_HEADER: &str = "x-jcode-admin-token";
-pub const MAX_BODY_BYTES: usize = 1024 * 1024;
+// A tool image can be 20 MiB before base64 encoding. Allow that image plus
+// structured conversation history, while keeping every request strictly bounded.
+pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_HEADER_LINES: usize = 64;
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_TURNS_PER_MINUTE: usize = 60;
 
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (x, y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+/// Resolves `<tenant>/<session>` to a saved gateway session file, rejecting traversal.
+fn admin_session_path(storage_root: &std::path::Path, rest: &str) -> Option<std::path::PathBuf> {
+    let (tenant, session) = rest.split_once('/')?;
+    let ok = |v: &str| {
+        !v.is_empty()
+            && v.len() <= 128
+            && v.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    (ok(tenant) && ok(session)).then(|| {
+        storage_root
+            .join("tenants")
+            .join(tenant)
+            .join("sessions")
+            .join(format!("{session}.json"))
+    })
 }
 pub const CAPABILITIES_HEADER: &str = "x-jcode-capabilities";
+/// Untrusted display metadata, never used to authorize or route a turn.
+pub const CLIENT_VERSION_HEADER: &str = "x-jcode-client-version";
+/// Optional worker handshake identity for locality telemetry, not authentication.
+pub const CLIENT_ENV_HEADER: &str = "x-jcode-client-env";
+use client_identity::{CLIENT_OS_HEADER, client_env, client_os, client_version};
+pub const TURN_ID_HEADER: &str = "x-jcode-turn-id";
+/// Set by a client that has no turn of its own in flight for the session, so
+/// any turn the gateway still runs for it is orphaned (e.g. the client's local
+/// server reloaded mid-turn) and may be cancelled in favor of this one.
+pub const SUPERSEDE_STALE_TURN_HEADER: &str = "x-jcode-supersede-stale-turn";
+/// Client opt-in for a `text/event-stream` turn response: live text and token
+/// events, then one terminal `done` or `error` event. Older gateways ignore it
+/// and reply with plain JSON, which clients detect by content type.
+pub const STREAM_TURN_HEADER: &str = "x-jcode-stream-turn";
 
 pub const CAP_TURNS_V1: &str = "turns.v1";
+pub const CAP_WORKER_INFERENCE_V1: &str = "worker_inference.v1";
+pub const CAP_ACCOUNT_ROUTING_V1: &str = "account_routing.v1";
+/// Exact model and saved-account pins are honored rather than silently dropped.
+pub const CAP_EXACT_ROUTE_V1: &str = "exact_route.v1";
+pub const CAP_TURN_CONTEXT_V1: &str = "turn_context.v1";
+pub const CAP_TURN_CONTROLS_V1: &str = "turn_controls.v1";
+pub const CAP_TURN_CANCEL_V1: &str = "turns.cancel.v1";
+pub const CAP_IDLE_CLOSE_V1: &str = "worker.idle_close.v1";
 pub const CAP_EXEC_WORKER_V1: &str = "exec_worker.v1";
 pub const CAP_OUTPUT_CHUNK_V1: &str = "output_chunk.v1";
 pub const CAP_PROBE_ENV_V1: &str = "probe_env.v1";
 pub const CAP_RUN_HOOK_V1: &str = "run_hook.v1";
+pub const CAP_TURN_PROGRESS_V1: &str = "turns.progress.v1";
+pub const CAP_TURN_STREAM_V1: &str = "turns.stream.v1";
 
 pub const SERVER_SUPPORTED_CAPABILITIES: &[&str] = &[
     CAP_TURNS_V1,
+    "handoff.v1",
+    CAP_TURN_CONTEXT_V1,
+    CAP_TURN_CONTROLS_V1,
+    CAP_ACCOUNT_ROUTING_V1,
+    CAP_WORKER_INFERENCE_V1,
+    CAP_EXACT_ROUTE_V1,
+    CAP_TURN_CANCEL_V1,
     CAP_EXEC_WORKER_V1,
     CAP_OUTPUT_CHUNK_V1,
     CAP_PROBE_ENV_V1,
     CAP_RUN_HOOK_V1,
+    CAP_TURN_PROGRESS_V1,
+    CAP_TURN_STREAM_V1,
 ];
 
-/// Verify that a client advertising `X-Jcode-Capabilities` supports all
-/// `required` capabilities. Clients that do not send the header are treated as
-/// unspecified (legacy/curl) so basic tooling keeps working.
-pub fn check_capabilities(
-    header: Option<&str>,
-    required: &[&str],
-) -> std::result::Result<(), Vec<String>> {
-    let Some(raw) = header else {
-        return Ok(());
-    };
-    let offered: HashSet<&str> = raw
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
-    let missing: Vec<String> = required
-        .iter()
-        .filter(|req| !offered.contains(**req))
-        .map(|s| (*s).to_string())
-        .collect();
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(missing)
-    }
-}
-
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
-pub struct TurnRequest {
-    pub prompt: String,
-    #[serde(default = "default_provider")]
-    pub provider: String,
-}
-
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
-pub struct TurnResult {
-    pub response: String,
-}
+mod turn_types;
+pub use turn_types::{TurnContext, TurnRequest, TurnResult, TurnRoute};
 
 pub type TurnExecutor = Arc<
     dyn Fn(
@@ -115,6 +153,8 @@ pub type WorkerAttachHandler = Arc<
             TenantContext,
             String,
             TcpStream,
+            Option<String>,
+            Option<String>,
             Option<String>,
         ) -> Pin<Box<dyn Future<Output = ()> + Send>>
         + Send
@@ -133,7 +173,19 @@ pub struct AuthExchangeRequest {
     /// into the out-of-process AuthProxy vault. Never persisted in the gateway.
     #[serde(default)]
     pub credentials: HashMap<String, String>,
+    /// Exact-slot OAuth refresh metadata, forwarded only to the isolated proxy.
+    /// Never persisted in the gateway or included in client-facing diagnostics.
+    #[serde(default)]
+    pub oauth_credentials: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub routing: Option<jcode_provider_core::VaultRoutingManifest>,
+    /// Account email, used to label this tenant in the operator dashboard.
+    /// Never used for auth; purely cosmetic metadata stored in account.json.
+    #[serde(default)]
+    pub account_email: Option<String>,
 }
+
+impl AuthExchangeRequest {}
 
 #[derive(Clone, Default)]
 pub struct GatewayHandlers {
@@ -149,133 +201,12 @@ pub struct GatewayHandlers {
     pub max_turns_per_minute: Option<usize>,
 }
 
-/// Scan `storage_root` for any `sessions/*.checkpoint.json` files left `in_flight`
-/// from an interrupted reload or crash.
-pub fn scan_inflight_checkpoints(storage_root: &std::path::Path) -> Vec<TurnCheckpoint> {
-    let mut found = Vec::new();
-    let tenants_dir = storage_root.join("tenants");
-    let Ok(tenants) = std::fs::read_dir(&tenants_dir) else {
-        return found;
-    };
-    for entry in tenants.flatten() {
-        let sessions_dir = entry.path().join("sessions");
-        let Ok(files) = std::fs::read_dir(&sessions_dir) else {
-            continue;
-        };
-        for file in files.flatten() {
-            let name = file.file_name();
-            if !name.to_string_lossy().ends_with(".checkpoint.json") {
-                continue;
-            }
-            if let Ok(raw) = std::fs::read(file.path())
-                && let Ok(cp) = serde_json::from_slice::<TurnCheckpoint>(&raw)
-                && cp.in_flight
-            {
-                found.push(cp);
-            }
-        }
-    }
-    found
-}
-
 pub struct ServerlessGateway {
     addr: SocketAddr,
     task: tokio::task::JoinHandle<()>,
 }
 
 impl ServerlessGateway {
-    pub async fn start(
-        bind_addr: SocketAddr,
-        storage_root: PathBuf,
-        proxy_endpoint: String,
-        signer: TenantGrantSigner,
-    ) -> Result<Self> {
-        Self::start_with_handlers(
-            bind_addr,
-            storage_root,
-            proxy_endpoint,
-            signer,
-            GatewayHandlers::default(),
-        )
-        .await
-    }
-
-    pub async fn start_with_handlers(
-        bind_addr: SocketAddr,
-        storage_root: PathBuf,
-        proxy_endpoint: String,
-        signer: TenantGrantSigner,
-        handlers: GatewayHandlers,
-    ) -> Result<Self> {
-        let listener = TcpListener::bind(bind_addr).await?;
-        let addr = listener.local_addr()?;
-        let recovered = scan_inflight_checkpoints(&storage_root);
-        let mut initial_metrics = GatewayMetrics::new(proxy_endpoint.clone(), storage_root.clone());
-        initial_metrics.resumed_on_boot = recovered.len();
-        let metrics = Arc::new(StdMutex::new(initial_metrics));
-
-        // Like local Jcode reload, automatically resume any in-flight turns left
-        // behind by the previous binary generation.
-        if !recovered.is_empty()
-            && let Some(executor) = handlers.turn_executor.clone()
-        {
-            let storage_root_bg = storage_root.clone();
-            let proxy_endpoint_bg = proxy_endpoint.clone();
-            let signer_bg = signer.clone();
-            tokio::spawn(async move {
-                for cp in recovered {
-                    let tid = match TenantId::remote(&cp.tenant_id) {
-                        Ok(tid) => tid,
-                        Err(error) => {
-                            eprintln!("gateway checkpoint tenant invalid: {error:#}");
-                            continue;
-                        }
-                    };
-                    let grant = signer_bg.issue(&tid, &cp.provider, 300);
-                    let ctx = match TenantContext::remote(
-                        tid,
-                        &storage_root_bg,
-                        proxy_endpoint_bg.clone(),
-                        grant,
-                    ) {
-                        Ok(ctx) => ctx,
-                        Err(error) => {
-                            eprintln!("gateway checkpoint store unavailable: {error:#}");
-                            continue;
-                        }
-                    };
-                    if let Err(error) = turns::resume_checkpoint(ctx, cp, &executor).await {
-                        eprintln!("gateway checkpoint recovery failed: {error:#}");
-                    }
-                }
-            });
-        }
-        let task = tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                let storage_root = storage_root.clone();
-                let proxy_endpoint = proxy_endpoint.clone();
-                let signer = signer.clone();
-                let handlers = handlers.clone();
-                let metrics = Arc::clone(&metrics);
-                tokio::spawn(async move {
-                    if let Err(error) = handle_request(
-                        stream,
-                        storage_root,
-                        proxy_endpoint,
-                        signer,
-                        handlers,
-                        metrics,
-                    )
-                    .await
-                    {
-                        eprintln!("gateway request failed: {error:#}");
-                    }
-                });
-            }
-        });
-        Ok(Self { addr, task })
-    }
-
     pub fn addr(&self) -> SocketAddr {
         self.addr
     }
@@ -285,30 +216,6 @@ impl Drop for ServerlessGateway {
     fn drop(&mut self) {
         self.task.abort();
     }
-}
-
-async fn respond(
-    stream: &mut TcpStream,
-    status: &str,
-    content_type: &str,
-    body: &[u8],
-) -> Result<()> {
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(head.as_bytes()).await?;
-    stream.write_all(body).await?;
-    stream.flush().await?;
-    Ok(())
-}
-
-fn valid_session_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 128
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 async fn handle_request(
@@ -337,7 +244,18 @@ async fn handle_request(
     let mut admin_token_hdr: Option<String> = None;
     let mut upgrade_proto: Option<String> = None;
     let mut workdir_header: Option<String> = None;
+    let mut env_name_header: Option<String> = None;
     let mut capabilities_header: Option<String> = None;
+    let mut version_header = None;
+    let mut os_header = None;
+    let mut client_env_header = None;
+    let mut saw_client_env = false;
+    let mut saw_client_os = false;
+    let mut saw_client_version = false;
+    let mut turn_id_header: Option<String> = None;
+    let mut supersede_stale_turn = false;
+    let mut stream_turn = false;
+    let mut migration = handoff::Headers::default();
     let mut content_length: usize = 0;
     let mut header_count: usize = 0;
     loop {
@@ -377,10 +295,53 @@ async fn handle_request(
                 admin_token_hdr = Some(val.to_string());
             } else if key == "upgrade" {
                 upgrade_proto = Some(val.to_string());
+            } else if key == ENV_NAME_HEADER {
+                env_name_header = Some(val.to_string());
             } else if key == WORKDIR_HEADER {
                 workdir_header = Some(val.to_string());
             } else if key == CAPABILITIES_HEADER {
                 capabilities_header = Some(val.to_string());
+            } else if matches!(
+                key.as_str(),
+                CLIENT_VERSION_HEADER | CLIENT_OS_HEADER | CLIENT_ENV_HEADER
+            ) {
+                let line_value = v
+                    .strip_suffix("\r\n")
+                    .or_else(|| v.strip_suffix('\n'))
+                    .unwrap_or(v);
+                let value = line_value.trim_matches([' ', '\t']);
+                if key == CLIENT_ENV_HEADER {
+                    client_env_header = if saw_client_env {
+                        None
+                    } else {
+                        client_env(value)
+                    };
+                    saw_client_env = true;
+                } else if key == CLIENT_OS_HEADER {
+                    os_header = if saw_client_os {
+                        None
+                    } else {
+                        client_os(value)
+                    };
+                    saw_client_os = true;
+                } else {
+                    version_header = if saw_client_version {
+                        None
+                    } else {
+                        client_version(value).map(str::to_owned)
+                    };
+                    saw_client_version = true;
+                }
+            } else if key == "x-jcode-handoff" {
+                migration.enabled = val == "v1";
+            } else if key == "x-jcode-resume" {
+                migration.resume = Some(val.to_owned());
+            } else if key == TURN_ID_HEADER {
+                turn_id_header = Some(val.to_string());
+            } else if key == SUPERSEDE_STALE_TURN_HEADER {
+                supersede_stale_turn = val == "1";
+            } else if key == STREAM_TURN_HEADER {
+                stream_turn = val == "1";
             } else if key == "content-length" {
                 content_length = val.parse().unwrap_or(0);
             }
@@ -392,7 +353,7 @@ async fn handle_request(
             &mut stream,
             "413 Payload Too Large",
             "text/plain",
-            b"payload exceeds 1 MiB limit",
+            b"payload exceeds 32 MiB limit",
         )
         .await;
     }
@@ -422,6 +383,46 @@ async fn handle_request(
         return respond(&mut stream, "200 OK", "application/json", body.as_bytes()).await;
     }
 
+    if method == "GET"
+        && (path == "/v1/admin/sessions"
+            || path.starts_with("/v1/admin/session/")
+            || path.starts_with("/v1/admin/turns/"))
+    {
+        return admin_reads::handle(
+            &mut stream,
+            storage_root,
+            path,
+            admin_token_hdr,
+            &handlers,
+            &metrics,
+        )
+        .await;
+    }
+
+    // Operator log tail, so production can be diagnosed without host access.
+    // Always requires a configured admin token.
+    if method == "GET" && (path == "/v1/admin/logs" || path.starts_with("/v1/admin/logs?")) {
+        let authorized = handlers.admin_token.as_ref().is_some_and(|expected| {
+            !expected.expose().is_empty()
+                && admin_token_hdr
+                    .as_ref()
+                    .is_some_and(|p| ct_eq(p.as_bytes(), expected.expose().as_bytes()))
+        });
+        if !authorized {
+            return respond(
+                &mut stream,
+                "403 Forbidden",
+                "text/plain",
+                b"admin token required",
+            )
+            .await;
+        }
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let (after, limit) = oplog::parse_query(query);
+        let json = serde_json::to_vec(&oplog::tail(after, limit))?;
+        return respond(&mut stream, "200 OK", "application/json", &json).await;
+    }
+
     if method == "GET" && path == "/v1/admin/status" {
         if let Some(expected) = &handlers.admin_token {
             match admin_token_hdr {
@@ -446,7 +447,12 @@ async fn handle_request(
                 Some(_) => {}
             }
         }
-        let mut snap = metrics.lock().unwrap_or_else(|e| e.into_inner()).snapshot();
+        let mut snap = metrics.lock().unwrap_or_else(|e| e.into_inner()).snapshot(
+            handlers
+                .admin_token
+                .as_ref()
+                .is_some_and(|t| !t.expose().is_empty()),
+        );
         let proxy_addr = proxy_endpoint
             .strip_prefix("http://")
             .unwrap_or(proxy_endpoint.as_str());
@@ -469,9 +475,22 @@ async fn handle_request(
                     && raw.starts_with("HTTP/1.1 200")
                     && let Some((_, body_str)) = raw.split_once("\r\n\r\n")
                     && let Ok(v) = serde_json::from_str::<serde_json::Value>(body_str)
-                    && let Ok(tenants) =
+                    && let Ok(mut tenants) =
                         serde_json::from_value::<Vec<VaultTenantSummary>>(v["tenants"].clone())
                 {
+                    // Enrich each tenant entry with their account email from disk.
+                    for entry in &mut tenants {
+                        let meta_path = storage_root
+                            .join("tenants")
+                            .join(&entry.tenant_id)
+                            .join("account.json");
+                        if let Ok(raw) = std::fs::read_to_string(&meta_path)
+                            && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
+                            && let Some(email) = v["email"].as_str()
+                        {
+                            entry.email = Some(email.to_string());
+                        }
+                    }
                     snap.vault = tenants;
                 }
             }
@@ -480,6 +499,30 @@ async fn handle_request(
         return respond(&mut stream, "200 OK", "application/json", &json).await;
     }
 
+    if method == "POST" && matches!(path, "/v1/admin/drain" | "/v1/admin/undrain") {
+        if !handlers.admin_token.as_ref().is_some_and(|expected| {
+            !expected.expose().is_empty()
+                && admin_token_hdr
+                    .as_ref()
+                    .is_some_and(|p| ct_eq(p.as_bytes(), expected.expose().as_bytes()))
+        }) {
+            return respond(
+                &mut stream,
+                "403 Forbidden",
+                "text/plain",
+                b"admin token required",
+            )
+            .await;
+        }
+        let draining = path == "/v1/admin/drain";
+        metrics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .draining
+            .store(draining, std::sync::atomic::Ordering::Release);
+        let body = serde_json::json!({"draining":draining}).to_string();
+        return respond(&mut stream, "200 OK", "application/json", body.as_bytes()).await;
+    }
     if method == "POST" && path == "/v1/admin/reload" {
         if let Some(expected) = &handlers.admin_token {
             match admin_token_hdr {
@@ -573,7 +616,7 @@ async fn handle_request(
             )
             .await;
         };
-        let Ok(tenant_id) = verifier(req.account_token).await else {
+        let Ok(tenant_id) = verifier(req.account_token.clone()).await else {
             metrics
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -586,6 +629,15 @@ async fn handle_request(
             )
             .await;
         };
+        if let Err(error) = validate_byok_snapshot(&req.credentials) {
+            return respond(
+                &mut stream,
+                "400 Bad Request",
+                "text/plain",
+                error.to_string().as_bytes(),
+            )
+            .await;
+        }
         const GRANT_TTL_SECS: u64 = 3600;
         let grant = signer.issue(&tenant_id, &req.provider, GRANT_TTL_SECS);
         let mut imported_providers = 0usize;
@@ -593,7 +645,16 @@ async fn handle_request(
         let proxy_addr = proxy_endpoint
             .strip_prefix("http://")
             .unwrap_or(proxy_endpoint.as_str());
-        if !req.credentials.is_empty() {
+        if !req.oauth_credentials.is_empty() && req.routing.is_none() {
+            return respond(
+                &mut stream,
+                "400 Bad Request",
+                "text/plain",
+                b"OAuth metadata requires exact account routing",
+            )
+            .await;
+        }
+        if !req.credentials.is_empty() || req.routing.is_some() {
             let Ok(mut proxy_sock) = TcpStream::connect(proxy_addr).await else {
                 return respond(
                     &mut stream,
@@ -603,7 +664,7 @@ async fn handle_request(
                 )
                 .await;
             };
-            let cred_json = serde_json::to_string(&req.credentials)?;
+            let cred_json = req.vault_import_payload()?;
             let http_req = format!(
                 "POST /v1/vault/import HTTP/1.1\r\nHost: {proxy_addr}\r\n{}: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 GRANT_HEADER,
@@ -616,6 +677,14 @@ async fn handle_request(
             let mut raw = String::new();
             proxy_sock.read_to_string(&mut raw).await?;
             if !raw.starts_with("HTTP/1.1 200") {
+                if let TenantId::Remote(ref id) = tenant_id {
+                    onboarding::record_event(
+                        &storage_root.join("tenants").join(id),
+                        "vault_import_failed",
+                        None,
+                        &format!("{} · {}", req.provider, raw.lines().next().unwrap_or("")),
+                    );
+                }
                 return respond(
                     &mut stream,
                     "502 Bad Gateway",
@@ -662,6 +731,34 @@ async fn handle_request(
             .unwrap_or_else(|e| e.into_inner())
             .tenants_seen
             .insert(tenant_id.as_key().to_string());
+        // Persist cosmetic account metadata (email) so the operator dashboard can
+        // display it instead of the opaque tenant ID key.
+        if let Some(ref email) = req.account_email
+            && let TenantId::Remote(ref id) = tenant_id
+        {
+            let dir = storage_root.join("tenants").join(id);
+            let meta = serde_json::json!({ "email": email });
+            if let Err(err) = std::fs::create_dir_all(&dir)
+                .and_then(|()| std::fs::write(dir.join("account.json"), meta.to_string()))
+            {
+                crate::gateway::oplog::log(format!(
+                    "gateway could not persist account metadata: {err}"
+                ));
+            }
+        }
+        if let TenantId::Remote(ref id) = tenant_id {
+            onboarding::record_event(
+                &storage_root.join("tenants").join(id),
+                "grant",
+                None,
+                &format!(
+                    "login · {} · uploaded {} · vault has [{}]",
+                    req.provider,
+                    imported_providers,
+                    stored_providers.join(", ")
+                ),
+            );
+        }
         let out = serde_json::json!({
             "tenant_id": tenant_id.as_key(),
             "provider": req.provider,
@@ -687,7 +784,7 @@ async fn handle_request(
         )
         .await;
     };
-    let Ok((tenant_key, _provider)) = signer.verify(&token) else {
+    let Ok((tenant_key, grant_provider)) = signer.verify(&token) else {
         metrics
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -714,12 +811,13 @@ async fn handle_request(
         .unwrap_or_else(|e| e.into_inner())
         .tenants_seen
         .insert(tenant_id.as_key().to_string());
-    let Ok(ctx) = TenantContext::remote(
-        tenant_id,
-        &storage_root,
-        proxy_endpoint,
-        SecretString::new(token),
-    ) else {
+    // The client grant only proves who is calling. Turns can outlive it (the
+    // client renews only when under a minute remains), so mid-turn Auth Proxy
+    // calls used to fail with 403. Mint a gateway-internal grant that covers
+    // the whole turn. It never leaves this host.
+    let internal_grant = signer.issue(&tenant_id, &grant_provider, INTERNAL_TURN_GRANT_TTL_SECS);
+    let Ok(ctx) = TenantContext::remote(tenant_id, &storage_root, proxy_endpoint, internal_grant)
+    else {
         return respond(
             &mut stream,
             "500 Internal Server Error",
@@ -730,6 +828,46 @@ async fn handle_request(
     };
 
     if let Some(rest) = path.strip_prefix("/v1/sessions/") {
+        if let Some((session_id, tail)) = rest.split_once("/turns/")
+            && let Some(turn_id) = tail.strip_suffix("/progress")
+        {
+            return cancellation::handle_progress(
+                &mut stream,
+                &ctx,
+                method,
+                session_id,
+                turn_id,
+                &metrics,
+            )
+            .await;
+        }
+        if let Some((session_id, tail)) = rest.split_once("/turns/")
+            && let Some(turn_id) = tail.strip_suffix("/interleave")
+        {
+            return cancellation::handle_interleave(
+                &mut stream,
+                &ctx,
+                method,
+                session_id,
+                turn_id,
+                &body,
+                &metrics,
+            )
+            .await;
+        }
+        if let Some((session_id, tail)) = rest.split_once("/turns/")
+            && let Some(turn_id) = tail.strip_suffix("/cancel")
+        {
+            return cancellation::handle_cancel(
+                &mut stream,
+                &ctx,
+                method,
+                session_id,
+                turn_id,
+                &metrics,
+            )
+            .await;
+        }
         if let Some(session_id) = rest.strip_suffix("/worker") {
             if method != "POST" {
                 return respond(
@@ -784,28 +922,83 @@ async fn handle_request(
                 )
                 .await;
             };
+            // Only on-demand clients promise not to reconnect automatically on EOF.
+            let idle = capabilities_header
+                .as_deref()
+                .is_some_and(|caps| caps.split(',').any(|cap| cap.trim() == CAP_IDLE_CLOSE_V1))
+                .then(|| {
+                    metrics
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .idle
+                        .track(ctx.tenant_id.as_key(), session_id, false)
+                })
+                .flatten();
+            let shutdown = if idle.is_some() {
+                let socket = stream.into_std()?;
+                let control = socket.try_clone()?;
+                stream = TcpStream::from_std(socket)?;
+                Some(control)
+            } else {
+                None
+            };
             let switch_resp = format!(
                 "HTTP/1.1 101 Switching Protocols\r\nUpgrade: {WORKER_UPGRADE_PROTOCOL}\r\nConnection: Upgrade\r\n\r\n"
             );
             stream.write_all(switch_resp.as_bytes()).await?;
             stream.flush().await?;
-            {
+            let connection = {
                 let mut m = metrics.lock().unwrap_or_else(|e| e.into_inner());
-                m.total_worker_connections += 1;
-                m.active_workers.retain(|w| {
-                    !(w.tenant_id == ctx.tenant_id.as_key() && w.session_id == session_id)
-                });
-                m.active_workers.push(WorkerSnapshot {
+                m.worker_opened(WorkerSnapshot {
                     tenant_id: ctx.tenant_id.as_key().to_string(),
                     session_id: session_id.to_string(),
                     workdir: workdir_header.clone(),
                     connected_at_unix_s: now_unix_s(),
-                });
+                    idle_since_unix_s: None,
+                })
+            };
+            let attached = attach(
+                ctx,
+                session_id.to_string(),
+                stream,
+                workdir_header,
+                env_name_header,
+                client_env_header,
+            );
+            tokio::pin!(attached);
+            if let (Some(idle), Some(socket)) = (idle, shutdown) {
+                tokio::select! {
+                    () = &mut attached => {},
+                    result = idle.close_when_idle(socket) => {
+                        if let Err(error) = result { crate::gateway::oplog::log(format!("gateway idle shutdown: {error}")); }
+                        attached.await;
+                    }
+                }
+            } else {
+                attached.await;
             }
-            attach(ctx, session_id.to_string(), stream, workdir_header).await;
+            metrics
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .worker_closed(connection);
             return Ok(());
         }
-        if let Some(session_id) = rest.strip_suffix("/turn") {
+        if let Some(session_id) = rest
+            .strip_suffix("/turn")
+            .or_else(|| rest.strip_suffix("/resume"))
+        {
+            if rest.ends_with("/resume") != migration.resume.is_some()
+                || (migration.resume.is_some()
+                    && (!migration.enabled || turn_id_header.is_none() || supersede_stale_turn))
+            {
+                return respond(
+                    &mut stream,
+                    "400 Bad Request",
+                    "text/plain",
+                    b"invalid handoff headers",
+                )
+                .await;
+            }
             if method != "POST" {
                 return respond(
                     &mut stream,
@@ -824,6 +1017,11 @@ async fn handle_request(
                 )
                 .await;
             }
+            let errors = turns::TurnErrorSink {
+                tenant: ctx.tenant_id.as_key(),
+                session: session_id,
+                metrics: &metrics,
+            };
             if let Err(missing) =
                 check_capabilities(capabilities_header.as_deref(), &[CAP_TURNS_V1])
             {
@@ -833,13 +1031,15 @@ async fn handle_request(
                     "required": [CAP_TURNS_V1],
                 })
                 .to_string();
-                return respond(
-                    &mut stream,
-                    "426 Upgrade Required",
-                    "application/json",
-                    err_body.as_bytes(),
-                )
-                .await;
+                return errors
+                    .send(
+                        &mut stream,
+                        "426 Upgrade Required",
+                        "application/json",
+                        err_body.as_bytes(),
+                        "missing required turn capabilities",
+                    )
+                    .await;
             }
             let max_rpm = handlers
                 .max_turns_per_minute
@@ -849,20 +1049,26 @@ async fn handle_request(
                 .unwrap_or_else(|e| e.into_inner())
                 .check_rate_limit(ctx.tenant_id.as_key(), max_rpm);
             if !allowed {
-                return respond(
-                    &mut stream,
-                    "429 Too Many Requests",
-                    "text/plain",
-                    b"tenant rate limit exceeded",
-                )
-                .await;
+                return errors
+                    .plain(
+                        &mut stream,
+                        "429 Too Many Requests",
+                        "tenant rate limit exceeded",
+                    )
+                    .await;
             }
             return handle_live_turn(
                 &mut stream,
                 &ctx,
                 session_id,
                 &body,
+                turn_id_header.as_deref(),
+                version_header.as_deref(),
+                os_header,
                 handlers.turn_executor,
+                supersede_stale_turn,
+                stream_turn,
+                migration,
                 metrics,
             )
             .await;
@@ -926,3 +1132,5 @@ fn default_provider() -> String {
 
 #[cfg(test)]
 mod tests;
+
+include!("gateway_helpers_01.rs");

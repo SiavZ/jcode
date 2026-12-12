@@ -94,6 +94,9 @@ impl Agent {
     /// window's account pin, which `/accounts switch`, failover and return home
     /// may move, so the route follows it instead of refusing the change.
     pub(super) fn sync_bound_account_route(&mut self) {
+        if self.provider.name() == "serverless" {
+            return; // The gateway owns route identity; missing host OAuth state proves no account change.
+        }
         let Some((method, label)) = self.observed_oauth_account_route() else {
             if self
                 .session
@@ -373,7 +376,11 @@ impl Agent {
                 self.provider.name(),
                 self.session.provider_key.as_deref(),
             );
-        if let Some((method, label)) = self.observed_oauth_account_route() {
+        if self.provider.name().eq_ignore_ascii_case("antigravity") {
+            self.session.route_api_method = Some("acp".into());
+        } else if let Some(method) = self.provider.active_route_api_method() {
+            self.session.route_api_method = Some(method);
+        } else if let Some((method, label)) = self.observed_oauth_account_route() {
             self.session.route_api_method = Some(format!("{method}@{label}"));
         } else if self
             .session
@@ -796,6 +803,9 @@ impl Agent {
     /// swarm agents inherit this so they reconstruct the coordinator's exact
     /// auth route instead of falling back to the config default.
     pub fn session_route_api_method(&self) -> Option<String> {
+        if let Some(method) = self.provider.active_route_api_method() {
+            return Some(method);
+        }
         if let Some((method, label)) = self.observed_oauth_account_route() {
             return Some(format!("{method}@{label}"));
         }

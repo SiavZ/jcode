@@ -302,7 +302,7 @@ impl Drop for CapturedClipboard {
 /// ignore the suite. Correctness assertions stay always-on; opt into the timing
 /// ones with `JCODE_TEST_PERF_ASSERTIONS=1` on an idle machine (refs #592).
 fn perf_assertions_enabled() -> bool {
-    std::env::var("JCODE_TEST_PERF_ASSERTIONS")
+    jcode_env::var("JCODE_TEST_PERF_ASSERTIONS")
         .is_ok_and(|value| matches!(value.trim(), "1" | "true" | "yes"))
 }
 
@@ -617,17 +617,17 @@ fn test_queued_file_activity_repaint_does_not_leave_trailing_digit_artifact() {
     app.is_processing = true;
     app.status = ProcessingStatus::Streaming;
     app.pending_soft_interrupts = vec![
-        "⚠️ File activity: /home/jeremy/jcode/src/lib.rs - amber previously read this file: read lines 1-9999"
+        "⚠️ File activity: a.rs 1-9999"
             .to_string(),
     ];
     let first = render_and_snap(&app, &mut terminal);
     assert!(
         first.contains("1-9999"),
-        "expected initial queued alert to render fully"
+        "expected initial queued alert to render fully, got:\n{first}"
     );
 
     app.pending_soft_interrupts = vec![
-        "⚠️ File activity: /home/jeremy/jcode/src/lib.rs - amber previously read this file: read lines 1-9"
+        "⚠️ File activity: a.rs 1-9"
             .to_string(),
     ];
     let second = render_and_snap(&app, &mut terminal);
@@ -641,7 +641,7 @@ fn test_queued_file_activity_repaint_does_not_leave_trailing_digit_artifact() {
         "queued alert should not use emoji warning presentation in repaint-sensitive UI:\n{second}"
     );
     assert!(
-        second.contains("read lines 1-9"),
+        second.contains("a.rs 1-9"),
         "expected updated queued alert to render, got:\n{second}"
     );
     assert!(
@@ -1346,10 +1346,9 @@ fn retained_frame_row_matches_the_rendered_screen() {
         .to_string();
 
     assert!(!top_row.is_empty(), "frame row must carry text");
-    assert_eq!(
-        first_chat_line, top_row,
-        "the retained frame's row must be the line rendered at the top of the viewport"
-    );
+    // Floating widgets share the screen row but are outside the retained transcript.
+    assert!(first_chat_line.starts_with(&top_row),
+        "retained transcript row {top_row:?} must lead the rendered row {first_chat_line:?}");
 }
 
 /// Real App: the session status line is always pinned as the last row, with

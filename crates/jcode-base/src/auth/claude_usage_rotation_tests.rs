@@ -100,7 +100,9 @@ async fn aggregate_keeps_rotated_and_unrelated_claude_reports_after_verified_ref
     for (label, ratios) in [("claude-otter", [12.5, 25.0]), ("claude-fox", [50.0, 75.0])] {
         let report = reports
             .iter()
-            .find(|r| r.provider_name.contains(label))
+            .find(|r| {
+                r.oauth_source_key.as_deref() == Some(format!("claude:oauth:{label}").as_str())
+            })
             .unwrap();
         assert!(report.error.is_none());
         assert_eq!(

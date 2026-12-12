@@ -79,7 +79,7 @@ impl Provider for GatedBookkeepingResumeProvider {
 async fn assigned_resume_reserves_agent_during_bookkeeping(fail_resume: bool) -> bool {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("jcode home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let swarm_id = "swarm-resume-bookkeeping";
     let coord = "coord-resume-bookkeeping";

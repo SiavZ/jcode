@@ -727,7 +727,7 @@ mod tests {
     fn inherited_config_dir_never_reaches_an_instance_without_home() {
         use std::ffi::OsStr;
         let config_dir = |instance: &ClaudeCodeInstance| {
-            let mut command = tokio::process::Command::new("claude");
+            let mut command = jcode_env::tokio_command("claude");
             apply_instance_env(&mut command, instance);
             command
                 .as_std()

@@ -10,7 +10,7 @@ fn prompt_history_partial_backfill_failure_preserves_order_on_retry() {
     let b = "B".repeat(128);
     let older = "older".repeat(340);
     let snapshot = vec![older, "missing middle".repeat(40), a.clone(), b.clone()];
-    if let Some(path) = std::env::var_os(CHILD_PATH) {
+    if let Some(path) = jcode_env::var_os(CHILD_PATH) {
         assert!(append_snapshot_locked(Path::new(&path), &snapshot).is_none());
         return;
     }
@@ -19,7 +19,7 @@ fn prompt_history_partial_backfill_failure_preserves_order_on_retry() {
     append_to_path(&path, &a);
     append_to_path(&path, &b);
     let original = std::fs::read(&path).unwrap();
-    let child = std::process::Command::new("bash")
+    let child = jcode_env::command("bash")
         .args(["--noprofile", "--norc", "-c",
             "trap '' XFSZ; ulimit -f 2 || exit; exec \"$@\"", "backfill-test"])
         .arg(std::env::current_exe().unwrap())

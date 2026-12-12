@@ -24,7 +24,7 @@ struct EnvLock {
 
 impl Drop for EnvLock {
     fn drop(&mut self) {
-        for (key, _) in std::env::vars_os()
+        for (key, _) in jcode_env::vars_os()
             .filter(|(key, _)| key.to_str().is_some_and(is_session_provider_selection))
         {
             crate::env::remove_var(key);
@@ -64,7 +64,7 @@ fn named_anthropic_profiles_only_check_their_selected_credentials() {
     let _restore = Restore(
         ["JCODE_HOME", "ANTHROPIC_API_KEY", "PROFILE_TEST_KEY"]
             .into_iter()
-            .map(|key| (key, std::env::var_os(key)))
+            .map(|key| (key, jcode_env::var_os(key)))
             .collect(),
     );
     let home = tempfile::tempdir().unwrap();
@@ -120,7 +120,7 @@ fn lock_env() -> EnvLock {
         Err(poisoned) => poisoned.into_inner(),
     };
     let env = crate::storage::lock_test_env();
-    let inherited: Vec<_> = std::env::vars_os()
+    let inherited: Vec<_> = jcode_env::vars_os()
         .filter(|(key, _)| key.to_str().is_some_and(is_session_provider_selection))
         .collect();
     for (key, _) in &inherited {
@@ -223,7 +223,7 @@ async fn explicit_anthropic_api_choice_pins_api_key_over_available_oauth() {
     ];
     let saved: Vec<(&str, Option<String>)> = keys
         .iter()
-        .map(|key| (*key, std::env::var(key).ok()))
+        .map(|key| (*key, jcode_env::var(key).ok()))
         .collect();
 
     crate::env::set_var("JCODE_HOME", dir.path());
@@ -261,7 +261,7 @@ async fn explicit_anthropic_api_choice_pins_api_key_over_available_oauth() {
     assert_eq!(provider.active_auth_method_label(), Some("API key"));
     assert_eq!(provider.model(), "claude-haiku-4-5");
     assert_eq!(
-        std::env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
         Some("claude-api")
     );
 
@@ -296,7 +296,7 @@ async fn explicit_openai_api_choice_overrides_configured_compatible_default() {
     ];
     let saved: Vec<(&str, Option<String>)> = keys
         .iter()
-        .map(|key| (*key, std::env::var(key).ok()))
+        .map(|key| (*key, jcode_env::var(key).ok()))
         .collect();
 
     crate::env::set_var("JCODE_HOME", dir.path());
@@ -330,7 +330,7 @@ requires_api_key = false
     assert_eq!(provider.active_auth_method_label(), Some("API key"));
     assert_eq!(provider.model(), "gpt-5.6-luna");
     assert_eq!(
-        std::env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
         Some("openai-api")
     );
 
@@ -386,7 +386,7 @@ fn test_init_provider_jcode_delegates_runtime_profile_to_wrapper() {
     // (e.g. a pinned anthropic api-key route) re-pins JCODE_RUNTIME_PROVIDER
     // during MultiProvider construction and breaks the assertions below.
     let dir = TempDir::new().expect("temp dir");
-    let saved_home = std::env::var("JCODE_HOME").ok();
+    let saved_home = jcode_env::var("JCODE_HOME").ok();
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::subscription_catalog::clear_runtime_env();
     crate::env::remove_var("JCODE_OPENROUTER_MODEL");
@@ -406,19 +406,19 @@ fn test_init_provider_jcode_delegates_runtime_profile_to_wrapper() {
     );
     assert!(crate::subscription_catalog::is_runtime_mode_enabled());
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_MODEL").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_MODEL").ok().as_deref(),
         Some(crate::subscription_catalog::default_model().id)
     );
     assert_eq!(
-        std::env::var("JCODE_ACTIVE_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_ACTIVE_PROVIDER").ok().as_deref(),
         Some("openrouter")
     );
     assert_eq!(
-        std::env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
         Some("jcode")
     );
     assert_eq!(
-        std::env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
+        jcode_env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
             .ok()
             .as_deref(),
         Some("1")
@@ -446,7 +446,7 @@ fn test_openai_compatible_profile_overrides() {
     ];
     let saved: Vec<(String, Option<String>)> = keys
         .iter()
-        .map(|k| (k.to_string(), std::env::var(k).ok()))
+        .map(|k| (k.to_string(), jcode_env::var(k).ok()))
         .collect();
 
     crate::env::set_var(
@@ -485,7 +485,7 @@ fn test_openai_compatible_profile_rejects_invalid_overrides() {
     ];
     let saved: Vec<(String, Option<String>)> = keys
         .iter()
-        .map(|k| (k.to_string(), std::env::var(k).ok()))
+        .map(|k| (k.to_string(), jcode_env::var(k).ok()))
         .collect();
 
     crate::env::set_var("JCODE_OPENAI_COMPAT_API_BASE", "http://example.com/v1");
@@ -723,7 +723,7 @@ fn resolved_profile_default_model_uses_openai_compatible_override() {
         "JCODE_OPENAI_COMPAT_DEFAULT_MODEL",
     ]
     .iter()
-    .map(|k| (k.to_string(), std::env::var(k).ok()))
+    .map(|k| (k.to_string(), jcode_env::var(k).ok()))
     .collect();
 
     crate::env::set_var("JCODE_OPENAI_COMPAT_API_BASE", "http://localhost:11434/v1");
@@ -758,7 +758,7 @@ fn apply_login_provider_profile_env_keeps_an_explicit_named_profile() {
         "JCODE_PROVIDER_PROFILE_NAME",
     ]
     .iter()
-    .map(|k| (k.to_string(), std::env::var(k).ok()))
+    .map(|k| (k.to_string(), jcode_env::var(k).ok()))
     .collect();
     for (key, _) in &saved {
         crate::env::remove_var(key);
@@ -771,14 +771,14 @@ fn apply_login_provider_profile_env_keeps_an_explicit_named_profile() {
     apply_login_provider_profile_env(provider_catalog::OPENCODE_GO_LOGIN_PROVIDER);
 
     assert_eq!(
-        std::env::var("JCODE_NAMED_PROVIDER_PROFILE")
+        jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE")
             .ok()
             .as_deref(),
         Some("company-gateway"),
         "explicit named profile must survive the auth-test probe setup"
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
         Some("https://gw.example.com/v1"),
         "named profile runtime env must not be replaced by a builtin profile"
     );
@@ -808,7 +808,7 @@ fn apply_login_provider_profile_env_preserves_compatible_profile_for_auto_spawn(
         "JCODE_NAMED_PROVIDER_PROFILE",
     ]
     .iter()
-    .map(|k| (k.to_string(), std::env::var(k).ok()))
+    .map(|k| (k.to_string(), jcode_env::var(k).ok()))
     .collect();
 
     for (key, _) in &saved {
@@ -818,21 +818,21 @@ fn apply_login_provider_profile_env_preserves_compatible_profile_for_auto_spawn(
     apply_login_provider_profile_env(provider_catalog::OPENCODE_GO_LOGIN_PROVIDER);
 
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
         Some("https://opencode.ai/zen/go/v1")
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_KEY_NAME")
+        jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME")
             .ok()
             .as_deref(),
         Some("OPENCODE_GO_API_KEY")
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_ENV_FILE").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_ENV_FILE").ok().as_deref(),
         Some("opencode-go.env")
     );
     assert_eq!(
-        std::env::var("JCODE_PROVIDER_PROFILE_ACTIVE")
+        jcode_env::var("JCODE_PROVIDER_PROFILE_ACTIVE")
             .ok()
             .as_deref(),
         Some("1")
@@ -842,7 +842,7 @@ fn apply_login_provider_profile_env_preserves_compatible_profile_for_auto_spawn(
     // active marker present, auto init must not erase the selected profile env.
     provider_catalog::apply_openai_compatible_profile_env(None);
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_KEY_NAME")
+        jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME")
             .ok()
             .as_deref(),
         Some("OPENCODE_GO_API_KEY")
@@ -852,13 +852,13 @@ fn apply_login_provider_profile_env_preserves_compatible_profile_for_auto_spawn(
     // still replace the active profile instead of being blocked by the marker.
     apply_login_provider_profile_env(provider_catalog::OPENCODE_LOGIN_PROVIDER);
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_KEY_NAME")
+        jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME")
             .ok()
             .as_deref(),
         Some("OPENCODE_API_KEY")
     );
     assert_eq!(
-        std::env::var("JCODE_PROVIDER_PROFILE_ACTIVE")
+        jcode_env::var("JCODE_PROVIDER_PROFILE_ACTIVE")
             .ok()
             .as_deref(),
         Some("1")
@@ -898,7 +898,7 @@ async fn init_provider_for_ollama_reapplies_local_compat_runtime_env_after_disab
         "JCODE_PROVIDER_PROFILE_ACTIVE",
     ]
     .iter()
-    .map(|k| (k.to_string(), std::env::var(k).ok()))
+    .map(|k| (k.to_string(), jcode_env::var(k).ok()))
     .collect();
 
     crate::env::set_var("JCODE_HOME", dir.path());
@@ -912,37 +912,37 @@ async fn init_provider_for_ollama_reapplies_local_compat_runtime_env_after_disab
         .expect("init ollama provider");
 
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_API_BASE").ok().as_deref(),
         Some("http://localhost:11434/v1")
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_API_KEY_NAME")
+        jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME")
             .ok()
             .as_deref(),
         Some("OLLAMA_API_KEY")
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_ENV_FILE").ok().as_deref(),
+        jcode_env::var("JCODE_OPENROUTER_ENV_FILE").ok().as_deref(),
         Some("ollama.env")
     );
     assert_eq!(
-        std::env::var("JCODE_OPENROUTER_ALLOW_NO_AUTH")
+        jcode_env::var("JCODE_OPENROUTER_ALLOW_NO_AUTH")
             .ok()
             .as_deref(),
         Some("1")
     );
     assert_eq!(
-        std::env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
+        jcode_env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
             .ok()
             .as_deref(),
         Some("1")
     );
     assert_eq!(
-        std::env::var("JCODE_ACTIVE_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_ACTIVE_PROVIDER").ok().as_deref(),
         Some("openrouter")
     );
     assert_eq!(
-        std::env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
+        jcode_env::var("JCODE_RUNTIME_PROVIDER").ok().as_deref(),
         Some("openai-compatible")
     );
     assert_eq!(provider.name(), "openrouter");
@@ -988,7 +988,7 @@ async fn auto_provider_uses_config_default_named_no_auth_provider() {
         "JCODE_INITIAL_PROVIDER_EXPLICIT",
     ]
     .iter()
-    .map(|k| (k.to_string(), std::env::var(k).ok()))
+    .map(|k| (k.to_string(), jcode_env::var(k).ok()))
     .collect();
 
     crate::env::set_var("JCODE_HOME", dir.path());
@@ -1091,7 +1091,7 @@ async fn auto_provider_noninteractive_skips_untrusted_external_auth_instead_of_b
             .iter()
             .map(|profile| profile.api_key_env.to_string()),
     );
-    keys.extend(std::env::vars_os().filter_map(|(key, _)| {
+    keys.extend(jcode_env::vars_os().filter_map(|(key, _)| {
         let key = key.to_string_lossy().into_owned();
         (key.starts_with("JCODE_OPENROUTER_")
             || key.starts_with("JCODE_OPENAI_COMPAT_")
@@ -1101,7 +1101,7 @@ async fn auto_provider_noninteractive_skips_untrusted_external_auth_instead_of_b
     let saved: Vec<(String, Option<String>)> = keys
         .into_iter()
         .map(|key| {
-            let value = std::env::var(&key).ok();
+            let value = jcode_env::var(&key).ok();
             (key, value)
         })
         .collect();
@@ -1163,7 +1163,7 @@ async fn auto_provider_noninteractive_skips_untrusted_external_auth_instead_of_b
     assert!(request_error.contains("/login"), "{request_error}");
 
     // Serve opts in locally, rather than leaking a process-wide exemption.
-    assert!(std::env::var_os("JCODE_DEFERRED_AUTH_BOOTSTRAP").is_none());
+    assert!(jcode_env::var_os("JCODE_DEFERRED_AUTH_BOOTSTRAP").is_none());
     assert!(init_provider(&ProviderChoice::Auto, None).await.is_err());
 
     for (key, value) in saved {
@@ -1181,7 +1181,7 @@ async fn auto_provider_noninteractive_skips_untrusted_external_auth_instead_of_b
 fn pending_external_auth_review_candidates_include_shared_and_legacy_sources() {
     let _guard = lock_env();
     let dir = TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
 
     let opencode_path = crate::auth::external::ExternalAuthSource::OpenCode
@@ -1235,25 +1235,7 @@ fn pending_external_auth_review_candidates_include_shared_and_legacy_sources() {
     }
 }
 
-#[test]
-fn env_model_for_choice_only_targets_openrouter_slot_runtimes() {
-    let env = Some("mistralai/mistral-large-4-0");
-    assert_eq!(
-        env_model_for_choice_from(&ProviderChoice::Openrouter, env),
-        env
-    );
-    assert_eq!(
-        env_model_for_choice_from(&ProviderChoice::Deepseek, env),
-        env
-    );
-    assert_eq!(
-        env_model_for_choice_from(&ProviderChoice::Claude, env),
-        None
-    );
-    assert_eq!(env_model_for_choice_from(&ProviderChoice::Auto, env), None);
-    assert_eq!(env_model_for_choice_from(&ProviderChoice::Jcode, env), None);
-    assert_eq!(
-        env_model_for_choice_from(&ProviderChoice::Openrouter, None),
-        None
-    );
-}
+#[path = "provider_init_serverless_tests.rs"]
+mod provider_init_serverless_tests;
+
+include!("provider_init_helpers_01_tests.rs");

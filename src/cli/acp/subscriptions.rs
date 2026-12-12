@@ -259,6 +259,7 @@ fn subscription(
     supports_ask_user: bool,
 ) -> Request {
     Request::Subscribe {
+        tool_allowlist: None,
         agent_profile_name: None,
         system_prompt: None,
         supports_pdf_panels: false,

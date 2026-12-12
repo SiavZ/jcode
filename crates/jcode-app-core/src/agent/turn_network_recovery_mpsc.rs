@@ -1,6 +1,12 @@
 // Purpose: Wait for network recovery during a channel-streamed agent turn, emitting recovery events to the client.
 use super::*;
 
+pub(in crate::agent) enum NetworkRecoveryAction {
+    Retry,
+    Cancelled,
+    GiveUp,
+}
+
 fn send_recovery_event(event_tx: &crate::stream_batching::BatchingSender, event: ServerEvent) {
     if let Err(error) = event_tx.send(event) {
         logging::debug(&format!(

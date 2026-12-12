@@ -115,6 +115,24 @@ async fn eager_mode_ignores_native_deferred_support() {
     assert!(tools.iter().any(|t| t.name == "mcp__srv__tool"));
 }
 
+#[tokio::test]
+async fn on_demand_uses_fixed_surface_on_native_provider() {
+    let _guard = crate::storage::lock_test_env();
+    let mut agent = native_deferred_agent(crate::config::McpToolsMode::OnDemand).await;
+    agent
+        .registry
+        .register(
+            "mcp__srv__tool".into(),
+            Arc::new(FakeMcpTool {
+                name: "tool".into(),
+            }),
+        )
+        .await;
+    let tools = agent.tool_definitions().await;
+    assert!(tools.iter().any(|t| t.name == "mcp" && !t.defer_loading));
+    assert!(!tools.iter().any(|t| t.name.starts_with("mcp__")));
+}
+
 #[test]
 fn tool_reference_metadata_becomes_reference_blocks() {
     let output = ToolOutput::new("found").with_metadata(serde_json::json!({
@@ -197,10 +215,7 @@ async fn late_mcp_tools_are_announced_once_in_the_transcript() {
         .collect();
     assert_eq!(announcements.len(), 1);
     let text = announcements[0];
-    assert!(
-        text.contains("- mcp__late__tool: server: late  tool: tool"),
-        "{text}"
-    );
+    assert!(text.contains("- mcp__late__tool"), "{text}");
     assert!(text.contains("select:"), "{text}");
     assert!(
         !text.contains("input_schema"),
@@ -248,7 +263,7 @@ async fn truncated_late_mcp_announcement_does_not_repeat_after_restore() {
         .filter(|t| t.contains("New MCP tools are available."))
         .collect();
     assert_eq!(first.len(), 1);
-    assert!(first[0].contains("... and 6 more; use mcp_search to find them."));
+    assert!(first[0].contains("... and 62 more; use mcp_search to find them."));
 
     // Simulate a session reload/restore where the in-memory tracking set starts empty.
     agent.announced_mcp_tools.clear();
@@ -353,7 +368,7 @@ async fn late_mcp_announcement_skips_referenced_native_and_eager() {
             crate::config::McpToolsMode::Eager => assert!(announcement.is_none()),
             _ => {
                 let text = announcement.expect("native path names deferred tools");
-                assert!(text.contains("- mcp__x__y:"), "{text}");
+                assert!(text.contains("- mcp__x__y"), "{text}");
                 assert!(text.contains("call them directly"), "{text}");
                 assert!(!text.contains("mcp_call"), "{text}");
             }

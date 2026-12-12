@@ -50,7 +50,7 @@ impl MetadataPeer {
             Self(
                 _stream
                     .peer_cred()
-                    .is_ok_and(|peer| peer.uid() == unsafe { libc::geteuid() }),
+                    .is_ok_and(|peer| peer.uid() == jcode_sys::geteuid()),
             )
         }
         #[cfg(not(unix))]

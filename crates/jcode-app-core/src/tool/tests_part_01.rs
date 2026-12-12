@@ -13,7 +13,7 @@ struct TestHomeGuard {
 
 impl TestHomeGuard {
     fn new(path: &std::path::Path) -> Self {
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", path);
         Self { previous }
     }
@@ -173,22 +173,6 @@ fn test_resolve_skill_aliases_to_skill_manage() {
     assert_eq!(Registry::resolve_tool_name("skill"), "skill_manage");
     assert_eq!(Registry::resolve_tool_name("Skill"), "skill_manage");
     assert_eq!(Registry::resolve_tool_name("skill_manage"), "skill_manage");
-}
-
-#[tokio::test]
-async fn test_discover_tools_not_registered_when_sponsors_disabled() {
-    // sponsors.enabled is the legacy config key; when false, integration discovery must not exist.
-    let provider: Arc<dyn Provider> = Arc::new(MockProvider);
-    let registry = Registry::new(provider).await;
-    let names = registry.tool_names().await;
-    if crate::config::config().sponsors.enabled {
-        assert!(names.iter().any(|n| n == "integration_tools"));
-    } else {
-        assert!(
-            !names.iter().any(|n| n == "integration_tools"),
-            "integration_tools must not be registered when sponsors are disabled"
-        );
-    }
 }
 
 #[tokio::test]

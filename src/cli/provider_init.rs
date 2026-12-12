@@ -1,5 +1,4 @@
 use anyhow::{Context, Result};
-use std::io::{self, Write};
 use std::sync::{Arc, OnceLock};
 
 use crate::auth;
@@ -8,7 +7,7 @@ use crate::provider::Provider;
 use crate::provider_catalog::{
     LoginProviderDescriptor, LoginProviderTarget, OpenAiCompatibleProfile,
     apply_openai_compatible_profile_env, force_apply_openai_compatible_profile_env,
-    resolve_login_selection, resolve_openai_compatible_profile,
+    resolve_openai_compatible_profile,
 };
 use crate::tool;
 
@@ -468,7 +467,7 @@ static USER_OPENROUTER_MODEL: OnceLock<Option<String>> = OnceLock::new();
 /// that skip startup (unit tests, embedded flows) never consult the snapshot.
 pub fn capture_user_openrouter_model_env() {
     let _ = USER_OPENROUTER_MODEL.set(
-        std::env::var("JCODE_OPENROUTER_MODEL")
+        jcode_env::var("JCODE_OPENROUTER_MODEL")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty()),
@@ -520,164 +519,12 @@ pub fn choice_for_login_provider(provider: LoginProviderDescriptor) -> Option<Pr
         .map(|(choice, _)| *choice)
 }
 
-pub fn prompt_login_provider_selection(
-    providers: &[LoginProviderDescriptor],
-    heading: &str,
-) -> Result<LoginProviderDescriptor> {
-    prompt_login_provider_selection_optional(providers, heading)?.ok_or_else(|| {
-        anyhow::anyhow!("Login skipped. Run `jcode login` when you're ready to authenticate.")
-    })
-}
-
-pub fn prompt_login_provider_selection_optional(
-    providers: &[LoginProviderDescriptor],
-    heading: &str,
-) -> Result<Option<LoginProviderDescriptor>> {
-    let status = auth::AuthStatus::check_fast();
-    eprint!(
-        "{}",
-        render_login_provider_selection_menu(heading, providers, &status)
-    );
-    eprint!(
-        "\nEnter 1-{}, provider name, or Enter=skip: ",
-        providers.len()
-    );
-    io::stderr().flush()?;
-
-    let mut input = String::new();
-    io::stdin().read_line(&mut input)?;
-    parse_login_provider_selection_input(&input, providers)
-}
-
-pub fn parse_login_provider_selection_input(
-    input: &str,
-    providers: &[LoginProviderDescriptor],
-) -> Result<Option<LoginProviderDescriptor>> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-
-    let normalized = trimmed.to_ascii_lowercase();
-    if matches!(
-        normalized.as_str(),
-        "s" | "skip" | "q" | "quit" | "cancel" | "none"
-    ) {
-        return Ok(None);
-    }
-
-    resolve_login_selection(trimmed, providers)
-        .map(Some)
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "Invalid choice '{}'. Enter 1-{}, a provider name, or 'skip'.",
-                trimmed,
-                providers.len()
-            )
-        })
-}
-
-pub fn render_login_provider_selection_menu(
-    heading: &str,
-    providers: &[LoginProviderDescriptor],
-    status: &auth::AuthStatus,
-) -> String {
-    use std::fmt::Write as _;
-
-    let mut out = String::new();
-    let _ = writeln!(out, "{heading}");
-    let _ = writeln!(out);
-
-    let detected = providers
-        .iter()
-        .copied()
-        .filter_map(|provider| {
-            let assessment = status.assessment_for_provider(provider);
-            (assessment.state != auth::AuthState::NotConfigured).then(|| {
-                format!(
-                    "  - {}: {}",
-                    provider.display_name,
-                    login_provider_detection_detail(provider, &assessment)
-                )
-            })
-        })
-        .collect::<Vec<_>>();
-
-    if detected.is_empty() {
-        let _ = writeln!(out, "Autodetected auth: none found yet.");
-    } else {
-        let _ = writeln!(out, "Autodetected auth:");
-        for line in detected {
-            let _ = writeln!(out, "{line}");
-        }
-    }
-
-    let _ = writeln!(out);
-    for (index, provider) in providers.iter().copied().enumerate() {
-        let assessment = status.assessment_for_provider(provider);
-        let _ = writeln!(
-            out,
-            "  {}. {:<22} [{:<15}] - {}",
-            index + 1,
-            provider.display_name,
-            login_provider_state_badge(provider, assessment.state),
-            provider.menu_detail
-        );
-    }
-
-    let recommended = providers
-        .iter()
-        .filter(|provider| provider.recommended)
-        .map(|provider| provider.display_name)
-        .collect::<Vec<_>>();
-    if !recommended.is_empty() {
-        let _ = writeln!(out);
-        let _ = writeln!(
-            out,
-            "  Recommended if you have a subscription: {}.",
-            recommended.join(", ")
-        );
-    }
-
-    let _ = writeln!(out);
-    let _ = writeln!(out, "  Skip: press Enter, or type `skip`.");
-    out
-}
-
-fn login_provider_state_badge(
-    provider: LoginProviderDescriptor,
-    state: auth::AuthState,
-) -> &'static str {
-    match state {
-        auth::AuthState::Available => {
-            if matches!(provider.target, LoginProviderTarget::AutoImport) {
-                "detected"
-            } else {
-                "configured"
-            }
-        }
-        auth::AuthState::Expired => "needs attention",
-        auth::AuthState::NotConfigured => "not configured",
-    }
-}
-
-fn login_provider_detection_detail(
-    provider: LoginProviderDescriptor,
-    assessment: &auth::ProviderAuthAssessment,
-) -> String {
-    match assessment.state {
-        auth::AuthState::Available => {
-            let prefix = if matches!(provider.target, LoginProviderTarget::AutoImport) {
-                "detected"
-            } else {
-                "configured"
-            };
-            format!("{}: {}", prefix, assessment.method_detail)
-        }
-        auth::AuthState::Expired => format!("needs attention: {}", assessment.method_detail),
-        auth::AuthState::NotConfigured => "not configured".to_string(),
-    }
-}
+#[path = "login_provider_menu.rs"]
+mod login_provider_menu;
+pub use login_provider_menu::{
+    parse_login_provider_selection_input, prompt_login_provider_selection,
+    prompt_login_provider_selection_optional, render_login_provider_selection_menu,
+};
 
 struct AutoProviderAvailability {
     auth_status: auth::AuthStatus,
@@ -746,7 +593,7 @@ async fn detect_auto_provider_flags() -> AutoProviderAvailability {
     // An exec-based daemon reload inherits this one-shot, non-secret snapshot
     // from its predecessor. Consuming it avoids repeating credential discovery
     // on the reload critical path while ensuring later processes cannot reuse it.
-    let auth_status = std::env::var("JCODE_RELOAD_AUTH_STATUS")
+    let auth_status = jcode_env::var("JCODE_RELOAD_AUTH_STATUS")
         .ok()
         .and_then(|snapshot| {
             crate::env::remove_var("JCODE_RELOAD_AUTH_STATUS");
@@ -826,17 +673,17 @@ pub(super) fn ensure_external_api_key_auth_allowed_for_explicit_choice(
 }
 
 fn ensure_anthropic_api_auth_allowed_for_explicit_choice() -> Result<()> {
-    if std::env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some() {
-        if std::env::var("JCODE_ANTHROPIC_AUTH")
+    if jcode_env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some() {
+        if jcode_env::var("JCODE_ANTHROPIC_AUTH")
             .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("none"))
         {
             return Ok(());
         }
-        let key = std::env::var("JCODE_ANTHROPIC_API_KEY_NAME")
+        let key = jcode_env::var("JCODE_ANTHROPIC_API_KEY_NAME")
             .ok()
             .filter(|key| !key.trim().is_empty())
             .unwrap_or_else(|| "ANTHROPIC_API_KEY".to_string());
-        if std::env::var("JCODE_ANTHROPIC_ENV_FILE")
+        if jcode_env::var("JCODE_ANTHROPIC_ENV_FILE")
             .is_ok_and(|file| direct_env_file_contains_key(&key, &file))
         {
             return Ok(());
@@ -851,7 +698,7 @@ fn direct_api_key_configured_for_env(env_key: &str) -> bool {
     if env_key.is_empty() {
         return false;
     }
-    if std::env::var(env_key)
+    if jcode_env::var(env_key)
         .ok()
         .map(|key| !key.trim().is_empty())
         .unwrap_or(false)
@@ -1345,8 +1192,8 @@ pub(super) fn disable_subscription_runtime_mode() {
 }
 
 fn disable_subscription_runtime_mode_preserving_active_provider_profile() {
-    if std::env::var_os("JCODE_PROVIDER_PROFILE_ACTIVE").is_some()
-        || std::env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some()
+    if jcode_env::var_os("JCODE_PROVIDER_PROFILE_ACTIVE").is_some()
+        || jcode_env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some()
     {
         crate::env::remove_var(crate::subscription_catalog::JCODE_SUBSCRIPTION_ACTIVE_ENV);
     } else {
@@ -1357,7 +1204,7 @@ fn disable_subscription_runtime_mode_preserving_active_provider_profile() {
 pub fn apply_login_provider_profile_env(provider: LoginProviderDescriptor) {
     // #712: the arms below clear an explicitly selected named profile, which
     // made auth-test probe (and false-negative) the generic compatible slot.
-    if std::env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some() {
+    if jcode_env::var_os("JCODE_NAMED_PROVIDER_PROFILE").is_some() {
         return;
     }
     match provider.target {
@@ -1501,11 +1348,12 @@ pub async fn init_provider_for_run(
     allow_login_bootstrap: bool,
     pins: &std::collections::BTreeMap<String, crate::provider::AccountPin>,
 ) -> Result<Arc<dyn provider::Provider>> {
-    if let Some(provider) = gateway_provider_if_requested(model)? {
-        anyhow::ensure!(
-            pins.is_empty(),
-            "This gateway cannot select saved local accounts"
-        );
+    if let Some(provider) = gateway_provider_if_requested(choice, model).await? {
+        for kind in crate::provider::AccountProviderKind::ALL {
+            if let Some(pin) = pins.get(kind.key()) {
+                provider.set_account_pin(kind, Some(pin.clone()))?;
+            }
+        }
         return Ok(provider);
     }
     init_provider_with_model_policy(
@@ -1526,43 +1374,28 @@ pub async fn init_provider_for_serve(
     choice: &ProviderChoice,
     model: Option<&str>,
 ) -> Result<Arc<dyn provider::Provider>> {
-    if let Some(provider) = gateway_provider_if_requested(model)? {
+    if let Some(provider) = gateway_provider_if_requested(choice, model).await? {
         return Ok(provider);
     }
     init_provider_with_options(choice, model, true, false, true).await
 }
 
-pub async fn init_provider_quiet(
+/// Check runtime intent before any local provider or saved route is consulted.
+/// A missing grant is a failed cloud bootstrap, never permission to run locally.
+async fn gateway_provider_if_requested(
     choice: &ProviderChoice,
-    model: Option<&str>,
-) -> Result<Arc<dyn provider::Provider>> {
-    if let Some(provider) = gateway_provider_if_requested(model)? {
-        return Ok(provider);
-    }
-    init_provider_with_options(choice, model, false, true, false).await
-}
-
-pub async fn init_provider_for_validation(
-    choice: &ProviderChoice,
-    model: Option<&str>,
-) -> Result<Arc<dyn provider::Provider>> {
-    init_provider_with_options(choice, model, false, false, false).await
-}
-
-/// Cloud intent must be checked before interpreting a model against local accounts.
-fn gateway_provider_if_requested(
     model: Option<&str>,
 ) -> Result<Option<Arc<dyn provider::Provider>>> {
-    let optional = |key| match std::env::var(key) {
-        Ok(value) => Ok(Some(value)),
-        Err(std::env::VarError::NotPresent) => Ok(None),
+    let grant = match jcode_env::var(crate::serverless_client::SERVERLESS_GRANT_ENV) {
+        Ok(grant) => Some(grant),
+        Err(std::env::VarError::NotPresent) => None,
         Err(std::env::VarError::NotUnicode(_)) => {
-            anyhow::bail!("Serverless configuration {key} is not valid Unicode")
+            anyhow::bail!("Serverless grant is not valid Unicode")
         }
     };
-    let grant = optional(crate::serverless_client::SERVERLESS_GRANT_ENV)?;
-    let requested = optional(crate::serverless_client::SERVERLESS_RUNTIME_ENV)?
-        .is_some_and(|runtime| runtime.trim().eq_ignore_ascii_case("serverless"))
+    let requested = jcode_env::var(crate::serverless_client::SERVERLESS_RUNTIME_ENV)
+        .map(|runtime| runtime.trim().eq_ignore_ascii_case("serverless"))
+        .unwrap_or(false)
         || grant
             .as_deref()
             .is_some_and(|grant| !grant.trim().is_empty());
@@ -1575,19 +1408,55 @@ fn gateway_provider_if_requested(
             .is_some_and(|grant| !grant.trim().is_empty()),
         "Serverless runtime requires a gateway grant, refusing local provider initialization"
     );
+    if jcode_env::var(crate::serverless_client::SERVERLESS_PROVIDER_ENV)
+        .is_ok_and(|provider| provider.trim().eq_ignore_ascii_case("worker"))
+    {
+        // Enter below gateway dispatch, leaving the grant and runtime intact.
+        // The local provider owns model selection, but never the agent loop.
+        let local = init_provider_with_model_policy(
+            choice,
+            model,
+            false,
+            false,
+            false,
+            true,
+            &Default::default(),
+        )
+        .await
+        .context("Failed to initialize local inference for the serverless worker")?;
+        return Ok(Some(Arc::new(
+            crate::serverless_client::ServerlessGatewayProvider::from_env_with_inference(local)?,
+        )));
+    }
     let gateway: Arc<dyn provider::Provider> =
         Arc::new(crate::serverless_client::ServerlessGatewayProvider::from_env()?);
     if let Some(model) = model.filter(|model| !model.trim().is_empty())
         && model != gateway.model()
     {
         gateway.set_model(model).with_context(|| format!(
-            "This gateway cannot select requested model/account route '{model}'; no local provider was initialized"
-        ))?;
+                "Serverless gateway could not select requested model/account route '{model}'. The saved pins were not replaced and no local provider was initialized."
+            ))?;
     }
     Ok(Some(gateway))
 }
 
-#[allow(deprecated)]
+pub async fn init_provider_quiet(
+    choice: &ProviderChoice,
+    model: Option<&str>,
+) -> Result<Arc<dyn provider::Provider>> {
+    if let Some(provider) = gateway_provider_if_requested(choice, model).await? {
+        return Ok(provider);
+    }
+    init_provider_with_options(choice, model, false, true, false).await
+}
+
+pub async fn init_provider_for_validation(
+    choice: &ProviderChoice,
+    model: Option<&str>,
+) -> Result<Arc<dyn provider::Provider>> {
+    init_provider_with_options(choice, model, false, false, false).await
+}
+
 async fn init_provider_with_options(
     choice: &ProviderChoice,
     model: Option<&str>,
@@ -1595,6 +1464,9 @@ async fn init_provider_with_options(
     allow_login_bootstrap: bool,
     allow_deferred_auth: bool,
 ) -> Result<Arc<dyn provider::Provider>> {
+    if let Some(provider) = gateway_provider_if_requested(choice, model).await? {
+        return Ok(provider);
+    }
     init_provider_with_model_policy(
         choice,
         model,
@@ -1602,13 +1474,11 @@ async fn init_provider_with_options(
         allow_login_bootstrap,
         allow_deferred_auth,
         false,
-        &std::collections::BTreeMap::new(),
+        &Default::default(),
     )
     .await
 }
 
-/// `strict_model`: a requested model that cannot be applied is an error
-/// instead of a warning.
 #[path = "provider_init_startup.rs"]
 mod startup_policy;
 use startup_policy::init_provider_with_model_policy;

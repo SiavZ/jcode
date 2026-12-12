@@ -43,8 +43,8 @@ pub struct OpenCodeDbMessage {
 /// `user_home_path`, and `XDG_DATA_HOME` (OpenCode uses xdg-basedir) when not
 /// sandboxed.
 pub fn db_path() -> Option<PathBuf> {
-    if std::env::var_os("JCODE_HOME").is_none()
-        && let Some(xdg) = std::env::var_os("XDG_DATA_HOME")
+    if jcode_env::var_os("JCODE_HOME").is_none()
+        && let Some(xdg) = jcode_env::var_os("XDG_DATA_HOME")
         && Path::new(&xdg).is_absolute()
     {
         return Some(PathBuf::from(xdg).join("opencode").join(DB_FILE_NAME));

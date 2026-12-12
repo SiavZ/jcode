@@ -69,11 +69,11 @@ impl SessionUiState {
                 ..
             } => {
                 self.selected_route = None;
-                self.model = Some(model.clone());
-                if provider_name.is_some() {
-                    self.provider_name = provider_name.clone();
-                }
-                self.reasoning_effort = reasoning_effort.clone();
+                self.apply_model_changed(
+                    model.clone(),
+                    provider_name.clone(),
+                    reasoning_effort.clone(),
+                );
                 true
             }
             _ => false,

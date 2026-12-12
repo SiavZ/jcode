@@ -31,24 +31,12 @@ fn read_frame(stream: &mut UnixStream, deadline: Instant) -> io::Result<Option<V
         }
         // Darwin rejects SO_RCVTIMEO after a peer closes, even when its final
         // acknowledgement is buffered. Poll the owned stream against the deadline.
-        use std::os::fd::AsRawFd;
-        let mut ready = libc::pollfd {
-            fd: stream.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
         let millis = left.as_millis().saturating_add(1).min(i32::MAX as u128) as i32;
-        // SAFETY: `ready` is one initialized, writable poll descriptor.
-        let polled = unsafe { libc::poll(&mut ready, 1, millis) };
-        if polled == 0 {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        if polled < 0 {
-            let error = io::Error::last_os_error();
-            if error.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(error);
+        match jcode_sys::poll_readable(&*stream, millis) {
+            Ok(true) => {}
+            Ok(false) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         }
         let mut byte = [0];
         match stream.read(&mut byte) {

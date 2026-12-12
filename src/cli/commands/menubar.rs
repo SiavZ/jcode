@@ -146,10 +146,10 @@ pub fn run_menubar_command(once: bool, json: bool) -> Result<()> {
 #[cfg(target_os = "macos")]
 pub fn ensure_menubar_helper_running() {
     use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     // Allow users to opt out entirely.
-    if std::env::var_os("JCODE_NO_MENUBAR").is_some() || !menubar_enabled_in_config() {
+    if jcode_env::var_os("JCODE_NO_MENUBAR").is_some() || !menubar_enabled_in_config() {
         return;
     }
 
@@ -188,7 +188,7 @@ pub fn ensure_menubar_helper_running() {
         return;
     };
 
-    let mut command = Command::new(exe);
+    let mut command = jcode_env::command(exe);
     command
         .arg("menubar")
         .env("JCODE_NO_MENUBAR", "1")
@@ -196,11 +196,9 @@ pub fn ensure_menubar_helper_running() {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     // Detach from the parent's process group so the helper outlives this session.
+    // SAFETY: the hook only calls the async-signal-safe setsid wrapper.
     unsafe {
-        command.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
+        command.pre_exec(jcode_sys::setsid);
     }
 
     if let Ok(child) = command.spawn() {
@@ -227,8 +225,8 @@ fn other_menubar_helper_alive() -> bool {
 
 #[cfg(target_os = "macos")]
 fn live_menubar_helper_pids() -> Vec<u32> {
-    let uid = unsafe { libc::getuid() };
-    let Ok(output) = std::process::Command::new("/bin/ps")
+    let uid = jcode_sys::getuid();
+    let Ok(output) = jcode_env::command("/bin/ps")
         .args(["-U", &uid.to_string(), "-o", "pid="])
         .stderr(std::process::Stdio::null())
         .output()
@@ -368,14 +366,14 @@ fn running_in_menubar_sandbox() -> bool {
     is_menubar_sandbox(
         env_truthy("JCODE_TEST_SESSION") || crate::storage::is_test_process(),
         env_truthy("JCODE_TEMP_SERVER"),
-        std::env::var_os("JCODE_HOME").as_deref(),
-        std::env::var_os("HOME").as_deref(),
+        jcode_env::var_os("JCODE_HOME").as_deref(),
+        jcode_env::var_os("HOME").as_deref(),
         real_user_home().as_deref(),
     )
 }
 
 /// Home directory of the current OS user from the passwd database. Unlike
-/// `dirs::home_dir()` this ignores `$HOME`, so test harnesses that override
+/// `jcode_env::home_dir()` this ignores `$HOME`, so test harnesses that override
 /// `HOME` cannot relocate the global menu bar lock. There is deliberately no
 /// `$HOME` fallback: if passwd fails we cannot tell a real HOME from an
 /// override, so the helper is skipped entirely (fail closed).
@@ -386,33 +384,17 @@ fn real_user_home() -> Option<std::path::PathBuf> {
 
 #[cfg(any(target_os = "macos", all(unix, test)))]
 fn passwd_home_dir() -> Option<std::path::PathBuf> {
-    passwd_home_dir_for_uid(unsafe { libc::getuid() })
+    passwd_home_dir_for_uid(jcode_sys::getuid())
 }
 
 #[cfg(any(target_os = "macos", all(unix, test)))]
 fn passwd_home_dir_for_uid(uid: libc::uid_t) -> Option<std::path::PathBuf> {
-    use std::ffi::CStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    let mut buf = vec![0 as libc::c_char; 16 * 1024];
-    let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
-    let mut result: *mut libc::passwd = std::ptr::null_mut();
-    // SAFETY: all pointers reference live, correctly sized buffers owned here.
-    let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut result) };
-    if rc != 0 || result.is_null() || pwd.pw_dir.is_null() {
-        return None;
-    }
-    // SAFETY: pw_dir is a NUL-terminated string inside `buf`, which is alive.
-    let dir = unsafe { CStr::from_ptr(pwd.pw_dir) }.to_bytes();
-    if dir.is_empty() {
-        return None;
-    }
-    Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(dir)))
+    jcode_sys::passwd_home_dir(uid)
 }
 
 #[cfg(target_os = "macos")]
 fn env_truthy(key: &str) -> bool {
-    std::env::var(key)
+    jcode_env::var(key)
         .ok()
         .map(|value| {
             let trimmed = value.trim();
@@ -517,8 +499,6 @@ mod macos {
     /// back to `Some` so a transient filesystem issue never permanently hides
     /// the indicator.
     fn acquire_singleton_lock() -> Option<SingletonLock> {
-        use std::os::unix::io::AsRawFd;
-
         let dir = super::global_menubar_dir()?;
         let lock_path = dir.join("menubar.lock");
         let file = match std::fs::OpenOptions::new()
@@ -536,18 +516,15 @@ mod macos {
             }
         };
 
-        // SAFETY: `flock` on a valid fd. LOCK_NB makes this non-blocking.
-        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-        if rc == 0 {
-            Some(SingletonLock { file })
-        } else {
-            let err = std::io::Error::last_os_error();
-            match err.raw_os_error() {
+        // LOCK_NB makes this non-blocking.
+        match jcode_sys::flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+            Ok(()) => Some(SingletonLock { file }),
+            Err(err) => match err.raw_os_error() {
                 // Another helper holds the lock: we are the duplicate, bail out.
                 Some(libc::EWOULDBLOCK) => None,
                 // Unexpected error: don't permanently suppress the indicator.
                 _ => Some(SingletonLock { file }),
-            }
+            },
         }
     }
 
@@ -603,6 +580,7 @@ mod macos {
     impl MenuHandler {
         fn new(mtm: MainThreadMarker) -> Retained<Self> {
             let this = Self::alloc(mtm).set_ivars(());
+            // SAFETY: this is a freshly allocated NSObject subclass with initialized ivars.
             unsafe { msg_send![super(this), init] }
         }
     }
@@ -680,10 +658,10 @@ mod macos {
         // space, which is why a verbose title appears and disappears depending
         // on which app is focused.
         let menu_bar_font_size = NSFont::menuBarFontOfSize(0.0).pointSize();
+        // SAFETY: AppKit exports this immutable CGFloat font-weight constant.
+        let regular_weight = unsafe { NSFontWeightRegular };
         let title_font =
-            NSFont::monospacedDigitSystemFontOfSize_weight(menu_bar_font_size, unsafe {
-                NSFontWeightRegular
-            });
+            NSFont::monospacedDigitSystemFontOfSize_weight(menu_bar_font_size, regular_weight);
         if let Some(button) = status_item.button(mtm) {
             button.setImagePosition(NSCellImagePosition::ImageTrailing);
             if let Some(icon) = status_icon(false) {
@@ -704,6 +682,7 @@ mod macos {
         menu.addItem(&summary_item);
 
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        // SAFETY: the retained handler implements newWindow: with the NSMenuItem action ABI.
         let new_window_item = unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
                 NSMenuItem::alloc(mtm),
@@ -712,10 +691,12 @@ mod macos {
                 ns_string!("n"),
             )
         };
+        // SAFETY: handler is retained by the refresh closure for the weak menu target's lifetime.
         unsafe { new_window_item.setTarget(Some(&handler)) };
         menu.addItem(&new_window_item);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
 
+        // SAFETY: terminate: uses the standard NSApplication responder action ABI.
         let quit_item = unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
                 NSMenuItem::alloc(mtm),
@@ -792,7 +773,7 @@ mod macos {
         // Initial render before the run loop starts spinning.
         refresh();
 
-        spawn_refresh_timer(refresh);
+        spawn_refresh_timer(mtm, refresh);
 
         // Run the Cocoa event loop. `terminate:` (the Quit item) exits the process.
         app.run();
@@ -854,6 +835,7 @@ mod macos {
         }
         for presence in sessions {
             let title = format_session_menu_item_title(&presence.session_id, presence.streaming);
+            // SAFETY: handler implements openSession: with the NSMenuItem action ABI.
             let item = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
                     NSMenuItem::alloc(mtm),
@@ -863,9 +845,13 @@ mod macos {
                 )
             };
             let target: &AnyObject = handler;
-            unsafe {
-                item.setTarget(Some(target));
-                item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)));
+            {
+                // SAFETY: the refresh closure retains this handler while the menu uses its weak target.
+                unsafe { item.setTarget(Some(target)) };
+                // SAFETY: NSMenuItem retains the NSString through its representedObject property.
+                unsafe {
+                    item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)))
+                };
             }
             item.setToolTip(Some(&NSString::from_str(&format!(
                 "Open {} in a new terminal window",
@@ -877,7 +863,10 @@ mod macos {
     }
 
     /// Schedule a repeating timer on the main run loop that re-renders the item.
-    fn spawn_refresh_timer<F>(refresh: F)
+    // Inherited NSTimer use: the generated API asks for a sendable block,
+    // while UI captures are !Send. Keep creation, scheduling and callbacks
+    // confined to this owning main run loop; never expose or transfer the timer.
+    fn spawn_refresh_timer<F>(_mtm: MainThreadMarker, refresh: F)
     where
         F: Fn() + 'static,
     {
@@ -890,13 +879,17 @@ mod macos {
             refresh();
         });
 
-        unsafe {
-            let timer = NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block);
+        {
+            // SAFETY: the marker binds installation to the main thread; the block never escapes
+            // except into the timer immediately scheduled on that same owning run loop.
+            let timer =
+                unsafe { NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block) };
             let run_loop = NSRunLoop::currentRunLoop();
             // Common modes (not just the default mode) so the counts and the
             // session list keep updating while the dropdown menu is open
             // (menu tracking runs the loop in NSEventTrackingRunLoopMode).
-            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);
+            // SAFETY: the timer and main-thread run loop are live and CommonModes is an immutable mode.
+            unsafe { run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes) };
             // The run loop retains the timer; keep our reference alive too so the
             // owned closure (and its captured `status_item`) lives for the whole
             // process lifetime.

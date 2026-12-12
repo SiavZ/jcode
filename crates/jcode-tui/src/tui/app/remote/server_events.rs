@@ -1,3 +1,4 @@
+mod control_replies;
 mod model_changed;
 #[path = "server_events/runtime_identity.rs"]
 mod runtime_identity;
@@ -71,6 +72,7 @@ fn handle_server_event_inner(
             | ServerEvent::ModelUsageUpdated { .. }
             | ServerEvent::AvailableModelsUpdated { .. }
             | ServerEvent::MemoryActivity { .. }
+            | ServerEvent::McpReady { .. }
             | ServerEvent::McpStatus { .. }
     ) {
         let reason = match &event {
@@ -84,90 +86,8 @@ fn handle_server_event_inner(
         };
         app.wake_idle_hibernation_for(reason);
     }
-    if let ServerEvent::Done { id } = &event
-        && app.usage_reset.invalidate_requests.remove(id).is_some()
-    {
-        app.usage_reset.refresh_usage = true;
+    if control_replies::handle(app, &event) {
         return true;
-    }
-
-    if let ServerEvent::Error { id, message, .. } = &event
-        && app.usage_reset.invalidate_requests.remove(id).is_some()
-    {
-        app.push_display_message(DisplayMessage::error(format!(
-            "Reset result is unchanged, but the daemon usage cache could not be refreshed: {message}. Reconnect to refresh daemon state."
-        )));
-        return true;
-    }
-
-    // Replies to this window's account requests (/accounts switch, default,
-    // unpin, failover). Only these settle the change the user asked for.
-    match &event {
-        ServerEvent::Done { id } if app.settle_account_request(*id, Ok(())) => return true,
-        ServerEvent::Error { id, message, .. }
-            if app.settle_account_request(*id, Err(message.as_str())) =>
-        {
-            return true;
-        }
-        _ => {}
-    }
-
-    // Replies to `/mcp` (dialog refresh or reconnect/enable/disable).
-    match &event {
-        ServerEvent::RuntimeCommandResult {
-            id, command, data, ..
-        } if command == "agent" && app.agent_profile_picker_request_id == Some(*id) => {
-            app.agent_profile_picker_request_id = None;
-            app.agent_profile_request_ids.remove(id);
-            app.apply_agent_profile_list(data);
-            return true;
-        }
-        ServerEvent::Error { id, message, .. }
-            if app.handle_agent_profile_list_error(*id, message) =>
-        {
-            return true;
-        }
-        ServerEvent::RuntimeCommandResult {
-            id,
-            command,
-            message,
-            ..
-        } if command == "agent" && app.settle_agent_profile_apply(*id, None) => {
-            app.push_display_message(
-                DisplayMessage::system(message.clone()).with_title("Agent profile"),
-            );
-            return true;
-        }
-        ServerEvent::Error { id, message, .. }
-            if app.settle_agent_profile_apply(*id, Some(message)) =>
-        {
-            return true;
-        }
-        ServerEvent::RuntimeCommandResult { id, message, .. }
-            if app.agent_profile_request_ids.remove(id) =>
-        {
-            app.push_display_message(
-                DisplayMessage::system(message.clone()).with_title("Agent profile"),
-            );
-            return true;
-        }
-        ServerEvent::Error { id, message, .. } if app.agent_profile_request_ids.remove(id) => {
-            app.push_display_message(DisplayMessage::error(message.clone()));
-            return true;
-        }
-        ServerEvent::RuntimeCommandResult {
-            id, data, message, ..
-        } if app.mcp_request_id == Some(*id) => {
-            app.mcp_request_id = None;
-            app.apply_mcp_reply(Ok((data.clone(), message.clone())));
-            return true;
-        }
-        ServerEvent::Error { id, message, .. } if app.mcp_request_id == Some(*id) => {
-            app.mcp_request_id = None;
-            app.apply_mcp_reply(Err(message.clone()));
-            return true;
-        }
-        _ => {}
     }
 
     // Control failures use the shared Error wire shape, but must not end an
@@ -259,6 +179,22 @@ fn handle_server_event_inner(
                 | ServerEvent::ConnectionPhase { .. }
                 | ServerEvent::StatusDetail { .. }
         );
+    if app.restored_failed_input.is_some()
+        && matches!(
+            &event,
+            ServerEvent::TextDelta { .. }
+                | ServerEvent::TextReplace { .. }
+                | ServerEvent::TextSuffixReplace { .. }
+                | ServerEvent::ReasoningDelta { .. }
+                | ServerEvent::ToolStart { .. }
+                | ServerEvent::ToolInput { .. }
+                | ServerEvent::ToolExec { .. }
+                | ServerEvent::ToolDone { .. }
+                | ServerEvent::BatchProgress { .. }
+        )
+    {
+        app.withdraw_restored_failed_input_on_resume();
+    }
     if externally_started_turn_event {
         app.streaming.response_output.reset();
         crate::logging::info(
@@ -457,17 +393,14 @@ fn handle_server_event_inner(
                 intent: ToolCall::intent_from_input(&parsed_input),
                 thought_signature: None,
             };
-            if let Some(key) = App::experimental_feature_key_for_tool(&tool_call) {
-                app.note_experimental_feature_use(key);
-            }
-            if tool_call.name == "swarm" {
-                app.maybe_surface_swarm_config_hint();
-            }
+            app.note_tool_exec_features(&tool_call);
             if let Some(tc) = app.streaming_tool_calls.iter_mut().find(|tc| tc.id == id) {
                 tc.input = parsed_input;
                 tc.refresh_intent_from_input();
             }
             remote.handle_tool_exec(&id, &name);
+            // ToolExec is authoritative: a late phase event must not leave long tools looking post-response.
+            app.status = ProcessingStatus::RunningTool(name.clone());
             app.observe_tool_call(&tool_call);
             eager_stream_redraw
                 || app.side_panel.focused_page_id.as_deref()
@@ -1222,7 +1155,25 @@ fn handle_server_event_inner(
                 crate::provider::parse_failover_prompt_message(&message).is_some();
             let is_permanent_refresh_rejection =
                 crate::auth::refresh_state::error_is_permanent_rejection(&message);
-            let reset_duration = if invalid_tool_calls_exhausted
+            // Ownership is session-scoped, not provider-scoped. A reload can
+            // reconnect to a new generation while the old one still owns it.
+            let uncertain = message.contains("hosted turn outcome unknown:")
+                || [
+                    "session already has an active turn",
+                    "session already owned or unavailable",
+                    "invalid or unavailable handoff",
+                ]
+                .iter()
+                .any(|reason| message.contains(&format!("turn failed (409 Conflict): {reason}")));
+            let cancelled = message.contains("turn failed (409 Conflict): turn execution or persistence failed: turn explicitly cancelled");
+            // The serverless client already attempted a vault refresh once.
+            let missing_login = message
+                .contains("selected account is missing from the cloud vault")
+                || message.contains("No AI provider account is signed in on this machine");
+            let reset_duration = if uncertain
+                || cancelled
+                || missing_login
+                || invalid_tool_calls_exhausted
                 || is_failover_prompt
                 || is_permanent_refresh_rejection
             {
@@ -1263,14 +1214,10 @@ fn handle_server_event_inner(
                 }
             });
             if !is_failover_prompt {
-                app.push_display_message(DisplayMessage {
-                    role: "error".to_string(),
-                    content: App::compact_provider_failure(&message),
-                    tool_calls: vec![],
-                    duration_secs: None,
-                    title: None,
-                    tool_data: None,
-                });
+                app.push_turn_notice(
+                    DisplayMessage::error(App::compact_provider_failure(&message)),
+                    &message,
+                );
             }
             app.is_processing = false;
             app.status = ProcessingStatus::Idle;
@@ -1288,6 +1235,18 @@ fn handle_server_event_inner(
             }
             remote.clear_pending();
             remote.reset_call_output_tokens_seen();
+            if uncertain || cancelled || missing_login {
+                app.restore_terminal_remote_retry_input();
+                app.clear_pending_remote_retry();
+                crate::tui::app::commands::disable_auto_poke(app);
+                app.overnight_auto_poke = None;
+                if uncertain {
+                    app.push_display_message(DisplayMessage::system(
+                        "The hosted turn may still be running. Check the session before resending. Nothing was retried automatically.".to_string(),
+                    ));
+                }
+                return false;
+            }
             // Account quota exhaustion (e.g. OpenAI `usage_limit_reached`):
             // the error line above is the whole explanation. Offer the next
             // pool account as one line and skip retry/poke chatter, since
@@ -1371,6 +1330,22 @@ fn handle_server_event_inner(
                 // leave any cross-provider resend behind explicit user consent.
                 app.handle_turn_error(message.clone());
                 app.offer_fallback_after_error_with_payload(&message, failed_fallback_payload);
+                return false;
+            }
+            // Gateway BYOK failures carry the upstream status inside their
+            // error envelope, including older gateways that returned outer
+            // 502. Without reset timing, another generic connection retry
+            // cannot resolve the upstream limit. Native provider errors and
+            // timed rate-limit holds retain their existing handling.
+            if reset_duration.is_none()
+                && message.contains("turn failed (")
+                && message.contains("turn execution or persistence failed:")
+                && message.contains("BYOK error (429 ")
+            {
+                app.pause_exhausted_auto_resume(
+                    "Paused automatic retries: the gateway's upstream provider is rate limited without a retry time. Your message is back in the input box. Wait for the provider limit to reset, check the provider account, or switch with /model before sending again.".to_string(),
+                    "Paused: upstream provider rate limited",
+                );
                 return false;
             }
             if rate_limit_retry_exhausted || invalid_tool_calls_exhausted {
@@ -2052,6 +2027,7 @@ fn handle_server_event_inner(
             }
             app.remote_session_facts_provisional = false;
             app.clear_remote_startup_phase();
+            super::announce_serverless_connected(app);
             // The model-catalog response reuses the History event shape with
             // every server-identity, session-list and session-setting field left
             // empty. Applying those empties wiped the server name/icon/version/
@@ -2681,6 +2657,7 @@ fn handle_server_event_inner(
             app.set_status_notice("Plan proposal received");
             false
         }
+        ServerEvent::McpReady { .. } => false,
         ServerEvent::McpStatus { servers } => {
             app.mcp_server_names = servers
                 .iter()
@@ -3017,9 +2994,16 @@ fn handle_server_event_inner(
                 // its own event in the conversation timeline.
                 let is_user = role == "user";
                 let title = (role == "system").then(|| "Context notification".to_string());
+                let shown = if role == "system" {
+                    crate::todo::auto_poke_display_summary(&content)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| content.clone())
+                } else {
+                    content.clone()
+                };
                 app.push_display_message(DisplayMessage {
                     role,
-                    content: content.clone(),
+                    content: shown,
                     tool_calls: vec![],
                     duration_secs: None,
                     title,
@@ -3390,7 +3374,7 @@ fn handle_server_event_inner(
                 .filter(|path| path.is_dir())
                 .or_else(|| std::env::current_dir().ok())
                 .unwrap_or_else(|| std::path::PathBuf::from("."));
-            let socket = std::env::var("JCODE_SOCKET").ok();
+            let socket = jcode_env::var("JCODE_SOCKET").ok();
             match spawn_in_new_terminal(&exe, &new_session_id, &cwd, socket.as_deref()) {
                 Ok(true) => {
                     if let Some(label) = split_label.as_deref() {

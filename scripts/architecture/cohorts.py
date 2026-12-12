@@ -20,7 +20,7 @@ CODE_CLASSES = {'code', 'test', 'fixture', 'generated', 'generator', 'build-scri
 ARTIFACT_CLASSES = {'doc', 'config', 'asset', 'fixture', 'generated', 'schema', 'template', 'vendor'}
 POLICY_FIELDS = ('upstream', 'license', 'provenance', 'policy', 'adapter_boundary')
 CONFIG_SUFFIXES = {'.json', '.toml', '.yml', '.yaml', '.lock', '.service', '.timer'}
-CONFIG_NAMES = {'.gitignore', '.gitattributes', '.gitkeep'}
+CONFIG_NAMES = {'.gitignore', '.gitattributes', '.gitkeep', '.gitleaksignore'}
 DOC_NAMES = {'LICENSE', 'COPYING', 'NOTICE'}
 
 

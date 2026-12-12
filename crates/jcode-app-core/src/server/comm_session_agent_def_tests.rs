@@ -71,7 +71,7 @@ async fn spawn_with_agent_delivers_persona_first_and_sets_agent_type() {
         "---\nname: reviewer\ndescription: Reviews code\n---\nYou are a strict reviewer.\n",
     )
     .unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(

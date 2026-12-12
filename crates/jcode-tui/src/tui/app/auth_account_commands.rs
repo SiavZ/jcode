@@ -96,7 +96,9 @@ pub(crate) fn handle_auth_command(app: &mut App, trimmed: &str) -> bool {
     }
 
     if let Some(parsed) = parse_account_command(trimmed) {
-        match parsed {
+        match parsed.and_then(|cmd| {
+            resolve_masked_target(cmd, app.is_remote || crate::tui::is_ssh_remote())
+        }) {
             Ok(AccountCommand::OpenOverlay { provider_filter })
                 if trimmed.starts_with("/account") && !trimmed.starts_with("/accounts") =>
             {
@@ -129,7 +131,7 @@ pub(crate) async fn handle_account_command_remote(
     let Some(parsed) = parse_account_command(trimmed) else {
         return Ok(false);
     };
-    match parsed {
+    match parsed.and_then(|cmd| resolve_masked_target(cmd, true)) {
         Ok(AccountCommand::Remove { provider_id, label })
             if crate::tui::is_ssh_remote() && label.ends_with(" confirm") =>
         {
@@ -150,6 +152,76 @@ pub(crate) async fn handle_account_command_remote(
         Err(message) => app.push_display_message(DisplayMessage::error(message)),
     }
     Ok(true)
+}
+
+pub(crate) fn account_targets(remote: bool) -> Vec<crate::auth::account_pool::OAuthLogin> {
+    if !remote {
+        return crate::auth::account_pool::oauth_logins();
+    }
+    let Some((claude, openai)) = crate::usage::remote_account_list() else {
+        return Vec::new();
+    };
+    [("claude", claude), ("openai", openai)]
+        .into_iter()
+        .flat_map(|(provider, accounts)| {
+            accounts
+                .into_iter()
+                .map(move |account| crate::auth::account_pool::OAuthLogin {
+                    provider,
+                    label: account.label,
+                    email: account.email,
+                    active: false,
+                })
+        })
+        .collect()
+}
+
+fn unique_target<'a>(
+    accounts: &'a [crate::auth::account_pool::OAuthLogin],
+    provider: Option<&str>,
+    tag: &str,
+) -> Option<&'a crate::auth::account_pool::OAuthLogin> {
+    let mut matches = accounts.iter().filter(|account| {
+        provider.is_none_or(|id| id == account.provider)
+            && crate::auth::account_store::masked_account_name(account.email.as_deref()) == tag
+    });
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
+}
+
+// Resolve typed tags only. Picker actions carry the original, unambiguous key.
+fn resolve_masked_target(
+    mut command: AccountCommand,
+    remote: bool,
+) -> Result<AccountCommand, String> {
+    let (provider, label) = match &mut command {
+        AccountCommand::UseInWindow { provider_id, label }
+        | AccountCommand::Remove { provider_id, label }
+        | AccountCommand::Add {
+            provider_id,
+            label: Some(label),
+        } => (Some(provider_id.as_str()), label),
+        _ => return Ok(command),
+    };
+    if !label.contains("*@") && !label.contains("***") {
+        return Ok(command);
+    }
+    let (tag, suffix) = label
+        .strip_suffix(" confirm")
+        .map_or((label.as_str(), ""), |tag| (tag, " confirm"));
+    let accounts = account_targets(remote);
+    let target = unique_target(&accounts, provider, tag).ok_or_else(|| {
+        "No unique account matches that masked email. Select the login in /account instead."
+            .to_string()
+    })?;
+    if provider.is_none() {
+        return Ok(AccountCommand::UseInWindow {
+            provider_id: target.provider.into(),
+            label: target.label.clone(),
+        });
+    }
+    *label = format!("{}{suffix}", target.label);
+    Ok(command)
 }
 
 fn parse_account_command(trimmed: &str) -> Option<Result<AccountCommand, String>> {

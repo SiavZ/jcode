@@ -2,6 +2,7 @@
 //! Inbound: provider model selection, refresh, and account binding operations.
 //! Outbound: Responses transport, credential storage, and scoped catalog services.
 //!
+#![cfg_attr(not(test), deny(unsafe_code))]
 //! OpenAI provider runtime (Codex OAuth + API key, Responses API over SSE and
 //! persistent WebSocket), moved out of `jcode-base` so provider edits compile
 //! only this crate plus a binary relink instead of rebuilding the
@@ -46,6 +47,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 mod model_selection;
 mod openai_ws_connect;
+mod response_endpoints;
 mod response_request;
 mod transport_scope;
 #[cfg(test)]
@@ -113,7 +115,7 @@ const WEBSOCKET_PERSISTENT_KEEPALIVE_INTERVAL_SECS: u64 = 30;
 /// `Some(secs)` means reconnect after that idle duration; `None` means never
 /// force a reconnect on idle alone (healthcheck + max-age still apply).
 static WEBSOCKET_PERSISTENT_IDLE_RECONNECT_SECS: LazyLock<Option<u64>> = LazyLock::new(|| {
-    match std::env::var("JCODE_OPENAI_WS_IDLE_RECONNECT_SECS") {
+    match jcode_env::var("JCODE_OPENAI_WS_IDLE_RECONNECT_SECS") {
         Ok(raw) => match raw.trim().parse::<u64>() {
             Ok(0) => {
                 jcode_base::logging::info(
@@ -159,6 +161,19 @@ enum OpenAITransportMode {
 }
 
 impl OpenAITransportMode {
+    fn for_request(self, request: &Value) -> Self {
+        // Only the HTTP path can recover a rejected hosted clock before
+        // streaming. Apply this before both socket reuse and fresh connects.
+        if request
+            .pointer("/reasoning/experimental/persistent")
+            .is_some()
+        {
+            Self::HTTPS
+        } else {
+            self
+        }
+    }
+
     fn from_config(raw: Option<&str>) -> Self {
         let Some(raw) = raw else {
             return Self::Auto;
@@ -400,20 +415,10 @@ impl PersistentWsState {
 mod ws_input;
 use ws_input::*;
 
-fn persistent_ws_idle_needs_healthcheck(idle_for: Duration) -> bool {
-    idle_for >= Duration::from_secs(WEBSOCKET_PERSISTENT_HEALTHCHECK_IDLE_SECS)
-}
-
-fn idle_requires_reconnect_with(threshold_secs: Option<u64>, idle_for: Duration) -> bool {
-    match threshold_secs {
-        Some(secs) => idle_for >= Duration::from_secs(secs),
-        None => false,
-    }
-}
-
-fn persistent_ws_idle_requires_reconnect(idle_for: Duration) -> bool {
-    idle_requires_reconnect_with(*WEBSOCKET_PERSISTENT_IDLE_RECONNECT_SECS, idle_for)
-}
+mod ws_idle_policy;
+#[cfg(test)]
+use ws_idle_policy::idle_requires_reconnect_with;
+use ws_idle_policy::{persistent_ws_idle_needs_healthcheck, persistent_ws_idle_requires_reconnect};
 
 async fn emit_connection_phase(
     tx: &mpsc::Sender<Result<StreamEvent>>,
@@ -807,7 +812,7 @@ impl OpenAIProvider {
             )
         };
         let (mut model, browser_model_unset) = if browser_only {
-            let selection = std::env::var("JCODE_OPENAI_MODEL")
+            let selection = jcode_env::var("JCODE_OPENAI_MODEL")
                 .ok()
                 .map(|model| model.trim().to_string())
                 .filter(|model| is_chatgpt_web_model(model))
@@ -823,8 +828,13 @@ impl OpenAIProvider {
             }
         } else {
             (
-                std::env::var("JCODE_OPENAI_MODEL")
-                    .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
+                jcode_env::var("JCODE_OPENAI_MODEL")
+                    .unwrap_or_else(|_| {
+                        jcode_base::provider::get_best_available_openai_model_for_scope(
+                            &catalog_scope,
+                        )
+                        .unwrap_or_else(|| DEFAULT_MODEL.to_string())
+                    })
                     .trim()
                     .to_string(),
                 false,
@@ -842,14 +852,14 @@ impl OpenAIProvider {
             model = DEFAULT_MODEL.to_string();
         }
 
-        let prompt_cache_key = std::env::var("JCODE_OPENAI_PROMPT_CACHE_KEY")
+        let prompt_cache_key = jcode_env::var("JCODE_OPENAI_PROMPT_CACHE_KEY")
             .ok()
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
         let prompt_cache_retention =
             jcode_base::provider::openai::prompt_cache_retention_from_env();
         if prompt_cache_retention.is_none()
-            && let Ok(raw) = std::env::var("JCODE_OPENAI_PROMPT_CACHE_RETENTION")
+            && let Ok(raw) = jcode_env::var("JCODE_OPENAI_PROMPT_CACHE_RETENTION")
             && !raw.trim().is_empty()
         {
             jcode_base::logging::warn(&format!(
@@ -1171,12 +1181,11 @@ impl OpenAIProvider {
             // We keep it stored so the UI/session reflect it and the agent appends
             // the swarm reminder to user messages; it is translated to a real
             // effort at request time by `api_reasoning_effort`.
-            "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "swarm" => {
-                Some(value)
-            }
+            "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent"
+            | "swarm" => Some(value),
             other => {
                 jcode_base::logging::info(&format!(
-                    "Warning: Ignoring unsupported OpenAI reasoning effort '{}'; expected none|minimal|low|medium|high|xhigh|max.",
+                    "Warning: Ignoring unsupported OpenAI reasoning effort '{}'; expected none|minimal|low|medium|high|xhigh|max|persistent|swarm.",
                     other
                 ));
                 None
@@ -1336,7 +1345,7 @@ impl OpenAIProvider {
     }
 
     fn load_max_output_tokens() -> Option<u32> {
-        let raw = std::env::var("JCODE_OPENAI_MAX_OUTPUT_TOKENS").ok();
+        let raw = jcode_env::var("JCODE_OPENAI_MAX_OUTPUT_TOKENS").ok();
         let parsed = Self::parse_max_output_tokens(raw.as_deref());
         if raw.is_some() {
             match parsed {
@@ -1350,46 +1359,6 @@ impl OpenAIProvider {
             }
         }
         parsed
-    }
-
-    fn responses_url(credentials: &CodexCredentials) -> String {
-        #[cfg(test)]
-        if let Ok(url) = std::env::var("JCODE_TEST_OPENAI_RESPONSES_URL") {
-            return url;
-        }
-        let base = if Self::is_chatgpt_mode(credentials) {
-            // ChatGPT/Codex OAuth backend is fixed; a custom base only applies
-            // to API-key usage of the native Responses API.
-            CHATGPT_API_BASE.to_string()
-        } else {
-            transport_scope::api_base()
-        };
-        format!("{}/{}", base.trim_end_matches('/'), RESPONSES_PATH)
-    }
-
-    /// Resolve the OpenAI Responses API base URL for **API-key** mode.
-    ///
-    /// Defaults to `https://api.openai.com/v1`, but honors a user override so
-    /// the native `openai-api` provider can target a local/proxied Responses
-    /// API endpoint (issue #343). Checked in order:
-    /// `JCODE_OPENAI_API_BASE`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`.
-    ///
-    /// The override must be an absolute `http(s)://` URL; anything else is
-    /// logged and ignored so a malformed value never silently breaks requests.
-    /// A `/responses` suffix is not expected here (it is appended by callers),
-    /// so a trailing `/responses` is trimmed to avoid `.../responses/responses`.
-    pub(crate) fn resolve_api_base() -> String {
-        jcode_base::provider::openai::resolve_api_base()
-    }
-
-    fn responses_ws_url(credentials: &CodexCredentials) -> String {
-        let base = Self::responses_url(credentials);
-        base.replace("https://", "wss://")
-            .replace("http://", "ws://")
-    }
-
-    fn responses_compact_url(credentials: &CodexCredentials) -> String {
-        format!("{}/compact", Self::responses_url(credentials))
     }
 
     async fn model_id(&self) -> String {
@@ -1529,3 +1498,9 @@ mod tests;
 
 #[cfg(test)]
 mod account_binding_tests;
+
+mod tenant;
+pub use tenant::TenantOpenAIProvider;
+
+#[cfg(test)]
+mod tenant_native_tests;

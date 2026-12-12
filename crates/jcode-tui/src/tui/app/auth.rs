@@ -90,7 +90,10 @@ fn saved_account_route_selection(
         runtime_key,
         api_method: format!("{method}@{label}"),
         provider_label: provider_label.to_string(),
-        detail: format!("Saved account {label}"),
+        detail: format!(
+            "Saved account {}",
+            crate::auth::account_store::provider_account_name(provider_id, label)
+        ),
     })
 }
 
@@ -1019,11 +1022,12 @@ impl App {
     }
 
     pub(super) fn remove_account(&mut self, label: &str) {
+        let name = crate::auth::account_store::provider_account_name("claude", label);
         match crate::auth::claude::remove_account(label) {
             Ok(()) => {
                 self.push_display_message(DisplayMessage::system(format!(
                     "Removed Anthropic account {}.",
-                    label
+                    name
                 )));
             }
             Err(e) => {
@@ -1036,11 +1040,12 @@ impl App {
     }
 
     pub(super) fn remove_openai_account(&mut self, label: &str) {
+        let name = crate::auth::account_store::provider_account_name("openai", label);
         match crate::auth::codex::remove_account(label) {
             Ok(()) => {
                 self.push_display_message(DisplayMessage::system(format!(
                     "Removed OpenAI account {}.",
-                    label
+                    name
                 )));
             }
             Err(e) => {
@@ -1251,7 +1256,7 @@ impl App {
             .map(|section| format!("\n\n{section}"))
             .unwrap_or_default();
             let details = format!(
-                "Account: {label}\n\nOpen {} on any browser or phone and enter code `{}`.\nYou can still paste a manual OAuth callback URL here if preferred.{qr_section}",
+                "Open {} on any browser or phone and enter code `{}`.\nYou can still paste a manual OAuth callback URL here if preferred.{qr_section}",
                 device.verification_url, device.user_code
             );
             let card = auth_progress::encode_device_login_card(
@@ -2964,7 +2969,7 @@ impl App {
                 .default_model
                 .as_deref()
                 .is_some_and(|model| !model.trim().is_empty());
-        let runtime_provider_explicit = std::env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
+        let runtime_provider_explicit = jcode_env::var("JCODE_INITIAL_PROVIDER_EXPLICIT")
             .ok()
             .is_some_and(|value| {
                 let value = value.trim().to_ascii_lowercase();

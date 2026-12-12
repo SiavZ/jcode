@@ -175,7 +175,7 @@ impl App {
             "XDG_CONFIG_HOME",
         ]
         .iter()
-        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        .any(|name| jcode_env::var_os(name).is_some_and(|value| !value.is_empty()))
         {
             self.push_display_message(DisplayMessage::system(format!("This session uses explicit home or configuration settings. Open a terminal with the same environment settings, then run:\n\n  {command}\n\nReturn here after sign-in and press Enter; /cancel stops waiting.")));
             return;

@@ -627,7 +627,7 @@ fn login_claude_code_instance_flow(account_label: Option<&str>) -> Result<()> {
         crate::auth::claude_code::command_available(&binary),
         "Claude Code CLI `{binary}` was not found. Install Claude Code, or set [provider.claude_code].binary / JCODE_CLAUDE_CODE_BIN."
     );
-    let mut command = std::process::Command::new(&binary);
+    let mut command = jcode_env::command(&binary);
     command.args(["auth", "login"]);
     match &home {
         Some(home) => {
@@ -806,12 +806,12 @@ mod key_flows;
 use key_flows::*;
 async fn login_openai_flow(requested_label: Option<&str>, no_browser: bool) -> Result<()> {
     let label = auth::codex::login_target_label(requested_label)?;
-    eprintln!("Logging in to OpenAI/Codex (account: {})...", label);
+    eprintln!("Logging in to OpenAI/Codex...");
     let tokens = auth::oauth::login_openai(no_browser).await?;
     auth::oauth::save_openai_tokens_for_account(&tokens, &label)?;
     eprintln!(
         "Successfully logged in to OpenAI! Account '{}' saved to {}",
-        label,
+        auth::account_store::provider_account_name("openai", &label),
         crate::storage::jcode_dir()?
             .join("openai-auth.json")
             .display()

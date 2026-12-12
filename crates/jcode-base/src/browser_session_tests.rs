@@ -10,26 +10,35 @@ fn session_child_drops_only_verified_gate_descriptor() {
     let gate = tempfile::NamedTempFile::new().unwrap();
     let unrelated = tempfile::NamedTempFile::new().unwrap();
     for (expected_gate, should_be_closed) in [(gate.path(), true), (unrelated.path(), false)] {
-        let fd = gate.as_file().as_raw_fd();
-        let mut command = std::process::Command::new("/bin/sh");
-        command.args([
-            "-c",
-            if should_be_closed {
-                "test ! -e /dev/fd/9"
-            } else {
-                "test -e /dev/fd/9"
-            },
-        ]);
-        unsafe {
-            command.pre_exec(move || {
-                if libc::dup2(fd, 9) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
+        for same_fd in [false, true] {
+            let fd = gate.as_file().as_raw_fd();
+            let mut command = jcode_env::command("/bin/sh");
+            command.args([
+                "-c",
+                if should_be_closed {
+                    "test ! -e /dev/fd/9"
+                } else {
+                    "test -e /dev/fd/9"
+                },
+            ]);
+            // SAFETY: The child callback only uses allocation-free descriptor syscalls.
+            unsafe {
+                command.pre_exec(move || {
+                    jcode_sys::dup2_raw(fd, 9)?;
+                    if same_fd {
+                        jcode_sys::set_cloexec_raw(9, true)?;
+                        jcode_sys::dup2_raw(9, 9)?;
+                    }
+                    // dup2(fd, fd) preserves CLOEXEC; every probe starts inheritable.
+                    jcode_sys::set_cloexec_raw(9, false)
+                });
+            }
+            prevent_inherited_cargo_gate(&mut command, Some(expected_gate));
+            assert!(
+                command.status().unwrap().success(),
+                "closed={should_be_closed}, original_fd={fd}, same_fd={same_fd}"
+            );
         }
-        prevent_inherited_cargo_gate(&mut command, Some(expected_gate));
-        assert!(command.status().unwrap().success());
     }
     assert!(
         gate.as_file().metadata().is_ok(),
@@ -58,22 +67,18 @@ fn session_child_cannot_retain_parent_gate_lock() {
     );
     let owner_fd = owner.as_raw_fd();
     let other_fds = [gate.as_file().as_raw_fd(), contender.as_raw_fd()];
-    let mut command = std::process::Command::new("/bin/cat");
+    let mut command = jcode_env::command("/bin/cat");
     command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null());
+    // SAFETY: The child callback only uses allocation-free descriptor syscalls.
     unsafe {
         command.pre_exec(move || {
             for fd in other_fds.into_iter().chain(std::iter::once(owner_fd)) {
-                let flags = libc::fcntl(fd, libc::F_GETFD);
-                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
+                jcode_sys::set_cloexec_raw(fd, true)?;
             }
-            if libc::dup2(owner_fd, 9) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
+            jcode_sys::dup2_raw(owner_fd, 9)?;
+            jcode_sys::set_cloexec_raw(9, false)
         });
     }
     prevent_inherited_cargo_gate(&mut command, Some(gate.path()));
@@ -121,7 +126,7 @@ fn session_child_cannot_retain_parent_gate_lock() {
 #[test]
 fn long_session_ids_bind_real_unix_sockets_for_all_bridge_browsers() {
     let _guard = crate::storage::lock_test_env();
-    let previous_runtime = std::env::var_os("XDG_RUNTIME_DIR");
+    let previous_runtime = jcode_env::var_os("XDG_RUNTIME_DIR");
     crate::env::set_var("XDG_RUNTIME_DIR", "/tmp");
     for length in [49, 100, 300] {
         let id = format!("{}{}", "x".repeat(length), std::process::id());
@@ -212,7 +217,7 @@ fn browser_session_liveness_checks_pid_and_listener() {
     drop(probe);
 
     // Reap a real child to obtain a dead PID without assuming a platform PID limit.
-    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let mut child = jcode_env::command("true").spawn().unwrap();
     let dead_pid = child.id();
     child.wait().unwrap();
     std::fs::write(&pid, dead_pid.to_string()).unwrap();
@@ -239,7 +244,7 @@ fn browser_session_liveness_checks_pid_and_listener() {
 #[test]
 fn browser_session_paths_follow_bridge_runtime_directory() {
     let _guard = crate::storage::lock_test_env();
-    let expected = std::env::var_os("XDG_RUNTIME_DIR")
+    let expected = jcode_env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"));
     assert_eq!(

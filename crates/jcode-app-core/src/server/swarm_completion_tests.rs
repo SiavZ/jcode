@@ -466,8 +466,14 @@ async fn completion_waits_for_inflight_cascade_publication() {
     // lease and emitting TurnStopped. Poll explicitly, without sleep/timing.
     let broadcast_gate = fixture.swarm.swarms_by_id.write().await;
     let mut cancel = Box::pin(fixture.cancel());
-    assert!(futures::poll!(cancel.as_mut()).is_pending());
-    assert!(signal.is_set());
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while !signal.is_set() {
+            assert!(futures::poll!(cancel.as_mut()).is_pending());
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("cancellation must reach the held publication gate");
     drop(active);
     let mut completion = Box::pin(complete(
         CompletionPath::Live,
@@ -616,7 +622,7 @@ struct TestHome {
 impl TestHome {
     fn new() -> Self {
         let home = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
         Self {
             previous,

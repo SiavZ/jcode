@@ -295,7 +295,7 @@ async fn macos_bridge_public_tool_denies_before_dispatch_despite_live_session() 
             "JCODE_BROWSER_HANDOFF_DISABLED",
         ]
         .into_iter()
-        .map(|key| (key, std::env::var_os(key)))
+        .map(|key| (key, jcode_env::var_os(key)))
         .collect(),
     );
     jcode_base::env::set_var("JCODE_BROWSER_HANDOFF", "1");
@@ -775,11 +775,11 @@ async fn readiness_does_not_trust_a_stale_setup_marker() {
     use std::os::unix::fs::PermissionsExt;
 
     let _guard = jcode_base::storage::lock_test_env();
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_autolaunch = std::env::var_os("JCODE_BROWSER_AUTOLAUNCH");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_autolaunch = jcode_env::var_os("JCODE_BROWSER_AUTOLAUNCH");
     let temp = tempfile::TempDir::new().expect("create temp dir");
     jcode_base::env::set_var("JCODE_HOME", temp.path());
-    let prev_auto_update = std::env::var_os("JCODE_BROWSER_AUTO_UPDATE");
+    let prev_auto_update = jcode_env::var_os("JCODE_BROWSER_AUTO_UPDATE");
     // Keep the test hermetic: never launch a real Firefox or query GitHub.
     jcode_base::env::set_var("JCODE_BROWSER_AUTOLAUNCH", "0");
     jcode_base::env::set_var("JCODE_BROWSER_AUTO_UPDATE", "0");
@@ -840,7 +840,7 @@ pub(super) struct HandoffEnvGuard(&'static str, Option<std::ffi::OsString>);
 
 impl HandoffEnvGuard {
     pub(super) fn set(key: &'static str, value: &str) -> Self {
-        let previous = std::env::var_os(key);
+        let previous = jcode_env::var_os(key);
         jcode_base::env::set_var(key, value);
         Self(key, previous)
     }
@@ -889,7 +889,7 @@ async fn handoff_disabled_switch_removes_schema_and_rejects_execution_before_pro
     }
 
     let _guard = jcode_base::storage::lock_test_env();
-    let _restore = RestoreEnv(std::env::var_os(KEY));
+    let _restore = RestoreEnv(jcode_env::var_os(KEY));
     let _enabled = HandoffEnvGuard::set("JCODE_BROWSER_HANDOFF", "1");
     let tool = BrowserTool::new();
     for (enabled, value) in [
@@ -983,7 +983,7 @@ async fn live_macos_bridge_explicit_tab_ignores_selected_decoy() -> Result<()> {
     use anyhow::{Context, ensure};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let browser = std::env::var("JCODE_BROWSER_LIVE_BROWSER")?;
+    let browser = jcode_env::var("JCODE_BROWSER_LIVE_BROWSER")?;
     ensure!(
         matches!(browser.as_str(), "chrome" | "firefox"),
         "Only Chrome and Firefox are approved"

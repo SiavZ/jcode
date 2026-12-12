@@ -99,7 +99,7 @@ pub use crate::generated_image::{
     generated_image_side_panel_markdown, generated_image_side_panel_page_id,
     write_generated_image_side_panel_page,
 };
-pub use app::{App, CloudHandoff, CopyBadgeUiState, ProcessingStatus, RunResult};
+pub use app::{App, CloudHandoff, CopyBadgeUiState, ProcessingStatus, ReplayFacts, RunResult};
 
 use crate::message::ToolCall;
 use ratatui::prelude::Frame;
@@ -225,7 +225,7 @@ pub fn adopt_keyboard_enhancement_ownership() {
 }
 
 fn inside_tmux() -> bool {
-    std::env::var_os("TMUX").is_some_and(|value| !value.is_empty())
+    jcode_env::var_os("TMUX").is_some_and(|value| !value.is_empty())
 }
 
 fn enable_keyboard_enhancement_to(
@@ -424,7 +424,7 @@ pub(crate) fn reapply_terminal_modes_to(
         // Crossterm toggles Win32 console mouse input on Windows, but ConPTY
         // hosts such as VS Code also need the VT tracking modes reasserted.
         #[cfg(windows)]
-        writer.write_all(b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h")?;
+        writer.write_all(b"\x1b[?1015l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h")?;
     } else {
         // A terminal can inherit capture from an earlier Jcode invocation (or
         // from a configuration change while this session is running). Omitting
@@ -793,6 +793,10 @@ pub trait TuiState {
     }
     /// Live build telemetry displayed below the pinned todo band.
     fn justrust_status(&self) -> Option<&justrust_status::StatusRow> {
+        None
+    }
+    /// Lane bottleneck summary shown at the top of the pinned todo band.
+    fn plan_balance_row(&self) -> Option<&str> {
         None
     }
     /// Synchronous wait-to-think/edit warning displayed below the pinned todo band when high.
@@ -1616,8 +1620,31 @@ pub enum OnboardingWelcomeKind {
         yes_highlighted: bool,
         seconds_left: u64,
     },
+    /// Turn on the serverless runtime by creating a Jcode account.
+    Serverless(ServerlessView),
     /// The starter prompt-suggestion cards (default).
     Suggestions,
+}
+
+/// Render snapshot of the serverless onboarding page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerlessView {
+    pub step: ServerlessViewStep,
+    /// (label, caption, is_skip) per choosable row.
+    pub options: Vec<(String, String, bool)>,
+    pub cursor: usize,
+    pub input: String,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub free_hours: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServerlessViewStep {
+    Choose,
+    EnterEmail,
+    EnterCode { email: String },
+    Browser,
 }
 
 /// Render-friendly snapshot of the single-screen login-import checkbox list.
@@ -2183,7 +2210,7 @@ pub struct PickerOption {
 /// An SSH-backed socket is not a shared-filesystem local daemon. Keep this
 /// distinct from `App::is_remote`, which also describes ordinary local clients.
 pub(crate) fn ssh_remote_host() -> Option<String> {
-    std::env::var("JCODE_SSH_REMOTE")
+    jcode_env::var("JCODE_SSH_REMOTE")
         .ok()
         .filter(|host| !host.trim().is_empty())
 }
@@ -2192,7 +2219,7 @@ pub(crate) fn ssh_remote_host() -> Option<String> {
 /// a serverless runtime (e.g. `jcode --serverless`, `JCODE_SERVERLESS_RUNTIME`,
 /// or a `jcode-runtime-*` socket).
 pub(crate) fn serverless_runtime_label() -> Option<String> {
-    if let Ok(val) = std::env::var("JCODE_SERVERLESS_RUNTIME") {
+    if let Ok(val) = jcode_env::var("JCODE_SERVERLESS_RUNTIME") {
         let trimmed = val.trim();
         if !trimmed.is_empty() {
             return Some(if trimmed.to_ascii_lowercase().contains("serverless") {
@@ -2210,7 +2237,7 @@ pub(crate) fn serverless_runtime_label() -> Option<String> {
         .position(|a| a == "--socket")
         .and_then(|i| args.get(i + 1))
         .cloned()
-        .or_else(|| std::env::var("JCODE_SOCKET").ok());
+        .or_else(|| jcode_env::var("JCODE_SOCKET").ok());
 
     if let Some(sock) = socket_arg.as_deref() {
         let lower = sock.to_ascii_lowercase();
@@ -2320,24 +2347,6 @@ pub fn display_messages_from_session(session: &crate::session::Session) -> Vec<D
     messages
 }
 
-pub fn transcript_memory_profile(
-    session: &crate::session::Session,
-    resident_provider_messages: &[crate::message::Message],
-    materialized_provider_messages: &[crate::message::Message],
-    provider_view_source: &str,
-    display_messages: &[DisplayMessage],
-    side_panel: &crate::side_panel::SidePanelSnapshot,
-) -> serde_json::Value {
-    memory_profile::build_transcript_memory_profile(
-        session,
-        resident_provider_messages,
-        materialized_provider_messages,
-        provider_view_source,
-        display_messages,
-        side_panel,
-    )
-}
-
 pub fn side_panel_debug_stats() -> SidePanelDebugStats {
     ui::side_panel_debug_stats()
 }
@@ -2366,23 +2375,7 @@ pub fn clear_side_panel_render_caches() {
     ui::clear_side_panel_render_caches();
 }
 
-pub fn prewarm_focused_side_panel(
-    snapshot: &crate::side_panel::SidePanelSnapshot,
-    terminal_width: u16,
-    terminal_height: u16,
-    ratio_percent: u8,
-    has_protocol: bool,
-    centered: bool,
-) -> bool {
-    ui::prewarm_focused_side_panel(
-        snapshot,
-        terminal_width,
-        terminal_height,
-        ratio_percent,
-        has_protocol,
-        centered,
-    )
-}
-
 #[cfg(test)]
 mod tests;
+
+include!("mod_helpers_01.rs");

@@ -32,7 +32,7 @@ async fn actual_stdio_spawn_filters_sentinel_and_preserves_runtime_defaults() {
     ];
     let _restore = Restore(
         keys.iter()
-            .map(|key| (*key, std::env::var_os(key)))
+            .map(|key| (*key, jcode_env::var_os(key)))
             .collect(),
     );
     for key in keys {
@@ -46,7 +46,7 @@ async fn actual_stdio_spawn_filters_sentinel_and_preserves_runtime_defaults() {
     let mut client = McpClient::connect("env-sentinel".into(), &config)
         .await
         .unwrap();
-    let expected_home = if std::env::var_os("HOME").is_some() {
+    let expected_home = if jcode_env::var_os("HOME").is_some() {
         "home"
     } else {
         ""

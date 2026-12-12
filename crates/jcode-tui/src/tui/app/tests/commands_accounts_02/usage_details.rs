@@ -13,7 +13,7 @@ fn test_openai_account_usage_details_are_discoverable_and_keep_switching() {
                     id_token: None,
                     account_id: Some(format!("acct_{label}")),
                     expires_at: None,
-                    email: None,
+                    email: Some(format!("{label}@example.org")),
                 })
                 .unwrap()
             })
@@ -36,7 +36,10 @@ fn test_openai_account_usage_details_are_discoverable_and_keep_switching() {
         assert!(settings.contains("local midnight"));
         assert!(settings.contains("not your subscription bill"));
         for label in &labels {
-            assert!(settings.contains(&format!("(`{label}`)")));
+            let usage_section = settings.split_once("## ChatGPT OAuth").unwrap().1;
+            assert!(!usage_section.contains(label));
+            assert!(settings.contains(label), "account commands retain selectable aliases");
+            assert!(settings.contains("o***r@example.org"));
             for (key, value) in crate::provider_activity::openai_oauth_usage_summary(label) {
                 assert!(settings.contains(&format!("- **{key}:** {value}")));
             }

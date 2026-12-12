@@ -24,7 +24,7 @@ impl HookEnv {
         let old = values
             .iter()
             .map(|(key, value)| {
-                let old = std::env::var_os(key);
+                let old = jcode_env::var_os(key);
                 crate::env::set_var(key, value);
                 (*key, old)
             })

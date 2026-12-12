@@ -125,7 +125,7 @@ async fn deferred_reload_uses_latest_account_and_capabilities_and_keeps_api_mode
     .unwrap();
     assert_eq!(session.available_efforts(), vec!["medium", "swarm"]);
     assert!(session.reasoning_effort().is_none());
-    let previous_key = std::env::var_os("OPENAI_API_KEY");
+    let previous_key = jcode_env::var_os("OPENAI_API_KEY");
     jcode_base::env::set_var("OPENAI_API_KEY", "fixture-api-mode");
     session
         .set_credential_mode(OpenAICredentialMode::ApiKey)

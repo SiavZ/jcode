@@ -515,6 +515,9 @@ struct CommunicateInput {
     initial_message: Option<String>,
     #[serde(default)]
     prompt: Option<String>,
+    /// Spawn: ordered todos to seed into the worker's lane.
+    #[serde(default)]
+    tasks: Option<Vec<String>>,
     #[serde(default)]
     limit: Option<usize>,
     #[serde(default)]
@@ -598,29 +601,6 @@ impl CommunicateInput {
     }
 }
 
-/// Map common action synonyms/typos to the canonical swarm action name. Models
-/// frequently invent near-miss verbs (e.g. `inbox` for reading messages, `send`
-/// for `message`), which previously produced an "Unknown action" error. Unknown
-/// inputs are returned unchanged so the normal validation path still reports them.
-fn canonical_swarm_action(action: &str) -> &str {
-    match action.trim().to_ascii_lowercase().as_str() {
-        "inbox" | "messages" | "check_messages" | "read_messages" | "read_inbox" => "read",
-        "send" | "msg" | "send_message" => "message",
-        // `dm` was its own action; `message` with `to_session` is identical,
-        // so route it there (one way to talk to an agent).
-        "dm" | "dm_session" | "direct_message" | "whisper" => "message",
-        "broadcast_all" | "announce" => "broadcast",
-        "agents" | "members" | "list_agents" | "list_members" | "roster" => "list",
-        "swarms" | "list_swarm" | "swarm_list" => "list_swarms",
-        "label_swarm" | "name_swarm" | "rename_swarm" | "set_label" => "set_swarm_label",
-        "models" | "model_list" | "list_model" | "list_providers" | "list_routes" => "list_models",
-        "plan" | "status_plan" => "plan_status",
-        "assign" => "assign_task",
-        "kill" | "terminate" => "stop",
-        _ => action,
-    }
-}
-
 #[path = "swarm_model_schema.rs"]
 mod swarm_model_schema;
 use swarm_model_schema::apply_swarm_model_policy;
@@ -680,6 +660,11 @@ impl Tool for CommunicateTool {
                 "prompt": {
                     "type": "string",
                     "description": "Extra spawn context, not lane tasks."
+                },
+                "tasks": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Spawn: ordered todos seeded into the lane. Give each worker a multi-item lane, not one tiny task."
                 },
                 "limit": {
                     "type": "integer",
@@ -1207,7 +1192,7 @@ impl Tool for CommunicateTool {
                 let (lane_id, seeded_count) = {
                     let todos = crate::todo::load_todos(&ctx.session_id).unwrap_or_default();
                     let title = derive_swarm_task_label(&label).unwrap_or_else(|| label.clone());
-                    let (updated, lane_id) = crate::todo::stages::ensure_spawn_lane(
+                    let (updated, lane_id) = crate::todo::stages::ensure_spawn_lane_with_tasks(
                         &todos,
                         &label,
                         params.phase,
@@ -1220,6 +1205,7 @@ impl Tool for CommunicateTool {
                             }
                             format!("lane-{n}")
                         },
+                        params.tasks.as_deref().unwrap_or(&[]),
                     );
                     if updated != todos {
                         crate::todo::save_todos(&ctx.session_id, &updated)?;
@@ -1789,3 +1775,5 @@ impl Tool for CommunicateTool {
 #[cfg(test)]
 #[path = "communicate_tests.rs"]
 mod tests;
+
+include!("communicate_helpers_01.rs");

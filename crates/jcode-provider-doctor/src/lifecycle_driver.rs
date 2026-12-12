@@ -405,7 +405,7 @@ mod tests {
     }
 
     fn env_truthy(key: &str) -> bool {
-        std::env::var(key)
+        jcode_env::var(key)
             .ok()
             .map(|value| {
                 let value = value.trim();
@@ -420,7 +420,7 @@ mod tests {
     }
 
     fn live_cerebras_api_key() -> Option<LiveTestApiKey> {
-        std::env::var("JCODE_AUTH_LIFECYCLE_CEREBRAS_API_KEY")
+        jcode_env::var("JCODE_AUTH_LIFECYCLE_CEREBRAS_API_KEY")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -435,7 +435,7 @@ mod tests {
     }
 
     fn live_opencode_zen_api_key() -> Option<LiveTestApiKey> {
-        if let Some(secret) = std::env::var("JCODE_AUTH_LIFECYCLE_OPENCODE_API_KEY")
+        if let Some(secret) = jcode_env::var("JCODE_AUTH_LIFECYCLE_OPENCODE_API_KEY")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -1333,7 +1333,7 @@ mod tests {
         let api_key = live_opencode_zen_api_key().expect(
             "JCODE_OPENCODE_ZEN_LIVE_TOOL_TEST=1 requires OPENCODE_API_KEY or JCODE_AUTH_LIFECYCLE_OPENCODE_API_KEY",
         );
-        let model = std::env::var("JCODE_OPENCODE_ZEN_LIVE_TOOL_MODEL")
+        let model = jcode_env::var("JCODE_OPENCODE_ZEN_LIVE_TOOL_MODEL")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -1541,7 +1541,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn issue_driven_openai_compatible_live_target_smoke() {
-        let Some(provider_id) = std::env::var("JCODE_ISSUE_DRIVEN_LIVE_PROVIDER")
+        let Some(provider_id) = jcode_env::var("JCODE_ISSUE_DRIVEN_LIVE_PROVIDER")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -1560,7 +1560,7 @@ mod tests {
                 provider_id, resolved.api_key_env, resolved.env_file
             )
         });
-        let requested_model = std::env::var("JCODE_ISSUE_DRIVEN_LIVE_MODEL")
+        let requested_model = jcode_env::var("JCODE_ISSUE_DRIVEN_LIVE_MODEL")
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())

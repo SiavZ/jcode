@@ -65,6 +65,7 @@ fn test_protocol_request_roundtrip_randomized_samples() -> Result<()> {
         let req = Request::Subscribe {
             agent_profile_name: None,
             system_prompt: None,
+            tool_allowlist: None,
             supports_pdf_panels: false,
             supports_user_response: false,
             supports_server_failover: false,
@@ -88,6 +89,7 @@ fn test_protocol_request_roundtrip_randomized_samples() -> Result<()> {
         let Request::Subscribe {
             agent_profile_name: _,
             system_prompt: _,
+            tool_allowlist: _,
             supports_pdf_panels: _,
             supports_user_response: _,
             supports_server_failover: _,

@@ -351,6 +351,7 @@ fn xattrs_unsupported(error: &std::io::Error) -> bool {
 fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: c_path is NUL-terminated; a null zero-length buffer only queries size.
     let size = unsafe {
         libc::listxattr(
             c_path.as_ptr(),
@@ -364,6 +365,7 @@ fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
             .context("Could not list file extended attributes");
     }
     let mut names = vec![0u8; size as usize];
+    // SAFETY: names is writable for exactly names.len() bytes; c_path stays live.
     let got = unsafe {
         libc::listxattr(
             c_path.as_ptr(),
@@ -393,6 +395,7 @@ fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
             continue;
         }
         let name_c = std::ffi::CString::new(name)?;
+        // SAFETY: both names are NUL-terminated; a null zero-length buffer queries size.
         let size = unsafe {
             libc::getxattr(
                 c_path.as_ptr(),
@@ -408,6 +411,7 @@ fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
                 .context("Could not read extended attribute size");
         }
         let mut value = vec![0u8; size as usize];
+        // SAFETY: value is writable for its passed length; both C strings stay live.
         let got = unsafe {
             libc::getxattr(
                 c_path.as_ptr(),
@@ -480,6 +484,7 @@ fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Result<()> {
         .filter(|(name, _)| name.as_str() != "com.apple.provenance")
     {
         let name = std::ffi::CString::new(name.as_bytes())?;
+        // SAFETY: both C strings and all value.len() readable bytes outlive this call.
         let result = unsafe {
             libc::setxattr(
                 c_path.as_ptr(),
@@ -527,20 +532,25 @@ unsafe extern "C" {
 fn read_acl(path: &Path) -> Result<Vec<u8>> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: c_path is NUL-terminated and live; the returned ACL is owned until acl_free.
     let acl = unsafe { acl_get_file(c_path.as_ptr(), ACL_TYPE_EXTENDED) };
     if acl.is_null() {
         return Ok(Vec::new());
     }
     let mut len: isize = 0;
+    // SAFETY: acl is a live non-null ACL and len points to writable length storage.
     let text = unsafe { acl_to_text(acl, &mut len) };
     let result = if text.is_null() {
         Err(std::io::Error::last_os_error()).context("Could not serialize ACL")
     } else {
+        // SAFETY: acl_to_text returned non-null storage valid for its reported byte count.
         let bytes =
             unsafe { std::slice::from_raw_parts(text.cast::<u8>(), len.max(0) as usize) }.to_vec();
+        // SAFETY: text is the allocation from acl_to_text, copied above and never reused.
         unsafe { acl_free(text.cast::<libc::c_void>()) };
         Ok(bytes)
     };
+    // SAFETY: this is the owned ACL from the successful constructor, freed exactly once.
     unsafe { acl_free(acl) };
     result
 }
@@ -553,11 +563,14 @@ fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     if acl_text.is_empty() {
+        // SAFETY: acl_init takes an integer count and returns owned ACL storage.
         let empty = unsafe { acl_init(0) };
         if empty.is_null() {
             return Err(std::io::Error::last_os_error()).context("Could not build empty ACL");
         }
+        // SAFETY: the C path and non-null empty ACL remain live through the call.
         let rc = unsafe { acl_set_file(c_path.as_ptr(), ACL_TYPE_EXTENDED, empty) };
+        // SAFETY: empty is the owned acl_init result and is not accessed again.
         unsafe { acl_free(empty) };
         // Clearing an ACL that is already absent reports ENOENT; that is fine.
         if rc != 0 {
@@ -569,11 +582,14 @@ fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()> {
         return Ok(());
     }
     let c_text = std::ffi::CString::new(acl_text)?;
+    // SAFETY: c_text is NUL-terminated and live; the parsed ACL is owned until freed.
     let acl = unsafe { acl_from_text(c_text.as_ptr()) };
     if acl.is_null() {
         return Err(std::io::Error::last_os_error()).context("Could not parse stored ACL");
     }
+    // SAFETY: the C path and successfully parsed non-null ACL both remain live.
     let rc = unsafe { acl_set_file(c_path.as_ptr(), ACL_TYPE_EXTENDED, acl) };
+    // SAFETY: this is the owned ACL from the successful constructor, freed exactly once.
     unsafe { acl_free(acl) };
     if rc != 0 {
         return Err(std::io::Error::last_os_error()).context("Could not restore ACL");

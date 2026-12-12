@@ -18,6 +18,8 @@ use gmail_drafts::*;
 mod tool_rendering;
 pub(crate) use tool_rendering::render_tool_message;
 
+#[path = "ui_messages/mcp_announcement.rs"]
+mod mcp_announcement;
 #[path = "ui_messages/todo_completion.rs"]
 pub(crate) mod todo_completion;
 #[path = "ui_todo_stages.rs"]
@@ -41,12 +43,10 @@ use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
 const MAX_INLINE_DIFF_LINES: usize = 12;
-const MAX_DISCOVERY_DETAIL_LINES: usize = 2;
-const MAX_DISCOVERY_SETUP_LINES: usize = 3;
 
 fn prefer_width_stable_system_glyphs() -> bool {
-    std::env::var("TERM_PROGRAM").is_ok_and(|value| value.eq_ignore_ascii_case("kitty"))
-        || std::env::var("TERM").is_ok_and(|value| value.to_ascii_lowercase().contains("kitty"))
+    jcode_env::var("TERM_PROGRAM").is_ok_and(|value| value.eq_ignore_ascii_case("kitty"))
+        || jcode_env::var("TERM").is_ok_and(|value| value.to_ascii_lowercase().contains("kitty"))
 }
 
 fn width_stable_system_title<'a>(normal: &'a str, stable: &'a str) -> &'a str {
@@ -102,6 +102,7 @@ fn render_single_line_system_notice(
     let line_width = centered_wrap_width(width.saturating_sub(4), centered, 96);
     // Summarize internal recovery directives only for display. The stored
     // message and the model's instructions must retain their full semantics.
+    let reload_summary: String;
     let content = if msg
         .content
         .starts_with("[auto] Your session was interrupted by a server reload")
@@ -116,7 +117,12 @@ fn render_single_line_system_notice(
                 .starts_with(prefix)
         })
     {
-        "Reload complete. Resuming your task."
+        reload_summary = reload_build_transition(&msg.content)
+            .map(|(before, after)| {
+                format!("Reload complete. Resuming your task. Build {before} → {after}")
+            })
+            .unwrap_or_else(|| "Reload complete. Resuming your task.".to_string());
+        reload_summary.as_str()
     } else if msg.content.starts_with("Reload complete - continuing") {
         "Reload complete - continuing."
     } else if msg.content.starts_with("📡 Network appears offline") {
@@ -149,7 +155,22 @@ fn render_single_line_system_notice(
     } else {
         system_message_color()
     };
-    let line = Line::from(Span::styled(compact, color));
+    // A trailing "· ~N tok" cost (e.g. late MCP tool announcements) is
+    // colored by severity so context bloat stands out.
+    let token_suffix = compact
+        .rfind(" · ~")
+        .map(|idx| (idx, &compact[idx + " · ~".len()..]))
+        .and_then(|(idx, tail)| parse_approx_token_count(tail).map(|n| (idx, n)));
+    let line = match token_suffix {
+        Some((idx, tokens)) => Line::from(vec![
+            Span::styled(compact[..idx + " · ".len()].to_string(), color),
+            Span::styled(
+                compact[idx + " · ".len()..].to_string(),
+                Style::default().fg(token_cost_color(tokens)),
+            ),
+        ]),
+        None => Line::from(Span::styled(compact.clone(), color)),
+    };
     let mut lines = vec![super::truncate_line_with_ellipsis_to_width(
         &line, line_width,
     )];
@@ -157,9 +178,34 @@ fn render_single_line_system_notice(
         left_pad_lines_for_centered_mode(&mut lines, width);
     }
     for span in &mut lines[0].spans {
-        span.style.fg = Some(color);
+        let is_token = token_suffix.is_some()
+            && span.content.starts_with('~')
+            && span.content.ends_with(" tok");
+        if !is_token {
+            span.style.fg = Some(color);
+        }
     }
     Some(lines)
+}
+
+/// Parse a `format_approx_token_count` string ("812 tok", "3.2k tok", "14k tok").
+fn parse_approx_token_count(text: &str) -> Option<usize> {
+    let number = text.trim().strip_suffix(" tok")?;
+    if let Some(k) = number.strip_suffix('k') {
+        let value: f64 = k.parse().ok()?;
+        Some((value * 1000.0) as usize)
+    } else {
+        number.parse().ok()
+    }
+}
+
+/// Severity color for injected context cost.
+fn token_cost_color(tokens: usize) -> Color {
+    match tokens {
+        0..=499 => todo_score_color(),
+        500..=1_999 => todo_warning_color(),
+        _ => todo_failure_color(),
+    }
 }
 
 /// Assistant message text.
@@ -454,6 +500,9 @@ pub(crate) fn render_system_message(
         return Vec::new();
     }
     if let Some(lines) = todo_completion::render(msg, width, _diff_mode) {
+        return lines;
+    }
+    if let Some(lines) = mcp_announcement::render(msg, width) {
         return lines;
     }
     if let Some(title) = msg.title.as_deref()
@@ -2695,12 +2744,14 @@ pub(crate) fn render_background_task_message(
         .trim_start()
         .starts_with("🐝 **Swarm await finished**")
     {
-        return render_compact_swarm_await(
+        if let Some(lines) = render_compact_swarm_await(
             "🐝 Swarm await",
             &compact_swarm_await_summary(&msg.content),
             width,
-        )
-        .unwrap_or_default();
+        ) {
+            return lines;
+        }
+        return Vec::new();
     }
     if let Some(progress) = parse_background_task_progress_notification_markdown(&msg.content) {
         if progress.tool_name == "selfdev-build" {
@@ -3250,6 +3301,7 @@ pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
     let mut in_statuses = false;
     // A checkmark means the await target matched, not that the worker succeeded.
     let mut outcomes = std::collections::BTreeMap::<&str, usize>::new();
+    let mut unmatched = Vec::<(String, &str)>::new();
 
     for line in body.lines() {
         let line = line.trim();
@@ -3280,7 +3332,17 @@ pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
             };
             // Old recovered notifications incorrectly checkmarked unknown
             // workers. Do not perpetuate that false match in persisted history.
-            done += usize::from(line.starts_with('✓') && status != "unknown");
+            let matched = line.starts_with('✓') && status != "unknown";
+            done += usize::from(matched);
+            if !matched {
+                let name = line
+                    .trim_start_matches(['✓', '✗'])
+                    .trim()
+                    .rsplit_once(" (")
+                    .map(|(name, _)| name.trim())
+                    .unwrap_or("?");
+                unmatched.push((name.to_string(), status));
+            }
             *outcomes.entry(status).or_default() += 1;
         }
     }
@@ -3294,6 +3356,23 @@ pub(crate) fn compact_swarm_await_summary(message: &str) -> String {
         format!("{done}/{total} matched · {outcomes}")
     } else {
         "outcome unknown".to_string()
+    };
+    // A timeout while every unmatched worker is still active is the healthy
+    // case: show who is still working rather than an alarming "timed out".
+    let still_working = !unmatched.is_empty()
+        && unmatched
+            .iter()
+            .all(|(_, status)| matches!(*status, "running" | "busy" | "pending"));
+    let wait_outcome = match wait_outcome {
+        Some(outcome) if outcome == "timed out" && still_working => Some(format!(
+            "still working: {}",
+            unmatched
+                .iter()
+                .map(|(name, status)| format!("{name} {status}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+        other => other,
     };
     match wait_outcome {
         Some(wait_outcome) if total == 0 => {
@@ -4114,10 +4193,6 @@ pub(super) fn edit_tool_inline_diff_is_expandable(
     })
 }
 
-#[path = "ui_messages/discovery.rs"]
-mod discovery;
-use discovery::render_discovery_card;
-
 /// Fit diff chrome to one row, preserving the filename before path prefixes.
 fn inline_diff_header(
     prefix: &str,
@@ -4230,21 +4305,6 @@ fn expanded_diff_row(
     rows
 }
 
-fn render_tool_failure_reason(content: &str, width: usize, indent: usize) -> Line<'static> {
-    let clean = strip_ansi_escape_sequences(content);
-    let summary = tools_ui::parse_tool_failure(&clean)
-        .map(|failure| failure.reason)
-        .unwrap_or_else(|| "Tool call failed".to_string());
-    let summary = summary.split_whitespace().collect::<Vec<_>>().join(" ");
-    super::truncate_line_with_ellipsis_to_width(
-        &Line::from(Span::styled(
-            format!("{}╰─{}", " ".repeat(indent), summary),
-            Style::default().fg(dim_color()),
-        )),
-        width,
-    )
-}
-
 struct ToolOutputTokenBadge {
     label: String,
     color: Color,
@@ -4253,18 +4313,6 @@ struct ToolOutputTokenBadge {
 fn tool_output_token_badge(content: &str) -> ToolOutputTokenBadge {
     let tokens = crate::util::estimate_tokens(content);
     token_badge_for_count(tokens)
-}
-
-fn token_badge_for_count(tokens: usize) -> ToolOutputTokenBadge {
-    let color = match crate::util::approx_tool_output_token_severity(tokens) {
-        crate::util::ApproxTokenSeverity::Normal => rgb(118, 118, 118),
-        crate::util::ApproxTokenSeverity::Warning => rgb(214, 184, 92),
-        crate::util::ApproxTokenSeverity::Danger => rgb(224, 118, 118),
-    };
-    ToolOutputTokenBadge {
-        label: crate::util::format_approx_token_count(tokens),
-        color,
-    }
 }
 
 #[cfg(test)]
@@ -4278,3 +4326,5 @@ mod tests;
 #[cfg(test)]
 #[path = "ui_messages/kv_cache_footer_tests.rs"]
 mod kv_cache_footer_tests;
+
+include!("ui_messages_helpers_01.rs");

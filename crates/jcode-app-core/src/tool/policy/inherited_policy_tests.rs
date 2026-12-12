@@ -59,3 +59,39 @@ fn child_snapshot_keeps_none_empty_and_unrepresentable_constraints_distinct() {
         clear_session_tool_policy(&id);
     }
 }
+
+#[test]
+fn hosted_swarm_child_cannot_escape_sdk_or_parent_denials_after_reregistration() {
+    let parent = "hosted-child-restrictive-parent";
+    let child = "hosted-child-restrictive-child";
+    POLICIES.write().unwrap().insert(
+        parent.into(),
+        SessionToolPolicy {
+            allowed_tools: Some(HashSet::from(["read".into(), "bash".into(), "mcp".into()])),
+            additional_allowlists: vec![HashSet::from(["read".into(), "mcp__safe__echo".into()])],
+            disabled_tools: HashSet::from(["write".into()]),
+            grant: Some(PolicyGrant::new(
+                None,
+                HashSet::from(["mcp__safe__echo".into()]),
+            )),
+            ..Default::default()
+        },
+    );
+    let original = register_session_tool_policy(child, None, HashSet::new());
+    restrict_swarm_child(parent, child).unwrap();
+    let successor = register_session_tool_policy(child, None, HashSet::new());
+    drop(original);
+    assert_eq!(
+        session_tool_policy_allows_tool_for_test(child, "read"),
+        Some(true)
+    );
+    for name in ["write", "bash", "mcp__safe__echo", "mcp__other__call"] {
+        assert_eq!(
+            session_tool_policy_allows_tool_for_test(child, name),
+            Some(false),
+            "{name}"
+        );
+    }
+    drop(successor);
+    clear_session_tool_policy(parent);
+}

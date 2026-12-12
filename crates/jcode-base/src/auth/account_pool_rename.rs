@@ -48,7 +48,7 @@ pub(in crate::auth) fn save_renamed_account(
         return Err(error);
     }
     #[cfg(all(test, unix))]
-    if std::env::var_os("JCODE_TEST_ACCOUNT_RENAME_CLEANUP_FAILURE").is_some() {
+    if jcode_env::var_os("JCODE_TEST_ACCOUNT_RENAME_CLEANUP_FAILURE").is_some() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(
             crate::storage::jcode_dir()?,

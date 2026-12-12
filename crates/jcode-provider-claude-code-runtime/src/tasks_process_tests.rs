@@ -22,7 +22,7 @@ async fn native_task_process_controls_keep_the_parent_and_other_agent_running() 
     let _home = Env(["JCODE_HOME", "TMPDIR", "JCODE_TEST_SESSION"]
         .into_iter()
         .map(|key| {
-            let old = std::env::var_os(key);
+            let old = jcode_env::var_os(key);
             jcode_base::env::set_var(
                 key,
                 if key == "JCODE_TEST_SESSION" {

@@ -20,7 +20,7 @@ impl Drop for AuthHome {
 async fn live_oauth_refresh_reuses_rotated_tokens_and_renews_refused_tokens() {
     let _lock = jcode_base::storage::lock_test_env();
     let fake = Fake::new();
-    let _home = AuthHome(std::env::var_os("JCODE_HOME"));
+    let _home = AuthHome(jcode_env::var_os("JCODE_HOME"));
     jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
     let account = claude::AnthropicAccount {
         record_id: None,
@@ -173,7 +173,7 @@ async fn live_oauth_refresh_reuses_rotated_tokens_and_renews_refused_tokens() {
 async fn live_oauth_refresh_follows_the_original_record_after_rename_and_rejects_recreation() {
     let _lock = jcode_base::storage::lock_test_env();
     let fake = Fake::new();
-    let _home = AuthHome(std::env::var_os("JCODE_HOME"));
+    let _home = AuthHome(jcode_env::var_os("JCODE_HOME"));
     jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
     let account = claude::AnthropicAccount {
         record_id: None,

@@ -15,8 +15,8 @@ use crate::session::Session;
 pub(super) fn isolated(f: impl FnOnce()) {
     let _guard = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
-    let old_test = std::env::var_os("JCODE_TEST_SESSION");
+    let old_home = jcode_env::var_os("JCODE_HOME");
+    let old_test = jcode_env::var_os("JCODE_TEST_SESSION");
     crate::env::set_var("JCODE_HOME", home.path());
     crate::env::set_var("JCODE_TEST_SESSION", "1");
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));

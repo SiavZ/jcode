@@ -47,7 +47,7 @@ pub(super) fn configured_server_name(cli_name: Option<String>) -> Option<String>
 pub(super) fn configured_server_name_from_env() -> Option<String> {
     [SERVER_NAME_ENV, SERVER_DISPLAY_NAME_ENV]
         .into_iter()
-        .find_map(|key| match std::env::var(key) {
+        .find_map(|key| match jcode_env::var(key) {
             Ok(value) => normalize_configured_server_name(&value),
             Err(std::env::VarError::NotPresent) => None,
             Err(error) => {
@@ -116,11 +116,11 @@ mod tests {
         const PHASE: &str = "JCODE_TEST_IDENTITY_HANDOFF_PHASE";
         const TEST: &str = "server::server_name_config::tests::same_pid_exec_handoff_applies_validated_name_repair";
         let exe = std::env::current_exe().unwrap();
-        let phase = std::env::var(PHASE).unwrap_or_default();
+        let phase = jcode_env::var(PHASE).unwrap_or_default();
         if phase.is_empty() {
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join("tmp")).unwrap();
-            let output = std::process::Command::new(exe)
+            let output = jcode_env::command(exe)
                 .args(["--exact", TEST, "--nocapture"])
                 .env(PHASE, "prepare")
                 .env("JCODE_HOME", root.path().join("home"))
@@ -159,7 +159,7 @@ mod tests {
                     .await
                     .unwrap();
             });
-            let mut command = std::process::Command::new(exe);
+            let mut command = jcode_env::command(exe);
             command
                 .args(["--exact", TEST, "--nocapture"])
                 .env(PHASE, "restore");

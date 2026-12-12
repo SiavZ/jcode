@@ -23,7 +23,7 @@ fn set_recording_hook(
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let previous = std::env::var_os(event_env);
+    let previous = jcode_env::var_os(event_env);
     crate::env::set_var(event_env, script.to_string_lossy().to_string());
     let event = event_env
         .trim_start_matches("JCODE_HOOK_")
@@ -82,7 +82,7 @@ async fn headless_session_start_hook_sees_worker_identity() {
         "---\nname: reviewer\ndescription: Reviews code\n---\nBe strict.\n",
     )
     .unwrap();
-    let previous_home = std::env::var_os("JCODE_HOME");
+    let previous_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let (record, previous_hook) = set_recording_hook(
         hooks_dir.path(),
@@ -154,7 +154,7 @@ async fn stopping_a_running_worker_fires_swarm_member_end() {
     // 30s and replays it for an identical request. Without a private dir a
     // rerun inside that window replays instead of stopping, and no hook fires.
     let runtime_dir = tempfile::TempDir::new().unwrap();
-    let previous_runtime = std::env::var_os("JCODE_RUNTIME_DIR");
+    let previous_runtime = jcode_env::var_os("JCODE_RUNTIME_DIR");
     crate::env::set_var("JCODE_RUNTIME_DIR", runtime_dir.path());
     let hooks_dir = tempfile::TempDir::new().unwrap();
     let coord_dir = tempfile::TempDir::new().unwrap();

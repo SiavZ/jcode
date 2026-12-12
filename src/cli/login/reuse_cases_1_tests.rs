@@ -12,13 +12,13 @@ fn obtain_api_key_prefers_flag_then_env_var() {
 
     let var = "JCODE_TEST_LOGIN_KEY_FROM_ENV";
     // SAFETY: unique variable name only read by this test.
-    unsafe { std::env::set_var(var, " sk-env ") };
+    jcode_env::set_var(var, " sk-env ");
     let options = LoginOptions {
         openai_compatible_api_key_env: Some(var.into()),
         ..Default::default()
     };
     assert_eq!(obtain_api_key(&options, "Test").unwrap(), "sk-env");
-    unsafe { std::env::remove_var(var) };
+    jcode_env::remove_var(var);
     assert!(obtain_api_key(&options, "Test").is_err());
 
     let options = LoginOptions {

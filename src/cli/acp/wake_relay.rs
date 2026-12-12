@@ -228,7 +228,7 @@ async fn post_wake(post: &WakePoster) -> Option<String> {
 /// How to reach the T3 thread this process serves; `None` outside T3 Code.
 /// shortcut: assumes one T3 thread per ACP process (T3 starts one per thread); key by session if that changes.
 pub(super) fn t3_poster() -> Option<WakePoster> {
-    let thread = match std::env::var("T3CODE_THREAD_ID") {
+    let thread = match jcode_env::var("T3CODE_THREAD_ID") {
         Ok(id) if !id.is_empty() => id,
         Ok(_) | Err(std::env::VarError::NotPresent) => return None,
         Err(error) => {
@@ -238,13 +238,13 @@ pub(super) fn t3_poster() -> Option<WakePoster> {
             return None;
         }
     };
-    let reachable = std::env::var_os(if cfg!(windows) {
+    let reachable = jcode_env::var_os(if cfg!(windows) {
         "T3_ACP_MCP_CALL"
     } else {
         "T3_ACP_MCP_NODE"
     })
     .is_some()
-        || std::env::var_os("PATH").is_some_and(|path| {
+        || jcode_env::var_os("PATH").is_some_and(|path| {
             std::env::split_paths(&path).any(|dir| {
                 ["t3", "t3.exe", "t3.cmd"]
                     .iter()
@@ -270,7 +270,7 @@ async fn post_to_t3(thread: String, message: String) -> Result<()> {
     crate::logging::warn(&format!(
         "ACP: T3 MCP thread send failed, trying the t3 CLI: {error:#}"
     ));
-    let mut cli = Command::new("t3");
+    let mut cli = jcode_env::tokio_command("t3");
     cli.args(["thread", "send", &thread, &message]);
     run(cli, None).await.context("t3 thread send")
 }
@@ -278,13 +278,13 @@ async fn post_to_t3(thread: String, message: String) -> Result<()> {
 fn mcp_call(args: &str) -> Option<(Command, Option<String>)> {
     if cfg!(windows) {
         // A wrapper that reads the tool arguments from stdin.
-        let mut command = Command::new(std::env::var_os("T3_ACP_MCP_CALL")?);
+        let mut command = jcode_env::tokio_command(jcode_env::var_os("T3_ACP_MCP_CALL")?);
         command.args(["t3_thread_send", "-"]);
         return Some((command, Some(args.to_owned())));
     }
-    let mut command = Command::new(std::env::var_os("T3_ACP_MCP_NODE")?);
+    let mut command = jcode_env::tokio_command(jcode_env::var_os("T3_ACP_MCP_NODE")?);
     command.env("ELECTRON_RUN_AS_NODE", "1");
-    if let Some(entry) = std::env::var_os("T3_ACP_MCP_ENTRYPOINT").filter(|e| !e.is_empty()) {
+    if let Some(entry) = jcode_env::var_os("T3_ACP_MCP_ENTRYPOINT").filter(|e| !e.is_empty()) {
         command.arg(entry);
     }
     command.args(["acp-mcp-call", "t3_thread_send", args]);

@@ -162,3 +162,5 @@ mod planning_mode_tests;
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
+
+pub use swarm_status::{TURN_STEP_DETAIL_PREFIX, parse_turn_step_detail, turn_step_detail};

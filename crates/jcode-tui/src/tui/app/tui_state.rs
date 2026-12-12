@@ -163,7 +163,7 @@ impl App {
         if crate::tui::is_ssh_remote() {
             return None;
         }
-        std::env::var("JCODE_PROVIDER")
+        jcode_env::var("JCODE_PROVIDER")
             .ok()
             .or_else(|| crate::config::config().provider.default_provider.clone())
             .map(|provider| provider.trim().to_string())
@@ -175,7 +175,7 @@ impl App {
             return None;
         }
         Self::sanitize_remote_model_hint(
-            std::env::var("JCODE_MODEL")
+            jcode_env::var("JCODE_MODEL")
                 .ok()
                 .or_else(|| crate::config::config().provider.default_model.clone()),
         )
@@ -235,6 +235,21 @@ impl App {
                     model,
                     catalog_models,
                 );
+            }
+        }
+        if !crate::tui::is_ssh_remote()
+            && let Some(provider) = provider_name.as_deref()
+            && matches!(
+                provider.to_ascii_lowercase().as_str(),
+                "openai" | "codex" | "openai-oauth"
+            )
+            && let Some(model) = provider_model.as_deref()
+        {
+            let key = jcode_provider_core::model_id::canonical(model);
+            if let Some(snapshot) = crate::provider::cached_openai_reasoning_efforts()
+                && let Some(levels) = snapshot.get(&key)
+            {
+                return jcode_provider_core::reasoning::openai_model_efforts(&key, Some(levels));
             }
         }
         inferred_reasoning_efforts(provider_name.as_deref(), provider_model.as_deref())
@@ -461,6 +476,11 @@ impl App {
         // pin maps onto the right dual-auth provider. Explicit reads do no disk
         // I/O, so the common per-frame path stays cheap; auto mode returns `None`
         // here and falls through to the cached heuristic below.
+        if self.provider.name() == "serverless" {
+            // The gateway may fail over. Its resolved credential supersedes the
+            // requested pin, and an unknown credential stays unknown.
+            return self.provider.active_resolved_credential().map(Into::into);
+        }
         if let Some(resolved) = self.provider.active_explicit_credential() {
             return Some(resolved.into());
         }
@@ -592,6 +612,14 @@ impl App {
 }
 
 impl crate::tui::TuiState for App {
+    fn remote_machine(&self) -> Option<String> {
+        if self.is_replay {
+            // A replay shows where the recorded session ran, never this viewer.
+            return self.replay_facts().and_then(|f| f.machine.clone());
+        }
+        crate::tui::ssh_remote_host().or_else(crate::tui::serverless_runtime_label)
+    }
+
     fn hibernation_frame(&self) -> Option<&ratatui::buffer::Buffer> {
         self.idle_hibernation.frame.as_ref()
     }
@@ -679,6 +707,10 @@ impl crate::tui::TuiState for App {
 
     fn justrust_status(&self) -> Option<&crate::tui::justrust_status::StatusRow> {
         self.justrust_status.row()
+    }
+
+    fn plan_balance_row(&self) -> Option<&str> {
+        self.pinned_plan_balance_row.as_deref()
     }
 
     fn sync_wait_ratio_row(&self) -> Option<&crate::tui::sync_wait_ratio::SyncWaitRow> {
@@ -1477,11 +1509,33 @@ impl crate::tui::TuiState for App {
             // Replay has no historical snapshots for account quotas, repository
             // status, cloud status, or prompt sizing. Unknown is not today's
             // value, and cumulative token totals are not the current context.
+            // Exporter-recorded cumulative cost is a historical fact, unlike
+            // quotas or context size, so it may be shown.
+            let usage_info = self
+                .replay_facts()
+                .and_then(|f| f.cost_usd)
+                .filter(|c| c.is_finite() && *c >= 0.0)
+                .map(|cost| crate::tui::info_widget::UsageInfo {
+                    provider: crate::tui::info_widget::UsageProvider::CostBased,
+                    available: true,
+                    total_cost: cost as f32,
+                    input_tokens: self
+                        .replay_facts()
+                        .and_then(|f| f.input_tokens)
+                        .unwrap_or(0),
+                    output_tokens: self
+                        .replay_facts()
+                        .and_then(|f| f.output_tokens)
+                        .unwrap_or(0),
+                    ..Default::default()
+                });
             return crate::tui::info_widget::InfoWidgetData {
                 model: self.session.model.clone(),
                 provider_name: self.remote_provider_name.clone(),
                 session_name: self.session.short_name.clone(),
                 working_dir: self.session.working_dir.clone(),
+                reasoning_effort: self.session.reasoning_effort.clone(),
+                usage_info,
                 historical_context: true,
                 ..Default::default()
             };
@@ -1935,7 +1989,7 @@ impl crate::tui::TuiState for App {
             if crate::tui::is_ssh_remote() {
                 return None;
             }
-            return self.provider.oauth_account_label();
+            return self.provider.serving_oauth_account_label();
         }
         // SSH must avoid host-local credentials, not daemon-reported identity.
         remote_oauth_account_label(
@@ -2571,43 +2625,15 @@ fn spawn_swarm_agent_window(
         is_ssh_remote,
         jcode_app_core::terminal_launch::spawn_command_in_new_terminal,
         |exe, session_id, cwd| {
-            let socket = std::env::var("JCODE_SOCKET").ok();
+            let socket = jcode_env::var("JCODE_SOCKET").ok();
             super::spawn_in_new_terminal(exe, session_id, cwd, socket.as_deref())
         },
     )
 }
 
-fn swarm_agent_terminal_command(
-    exe: &std::path::Path,
-    session_id: &str,
-    context: &jcode_app_core::session_launch::SessionSpawnContext,
-) -> jcode_app_core::terminal_launch::TerminalCommand {
-    let title = jcode_app_core::session_launch::resumed_window_title(session_id);
-    let mut args = vec!["--fresh-spawn".into(), "--resume".into(), session_id.into()];
-    if let Some(socket) = context
-        .runtime_env
-        .iter()
-        .find(|(key, _)| key == "JCODE_SOCKET")
-        .map(|(_, value)| value)
-    {
-        args.extend(["--socket".into(), socket.clone()]);
-    }
-    let mut command = jcode_app_core::terminal_launch::TerminalCommand::new(exe, args)
-        .title(title)
-        .fresh_spawn()
-        .kind("resume")
-        .session_id(session_id);
-    for (key, value) in &context.extra_env {
-        command = command.spawn_env(key.clone(), value.clone());
-    }
-    if !context.runtime_env.is_empty() {
-        command = command.runtime_env(context.runtime_env.clone());
-    }
-    if !context.client_terminal_env.is_empty() {
-        command = command.client_terminal_env(context.client_terminal_env.clone());
-    }
-    command
-}
+#[path = "swarm_terminal_command.rs"]
+mod swarm_terminal_command;
+use swarm_terminal_command::swarm_agent_terminal_command;
 
 fn spawn_swarm_agent_window_with_launchers(
     exe: &std::path::Path,

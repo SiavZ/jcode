@@ -23,7 +23,7 @@ impl Drop for Group {
     fn drop(&mut self) {
         #[cfg(unix)]
         if let Some(pid) = self.0 {
-            // The child was created as leader of a new process group.
+            // SAFETY: kill takes integer arguments; this child led the group we spawned.
             unsafe {
                 libc::kill(-(pid as i32), libc::SIGKILL);
             }

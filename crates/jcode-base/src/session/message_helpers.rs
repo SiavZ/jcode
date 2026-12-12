@@ -46,7 +46,7 @@ pub fn derive_session_provider_key(provider_name: &str) -> Option<String> {
         return Some("jcode".to_string());
     }
 
-    let runtime_provider = std::env::var("JCODE_RUNTIME_PROVIDER")
+    let runtime_provider = jcode_env::var("JCODE_RUNTIME_PROVIDER")
         .map(|value| value.trim().to_ascii_lowercase())
         .unwrap_or_default();
     // The shared server keeps one process env for every session, and a session
@@ -73,14 +73,14 @@ pub fn derive_session_provider_key(provider_name: &str) -> Option<String> {
     // OpenAI-compatible runtimes identify themselves through these; a native
     // runtime with a foreign pin goes straight to its own name.
     if !runtime_pin_is_foreign || normalized_name == "openrouter" {
-        if let Ok(namespace) = std::env::var("JCODE_OPENROUTER_CACHE_NAMESPACE") {
+        if let Ok(namespace) = jcode_env::var("JCODE_OPENROUTER_CACHE_NAMESPACE") {
             let namespace = namespace.trim().to_ascii_lowercase();
             if !namespace.is_empty() {
                 return Some(namespace);
             }
         }
 
-        if let Ok(active) = std::env::var("JCODE_ACTIVE_PROVIDER") {
+        if let Ok(active) = jcode_env::var("JCODE_ACTIVE_PROVIDER") {
             let active = active.trim().to_ascii_lowercase();
             if !active.is_empty() {
                 return Some(active);

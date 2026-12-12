@@ -84,6 +84,7 @@ impl Client {
         let request = Request::Subscribe {
             agent_profile_name: None,
             system_prompt: None,
+            tool_allowlist: None,
             supports_pdf_panels: false,
             supports_user_response: false,
             supports_ask_user: false,

@@ -88,7 +88,7 @@ struct IsolatedRuntime {
 impl IsolatedRuntime {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_RUNTIME_DIR");
+        let previous = jcode_env::var_os("JCODE_RUNTIME_DIR");
         crate::env::set_var("JCODE_RUNTIME_DIR", temp.path());
         Self {
             previous,

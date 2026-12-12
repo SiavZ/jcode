@@ -69,7 +69,7 @@ fn subagent_result_is_the_report_without_claude_code_framing() {
 struct RestoreEnv(&'static str, Option<std::ffi::OsString>);
 impl RestoreEnv {
     fn set(name: &'static str, value: &std::path::Path) -> Self {
-        let previous = std::env::var_os(name);
+        let previous = jcode_env::var_os(name);
         crate::env::set_var(name, value);
         Self(name, previous)
     }

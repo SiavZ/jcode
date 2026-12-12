@@ -72,15 +72,11 @@ pub(super) fn apply(dir: &Path, change: &Change, reverse: bool) -> Result<()> {
         }
         #[cfg(unix)]
         if let Some(metadata) = desired.metadata.as_ref().or(actual.metadata.as_ref()) {
-            use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+            use std::os::unix::fs::MetadataExt;
             let current = file.metadata()?;
             if current.uid() != metadata.uid || current.gid() != metadata.gid {
-                let c_path = std::ffi::CString::new(temporary.as_os_str().as_bytes())?;
-                let result = unsafe { libc::chown(c_path.as_ptr(), metadata.uid, metadata.gid) };
-                if result != 0 {
-                    return Err(std::io::Error::last_os_error())
-                        .context("Could not preserve file owner and group");
-                }
+                std::os::unix::fs::chown(&temporary, Some(metadata.uid), Some(metadata.gid))
+                    .context("Could not preserve file owner and group")?;
             }
         }
         // Set the original access ACL before chmod can enable an inherited

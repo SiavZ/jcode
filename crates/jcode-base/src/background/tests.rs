@@ -52,7 +52,12 @@ async fn assert_adopted_owner_cancelled(reload: bool) -> Result<()> {
     });
     let info = manager.adopt("agentgrep", "cancel-owner", handle).await;
     if reload {
-        assert_eq!(manager.abort_live_tasks_for_reload().await, 1);
+        assert_eq!(
+            manager
+                .abort_live_tasks_for_reload_with_grace(Duration::ZERO)
+                .await,
+            1
+        );
     } else {
         assert!(manager.cancel(&info.task_id).await?);
     }
@@ -796,7 +801,7 @@ async fn orphan_found_after_startup_sweep_is_published_not_queued() -> Result<()
     let mut events = Bus::global().subscribe();
 
     // Its owner dies after this process started: it belongs to no startup sweep.
-    let mut child = std::process::Command::new("true")
+    let mut child = jcode_env::command("true")
         .spawn()
         .map_err(|err| anyhow!("spawn child: {err}"))?;
     let dead_pid = child.id();
@@ -834,7 +839,7 @@ async fn reconcile_marks_orphan_from_dead_process_failed() -> Result<()> {
 
     // A child process that has already exited and been reaped gives us a PID
     // that is provably not running.
-    let mut child = std::process::Command::new("true")
+    let mut child = jcode_env::command("true")
         .spawn()
         .map_err(|err| anyhow!("spawn child: {err}"))?;
     let dead_pid = child.id();
@@ -1238,7 +1243,7 @@ async fn detached_cancel_publishes_once_even_after_sweep() -> Result<()> {
     let tmp = tempdir()?;
     let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
     let mut events = Bus::global().subscribe();
-    let mut child = std::process::Command::new("sleep")
+    let mut child = jcode_env::command("sleep")
         .arg("60")
         .process_group(0)
         .spawn()
@@ -1290,7 +1295,7 @@ async fn cancelling_an_adopted_call_stops_its_detached_child() -> Result<()> {
 
     let tmp = tempdir()?;
     let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
-    let child = std::process::Command::new("sleep")
+    let child = jcode_env::command("sleep")
         .arg("60")
         .process_group(0)
         .spawn()

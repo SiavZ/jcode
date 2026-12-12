@@ -27,7 +27,7 @@ impl Drop for ClaudeConfigDir {
 fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_disk_bytes() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let _home = TestHome(std::env::var_os("JCODE_HOME"));
+    let _home = TestHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", temp.path());
     let mut initial = fixture();
     initial.active_anthropic_account = Some("work".into());
@@ -109,7 +109,7 @@ fn fixture() -> JcodeAuthFile {
 fn pending_refresh_cannot_overwrite_a_replacement_login_or_recreate_a_removed_one() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
-    let _home = TestHome(std::env::var_os("JCODE_HOME"));
+    let _home = TestHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", temp.path());
     save_auth_file(&fixture()).unwrap();
     let expected = capture_refresh_account("work", "refresh-work")
@@ -142,7 +142,7 @@ fn pending_refresh_cannot_overwrite_a_replacement_login_or_recreate_a_removed_on
 fn refresh_follows_the_original_login_across_rename_without_changing_metadata() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
-    let _home = TestHome(std::env::var_os("JCODE_HOME"));
+    let _home = TestHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", temp.path());
     save_auth_file(&fixture()).unwrap();
     let expected = capture_refresh_account("work", "refresh-work")
@@ -232,11 +232,11 @@ fn replacement_accepts_own_identity_without_duplicate_label() {
 fn approved_external_login_refreshes_without_a_saved_record_but_never_clobbers_one() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
-    let _home = TestHome(std::env::var_os("JCODE_HOME"));
+    let _home = TestHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", temp.path());
     save_auth_file(&JcodeAuthFile::default()).unwrap();
     let config = temp.path().join("claude-config");
-    let _config = ClaudeConfigDir(std::env::var_os("CLAUDE_CONFIG_DIR"));
+    let _config = ClaudeConfigDir(jcode_env::var_os("CLAUDE_CONFIG_DIR"));
     crate::env::set_var("CLAUDE_CONFIG_DIR", &config);
     let external = config.join(".credentials.json");
     std::fs::create_dir_all(&config).unwrap();

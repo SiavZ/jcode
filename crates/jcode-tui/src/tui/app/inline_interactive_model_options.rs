@@ -15,6 +15,11 @@ impl App {
         {
             return Some(route.api_method.clone());
         }
+        if !self.is_remote
+            && let Some(method) = self.provider.active_route_api_method()
+        {
+            return Some(method);
+        }
         // Session route metadata records a past selection, not necessarily the
         // credential now in use (e.g. after /accounts or a remote route switch).
         // Prefer the same authoritative credential that drives billing identity
@@ -65,7 +70,7 @@ impl App {
             (Some(ActiveProvider::OpenAI), Some(ResolvedCredential::ApiKey)) => {
                 Some("openai-api".to_string())
             }
-            (Some(ActiveProvider::Antigravity), _) => Some("https".to_string()),
+            (Some(ActiveProvider::Antigravity), _) => Some("acp".to_string()),
             (Some(ActiveProvider::Copilot), _) => Some("copilot".to_string()),
             (Some(ActiveProvider::Cursor), _) => Some("cursor".to_string()),
             (Some(ActiveProvider::Bedrock), _) => Some("bedrock".to_string()),

@@ -88,7 +88,7 @@ fn session_route_named_profile_keeps_catalog_alias_precedence() {
     with_clean_provider_test_env(|| {
         let rt = enter_test_runtime();
         let _runtime_guard = rt.enter();
-        let home = std::env::var_os("JCODE_HOME").unwrap();
+        let home = jcode_env::var_os("JCODE_HOME").unwrap();
         std::fs::write(
             std::path::PathBuf::from(home).join("config.toml"),
             r#"
@@ -176,7 +176,7 @@ fn session_route_catalog_alias_variants_use_canonical_prefix() {
 #[test]
 fn session_model_named_profile_keeps_catalog_alias_precedence() {
     with_clean_provider_test_env(|| {
-        let home = std::env::var_os("JCODE_HOME").unwrap();
+        let home = jcode_env::var_os("JCODE_HOME").unwrap();
         std::fs::write(
             std::path::PathBuf::from(home).join("config.toml"),
             r#"
@@ -201,7 +201,7 @@ auth = "none"
 #[test]
 fn session_provider_named_profile_keeps_catalog_alias_precedence() {
     with_clean_provider_test_env(|| {
-        let home = std::env::var_os("JCODE_HOME").unwrap();
+        let home = jcode_env::var_os("JCODE_HOME").unwrap();
         std::fs::write(
             std::path::PathBuf::from(home).join("config.toml"),
             r#"

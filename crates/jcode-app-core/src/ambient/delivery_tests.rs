@@ -189,7 +189,7 @@ fn durable_claim_concurrent_mutations_and_order() {
 
 #[test]
 fn durable_claim_process_child() {
-    let Some(path) = std::env::var_os("JCODE_DURABLE_QUEUE_CHILD") else {
+    let Some(path) = jcode_env::var_os("JCODE_DURABLE_QUEUE_CHILD") else {
         return;
     };
     let mut queue = ScheduledQueue::load(path.into());
@@ -208,7 +208,7 @@ fn durable_claim_process_exit_recovers_repository_context() {
     original.relevant_files = vec!["fixture.rs".into()];
     let mut queue = ScheduledQueue::load(path.clone());
     queue.try_push(original.clone()).unwrap();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let status = jcode_env::command(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "ambient::delivery::tests::durable_claim_process_child",

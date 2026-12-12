@@ -48,7 +48,7 @@ pub(super) fn update_usage(state: &mut SseStreamState, usage: UsageInfo) {
         .or(state.cache_creation_input_tokens);
     if let Some(tier) = usage.service_tier {
         jcode_base::logging::info(&format!("Anthropic granted service_tier={tier}"));
-        if std::env::var("JCODE_LOG_SERVICE_TIER").is_ok() {
+        if jcode_env::var("JCODE_LOG_SERVICE_TIER").is_ok() {
             eprintln!("[anthropic] granted service_tier={tier}");
         }
         state.service_tier = Some(tier);
@@ -181,19 +181,9 @@ mod tests {
     #[test]
     fn terminal_http_stream_records_once_and_only_for_oauth() {
         use std::io::{Read, Write};
-        let _lock = jcode_base::storage::lock_test_env();
+        let _sandbox = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let home = tempfile::tempdir().unwrap();
-        struct Restore(Option<std::ffi::OsString>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                match self.0.take() {
-                    Some(value) => jcode_base::env::set_var("JCODE_HOME", value),
-                    None => jcode_base::env::remove_var("JCODE_HOME"),
-                }
-            }
-        }
-        let _restore = Restore(std::env::var_os("JCODE_HOME"));
-        jcode_base::env::set_var("JCODE_HOME", home.path());
+        let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -312,7 +302,7 @@ mod tests {
                     "unpriced-requested-alias",
                     "test-session",
                     &transport,
-                    jcode_base::provider::request_compression_mode(),
+                    jcode_provider_core::request_compression::CompressionMode::Off,
                     &mut false,
                     label,
                 )

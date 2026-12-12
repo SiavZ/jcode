@@ -78,7 +78,7 @@ impl IsolatedHome {
     fn new() -> Self {
         let lock = crate::storage::lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", dir.path());
         Self {
             _lock: lock,
@@ -754,7 +754,7 @@ fn plugin_skills_load_from_installed_plugins_manifest() {
 fn plugin_disabled_in_claude_settings_loads_no_skills() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("tempdir");
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
     let settings = temp.path().join("external/.claude/settings.json");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();

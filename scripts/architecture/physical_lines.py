@@ -17,12 +17,13 @@ LANGUAGES = {
     '.ts': 'typescript', '.tsx': 'typescript', '.jsx': 'javascript',
     '.sql': 'sql', '.swift': 'swift', '.ps1': 'powershell', '.nix': 'nix',
     '.html': 'html', '.css': 'css', '.c': 'c', '.h': 'c', '.cpp': 'cpp',
-    '.go': 'go', '.rb': 'ruby', '.proto': 'protobuf', '.inc': 'embedded-source',
+    '.go': 'go', '.rb': 'ruby', '.proto': 'protobuf', '.inc': 'embedded-source', '.tla': 'tla',
 }
 DATA_SUFFIXES = {
     '.md', '.json', '.toml', '.yml', '.yaml', '.txt', '.lock', '.png', '.mp4',
     '.svg', '.jsonl', '.gitkeep', '.gitignore', '.service', '.timer', '.tsv',
     '.sse', '.patch', '.icns', '.gif', '.gitattributes', '.ico', '.pdf', '.desktop',
+    '.ndjson', '.cfg', '.path',
 }
 
 
@@ -32,6 +33,8 @@ def physical_lines(data: bytes) -> int:
 
 
 def language(path: str, data: bytes) -> str | None:
+    if Path(path).name == "Dockerfile":
+        return "dockerfile"
     suffix = Path(path).suffix.lower()
     if suffix in LANGUAGES:
         return LANGUAGES[suffix]

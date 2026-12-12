@@ -123,7 +123,7 @@ impl ScheduleTool {
             .transpose()?;
         let working_dir = ctx.working_dir.as_ref().map(|p| p.display().to_string());
         let git_branch = ctx.working_dir.as_ref().and_then(|directory| {
-            match std::process::Command::new("git")
+            match jcode_env::command("git")
                 .args(["rev-parse", "--abbrev-ref", "HEAD"])
                 .current_dir(directory)
                 .output()

@@ -60,7 +60,7 @@ pub(super) fn restore_repo_contents(
         git(&root, &["config", "user.email", email])?;
     }
     if ignored_tar.is_file() {
-        let mut command = Command::new("tar");
+        let mut command = jcode_env::command("tar");
         command.arg("-xf").arg(ignored_tar).arg("-C").arg(&root);
         run_ok(command, "restore ignored files")?;
     }

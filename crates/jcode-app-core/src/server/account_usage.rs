@@ -108,6 +108,59 @@ pub(super) fn refresh_in_background() {
     });
 }
 
+/// Current account-router usage as structured runtime command data.
+pub(super) async fn runtime_snapshot() -> (Vec<AccountUsageSnapshot>, Vec<AccountUsageSnapshot>) {
+    let snapshot = snapshot_with(STATE.get_or_init(Mutex::default), fetch, false).await;
+    (snapshot.anthropic, snapshot.openai)
+}
+
+/// Capture the reply and reload reservation before the reader can switch sessions.
+pub(super) fn request_runtime_usage(
+    id: u64,
+    args: Vec<String>,
+    tx: mpsc::UnboundedSender<ServerEvent>,
+    activity: Option<crate::runtime_activity::ActivityReservation>,
+    connection_id: String,
+    session_id: String,
+    connections: std::sync::Arc<
+        tokio::sync::RwLock<std::collections::HashMap<String, super::ClientConnectionInfo>>,
+    >,
+) {
+    tokio::spawn(async move {
+        let _activity = activity;
+        let event = match super::runtime_commands::usage(&args).await {
+            Ok((data, message)) => ServerEvent::RuntimeCommandResult {
+                id,
+                command: "usage".into(),
+                data,
+                message,
+            },
+            Err(error) => ServerEvent::Error {
+                id,
+                message: crate::util::format_error_chain(&error),
+                retry_after_secs: None,
+                server_resumes: false,
+            },
+        };
+        let connections = connections.read().await;
+        if connections
+            .get(&connection_id)
+            .is_some_and(|info| info.session_id == session_id)
+            && tx.send(event).is_err()
+        {
+            crate::logging::debug("Runtime usage observer disconnected");
+        }
+    });
+}
+
+#[cfg(test)]
+pub(super) async fn with_runtime_snapshot_blocked_for_test<T>(
+    future: impl Future<Output = T>,
+) -> T {
+    let _hold = STATE.get_or_init(Mutex::default).lock().await;
+    future.await
+}
+
 fn request_with_refresh(id: u64, tx: mpsc::UnboundedSender<ServerEvent>, force: bool) {
     tokio::spawn(async move {
         let snapshot = snapshot_with(STATE.get_or_init(Mutex::default), fetch, force).await;

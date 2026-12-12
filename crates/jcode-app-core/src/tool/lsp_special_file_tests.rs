@@ -91,10 +91,10 @@ impl Drop for ReapChild {
 fn fifo_case_in_bounded_child(test: &str, config: bool) {
     const CHILD_CASE: &str = "JCODE_LSP_SPECIAL_FIFO_CASE";
     const CHILD_ROOT: &str = "JCODE_LSP_SPECIAL_FIFO_ROOT";
-    if std::env::var(CHILD_CASE).as_deref() == Ok(test) {
+    if jcode_env::var(CHILD_CASE).as_deref() == Ok(test) {
         let _guard = crate::storage::lock_test_env();
-        let _restore = Restore(vec![("JCODE_HOME", std::env::var_os("JCODE_HOME"))]);
-        let root = PathBuf::from(std::env::var_os(CHILD_ROOT).unwrap());
+        let _restore = Restore(vec![("JCODE_HOME", jcode_env::var_os("JCODE_HOME"))]);
+        let root = PathBuf::from(jcode_env::var_os(CHILD_ROOT).unwrap());
         let (project, plugin, context) = enabled_fixture(&root);
         let path = if config {
             plugin.join(".lsp.json")
@@ -118,7 +118,7 @@ fn fifo_case_in_bounded_child(test: &str, config: bool) {
     let output_path = root.path().join("child.log");
     let output = std::fs::File::create(&output_path).unwrap();
     let module = module_path!().split_once("::").unwrap().1;
-    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    let mut command = jcode_env::command(std::env::current_exe().unwrap());
     command
         .args([
             format!("{module}::{test}"),
@@ -202,7 +202,7 @@ fn bind_short_socket(path: &Path) -> std::os::unix::net::UnixListener {
 #[test]
 fn workspace_directories_and_sockets_are_rejected_before_server_spawn() {
     let _guard = crate::storage::lock_test_env();
-    let _restore = Restore(vec![("JCODE_HOME", std::env::var_os("JCODE_HOME"))]);
+    let _restore = Restore(vec![("JCODE_HOME", jcode_env::var_os("JCODE_HOME"))]);
     let directory = tempfile::tempdir().unwrap();
     let (project, _, context) = enabled_fixture(directory.path());
     let file = project.join("input.rs");
@@ -246,7 +246,7 @@ fn config_directories_and_sockets_are_rejected_before_reading() {
 #[test]
 fn regular_input_and_config_size_limits_remain_bounded() {
     let _guard = crate::storage::lock_test_env();
-    let _restore = Restore(vec![("JCODE_HOME", std::env::var_os("JCODE_HOME"))]);
+    let _restore = Restore(vec![("JCODE_HOME", jcode_env::var_os("JCODE_HOME"))]);
     let directory = tempfile::tempdir().unwrap();
     let (project, plugin, context) = enabled_fixture(directory.path());
     std::fs::write(project.join("input.rs"), vec![b'x'; MAX_MESSAGE / 2 + 1]).unwrap();

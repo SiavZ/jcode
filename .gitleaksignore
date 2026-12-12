@@ -1,0 +1,4 @@
+# Purpose: Record one confirmed public TLC checksum false positive by immutable fingerprint.
+# TLC v1.7.4 JAR verified from https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+# SHA-256 matches the workflow cache identifier; all other detections remain enabled.
+5438bd31b853da4a09e8c4c849b0fa3e2e9a01f0:.github/workflows/session-formal-verification.yml:generic-api-key:73

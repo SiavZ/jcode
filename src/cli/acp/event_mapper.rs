@@ -10,8 +10,11 @@
 //! └── src/cli/acp.rs
 use super::*;
 pub(super) struct EventMapper {
-    session_id: String,
+    pub(super) session_id: String,
     profile: AcpProfile,
+    pub(super) client: AcpClientCapabilities,
+    pub(super) activity: Arc<std::sync::Mutex<SessionActivity>>,
+    tool_contents: HashMap<String, Vec<Value>>,
     current_tool_id: Option<String>,
     tool_inputs: HashMap<String, String>,
     /// ACP `messageId` of the model response being streamed; see `observe_boundary`.
@@ -26,11 +29,14 @@ impl EventMapper {
         Self {
             session_id,
             profile,
+            client: AcpClientCapabilities::default(),
+            activity: Arc::default(),
             current_tool_id: None,
             tool_inputs: HashMap::new(),
             message_id: None,
             message_has_text: false,
             mcp_servers: Vec::new(),
+            tool_contents: HashMap::new(),
         }
     }
     // shortcut: sees only the client's mcpServers, not the user's own MCP config,
@@ -100,7 +106,11 @@ impl EventMapper {
                     json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":text}}),
                 )]
             }
-            ServerEvent::Todos { payload, .. } => match serde_json::from_str::<Value>(&payload) {
+            ServerEvent::Todos {
+                session_id,
+                payload,
+                ..
+            } if session_id == self.session_id => match serde_json::from_str::<Value>(&payload) {
                 Ok(snapshot) => plan_update(&snapshot).into_iter().collect(),
                 Err(error) => {
                     crate::logging::warn(&format!(
@@ -178,6 +188,7 @@ impl EventMapper {
                     _ => Vec::new(),
                 };
                 content.push(json!({"type":"content","content":{"type":"text","text":output}}));
+                self.tool_contents.insert(id.clone(), content.clone());
                 update["content"] = content.into();
                 if let Some(input) = &mut input {
                     self.mark_mcp_call(&mut update, &name, input);
@@ -194,9 +205,23 @@ impl EventMapper {
                 output_format,
                 revised_prompt,
                 ..
-            } => vec![
-                json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":"completed","content":[{"type":"content","content":{"type":"text","text":format!("Generated image: {path} ({output_format}){}",revised_prompt.map_or_else(String::new, |p|format!("\nRevised prompt: {p}")))}}]}),
-            ],
+            } => {
+                let content = vec![tool_text_content(&format!(
+                    "Generated image: {path} ({output_format}){}",
+                    revised_prompt
+                        .map_or_else(String::new, |prompt| format!("\nRevised prompt: {prompt}"))
+                ))];
+                self.tool_contents.insert(id.clone(), content.clone());
+                vec![json!({
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": id,
+                    "status": "completed",
+                    "content": content,
+                })]
+            }
+            ServerEvent::SidePaneImages { session_id, images } if session_id == self.session_id => {
+                self.map_images(images)
+            }
             ServerEvent::Compaction { trigger, .. } if self.profile.is_extended() => {
                 vec![agent_message_chunk(format!(
                     "\n[Jcode compacted context: {trigger}]\n"
@@ -220,8 +245,66 @@ impl EventMapper {
                     servers.join(", ")
                 ))]
             }
+            ServerEvent::Notification {
+                from_session,
+                from_name,
+                notification_type,
+                message,
+            } => self.map_notification(
+                &from_session,
+                from_name.as_deref(),
+                &notification_type,
+                &message,
+            ),
             _ => vec![],
         }
+    }
+
+    /// Forward tool-produced images (for example `read` on a PNG, or a
+    /// provider-generated image) as native ACP image content. The daemon only
+    /// carries the pixels on `side_pane_images`, so dropping that event leaves
+    /// ACP clients with nothing but the tool's text.
+    ///
+    /// Images anchored to a known tool call extend that call's content. ACP
+    /// `tool_call_update.content` replaces the collection, so the earlier text
+    /// is resent alongside the image. Unanchored images become message chunks.
+    /// Prompt images came from the client and are not echoed back.
+    fn map_images(&mut self, images: Vec<crate::session::RenderedImage>) -> Vec<Value> {
+        let mut updates = Vec::new();
+        let mut touched_tools: Vec<String> = Vec::new();
+        for image in images {
+            if matches!(image.source, crate::session::RenderedImageSource::UserInput) {
+                continue;
+            }
+            let block = json!({
+                "type": "image",
+                "data": image.data,
+                "mimeType": image.media_type,
+            });
+            if let Some(crate::session::RenderedImageAnchor::ToolCall { id }) = image.anchor
+                && let Some(content) = self.tool_contents.get_mut(&id)
+            {
+                content.push(json!({ "type": "content", "content": block }));
+                if !touched_tools.contains(&id) {
+                    touched_tools.push(id);
+                }
+            } else {
+                updates.push(json!({
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": block,
+                }));
+            }
+        }
+        for id in touched_tools {
+            if let Some(content) = self.tool_contents.get(&id) {
+                updates.push(json!({
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": id,
+                    "content": content,
+                }));
+            }
+        }
+        updates
     }
 }
 fn parse_json_object(input: &str) -> Option<Value> {
@@ -378,3 +461,17 @@ fn plan_update(value: &Value) -> Option<Value> {
         .collect();
     Some(json!({"sessionUpdate":"plan","entries":entries}))
 }
+
+fn tool_text_content(text: &str) -> Value {
+    json!({
+        "type": "content",
+        "content": {
+            "type": "text",
+            "text": text,
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "image_tests.rs"]
+mod image_tests;

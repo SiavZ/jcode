@@ -191,7 +191,7 @@ fn macos_ghostty_wrapper_falls_back_when_applescript_fails() {
         std::fs::set_permissions(path, permissions).unwrap();
     }
 
-    let status = Command::new("/bin/sh")
+    let status = jcode_env::command("/bin/sh")
         .args([
             "-c",
             macos_ghostty_spawn_wrapper(),

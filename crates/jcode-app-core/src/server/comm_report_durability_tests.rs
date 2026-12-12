@@ -47,7 +47,7 @@ impl IsolatedEnv {
         let previous = values
             .into_iter()
             .map(|(key, value)| {
-                let old = std::env::var_os(key);
+                let old = jcode_env::var_os(key);
                 crate::env::set_var(key, value);
                 (key, old)
             })
@@ -242,6 +242,7 @@ async fn report_roundtrip(subscribed: bool) {
     if subscribed {
         connection
             .send(Request::Subscribe {
+                tool_allowlist: None,
                 history_base: None,
                 supports_server_failover: false,
                 supports_turn_identity: false,

@@ -88,9 +88,9 @@ pub(super) fn current_claude_account_scope() -> String {
 }
 
 pub(super) fn anthropic_direct_endpoint() -> String {
-    let base = match std::env::var("JCODE_ANTHROPIC_API_BASE") {
+    let base = match jcode_env::var("JCODE_ANTHROPIC_API_BASE") {
         Ok(base) => Some(base),
-        Err(std::env::VarError::NotPresent) => match std::env::var("ANTHROPIC_BASE_URL") {
+        Err(std::env::VarError::NotPresent) => match jcode_env::var("ANTHROPIC_BASE_URL") {
             Ok(base) => Some(base),
             Err(std::env::VarError::NotPresent) => None,
             Err(_) => {

@@ -47,7 +47,7 @@ pub fn parse_tailscale_dns_name(status_json: &[u8]) -> Option<String> {
     if name.is_empty() { None } else { Some(name) }
 }
 pub fn detect_tailscale_dns_name() -> Option<String> {
-    let output = match std::process::Command::new("tailscale")
+    let output = match jcode_env::command("tailscale")
         .args(["status", "--json"])
         .output()
     {
@@ -67,7 +67,7 @@ pub fn resolve_connect_host(bind_addr: &str) -> String {
     if bind_addr != "0.0.0.0" && bind_addr != "::" {
         return bind_addr.to_string();
     }
-    std::env::var_os("JCODE_GATEWAY_HOST")
+    jcode_env::var_os("JCODE_GATEWAY_HOST")
         .and_then(|value| value.to_str().map(str::to_owned))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -76,14 +76,14 @@ pub fn resolve_connect_host(bind_addr: &str) -> String {
         .unwrap_or_else(|| UNKNOWN_CONNECT_HOST.to_string())
 }
 fn system_hostname() -> Option<String> {
-    if let Some(host) = std::env::var_os("HOSTNAME")
+    if let Some(host) = jcode_env::var_os("HOSTNAME")
         .and_then(|value| value.to_str().map(str::to_owned))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     {
         return Some(host);
     }
-    match std::process::Command::new("hostname").output() {
+    match jcode_env::command("hostname").output() {
         Ok(output) if output.status.success() => {
             let host = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if host.is_empty() { None } else { Some(host) }
@@ -106,7 +106,7 @@ pub(super) fn default_client_working_dir() -> String {
             Some,
         )
         .filter(|p| p.is_absolute())
-        .or_else(dirs::home_dir)
+        .or_else(jcode_env::home_dir)
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| "/".to_string())
 }

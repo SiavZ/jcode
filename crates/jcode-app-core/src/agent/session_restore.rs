@@ -115,6 +115,10 @@ impl Agent {
                 self.disabled_tools.clone(),
             )),
         );
+        crate::tool::install_creation_ceiling(
+            &self.session.id,
+            self.session.tool_allowlist.as_deref(),
+        );
         self.restore_execution_policy()?;
         let policy_ms = lap.elapsed().as_millis();
         let assign_ms = assign_start.elapsed().as_millis();

@@ -135,7 +135,7 @@ async fn reload_preserves_a_saved_completion_that_was_not_yet_delivered() -> Res
         std::fs::write(&info.output_file, "real completion output")?;
         let finalized = tokio::time::timeout(
             Duration::from_secs(5),
-            manager.abort_live_tasks_for_reload(),
+            manager.abort_live_tasks_for_reload_with_grace(Duration::ZERO),
         )
         .await?;
         writer.write_all(b"late")?;

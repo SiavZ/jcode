@@ -79,7 +79,7 @@ async fn plugin_data_discovery_is_inert_and_runtime_env_and_argv_are_qualified()
             }
         }
     }
-    let _parent = ParentData(std::env::var_os("CLAUDE_PLUGIN_DATA"));
+    let _parent = ParentData(jcode_env::var_os("CLAUDE_PLUGIN_DATA"));
     crate::env::set_var("CLAUDE_PLUGIN_DATA", "/wrong-parent-data");
     let output = execute(&hooks[0], &event, Some("{}")).await.unwrap();
     assert!(output.status.success());

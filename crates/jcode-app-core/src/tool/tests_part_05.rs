@@ -166,7 +166,7 @@ async fn post_tool_feedback_hook_appends_stdout_to_tool_result() {
     )
     .expect("write script");
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-    let previous = std::env::var_os("JCODE_HOOK_POST_TOOL_FEEDBACK");
+    let previous = jcode_env::var_os("JCODE_HOOK_POST_TOOL_FEEDBACK");
     crate::env::set_var("JCODE_HOOK_POST_TOOL_FEEDBACK", &script);
     crate::config::invalidate_config_cache();
 
@@ -304,3 +304,6 @@ done
 
 #[path = "touched_path_tests.rs"]
 mod touched_path_tests;
+
+#[path = "creation_policy_tests.rs"]
+mod creation_policy_tests;

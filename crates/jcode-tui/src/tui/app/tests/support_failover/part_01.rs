@@ -438,7 +438,7 @@ pub(crate) fn pin_test_thread_home() {
 }
 
 fn ensure_test_jcode_home_if_unset() {
-    if std::env::var_os("JCODE_HOME").is_some() {
+    if jcode_env::var_os("JCODE_HOME").is_some() {
         return;
     }
 
@@ -453,7 +453,7 @@ fn ensure_test_jcode_home_if_unset() {
     // this read-modify-write anyway.
     let _env_lock = crate::storage::test_env_lock().try_lock();
 
-    if std::env::var_os("JCODE_HOME").is_some() {
+    if jcode_env::var_os("JCODE_HOME").is_some() {
         return;
     }
 
@@ -467,7 +467,7 @@ fn clear_persisted_test_ui_state() {
     // to be set to deleted the ambient queue of a concurrently running test
     // that scoped its own temporary home (#1142). A scoped home starts from an
     // empty tempdir and has no stale ambient state to clear anyway.
-    let home_is_shared = std::env::var_os("JCODE_HOME")
+    let home_is_shared = jcode_env::var_os("JCODE_HOME")
         .is_some_and(|home| std::path::Path::new(&home) == shared_test_jcode_home());
     if home_is_shared {
         let ambient_dir = shared_test_jcode_home().join("ambient");
@@ -486,7 +486,7 @@ impl EnvRestoreGuard {
     fn capture(keys: impl IntoIterator<Item = &'static str>) -> Self {
         Self(
             keys.into_iter()
-                .map(|key| (key, std::env::var_os(key)))
+                .map(|key| (key, jcode_env::var_os(key)))
                 .collect(),
         )
     }
@@ -517,20 +517,20 @@ struct EnvSnapshotGuard(Vec<(std::ffi::OsString, std::ffi::OsString)>);
 
 impl EnvSnapshotGuard {
     fn capture() -> Self {
-        Self(std::env::vars_os().collect())
+        Self(jcode_env::vars_os().collect())
     }
 }
 
 impl Drop for EnvSnapshotGuard {
     fn drop(&mut self) {
         let saved: std::collections::HashMap<_, _> = self.0.drain(..).collect();
-        for (key, _) in std::env::vars_os() {
+        for (key, _) in jcode_env::vars_os() {
             if !saved.contains_key(&key) {
                 crate::env::remove_var(&key);
             }
         }
         for (key, value) in saved {
-            if std::env::var_os(&key).as_ref() != Some(&value) {
+            if jcode_env::var_os(&key).as_ref() != Some(&value) {
                 crate::env::set_var(&key, &value);
             }
         }
@@ -594,14 +594,14 @@ fn auth_callback_environment_restores_unknown_values_on_return_and_unwind() {
             });
             assert_eq!(result.is_err(), panic);
             assert_eq!(
-                std::env::var("JCODE_TUI_SNAPSHOT_EXISTING").unwrap(),
+                jcode_env::var("JCODE_TUI_SNAPSHOT_EXISTING").unwrap(),
                 "outer-界"
             );
             assert_eq!(
-                std::env::var("JCODE_TUI_SNAPSHOT_REMOVED").unwrap(),
+                jcode_env::var("JCODE_TUI_SNAPSHOT_REMOVED").unwrap(),
                 "outer"
             );
-            assert!(std::env::var_os("JCODE_TUI_SNAPSHOT_ADDED").is_none());
+            assert!(jcode_env::var_os("JCODE_TUI_SNAPSHOT_ADDED").is_none());
         }
     });
 }
@@ -637,28 +637,28 @@ fn create_jcode_repo_fixture() -> tempfile::TempDir {
 
 fn create_real_git_repo_fixture() -> tempfile::TempDir {
     let temp = tempfile::tempdir().expect("tempdir");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["init"])
         .current_dir(temp.path())
         .output()
         .expect("git init");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["config", "user.email", "test@example.com"])
         .current_dir(temp.path())
         .output()
         .expect("git config email");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["config", "user.name", "Test User"])
         .current_dir(temp.path())
         .output()
         .expect("git config name");
     std::fs::write(temp.path().join("tracked.txt"), "before\n").expect("write tracked file");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["add", "tracked.txt"])
         .current_dir(temp.path())
         .output()
         .expect("git add");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["commit", "-m", "init"])
         .current_dir(temp.path())
         .output()

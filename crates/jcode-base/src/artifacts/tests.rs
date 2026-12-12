@@ -318,7 +318,7 @@ fn concurrent_process_spawns_do_not_make_a_released_lock_busy() {
         let stop = Arc::clone(&stop);
         std::thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                let _ = std::process::Command::new("true").status();
+                let _ = jcode_env::command("true").status();
             }
         })
     };

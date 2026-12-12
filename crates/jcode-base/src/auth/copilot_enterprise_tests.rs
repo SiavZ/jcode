@@ -24,7 +24,7 @@ impl TestHome {
         ];
         let previous = keys
             .into_iter()
-            .map(|key| (key, std::env::var_os(key)))
+            .map(|key| (key, jcode_env::var_os(key)))
             .collect();
         for key in keys {
             crate::env::remove_var(key);
@@ -426,7 +426,7 @@ fn copilot_catalog_only_activation_preserves_process_defaults() {
         "JCODE_ACTIVE_PROVIDER",
         "JCODE_INITIAL_PROVIDER_EXPLICIT",
     ] {
-        assert_eq!(std::env::var(key).as_deref(), Ok("unchanged-fixture"));
+        assert_eq!(jcode_env::var(key).as_deref(), Ok("unchanged-fixture"));
     }
 }
 

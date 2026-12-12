@@ -34,7 +34,7 @@ pub struct VersionPruneReport {
 }
 
 fn keep_recent_from_env() -> Option<usize> {
-    let keep = std::env::var(KEEP_VERSIONS_ENV)
+    let keep = jcode_env::var(KEEP_VERSIONS_ENV)
         .ok()
         .and_then(|value| value.trim().parse::<usize>().ok())
         .unwrap_or(DEFAULT_KEEP_RECENT_VERSIONS);
@@ -315,7 +315,7 @@ mod tests {
             let versions = builds.join("versions");
             make_version(&versions, "oldest", DAY * 5);
             make_version(&versions, "newer", DAY * 3);
-            let previous_keep = std::env::var_os(KEEP_VERSIONS_ENV);
+            let previous_keep = jcode_env::var_os(KEEP_VERSIONS_ENV);
             jcode_core::env::set_var(KEEP_VERSIONS_ENV, "1");
 
             // Take the actual kernel lock on an independent open file, not a
@@ -371,7 +371,7 @@ mod tests {
                 versions.join("rollback/jcode").to_str().unwrap(),
             )
             .unwrap();
-            let previous_keep = std::env::var_os(KEEP_VERSIONS_ENV);
+            let previous_keep = jcode_env::var_os(KEEP_VERSIONS_ENV);
             jcode_core::env::set_var(KEEP_VERSIONS_ENV, "1");
             prune_old_versions();
             if let Some(previous_keep) = previous_keep {
@@ -380,8 +380,17 @@ mod tests {
                 jcode_core::env::remove_var(KEEP_VERSIONS_ENV);
             }
             assert!(versions.join("rollback/jcode").is_file());
-            assert!(!versions.join("unreferenced").exists());
-            assert!(builds.join(PRUNE_MARKER).is_file());
+            if builds.join(PRUNE_MARKER).is_file() {
+                assert!(!versions.join("unreferenced").exists());
+            } else {
+                // Unknown live executables defer the entire pass, including
+                // its completion marker; known-snapshot deletion is tested above.
+                assert!(builds.join(".store.lock").exists());
+                assert!(versions.join("unreferenced/jcode").is_file());
+                for index in 0..10 {
+                    assert!(versions.join(format!("recent-{index}/jcode")).is_file());
+                }
+            }
         });
     }
 

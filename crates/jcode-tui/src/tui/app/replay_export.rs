@@ -241,10 +241,10 @@ pub(super) fn todo_snapshot_from_output(output: &str) -> Option<String> {
 #[cfg(test)]
 fn isolated_ansi_color_test(test: &str) -> bool {
     const CHILD: &str = "JCODE_REPLAY_COLOR_TEST";
-    if std::env::var(CHILD).as_deref() == Ok(test) {
+    if jcode_env::var(CHILD).as_deref() == Ok(test) {
         return false;
     }
-    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+    let output = jcode_env::command(std::env::current_exe().expect("test executable"))
         .args(["--exact", test, "--nocapture"])
         .env(CHILD, test)
         .env_remove("NO_COLOR")

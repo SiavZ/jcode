@@ -141,7 +141,7 @@ fn jcode_account_instance_id(label: &str) -> String {
 }
 
 fn expand_tilde(raw: &str) -> PathBuf {
-    let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let home = || jcode_env::var_os("HOME").map(PathBuf::from);
     if raw == "~" {
         if let Some(home) = home() {
             return home;
@@ -222,7 +222,7 @@ impl ClaudeCodeConfig {
 
     /// Binary to run: `JCODE_CLAUDE_CODE_BIN` wins over `binary`.
     pub fn resolved_binary(&self) -> String {
-        std::env::var(CLAUDE_CODE_BIN_ENV)
+        jcode_env::var(CLAUDE_CODE_BIN_ENV)
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(instances[1].env.get("A").map(String::as_str), Some("b"));
         let home = instances[1].resolved_home().expect("home");
         assert!(home.ends_with(".claude_personal"));
-        assert!(!home.to_string_lossy().starts_with('~') || std::env::var_os("HOME").is_none());
+        assert!(!home.to_string_lossy().starts_with('~') || jcode_env::var_os("HOME").is_none());
     }
 
     #[test]

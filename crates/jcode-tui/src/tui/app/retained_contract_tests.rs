@@ -208,9 +208,9 @@ fn retained_scoped_usage_error_carries_the_recovery_cursor_into_its_hold() {
 #[test]
 fn retained_ssh_agent_model_catalog_refresh_preserves_role_and_filter() {
     const CHILD: &str = "JCODE_RETAINED_SSH_MODEL_TEST";
-    if std::env::var_os(CHILD).is_none() {
+    if jcode_env::var_os(CHILD).is_none() {
         let dir = tempfile::tempdir().expect("isolated home");
-        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        let output = jcode_env::command(std::env::current_exe().expect("test executable"))
             .args(["--exact", "tui::app::retained_contract_tests::retained_ssh_agent_model_catalog_refresh_preserves_role_and_filter", "--nocapture"])
             .env(CHILD, "1").env("JCODE_SSH_REMOTE", "retained-test-host")
             .env("JCODE_HOME", dir.path()).env("JCODE_TEST_SESSION", "1")

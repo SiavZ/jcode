@@ -108,8 +108,8 @@ fn test_openai_live_catalog_replaces_static_fallback_list() {
     // known_openai_model_ids() also merges the configured API key's catalog;
     // isolate from the developer's real OPENAI_API_KEY / openai.env.
     let temp_home = tempfile::TempDir::new().expect("temp home");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_key = std::env::var_os("OPENAI_API_KEY");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_key = jcode_env::var_os("OPENAI_API_KEY");
     crate::env::set_var("JCODE_HOME", temp_home.path());
     crate::env::remove_var("OPENAI_API_KEY");
     crate::auth::codex::set_active_account_override(Some("work".to_string()));
@@ -563,7 +563,7 @@ fn test_anthropic_catalog_scopes_isolate_routes_accounts_and_api_keys() {
         let api = anthropic_catalog_scope_for_route(false);
         let oauth = anthropic_catalog_scope_for_route(true);
         let endpoint_vars = ["JCODE_ANTHROPIC_API_BASE", "ANTHROPIC_BASE_URL"];
-        let saved = endpoint_vars.map(|key| (key, std::env::var_os(key)));
+        let saved = endpoint_vars.map(|key| (key, jcode_env::var_os(key)));
         crate::env::set_var("JCODE_ANTHROPIC_API_BASE", "http://127.0.0.1:32011/v1");
         let gateway_a = anthropic_catalog_scope_for_route(false);
         let future = models::parse_anthropic_model_catalog(&serde_json::json!({
@@ -964,15 +964,15 @@ fn test_jcode_provider_model_switch_does_not_require_openrouter_key() {
                 provider.set_model(model).expect("managed model switch");
                 assert_eq!(provider.model(), model);
                 assert_eq!(
-                    std::env::var("JCODE_OPENROUTER_TRANSPORT_STATE").as_deref(),
+                    jcode_env::var("JCODE_OPENROUTER_TRANSPORT_STATE").as_deref(),
                     Ok("jcode-subscription")
                 );
                 assert_eq!(
-                    std::env::var("JCODE_OPENROUTER_API_KEY_NAME").as_deref(),
+                    jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME").as_deref(),
                     Ok("JCODE_API_KEY")
                 );
             }
-            assert!(std::env::var_os("OPENROUTER_API_KEY").is_none());
+            assert!(jcode_env::var_os("OPENROUTER_API_KEY").is_none());
         });
         crate::env::remove_var("JCODE_API_KEY");
     });

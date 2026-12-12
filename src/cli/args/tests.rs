@@ -407,9 +407,14 @@ fn remote_working_dir_option_parses() {
 
 #[test]
 fn model_list_subcommand_parses() {
-    let args = parse_args(["jcode", "model", "list", "--json", "--verbose"]).unwrap();
+    let args = parse_args(["jcode", "model", "list", "--json", "--verbose", "--efforts"]).unwrap();
     match args.command {
-        Some(Command::Model(ModelCommand::List { json, verbose })) => {
+        Some(Command::Model(ModelCommand::List {
+            json,
+            verbose,
+            efforts,
+        })) => {
+            assert!(efforts);
             assert!(json);
             assert!(verbose);
         }
@@ -1010,14 +1015,16 @@ fn acp_subcommand_parses() {
 
 #[test]
 fn run_json_subcommand_parses() {
-    let args = parse_args(["jcode", "run", "--json", "hello"]).unwrap();
+    let args = parse_args(["jcode", "run", "--json", "--effort", "high", "hello"]).unwrap();
     match args.command {
         Some(Command::Run {
             json,
             ndjson,
             message,
+            effort,
             ..
         }) => {
+            assert_eq!(effort.as_deref(), Some("high"));
             assert!(json);
             assert!(!ndjson);
             assert_eq!(message, "hello");
@@ -1034,8 +1041,10 @@ fn run_ndjson_subcommand_parses() {
             json,
             ndjson,
             message,
+            effort,
             ..
         }) => {
+            assert_eq!(effort, None);
             assert!(!json);
             assert!(ndjson);
             assert_eq!(message, "hello");
@@ -1229,7 +1238,7 @@ fn api_bridge_socket_flags_do_not_collide() {
     assert_eq!(args.socket.as_deref(), Some("/tmp/daemon.sock"));
     assert!(matches!(
         args.command,
-        Some(Command::ApiBridge { api_socket: Some(ref path), stdio: false }) if path == "/tmp/api.sock"
+        Some(Command::ApiBridge { api_socket: Some(ref path), stdio: false, .. }) if path == "/tmp/api.sock"
     ));
 
     // The bare form must resolve both paths from the environment.
@@ -1238,7 +1247,8 @@ fn api_bridge_socket_flags_do_not_collide() {
         bare.command,
         Some(Command::ApiBridge {
             api_socket: None,
-            stdio: false
+            stdio: false,
+            ..
         })
     ));
 
@@ -1252,7 +1262,8 @@ fn api_bridge_socket_flags_do_not_collide() {
                 Some(_),
                 Some(Command::ApiBridge {
                     api_socket: None,
-                    stdio: false
+                    stdio: false,
+                    ..
                 })
             ))
         ),
@@ -1279,7 +1290,8 @@ fn api_stdio_accepts_alias_and_daemon_socket_but_not_api_socket() {
             args.command,
             Some(Command::ApiBridge {
                 api_socket: None,
-                stdio: true
+                stdio: true,
+                ..
             })
         ));
         assert!(

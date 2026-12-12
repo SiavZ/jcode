@@ -76,7 +76,7 @@ impl LinuxCompositor {
 }
 
 /// Detect the running compositor from an env-var lookup. Pure so the detection
-/// matrix is unit-testable; production passes `std::env::var`.
+/// matrix is unit-testable; production passes `jcode_env::var`.
 ///
 /// Socket/instance env vars are checked first (they are authoritative for the
 /// *current* session), then the XDG desktop names, so a stale

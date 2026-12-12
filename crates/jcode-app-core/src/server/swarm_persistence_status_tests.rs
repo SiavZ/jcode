@@ -31,7 +31,7 @@ impl Drop for RuntimeEnv {
 async fn stopped_backup_only_worker_cannot_resurrect_and_keeps_its_plan() {
     let _lock = storage::lock_test_env();
     let directory = tempfile::tempdir().unwrap();
-    let _env = RuntimeEnv(std::env::var_os("JCODE_RUNTIME_DIR"));
+    let _env = RuntimeEnv(jcode_env::var_os("JCODE_RUNTIME_DIR"));
     crate::env::set_var("JCODE_RUNTIME_DIR", directory.path());
     let session_id = "backup-only-worker";
     let swarm_id = "backup-only-swarm";

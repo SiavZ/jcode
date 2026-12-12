@@ -211,6 +211,13 @@ pub(in crate::server) async fn handle_comm_stop(
     let (removed_swarm_id, removed_name) = {
         let mut members = swarm_members.write().await;
         if let Some(member) = members.remove(&target_session) {
+            if let Some(swarm) = &member.swarm_id {
+                crate::server::swarm_mutation_state::record_explicit_stop(
+                    swarm,
+                    &target_session,
+                    member.friendly_name.as_deref(),
+                );
+            }
             (member.swarm_id, member.friendly_name)
         } else {
             (None, None)

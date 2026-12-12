@@ -138,7 +138,7 @@ fn save_claude_tokens_preserves_existing_account_metadata() -> Result<()> {
 
     crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
         record_id: None,
-        label: "claude-1".to_string(),
+        label: "claude-otter".to_string(),
         access: "old_access".to_string(),
         refresh: "old_refresh".to_string(),
         expires: 1,

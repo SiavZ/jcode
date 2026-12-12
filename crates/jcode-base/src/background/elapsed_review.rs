@@ -3,6 +3,13 @@ use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 const REVIEW_AFTER: Duration = Duration::from_secs(5 * 60);
+/// Reviews repeat with doubling gaps (5m, then +10m, +20m, ...) capped here,
+/// so a forgotten long-running task keeps surfacing without spamming.
+const MAX_REVIEW_GAP: Duration = Duration::from_secs(60 * 60);
+
+fn next_review_gap(gap: Duration) -> Duration {
+    (gap * 2).min(MAX_REVIEW_GAP)
+}
 
 impl BackgroundTaskManager {
     pub(super) fn arm_elapsed_review(&self, tool_name: &str, task_id: &str) {
@@ -13,19 +20,28 @@ impl BackgroundTaskManager {
         let status_path = self.status_path_for(task_id);
         let output_path = self.output_path_for(task_id);
         let updates = self.progress_updates.clone();
-        let deadline = TokioInstant::now() + REVIEW_AFTER;
+        let mut gap = REVIEW_AFTER;
+        let mut deadline = TokioInstant::now() + gap;
         tokio::spawn(async move {
-            tokio::time::sleep_until(deadline).await;
-            let tail = bounded_tail(&output_path).await;
-            let _guard = updates.lock().await;
-            let Ok(bytes) = fs::read(&status_path).await else {
-                return;
-            };
-            let Ok(status) = serde_json::from_slice::<TaskStatusFile>(&bytes) else {
-                return;
-            };
-            if let Some(event) = review_event(status, output_path, tail) {
+            loop {
+                tokio::time::sleep_until(deadline).await;
+                let tail = bounded_tail(&output_path).await;
+                let guard = updates.lock().await;
+                let Ok(bytes) = fs::read(&status_path).await else {
+                    return;
+                };
+                let Ok(status) = serde_json::from_slice::<TaskStatusFile>(&bytes) else {
+                    return;
+                };
+                // None means the task finished, opted out of notifications, or
+                // its detached process died: stop reviewing.
+                let Some(event) = review_event(status, output_path.clone(), tail) else {
+                    return;
+                };
                 Bus::global().publish(BusEvent::BackgroundTaskStalled(event));
+                drop(guard);
+                gap = next_review_gap(gap);
+                deadline += gap;
             }
         });
     }

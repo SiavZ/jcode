@@ -253,7 +253,7 @@ mod tests {
                 crate::config::Config::invalidate_cache();
             }
         }
-        let _home = RestoreHome(std::env::var_os("JCODE_HOME"));
+        let _home = RestoreHome(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         crate::config::Config::invalidate_cache();
         let provider = Arc::new(TestProvider::default());
@@ -440,7 +440,7 @@ mod tests {
             provider.0.lock().unwrap().0.as_ref().unwrap().api_method,
             "openai-api-key"
         );
-        let old_bedrock = std::env::var_os("JCODE_BEDROCK_ENABLE");
+        let old_bedrock = jcode_env::var_os("JCODE_BEDROCK_ENABLE");
         crate::env::set_var("JCODE_BEDROCK_ENABLE", "1");
         crate::auth::AuthStatus::invalidate_cache();
         let native = crate::provider::remote_model_routes_fallback(

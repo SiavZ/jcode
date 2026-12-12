@@ -101,7 +101,6 @@ pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard
 
 #[cfg(unix)]
 fn open_store_lock(home: &Path, path: &Path) -> Result<std::fs::File> {
-    use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let directory = std::fs::OpenOptions::new()
@@ -110,36 +109,26 @@ fn open_store_lock(home: &Path, path: &Path) -> Result<std::fs::File> {
         .open(home)?;
     let metadata = directory.metadata()?;
     anyhow::ensure!(
-        metadata.uid() == unsafe { libc::geteuid() } && metadata.mode() & 0o022 == 0,
+        metadata.uid() == jcode_sys::geteuid() && metadata.mode() & 0o022 == 0,
         "Unsafe account store directory ownership or permissions"
     );
     let name = std::ffi::CString::new(path.file_name().unwrap().as_bytes())?;
     // Open relative to a pinned directory and never follow the sidecar symlink.
-    let fd = unsafe {
-        libc::openat(
-            directory.as_raw_fd(),
-            name.as_ptr(),
-            libc::O_CREAT | libc::O_RDWR | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
-            0o600,
-        )
-    };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    let file = unsafe { std::fs::File::from_raw_fd(fd) };
+    let file = jcode_sys::openat(
+        &directory,
+        &name,
+        libc::O_CREAT | libc::O_RDWR | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
+        0o600,
+    )?;
     let metadata = file.metadata()?;
     anyhow::ensure!(
         metadata.is_file()
-            && metadata.uid() == unsafe { libc::geteuid() }
+            && metadata.uid() == jcode_sys::geteuid()
             && metadata.nlink() == 1
             && metadata.mode() & 0o777 == 0o600,
         "Unsafe account store lock ownership, type, links or permissions"
     );
-    loop {
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
-            break;
-        }
-        let error = std::io::Error::last_os_error();
+    while let Err(error) = jcode_sys::flock(&file, libc::LOCK_EX) {
         if error.kind() != std::io::ErrorKind::Interrupted {
             return Err(error.into());
         }
@@ -236,6 +225,76 @@ fn account_ordinal(prefix: &str, label: &str) -> Option<usize> {
         .map(|index| index + 1)
         .or_else(|| parse_account_ordinal(suffix.strip_prefix("animal-")?))
         .or_else(|| legacy_account_ordinal(prefix, label))
+}
+
+/// Mask an email for display, e.g. `jeremy@example.com` -> `j***y@example.com`.
+pub fn mask_email(email: &str) -> String {
+    let trimmed = email.trim();
+    let Some((local, domain)) = trimmed.split_once('@') else {
+        return trimmed.to_string();
+    };
+    if local.is_empty() {
+        return format!("***@{domain}");
+    }
+    let mut chars = local.chars();
+    let first = chars.next().unwrap_or('*');
+    let last = chars.last().unwrap_or(first);
+    if local.chars().count() <= 2 {
+        format!("{first}*@{domain}")
+    } else {
+        format!("{first}***{last}@{domain}")
+    }
+}
+
+/// Render OAuth identity without ever falling back to a storage key.
+pub fn masked_account_name(email: Option<&str>) -> String {
+    email
+        .map(str::trim)
+        .filter(|value| {
+            value.split_once('@').is_some_and(|(local, domain)| {
+                !local.is_empty()
+                    && !domain.is_empty()
+                    && !domain.contains('@')
+                    && !value.contains(char::is_whitespace)
+                    && !value.contains(char::is_control)
+            })
+        })
+        .map(mask_email)
+        .unwrap_or_else(|| "Email unavailable".into())
+}
+
+/// Resolve a local saved login for display only.
+pub fn account_display_name(label: &str) -> String {
+    // A legacy custom label may exist under both providers. Never guess.
+    let accounts = crate::auth::account_pool::oauth_logins();
+    let mut matches = accounts.iter().filter(|a| a.label == label);
+    let email = matches.next().and_then(|a| a.email.as_deref());
+    masked_account_name(email.filter(|_| matches.next().is_none()))
+}
+
+pub fn provider_account_name(provider: &str, label: &str) -> String {
+    let email = match provider {
+        "claude" | "anthropic" => crate::auth::claude::list_accounts()
+            .map_or_else(
+                |_| {
+                    crate::logging::warn("Saved account identity unavailable for display");
+                    None
+                },
+                Some,
+            )
+            .and_then(|accounts| accounts.into_iter().find(|a| a.label == label)?.email),
+        "openai" => crate::auth::codex::list_accounts()
+            .map_or_else(
+                |_| {
+                    crate::logging::warn("Saved account identity unavailable for display");
+                    None
+                },
+                Some,
+            )
+            .and_then(|accounts| accounts.into_iter().find(|a| a.label == label)?.email),
+        _ => None,
+    };
+    masked_account_name(email.as_deref())
 }
 
 // User-chosen labels and out-of-range suffixes are not numbered accounts.
@@ -627,7 +686,7 @@ mod tests {
 
     #[test]
     fn store_lock_subprocess_worker() {
-        if let Some(home) = std::env::var_os("JCODE_ACCOUNT_LOCK_TEST_HOME") {
+        if let Some(home) = jcode_env::var_os("JCODE_ACCOUNT_LOCK_TEST_HOME") {
             increment_store(Path::new(&home));
         }
     }
@@ -653,7 +712,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let mut children = (0..4)
             .map(|_| {
-                std::process::Command::new(std::env::current_exe().unwrap())
+                jcode_env::command(std::env::current_exe().unwrap())
                     .args([
                         "--exact",
                         "auth::account_store::tests::store_lock_subprocess_worker",
@@ -1026,4 +1085,22 @@ mod tests {
             "claude-animal-35"
         );
     }
+}
+
+#[test]
+fn masked_identity_never_falls_back_to_storage_keys() {
+    for value in [
+        None,
+        Some(" "),
+        Some("claude-otter"),
+        Some("a@b@c"),
+        Some("a@bad\ndomain"),
+    ] {
+        assert_eq!(masked_account_name(value), "Email unavailable");
+    }
+    assert_eq!(
+        masked_account_name(Some("alice@example.org")),
+        "a***e@example.org"
+    );
+    assert_eq!(mask_email("jo@x.dev"), "j*@x.dev");
 }

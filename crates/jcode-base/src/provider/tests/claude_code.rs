@@ -319,7 +319,7 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
                 }
             }
         }
-        let _restore = Restore(std::env::var_os("JCODE_CLAUDE_CODE_BIN"));
+        let _restore = Restore(jcode_env::var_os("JCODE_CLAUDE_CODE_BIN"));
         // Any existing file stands in for the `claude` binary; nothing spawns.
         crate::env::set_var("JCODE_CLAUDE_CODE_BIN", std::env::current_exe().unwrap());
         crate::auth::claude_code::TEST_CLI_DEFAULT.store(true, std::sync::atomic::Ordering::SeqCst);

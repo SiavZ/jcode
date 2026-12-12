@@ -68,7 +68,7 @@ async fn response(provider: &OpenAIProvider, model: &str, effort: &str) -> anyho
 #[ignore = "requires JCODE_CHATGPT_WEB_LIVE=1, an existing connected logged-in bridge, and permission to send tiny temporary diagnostics"]
 async fn chatgpt_web_live_public_provider_all_available_models() -> anyhow::Result<()> {
     anyhow::ensure!(
-        std::env::var("JCODE_CHATGPT_WEB_LIVE").as_deref() == Ok("1"),
+        jcode_env::var("JCODE_CHATGPT_WEB_LIVE").as_deref() == Ok("1"),
         "Explicit live-test authorization is required"
     );
     let provider = OpenAIProvider::new_browser_only();
@@ -101,7 +101,7 @@ async fn chatgpt_web_live_public_provider_all_available_models() -> anyhow::Resu
         };
         response(&provider, &model.model, effort).await?;
     }
-    if std::env::var("JCODE_CHATGPT_WEB_TEST_MAX").as_deref() == Ok("1")
+    if jcode_env::var("JCODE_CHATGPT_WEB_TEST_MAX").as_deref() == Ok("1")
         && let Some(model) = models.iter().find(|model| {
             jcode_base::provider::chatgpt_web::cached_reasoning_options(&model.model)
                 .iter()
@@ -124,12 +124,12 @@ async fn chatgpt_web_live_public_provider_all_available_models() -> anyhow::Resu
 #[ignore = "requires JCODE_CHATGPT_WEB_LIVE=1, an existing connected logged-in bridge, and permission to send tiny temporary diagnostics"]
 async fn chatgpt_web_live_agentic_turn_returns_a_tool_call() -> anyhow::Result<()> {
     anyhow::ensure!(
-        std::env::var("JCODE_CHATGPT_WEB_LIVE").as_deref() == Ok("1"),
+        jcode_env::var("JCODE_CHATGPT_WEB_LIVE").as_deref() == Ok("1"),
         "Explicit live-test authorization is required"
     );
     let provider = OpenAIProvider::new_browser_only();
     provider.prefetch_models().await?;
-    let model = match std::env::var("JCODE_CHATGPT_WEB_LIVE_MODEL") {
+    let model = match jcode_env::var("JCODE_CHATGPT_WEB_LIVE_MODEL") {
         Ok(model) => model,
         Err(_) => jcode_base::provider::chatgpt_web::cached_models()
             .into_iter()
@@ -137,7 +137,7 @@ async fn chatgpt_web_live_agentic_turn_returns_a_tool_call() -> anyhow::Result<(
             .map(|model| model.model)
             .ok_or_else(|| anyhow::anyhow!("No available ChatGPT models were discovered"))?,
     };
-    let effort = std::env::var("JCODE_CHATGPT_WEB_LIVE_EFFORT").unwrap_or_else(|_| "max".into());
+    let effort = jcode_env::var("JCODE_CHATGPT_WEB_LIVE_EFFORT").unwrap_or_else(|_| "max".into());
     provider.set_model(&model)?;
     provider.set_reasoning_effort(&effort)?;
     let tools = vec![jcode_message_types::ToolDefinition {

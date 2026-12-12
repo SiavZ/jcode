@@ -39,6 +39,7 @@ impl Session {
         child.system_prompt = self.system_prompt.clone();
         child.agent_profile = self.agent_profile.clone();
         child.tool_restriction = self.tool_restriction.clone();
+        child.tool_allowlist = self.tool_allowlist.clone();
         child.working_dir = self.working_dir.clone();
         child.model = self.model.clone();
         child.provider_key = self.provider_key.clone();

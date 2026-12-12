@@ -390,7 +390,7 @@ async fn execute(
         }
     };
     let mut cmd = if let Some(args) = &hook.args {
-        let mut cmd = std::process::Command::new(expand_plugin_paths(
+        let mut cmd = jcode_env::command(expand_plugin_paths(
             &hook.command,
             &hook.root,
             data.as_deref(),
@@ -403,13 +403,13 @@ async fn execute(
     } else {
         #[cfg(unix)]
         {
-            let mut cmd = std::process::Command::new("/bin/sh");
+            let mut cmd = jcode_env::command("/bin/sh");
             cmd.arg("-c").arg(&hook.command);
             cmd
         }
         #[cfg(windows)]
         {
-            let mut cmd = std::process::Command::new("cmd.exe");
+            let mut cmd = jcode_env::command("cmd.exe");
             cmd.arg("/D").arg("/S").arg("/C").arg(&hook.command);
             cmd
         }
@@ -811,7 +811,7 @@ mod tests {
         let keys = ["JCODE_HOME", "JCODE_HOOKS_DISABLED", "JCODE_HOOK_PRE_TOOL"];
         let _env = EnvReset(
             keys.into_iter()
-                .map(|key| (key, std::env::var_os(key)))
+                .map(|key| (key, jcode_env::var_os(key)))
                 .collect(),
         );
         crate::env::set_var("JCODE_HOME", home.path());

@@ -12,7 +12,7 @@ impl NativeStageFixture {
         let temp = tempfile::TempDir::new().unwrap();
         let previous = ["JCODE_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"]
             .into_iter()
-            .map(|key| (key, std::env::var_os(key)))
+            .map(|key| (key, jcode_env::var_os(key)))
             .collect();
         let active_override = auth::claude::get_active_account_override();
         auth::claude::set_active_account_override(None);

@@ -20,8 +20,8 @@ async fn pinned_endpoint_survives_environment_change_and_same_model_metadata() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let _lock = jcode_base::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let previous_home = std::env::var_os("JCODE_HOME");
-    let previous_base = std::env::var_os("JCODE_OPENAI_API_BASE");
+    let previous_home = jcode_env::var_os("JCODE_HOME");
+    let previous_base = jcode_env::var_os("JCODE_OPENAI_API_BASE");
     struct Restore(Vec<(&'static str, Option<std::ffi::OsString>)>);
     impl Drop for Restore {
         fn drop(&mut self) {

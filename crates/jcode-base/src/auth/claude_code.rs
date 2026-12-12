@@ -165,7 +165,7 @@ pub struct InstanceIdentity {
 pub fn instance_profile_path(instance: &ClaudeCodeInstanceConfig) -> Option<std::path::PathBuf> {
     match instance.resolved_home() {
         Some(home) => Some(home.join(".claude.json")),
-        None => dirs::home_dir().map(|home| home.join(".claude.json")),
+        None => jcode_env::home_dir().map(|home| home.join(".claude.json")),
     }
 }
 

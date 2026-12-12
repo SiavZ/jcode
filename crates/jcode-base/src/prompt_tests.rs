@@ -47,7 +47,7 @@ fn test_skill_prompt_integration() {
     // default base prompt, so build against an empty jcode home.
     let _guard = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     // Test that a skill prompt is properly appended and doesn't break anything
     let skill_prompt = "You are helping with a debugging task.";
@@ -142,7 +142,7 @@ fn agents_md_loads_nested_working_directory_and_ancestor_files_nearest_first() {
             }
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
 
     let root = tempfile::tempdir().unwrap();
@@ -177,7 +177,7 @@ fn agents_md_ancestor_walk_deduplicates_canonical_paths() {
             }
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
 
     let root = tempfile::tempdir().unwrap();
@@ -198,7 +198,7 @@ fn agents_md_ancestor_walk_deduplicates_canonical_paths() {
 #[test]
 fn test_load_agents_md_files_uses_sandboxed_global_files() {
     let _guard = crate::storage::lock_test_env();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     let temp = tempfile::TempDir::new().unwrap();
     crate::env::set_var("JCODE_HOME", temp.path());
     std::fs::create_dir_all(temp.path().join("external")).unwrap();
@@ -288,7 +288,7 @@ fn captured_agents_md_keeps_split_prompt_stable_after_file_write() {
             }
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     let project_dir = tempfile::TempDir::new().unwrap();
     let agents_md = project_dir.path().join("AGENTS.md");
@@ -428,16 +428,9 @@ fn test_split_prompt_does_not_inject_session_context_per_turn() {
 }
 
 #[test]
-fn sponsored_discovery_is_not_injected_into_the_system_prompt() {
-    let (split, _) = build_system_prompt_split(None, &[], false, None, None);
-    assert!(!split.static_part.contains("Discoverable Tools"));
-    assert!(!split.static_part.contains("integration_tools"));
-}
-
-#[test]
 fn test_prompt_overlay_files_are_loaded_from_project_and_global_jcode_dirs() {
     let _guard = crate::storage::lock_test_env();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     let temp = tempfile::TempDir::new().unwrap();
     crate::env::set_var("JCODE_HOME", temp.path());
     std::fs::create_dir_all(temp.path()).unwrap();
@@ -483,7 +476,7 @@ fn test_prompt_overlay_files_are_loaded_from_project_and_global_jcode_dirs() {
 #[test]
 fn test_preferred_tools_files_are_loaded_from_project_and_global_jcode_dirs() {
     let _guard = crate::storage::lock_test_env();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     let temp = tempfile::TempDir::new().unwrap();
     crate::env::set_var("JCODE_HOME", temp.path());
     std::fs::create_dir_all(temp.path()).unwrap();
@@ -551,7 +544,7 @@ fn test_preferred_tools_files_are_loaded_from_project_and_global_jcode_dirs() {
 #[test]
 fn test_swarm_prompt_prefers_project_then_global_then_default() {
     let _guard = crate::storage::lock_test_env();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     let temp = tempfile::TempDir::new().unwrap();
     crate::env::set_var("JCODE_HOME", temp.path());
     std::fs::create_dir_all(temp.path()).unwrap();
@@ -862,7 +855,7 @@ fn with_prompt_guidance_home(test: impl FnOnce(&Path)) {
             }
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     let home = tempfile::TempDir::new().unwrap();
     let jcode_dir = home.path().join(".jcode");
     std::fs::create_dir(&jcode_dir).unwrap();

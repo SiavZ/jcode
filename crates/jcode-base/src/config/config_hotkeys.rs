@@ -44,7 +44,7 @@ impl Config {
             return false;
         };
         let sessions = directory.join("sessions");
-        let Some(home) = dirs::home_dir() else {
+        let Some(home) = jcode_env::home_dir() else {
             return false;
         };
         let count = std::fs::read_dir(&sessions)

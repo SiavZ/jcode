@@ -88,7 +88,7 @@ mod tests {
     fn no_request_resolves_to_none_and_unknown_lists_choices() {
         let _guard = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
         let project = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(project.path().join(".git")).unwrap();
@@ -130,7 +130,7 @@ mod persist_tests {
         let _guard = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
         let mut session = crate::session::Session::create(None, None);
         session.working_dir = Some(project.path().display().to_string());

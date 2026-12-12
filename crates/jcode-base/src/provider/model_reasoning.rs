@@ -183,7 +183,7 @@ pub fn route_supports_reasoning_effort(api_method: &str) -> bool {
         | Method::Cursor
         | Method::Bedrock
         | Method::CodeAssistOAuth
-        | Method::AntigravityHttps
+        | Method::Antigravity
         | Method::RemoteCatalog
         | Method::Current
         | Method::Other(_) => false,

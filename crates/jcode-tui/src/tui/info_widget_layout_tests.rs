@@ -910,6 +910,8 @@ fn remerge_keeps_slot_of_widget_hidden_below_top_band() {
         }),
         ..Default::default()
     };
+    data.provider_name = Some("openai".into());
+    data.service_tier = Some("priority".into());
     let mem_h = calculate_widget_height(WidgetKind::MemoryActivity, &data, 40, u16::MAX) as usize;
     data.cache_hit_info = Some(CacheHitInfo {
         reported_input_tokens: 2_000,

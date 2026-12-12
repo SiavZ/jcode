@@ -92,7 +92,7 @@ fn write_chatgpt_web_catalog(home: &std::path::Path) {
 #[test]
 fn test_chatgpt_web_efforts_come_from_the_account_catalog() {
     with_temp_jcode_home(|| {
-        let home = std::path::PathBuf::from(std::env::var("JCODE_HOME").unwrap());
+        let home = std::path::PathBuf::from(jcode_env::var("JCODE_HOME").unwrap());
         write_chatgpt_web_catalog(&home);
         let efforts: Vec<_> =
             crate::tui::app::inferred_reasoning_efforts(Some("OpenAI"), Some("gpt-6[web]"))
@@ -116,7 +116,7 @@ fn test_chatgpt_web_efforts_come_from_the_account_catalog() {
 #[test]
 fn test_model_picker_offers_chatgpt_web_levels_and_applies_the_chosen_one() {
     with_temp_jcode_home(|| {
-        let home = std::path::PathBuf::from(std::env::var("JCODE_HOME").unwrap());
+        let home = std::path::PathBuf::from(jcode_env::var("JCODE_HOME").unwrap());
         write_chatgpt_web_catalog(&home);
         let efforts = StdArc::new(StdMutex::new(Vec::new()));
         let provider: Arc<dyn Provider> = Arc::new(ChatGptWebPickerProvider {
@@ -162,7 +162,7 @@ fn test_model_picker_offers_chatgpt_web_levels_and_applies_the_chosen_one() {
 /// Build the actual server routes under a different home from the client.
 /// No browser, account, or network is involved.
 fn isolated_chatgpt_web_server_event() -> crate::protocol::ServerEvent {
-    let client_home = std::env::var_os("JCODE_HOME").unwrap();
+    let client_home = jcode_env::var_os("JCODE_HOME").unwrap();
     let server_home = tempfile::tempdir().unwrap();
     crate::env::set_var("JCODE_HOME", server_home.path());
     write_chatgpt_web_catalog(server_home.path());
@@ -246,7 +246,7 @@ fn test_remote_chatgpt_web_efforts_survive_empty_client_catalog() {
 #[test]
 fn test_remote_chatgpt_web_metadata_overrides_local_choices_and_legacy_falls_back() {
     with_temp_jcode_home(|| {
-        let home = std::path::PathBuf::from(std::env::var("JCODE_HOME").unwrap());
+        let home = std::path::PathBuf::from(jcode_env::var("JCODE_HOME").unwrap());
         write_chatgpt_web_catalog(&home);
         assert!(!crate::provider::chatgpt_web::cached_reasoning_options("gpt-6[web]").is_empty());
         let mut event = isolated_chatgpt_web_server_event();

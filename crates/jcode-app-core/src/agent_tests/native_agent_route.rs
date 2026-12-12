@@ -10,12 +10,17 @@ struct NativeAgentProvider {
     calls: AtomicUsize,
     cwd: Mutex<Option<std::path::PathBuf>>,
     fail: bool,
+    antigravity: bool,
 }
 
 #[async_trait]
 impl Provider for NativeAgentProvider {
     fn name(&self) -> &str {
-        "native-agent-test"
+        if self.antigravity {
+            "Antigravity"
+        } else {
+            "native-agent-test"
+        }
     }
     fn owns_agent_loop(&self) -> bool {
         true
@@ -62,6 +67,134 @@ fn user_text(text: &str) -> Vec<ContentBlock> {
         text: text.into(),
         cache_control: None,
     }]
+}
+
+#[tokio::test]
+async fn owned_loop_rejects_planning_activation_and_restored_plan_before_dispatch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for streaming in [false, true] {
+        let provider = Arc::new(NativeAgentProvider::default());
+        assert!(!provider.handles_tools_internally());
+        let mut session = Session::create(None, None);
+        session.is_debug = false;
+        let mut agent = Agent::new_with_session(provider.clone(), Registry::empty(), session, None);
+        let error = agent.set_planning_mode(true).unwrap_err();
+        assert!(error.to_string().contains("unsupported_policy_enforcement"));
+        assert!(!agent.session.planning_mode);
+        agent.session.planning_mode = true;
+        agent.add_message(Role::User, user_text("actual user task"));
+        agent.session.save().unwrap();
+        let id = agent.session_id().to_owned();
+        drop(agent);
+        let mut restored = Agent::new(provider.clone(), Registry::empty());
+        restored.restore_session(&id).unwrap();
+        let error = if streaming {
+            restored
+                .run_turn_streaming_mpsc(tokio_mpsc::unbounded_channel().0)
+                .await
+                .unwrap_err()
+        } else {
+            restored.run_turn(false).await.unwrap_err()
+        };
+        assert!(
+            error.to_string().contains("unsupported_policy_enforcement"),
+            "{error}"
+        );
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[tokio::test]
+async fn owned_loop_rejects_restrictive_normal_policy_before_dispatch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for streaming in [false, true] {
+        let provider = Arc::new(NativeAgentProvider::default());
+        let mut agent = Agent::new(provider.clone(), Registry::empty());
+        crate::tool::set_session_tool_policy(
+            agent.session_id(),
+            Some(["read".into()].into_iter().collect()),
+            Default::default(),
+        );
+        agent.add_message(Role::User, user_text("actual user task"));
+        let error = if streaming {
+            agent
+                .run_turn_streaming_mpsc(tokio_mpsc::unbounded_channel().0)
+                .await
+                .unwrap_err()
+        } else {
+            agent.run_turn(false).await.unwrap_err()
+        };
+        assert!(
+            error.to_string().contains("unsupported_policy_enforcement"),
+            "{error}"
+        );
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[tokio::test]
+async fn real_gateway_rejects_planning_before_remote_dispatch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let _url = jcode_env::EnvVarGuard::set(
+        crate::serverless_client::SERVERLESS_URL_ENV,
+        "http://127.0.0.1:9",
+    );
+    let _grant = jcode_env::EnvVarGuard::set(
+        crate::serverless_client::SERVERLESS_GRANT_ENV,
+        "fixture-grant",
+    );
+    let _tenant = jcode_env::EnvVarGuard::set(
+        crate::serverless_client::SERVERLESS_TENANT_ENV,
+        "fixture-tenant",
+    );
+    let provider =
+        Arc::new(crate::serverless_client::ServerlessGatewayProvider::from_env().unwrap());
+    assert!(provider.owns_agent_loop());
+    assert!(!provider.handles_tools_internally());
+    let mut agent = Agent::new(provider, Registry::empty());
+    assert!(
+        agent
+            .set_planning_mode(true)
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported_policy_enforcement")
+    );
+    agent.session.planning_mode = true;
+    agent.add_message(Role::User, user_text("actual user task"));
+    let error = agent.run_turn(false).await.unwrap_err();
+    assert!(
+        error.to_string().contains("unsupported_policy_enforcement"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn creation_policy_rejects_native_agent_before_dispatch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for streaming in [false, true] {
+        let provider = Arc::new(NativeAgentProvider::default());
+        let mut agent = Agent::new(provider.clone(), Registry::empty());
+        assert!(
+            agent
+                .set_creation_tool_allowlist(vec![])
+                .unwrap_err()
+                .to_string()
+                .contains("Restricted sessions")
+        );
+        // A persisted restriction or a later native-route switch must fail at turn dispatch too.
+        agent.session.tool_allowlist = Some(Vec::new());
+        agent.add_message(Role::User, user_text("actual user task"));
+        let err = if streaming {
+            agent
+                .run_turn_streaming_mpsc(tokio_mpsc::unbounded_channel().0)
+                .await
+                .unwrap_err()
+        } else {
+            agent.run_turn(false).await.unwrap_err()
+        };
+        assert!(err.to_string().contains("Restricted sessions"), "{err}");
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    }
 }
 
 #[tokio::test]
@@ -131,4 +264,125 @@ async fn native_acp_agent_errors_do_not_replay_tasks() {
         assert!(result.is_err());
         assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
     }
+}
+
+#[derive(Default)]
+struct ServerlessRelayProvider {
+    requests: Mutex<Vec<(Vec<Message>, String)>>,
+}
+
+#[async_trait]
+impl Provider for ServerlessRelayProvider {
+    fn name(&self) -> &str {
+        "serverless"
+    }
+    fn owns_agent_loop(&self) -> bool {
+        true
+    }
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(Self::default())
+    }
+    async fn prewarm(&self, _: &[ToolDefinition], _: &str) {
+        panic!("serverless owns inference prewarming");
+    }
+    async fn complete(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        system: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        assert!(tools.is_empty());
+        self.requests
+            .lock()
+            .unwrap()
+            .push((messages.to_vec(), system.to_string()));
+        Ok(Box::pin(futures::stream::iter([
+            Ok(StreamEvent::TextDelta("relay final answer".into())),
+            Ok(StreamEvent::MessageEnd {
+                stop_reason: Some("end_turn".into()),
+            }),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn serverless_relay_outer_agent_forwards_native_history_and_saved_system() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for streaming in [false, true] {
+        let provider = Arc::new(ServerlessRelayProvider::default());
+        let mut agent = Agent::new(provider.clone(), Registry::empty());
+        agent.set_system_prompt("saved relay system override");
+        let original: Vec<Message> = serde_json::from_value(serde_json::json!([
+            {"role":"user", "content":[{"type":"text", "text":"prior user"}]},
+            {"role":"assistant", "content":[{"type":"tool_use", "id":"prior-read", "name":"read", "input":{"file_path":"image.png"}}]},
+            {"role":"user", "content":[{"type":"tool_result", "tool_use_id":"prior-read", "content":"prior native tool output"}, {"type":"image", "media_type":"image/png", "data":"historical-image"}]},
+            {"role":"assistant", "content":[{"type":"text", "text":"prior answer"}]},
+            {"role":"user", "content":[{"type":"text", "text":"actual new task"}, {"type":"image", "media_type":"image/png", "data":"current-image"}]}
+        ])).unwrap();
+        for message in &original {
+            agent.add_message(message.role.clone(), message.content.clone());
+        }
+        for step in 0..2 {
+            if step == 1 {
+                agent.add_message(Role::User, user_text("second relay task"));
+            }
+            if streaming {
+                let (tx, _rx) = tokio_mpsc::unbounded_channel();
+                agent.run_turn_streaming_mpsc(tx).await.unwrap();
+            } else {
+                assert_eq!(agent.run_turn(false).await.unwrap(), "relay final answer");
+            }
+            let requests = provider.requests.lock().unwrap();
+            assert_eq!(requests.len(), step + 1);
+            let (messages, system) = &requests[step];
+            assert_eq!(system, "saved relay system override");
+            assert!(
+                messages.windows(original.len()).any(|window| {
+                    window.iter().zip(&original).all(|(actual, expected)| {
+                        actual.role == expected.role
+                            && serde_json::to_value(&actual.content).unwrap()
+                                == serde_json::to_value(&expected.content).unwrap()
+                    })
+                }),
+                "outer native-agent routing dropped structured history"
+            );
+            if step == 1 {
+                let json = serde_json::to_value(messages).unwrap().to_string();
+                assert!(json.contains("relay final answer"));
+                assert!(json.contains("second relay task"));
+                assert!(json.contains("prior native tool output"));
+                assert!(json.contains("historical-image"));
+                assert!(json.contains("current-image"));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn antigravity_handoff_only_on_first_turn_after_a_provider_switch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = Arc::new(NativeAgentProvider {
+        antigravity: true,
+        ..Default::default()
+    });
+    let mut agent = Agent::new(provider, Registry::empty());
+    agent.log_env_snapshot("old-provider");
+    agent.session.env_snapshots.last_mut().unwrap().provider = "Gemini".into();
+    agent.add_message(Role::Assistant, user_text("previous decision"));
+    agent.add_message_with_display_role(
+        Role::User,
+        user_text("background secret"),
+        Some(StoredDisplayRole::BackgroundTask),
+    );
+    agent.log_env_snapshot("set_route_selection");
+    agent.add_message(Role::User, user_text("continue"));
+    let messages = agent.native_agent_messages();
+    assert!(
+        matches!(&messages[0].content[0], ContentBlock::Text { text, .. } if text.contains("previous decision") && !text.contains("background secret"))
+    );
+    assert_eq!(messages[0].content.len(), 2);
+    agent.add_message(Role::Assistant, user_text("native answer"));
+    agent.add_message(Role::User, user_text("next"));
+    assert_eq!(agent.native_agent_messages()[0].content.len(), 1);
 }

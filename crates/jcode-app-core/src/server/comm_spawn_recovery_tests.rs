@@ -23,7 +23,7 @@ impl IsolatedEnv {
         let previous = values
             .into_iter()
             .map(|(key, value)| {
-                let previous = std::env::var_os(key);
+                let previous = jcode_env::var_os(key);
                 crate::env::set_var(key, value);
                 (key, previous)
             })

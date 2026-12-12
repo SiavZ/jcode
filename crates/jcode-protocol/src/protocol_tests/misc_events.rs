@@ -400,6 +400,7 @@ fn test_subscribe_request_roundtrip_preserves_session_takeover_flags() -> Result
     let req = Request::Subscribe {
         agent_profile_name: None,
         system_prompt: None,
+        tool_allowlist: None,
         supports_pdf_panels: true,
         supports_user_response: true,
         supports_ask_user: false,
@@ -427,6 +428,7 @@ fn test_subscribe_request_roundtrip_preserves_session_takeover_flags() -> Result
     let Request::Subscribe {
         agent_profile_name: _,
         system_prompt: _,
+        tool_allowlist: _,
         supports_pdf_panels,
         supports_user_response,
         supports_ask_user: _,
@@ -476,6 +478,7 @@ fn test_subscribe_request_defaults_optional_flags() -> Result<()> {
     let Request::Subscribe {
         agent_profile_name: _,
         system_prompt: _,
+        tool_allowlist: _,
         supports_pdf_panels,
         supports_user_response,
         supports_ask_user: _,

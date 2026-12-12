@@ -363,7 +363,7 @@ fn normalize_candidate_token_rejects_empty_and_unknown_values() {
 #[test]
 fn gh_cli_fallback_requires_explicit_opt_in() {
     let key = "JCODE_COPILOT_ALLOW_GH_AUTH_TOKEN";
-    let previous = std::env::var_os(key);
+    let previous = jcode_env::var_os(key);
 
     crate::env::remove_var(key);
     assert!(!allow_gh_cli_fallback());
@@ -414,7 +414,7 @@ impl EnvRestore {
     fn capture(key: &'static str) -> Self {
         Self {
             key,
-            previous: std::env::var_os(key),
+            previous: jcode_env::var_os(key),
         }
     }
 }
@@ -470,7 +470,7 @@ fn save_github_token_creates_config_dir() -> Result<()> {
 fn legacy_copilot_config_dir_uses_jcode_home_external_dir() -> Result<()> {
     let _guard = crate::storage::lock_test_env();
     let dir = TempDir::new().map_err(|e| anyhow!(e))?;
-    let prev = std::env::var_os("JCODE_HOME");
+    let prev = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
 
     let path = legacy_copilot_config_dir();
@@ -494,8 +494,8 @@ fn legacy_copilot_config_dir_uses_jcode_home_external_dir() -> Result<()> {
 fn save_github_token_makes_future_loads_available() -> Result<()> {
     let _guard = crate::storage::lock_test_env();
     let dir = TempDir::new().map_err(|e| anyhow!(e))?;
-    let prev_jcode_home = std::env::var_os("JCODE_HOME");
-    let prev_xdg_config_home = std::env::var_os("XDG_CONFIG_HOME");
+    let prev_jcode_home = jcode_env::var_os("JCODE_HOME");
+    let prev_xdg_config_home = jcode_env::var_os("XDG_CONFIG_HOME");
 
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::env::remove_var("XDG_CONFIG_HOME");
@@ -863,7 +863,7 @@ fn live_verify_failure_record_blocks_auto_use() -> Result<()> {
     // does not touch the developer's real auth-validation.json.
     let _guard = crate::storage::lock_test_env();
     let dir = TempDir::new().map_err(|e| anyhow!(e))?;
-    let prev_jcode_home = std::env::var_os("JCODE_HOME");
+    let prev_jcode_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
 
     // Ensure no env token is present, otherwise the gate short-circuits to
@@ -871,7 +871,7 @@ fn live_verify_failure_record_blocks_auto_use() -> Result<()> {
     let prev_env: Vec<(&str, Option<std::ffi::OsString>)> =
         ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
             .into_iter()
-            .map(|k| (k, std::env::var_os(k)))
+            .map(|k| (k, jcode_env::var_os(k)))
             .collect();
     for (k, _) in &prev_env {
         crate::env::remove_var(k);

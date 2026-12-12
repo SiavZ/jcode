@@ -23,7 +23,7 @@ async fn native_gate_nonreading_stdin_fails_open_within_configured_deadline() {
             }
         }
     }
-    let _restore = Restore(std::env::var_os(key));
+    let _restore = Restore(jcode_env::var_os(key));
     crate::env::set_var(key, "100");
     let start = std::time::Instant::now();
     let result = run_pre_tool_command(

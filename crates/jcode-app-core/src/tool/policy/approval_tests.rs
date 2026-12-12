@@ -21,7 +21,7 @@ use std::collections::HashSet;
 struct HomeEnv(Option<std::ffi::OsString>);
 impl HomeEnv {
     fn install(home: &std::path::Path) -> Self {
-        let old = std::env::var_os("JCODE_HOME");
+        let old = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home);
         crate::config::invalidate_config_cache();
         Self(old)

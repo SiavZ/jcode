@@ -7,7 +7,8 @@ impl Agent {
     pub fn set_planning_mode(&mut self, enabled: bool) -> Result<()> {
         if enabled {
             anyhow::ensure!(
-                !self.provider.handles_tools_internally() || self.provider.enforces_planning_mode(),
+                !(self.provider.owns_agent_loop() || self.provider.handles_tools_internally())
+                    || self.provider.enforces_planning_mode(),
                 "unsupported_policy_enforcement: provider-owned tools cannot enforce planning mode"
             );
         }
@@ -35,7 +36,7 @@ impl Agent {
         self.restore_execution_policy()?;
         policy::ensure_provider_execution_supported(
             &self.session.id,
-            self.provider.handles_tools_internally(),
+            self.provider.owns_agent_loop() || self.provider.handles_tools_internally(),
             self.provider.enforces_planning_mode(),
         )
     }

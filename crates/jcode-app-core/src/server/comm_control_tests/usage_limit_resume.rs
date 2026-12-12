@@ -39,7 +39,7 @@ impl Provider for CascadeBlockedTaskProvider {
 async fn assigned_task_cascade_stays_stopped(limited: bool) {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("isolated home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let swarm_id = "assigned-cascade-swarm";
     let coord = "assigned-cascade-owner";
@@ -155,7 +155,7 @@ async fn assigned_task_quota_wait_cascade_never_retries_or_resurrects_worker() {
 async fn stale_assigned_runner_preserves_successor_durable_wait() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().unwrap();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let (swarm_id, coord, worker) = ("stale-assignment-swarm", "stale-owner", "stale-worker");
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -252,7 +252,7 @@ async fn stale_assigned_runner_preserves_successor_durable_wait() {
 async fn reassignment_during_publication_contention_preserves_successor_wait() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().unwrap();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let (swarm_id, worker, task) = ("claim-race-swarm", "claim-race-worker", "claim-race-task");
     let mut item = plan_item(task, "running", "high", &[]);
@@ -340,7 +340,7 @@ async fn reassignment_during_publication_contention_preserves_successor_wait() {
 async fn assigned_start_blocked_on_plan_never_revives_stopped_or_terminal_member() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().unwrap();
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     for terminal in [
         "stopped",
@@ -495,7 +495,7 @@ impl Provider for LimitedOnceProvider {
 async fn swarm_task_hitting_a_usage_limit_stays_in_progress_and_resumes() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("jcode home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let swarm_id = "swarm-usage-limit";
@@ -602,7 +602,7 @@ async fn swarm_task_hitting_a_usage_limit_stays_in_progress_and_resumes() {
 async fn superseded_usage_limit_worker_status(successor_status: Option<&str>) -> String {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("jcode home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let swarm_id = "swarm-usage-limit-sup";
@@ -747,7 +747,7 @@ async fn superseded_usage_limit_resume_preserves_stopped_successor() {
 async fn resumed_swarm_task_keeps_the_agent_reserved_until_finalized() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("jcode home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let swarm_id = "swarm-usage-limit-hold";
@@ -904,7 +904,7 @@ impl Provider for OverloadedUntilRecoveredProvider {
 async fn swarm_task_hitting_a_provider_overload_stays_in_progress_and_resumes() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
     let home = tempfile::TempDir::new().expect("jcode home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let swarm_id = "swarm-overload";

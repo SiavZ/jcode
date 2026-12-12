@@ -17,8 +17,8 @@ impl ProjectScopeRefreshEnv {
     fn new(enabled: bool) -> Self {
         let temp = tempfile::tempdir().expect("test home");
         let guard = Self {
-            home: std::env::var_os("JCODE_HOME"),
-            scope: std::env::var_os("JCODE_RESUME_PROJECT_SCOPE"),
+            home: jcode_env::var_os("JCODE_HOME"),
+            scope: jcode_env::var_os("JCODE_RESUME_PROJECT_SCOPE"),
             temp,
         };
         crate::env::set_var("JCODE_HOME", guard.temp.path());

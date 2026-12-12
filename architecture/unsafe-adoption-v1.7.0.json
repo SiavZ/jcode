@@ -1,0 +1,3408 @@
+{
+  "purpose": "Provenance-bounded initial adoption of the canonical legacy unsafe count ratchet into the modular fork. Zero added headroom; retained bodies and surrounding security contracts independently reviewed.",
+  "fork_parent": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+  "canonical_parent": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+  "total": 244,
+  "review": {
+    "reviewer": "independent native /root/unsafe_gate_policy_review",
+    "date": "2026-12-12",
+    "scope": "Independent reviewer performed static review of retained unsafe bodies, twelve changed enclosing contexts and 32 nonblock forms in 16 files, including FFI/layout/allocator/ownership/sandbox/credential invariants. The managed implementation child executed the Bash overlay ordering and environment-guard cleanup regressions (focused-core.log, passing tests at lines 4 and 12); the independent reviewer inspected that supplied receipt and did not execute tests. SDK launch-upgrade raw poll was subsequently replaced by the existing safe jcode-sys wrapper and independently reviewed at source hash 429ae97365e4c02ed02fcfa95c447e90ec0d73b2bc45cc895ab43f6638d49dbe; its former allocation is removed entirely.",
+    "policy": "New canonical count ratchet only. Existing swallowed-error pattern, per-file and total caps remain unchanged. Safe jcode-sys wrappers remain required for new primitives.",
+    "r4_delta": {
+      "status": "static production source and exact initial allocation approved; runtime validation unresolved; fd9 fixture repair required",
+      "source_base_tree": "77017111033d779d01be412be180347249f55573",
+      "changes": "Six raw sites removed through existing safe UID/chown/signal APIs and checked dictionary erasure; three inherited Objective-C compound blocks decomposed into ordered per-operation boundaries; no new legacy raw operations. Optional-fd sys helper and changed caller contracts require specific review.",
+      "new_sys_helper": {
+        "path": "crates/jcode-sys/src/unix_fs.rs",
+        "sha256": "6bec653c691b52df8fbb8f3e6eb3f8e71aba9847072293fa98a9b4af1249d373",
+        "symbol": "set_cloexec_if_matches_raw",
+        "contract": "Allocation-free fstat identity guard; missing fstat/F_GETFD ignored; only matching F_SETFD failure propagates. No descriptor ownership constructed for optional raw fd.",
+        "portability_annotation": "One predicate-scoped unnecessary_cast allowance preserves full u64 device/inode conversions across libc ABI types, matching existing statvfs_available_bytes/nofile_limit practice."
+      },
+      "runtime_receipts": [
+        "sys-helper-current.log (1 pass)",
+        "browser-session-current.log (2 pass)",
+        "inherited-children-current.log (2 pass)",
+        "file-history-current.log (36 pass)"
+      ],
+      "timer_boundary": "Generated NSTimer API literally requests sendability, while inherited UI captures/center are !Send in both parents. No Send qualification is claimed. Private main-thread marker, current-loop/CommonModes placement, no exposed timer/block handles, and process-lifetime retention remain the actual confinement. No live GUI execution claimed.",
+      "independent_review": {
+        "reviewer": "/root/unsafe_gate_policy_review",
+        "reviewed_tree": "32b9d7fbce2200fabe5e219cf30df764a3d9ae3f",
+        "reviewed_manifest_sha256": "6f386b47e84a2ca42492b8d4baabd948b4ac4edf4f62553602073588c77f1254",
+        "report": "/private/tmp/jcode-r4-unsafe-final-review/REPORT.md"
+      }
+    },
+    "r4a_delta": {
+      "status": "specific static r4a fixture source and exact initial allocation delta approved; R4-FD9-FIXTURE closed; final runtime/publication validation remains separate",
+      "changes": [
+        "browser_session_tests.rs explicitly starts inherited fd9 without CLOEXEC, including same-fd dup2 probes; no production identity change",
+        "handoff.rs explicitly unlocks unique-owner lease before inherited descriptor close, with deterministic held/released/stale-duplicate isolation regression"
+      ],
+      "new_or_changed_unsafe_blocks": 2,
+      "raw_operation_additions": 0,
+      "markers": 244,
+      "files": 77,
+      "blocks": 181,
+      "changed_adapter_blocks_total": 11,
+      "headroom": 0,
+      "runtime_receipts": [
+        "lease-close-only-regression.log: pre-fix1 failed proving close-only gap",
+        "lease-explicit-release.log:1 pass",
+        "browser-fixture-r4a.log:2 pass with deterministic same-fd match/mismatch probes"
+      ],
+      "independent_review": {
+        "reviewer": "/root/unsafe_gate_policy_review",
+        "reviewed_tree": "d01a56a1c533e615026f6ab9d604b994016654ae",
+        "reviewed_manifest_sha256": "bfb2b5bfc6903c23bcfb969f78af6e1904e100ed4d5335506c345fa4c7d6161e",
+        "report": "/private/tmp/jcode-r4a-unsafe-final-review/REPORT.md"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "crates/jcode-app-core/src/agent/response_recovery.rs",
+      "current_blob_sha256": "0ca961708c85b5a622e26a0ade42ef7f23b983675246807472fc9fa3c4c6c7bd",
+      "parent_blobs": {
+        "fork": "84dbc004f3f9b47c400037008c6f0f498a5ac935",
+        "canonical": "556d165449f6f42a1933dac2fafe0b45f68624e3"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs",
+      "current_blob_sha256": "eabf1b9704cc5633d1abb82f87393aa28e9e951fbeb205b77e3268b351e18941",
+      "parent_blobs": {
+        "fork": "07bfe1c3d3544b01e61fd86ddaada27adb8411d3",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 148,
+          "enclosing": "async fn check_cancelled_shell(detached: bool)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "bf81aed81f5d4019e011bb242a8fb6a18299e57cfcd3bf511d950647dce6fa15",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/perf.rs",
+      "current_blob_sha256": "30614a1bbafe621989fd1aa4d36718b44cef81f329decef2734ea8f7d77413fc",
+      "parent_blobs": {
+        "fork": "815329137247e6065de83ce470cdec06f4c2d8a2",
+        "canonical": "cdd4891b7d1892f87114eb0a00030d2e08c9e68e"
+      },
+      "blocks": [
+        {
+          "line": 561,
+          "enclosing": "fn detect_memory() -> (Option<u64>, Option<u64>)",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "d32121770fbe9684bb26193dce7609b118a609fc95a3d1de53c8225bb8211141",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 564,
+          "enclosing": "fn detect_memory() -> (Option<u64>, Option<u64>)",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "1f685dbb449e2a6faef4a2631009811dd32c496d6acbfefd633a1dd04e611ca9",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        }
+      ],
+      "count": 3,
+      "parent_counts": {
+        "fork-parent": 7,
+        "canonical": 3
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs",
+      "current_blob_sha256": "70622b25ca42795cb7d8230ef0c95a0a927a6718ba0e1dedd74f864bd1966761",
+      "parent_blobs": {
+        "fork": "e095b0fef6c310a14b8e8ddc8e7582842d124c23",
+        "canonical": "8269517be9788396524f7b8a9bc266aebf90a844"
+      },
+      "blocks": [
+        {
+          "line": 712,
+          "enclosing": "fn unreadable_store_never_confirms_a_live_or_persisted_cancel()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/server/socket.rs",
+      "current_blob_sha256": "fd7289ebf81f772403bf1714119c68f03bce3591959a28307d25ad7b33ca2158",
+      "parent_blobs": {
+        "fork": "96d44a9a2ed4e425ffddbcc15cf987df80cc5d75",
+        "canonical": "52d37a47f5ce510ff1ba1992c9e7ddbb907ffe0a"
+      },
+      "blocks": [
+        {
+          "line": 333,
+          "enclosing": "pub(crate) fn bind_stale_socket(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7e2fd4b60876e83f95fc2aa131e36b163e2232accb51bfbe25a1ff0fac74df4e",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 339,
+          "enclosing": "pub(crate) fn bind_stale_socket(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "e4150deff4698c7e0bb1af46f13684e312bf1c1aa28e5ed87b410dbfe33054cf",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 341,
+          "enclosing": "pub(crate) fn bind_stale_socket(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "d5ab0c10fdbda50218023b55fc97b21b2c6b1448cfeeb669af63adebe9ee5e14",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 349,
+          "enclosing": "pub(crate) fn bind_stale_socket(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "8b59f0afb1c7c4bbddd93c6fad35e402c4c6ead8d7be461f26a659a87d6349b7",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 384,
+          "enclosing": "pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std::process::Child>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "764a4749410c7fa80f16bd0c954516123081f8768419020d0678a33541a2081a",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 571,
+          "enclosing": "pub(super) fn signal_ready_fd()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "d12513f842fde23f63b57a8575a6f0997bb3ac75d1f6f0ede1d054795a31ea56",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 6,
+      "parent_counts": {
+        "fork-parent": 13,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/server/startup_recovery_tests.rs",
+      "current_blob_sha256": "80b6a7af13517c65ac4a3f7b898adfd8b7fccdde5523ba3b86b0837025e91a50",
+      "parent_blobs": {
+        "fork": "432507ef3b15ddaa2c25455940b0dbe839d097c9",
+        "canonical": "242167c69432f01ec4723d49fe41f68b8956b0ef"
+      },
+      "blocks": [
+        {
+          "line": 376,
+          "enclosing": "async fn startup_ready_signal_is_not_blocked_by_headless_recovery_delay() -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "aae5be86730f4ae3feaec2dbbee54df64d86d2dc776f361faa843fffebc55e29",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 393,
+          "enclosing": "async fn startup_ready_signal_is_not_blocked_by_headless_recovery_delay() -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b12c692de0b910c54a2c8f40cb6a7eb24a798626bf6483d4d8db4103c0c84270",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/bash.rs",
+      "current_blob_sha256": "6cdb31fcf2828b031438722d1485eb4d71c8a4850d58fc6675fc190cf169220f",
+      "parent_blobs": {
+        "fork": "01db123ab0f59992e13a7c7ed943a7165b99d6d8",
+        "canonical": "c8f845de19dc8ff8f8e480952530f892cf906e9f"
+      },
+      "blocks": [
+        {
+          "line": 642,
+          "enclosing": "fn configure_non_interactive(command: &mut TokioCommand)",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "3db50e81451e7eb636ef7c1b5c6bad85cbf636eade309b57de84034599e3c2b9",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/bash_tests.rs",
+      "current_blob_sha256": "e5bdb385a38ed143329b18be10609b0617c7256ebd07ce92ec6935478a867515",
+      "parent_blobs": {
+        "fork": "874d18bc8f5a264933506102d1ecb079315d8480",
+        "canonical": "a2fbd7f84bc7904998801bcda07ad27dc9556f55"
+      },
+      "blocks": [
+        {
+          "line": 1182,
+          "enclosing": "async fn cancelling_a_handed_off_call_stops_all_of_its_shells()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "faf75485b34afaa16139d57ad8e9ffb5ebbedaeed463bcf88e63e6c625f1fbc0",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1190,
+          "enclosing": "async fn cancelling_a_handed_off_call_stops_all_of_its_shells()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "485862f09d1370fbd94a0ee95b8ed09a8d74d3528b7ff5f2d202c8f94ad6d9d2",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1302,
+          "enclosing": "async fn cancelling_a_timeout_promoted_shell_stops_its_children()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "faf75485b34afaa16139d57ad8e9ffb5ebbedaeed463bcf88e63e6c625f1fbc0",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1309,
+          "enclosing": "async fn cancelling_a_timeout_promoted_shell_stops_its_children()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "25de42780fec3bc7ea6b9812f8e70016780eaa0fe5aba1bb6c0ba738a5523bf2",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 4,
+      "parent_counts": {
+        "fork-parent": 4,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/browser.rs",
+      "current_blob_sha256": "a60ac5f1674a8feedb7aca85cc2ddf08609134c9a932b08968435e9d64dca84b",
+      "parent_blobs": {
+        "fork": "7c8719f493426b5316deee2eb2262601fc8aa9a9",
+        "canonical": "cd6db3e08b29121a8101c7ec953c88662852fd6d"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/browser_tests.rs",
+      "current_blob_sha256": "30f1753b3d0c6f34dcd7cd04ffc81d84b944f3cf6c866394cbb3b75bb42ebd99",
+      "parent_blobs": {
+        "fork": "187bbdceea17b812cce89c28a78ce871d7ed7cf7",
+        "canonical": "905a6343dfbfcfde8e87465b0a6b9485ad8944cf"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/desktop_selfdev.rs",
+      "current_blob_sha256": "8010631b36db547e1e0fb710879973393a4b02e6a2843e385cad7b2dd912ee6d",
+      "parent_blobs": {
+        "fork": "b42f1cb1dbf990df9c153c67bdfdf467b5129840",
+        "canonical": "02b8dee63664054c6a4d225229c8a6d1d087739c"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 5,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/lsp_special_file_tests.rs",
+      "current_blob_sha256": "d8d9de15d24567178a9e63f19b0cc41c8de2490d82d4484ee4b0077528b5b858",
+      "parent_blobs": {
+        "fork": "e2055620105fb3f98229a1386b39e41c0238d782",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 66,
+          "enclosing": "fn make_fifo(path: &Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "888a1cc4a366fdd917c4b7109d4dec6b2062f8353b50a14a590b58ed3270d415",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/policy/grant_store.rs",
+      "current_blob_sha256": "d3e7ad89cc0a3323bc5152f4844f3a819de96e8bcf28eced8d55d6545401fa20",
+      "parent_blobs": {
+        "fork": "ed1870b75b93d191757dd356fe5b27499ea5063b",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 285,
+          "enclosing": "fn acquire(path: &Path) -> Result<Self>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b33e7e265a809d0b6eeebdeafb677abfd6c4108ee671de32d098d4e31c8da229",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/policy/roots.rs",
+      "current_blob_sha256": "ac499f706f1191b5b7e4474bbcdfdd8270b98cd6b40339cb99b635200c364970",
+      "parent_blobs": {
+        "fork": "d8f5bee914d8d1e3383f8df443ad880578bf24a8",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 106,
+          "enclosing": "fn fstype(path: &Path) -> Option<String>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7e2fd4b60876e83f95fc2aa131e36b163e2232accb51bfbe25a1ff0fac74df4e",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 108,
+          "enclosing": "fn fstype(path: &Path) -> Option<String>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "4b03c5f0fbcf93622719c2aeefa0997d52ce4409a364ae16491a12e63e5f087c",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 112,
+          "enclosing": "fn fstype(path: &Path) -> Option<String>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7ca089d358f3ffa5ad8faac2231d2635690d1054b9e3bc2bddad8ad1167b8f71",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 127,
+          "enclosing": "fn fstype(path: &Path) -> Option<String>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7e2fd4b60876e83f95fc2aa131e36b163e2232accb51bfbe25a1ff0fac74df4e",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 129,
+          "enclosing": "fn fstype(path: &Path) -> Option<String>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "4b03c5f0fbcf93622719c2aeefa0997d52ce4409a364ae16491a12e63e5f087c",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 5,
+      "parent_counts": {
+        "fork-parent": 5,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-app-core/src/tool/policy/sandbox.rs",
+      "current_blob_sha256": "3a0dd916648ad74d19b0ea786fc3414553ddbef796dabb2b9ed4942a7873f8af",
+      "parent_blobs": {
+        "fork": "6a475beaecb7545049449a1474765ed73a8fbb3b",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 184,
+          "enclosing": "pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f462498b4a8e1629a8959a9181f1dc7167c9615c2f807873bb13f1b007151dba",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 289,
+          "enclosing": "fn platform_writable() -> Option<PathBuf>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7c5382d6ed6dc77538da746c954f2b991c00bb88ee9239743c46807c4c1beefa",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 354,
+          "enclosing": "pub(super) fn abi() -> Option<i64>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "cd01d09c8e30a2cfb6f8a8336ec9bdc40e4e52ce779c2bf9308910a5a07f9ac7",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 369,
+          "enclosing": "pub(super) fn ruleset(writable: &[PathBuf]) -> Result<OwnedFd>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "af219e6dc24be72e668e5575e16e01af31b4f0fc0273d246ae4676c1f0f8d9e4",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 380,
+          "enclosing": "pub(super) fn ruleset(writable: &[PathBuf]) -> Result<OwnedFd>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "70b0794d6c6fe39e08cb0782d359263865c0c97fbd3504e01ed32863d394dcee",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 390,
+          "enclosing": "pub(super) fn ruleset(writable: &[PathBuf]) -> Result<OwnedFd>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f70ccfaa442193ccda9e83b531915dc3abfe5056f6caecf6a25b328bb30c9cea",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 408,
+          "enclosing": "pub(super) fn restrict_self(ruleset: i32) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "dd547bfd8b4f7dd93af3c0fb0477e17845aff6cd5bc1d558dc0a521923983174",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 7,
+      "parent_counts": {
+        "fork-parent": 7,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/artifacts/blobs.rs",
+      "current_blob_sha256": "174d7417cea155ad722ee4aebc53ff9ce606b533af70918860bd16f564a210a5",
+      "parent_blobs": {
+        "fork": "919573e26c74680be9c322f04de0adef35d34921",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/artifacts/recovery.rs",
+      "current_blob_sha256": "24e76136746a3abc4bfd3048565ed4e06d962b700b2fd5bf4d32570e5cfe0c0a",
+      "parent_blobs": {
+        "fork": "2635f0e537e30da02596849b5be19b769806a246",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/artifacts/repository.rs",
+      "current_blob_sha256": "b3603932301942011d0dcd8ef1a46e08edfb7ac38685cc7201eb78fdc9eba4bc",
+      "parent_blobs": {
+        "fork": "e5b9a89db448b90a29537b6a42d0b3311a1d0b98",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/artifacts/schema.rs",
+      "current_blob_sha256": "b8d012d6012bcb5077eaa8e1d0aac8f06a5bccaf7f25a864ffacbba97d86502b",
+      "parent_blobs": {
+        "fork": "ec20a3520a514eb390bba3f7f2e3791962e676fa",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/artifacts/transfer.rs",
+      "current_blob_sha256": "9e586a41846a066f4917abe6ae185ac8421101d1a7e978c27dd6a46a0cd81134",
+      "parent_blobs": {
+        "fork": "a6523d22b0a1f2a7e9bef1767d07a3969b1c99f5",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/background/claim_tests.rs",
+      "current_blob_sha256": "a31787c13e332279d62742c054dbffc8c15284316a6cceea50df963059db4d60",
+      "parent_blobs": {
+        "fork": "58bdb71eb36ffeb6b530d2e090463a3229625284",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 45,
+          "enclosing": "async fn finished_task_reading_output(",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "888a1cc4a366fdd917c4b7109d4dec6b2062f8353b50a14a590b58ed3270d415",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/browser.rs",
+      "current_blob_sha256": "9951f07602455b79238eb4f0353ad96fb1c9498291f269f503c90aa8cc1017b0",
+      "parent_blobs": {
+        "fork": "d2e74e0b627048bcaf21e6d565ec3e904f080bc3",
+        "canonical": "cdae6d8940263c9add20143c5fd67cf73c0d5a4d"
+      },
+      "blocks": [
+        {
+          "line": 564,
+          "enclosing": "fn macos_process_path(pid: u32) -> Option<PathBuf>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "c1ecc7d4f3b90423d7140f54dbd17410f5c74dc9e099e81800303f3797db14da",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 581,
+          "enclosing": "fn macos_process_info(pid: u32) -> Option<libc::proc_bsdinfo>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "54735ea6440366729168febf6bd1d3626fdc7a04d1dcc41d3f49fe40b918b337",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 594,
+          "enclosing": "fn macos_process_info(pid: u32) -> Option<libc::proc_bsdinfo>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "4413bc8d5fe6866540e1ac5865eb84efb21969d24fa1067ff59e23489cfec658",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 675,
+          "enclosing": "fn macos_native_host_temp_dir() -> &'static std::path::Path",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "75c14a035978c934cf98b1cb55b9d553d6dcbc15361d0de68e975dcb04a1dba1",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 6,
+      "parent_counts": {
+        "fork-parent": 7,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/browser_session.rs",
+      "current_blob_sha256": "1833fff27f68f8021dbc85f025b72eff6d42ed1ea01d6cab9b5228ee545b2b7a",
+      "parent_blobs": {
+        "fork": "ea6fbae6df598fdd5cfab5708d34d91e7f8c4857",
+        "canonical": "1c507a4b66b915e2971c91bac54f372f86752269"
+      },
+      "blocks": [
+        {
+          "line": 205,
+          "enclosing": "fn prevent_inherited_cargo_gate(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "658c309386dd2cd8f38da8c7df36004d17161b66784d6d3402df9df9207bb13f",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Existing registration retained; the allocation-free safe sys helper preserves optional fd9 identity matching, fstat/F_GETFD failure-as-absence, FD_CLOEXEC direction and F_SETFD error propagation.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "ea6fbae6df598fdd5cfab5708d34d91e7f8c4857",
+                "line": 202,
+                "enclosing": "fn prevent_inherited_cargo_gate(",
+                "compound_body_sha256": "940e197a7c41426352425da06f8df825aaa3a44938271a4cee5f3be71920ed75",
+                "compound_body": "unsafe {\n            command.pre_exec(move || {\n                let mut stat: libc::stat = std::mem::zeroed();\n                if libc::fstat(9, &mut stat) == 0\n                    && stat.st_dev as u64 == device\n                    && stat.st_ino as u64 == inode\n                {\n                    let flags = libc::fcntl(9, libc::F_GETFD);\n                    if flags >= 0 && libc::fcntl(9, libc::F_SETFD, flags | libc::FD_CLOEXEC) < 0 {\n                        return Err(std::io::Error::last_os_error());\n                    }\n                }\n                Ok(())\n            });\n        }"
+              }
+            ],
+            "operation_names": [
+              "command.pre_exec",
+              "libc::fstat",
+              "libc::fcntl"
+            ]
+          }
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/browser_session_tests.rs",
+      "current_blob_sha256": "c2a9a4e20c30c403781a958e28557b58c8f9d04380b0344421ff7c738a719817",
+      "parent_blobs": {
+        "fork": "9fe51492c39a5c5031d1225837ebc5b94633c05e",
+        "canonical": "c5adb45580a31cbff74c3248307a2cc8fc29110b"
+      },
+      "blocks": [
+        {
+          "line": 25,
+          "enclosing": "fn session_child_drops_only_verified_gate_descriptor()",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "ca79e70b7265c3e519b7a49f1b5faee19f234c0c2d67a50e47feb992c917a527",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4a fixture repair reviewed; adapted body, not parent-equal",
+            "classification": "Fixture registration retained with safe allocation-free descriptor helpers. Explicitly clear fd9 CLOEXEC after dup2, including deterministic dup2(9,9) no-op probes; matching/mismatching production guard and parent descriptor assertions remain.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "9fe51492c39a5c5031d1225837ebc5b94633c05e",
+                "line": 23,
+                "enclosing": "fn session_child_drops_only_verified_gate_descriptor()",
+                "compound_body_sha256": "4600c386a082385955f9636525e8e9dc08b713ecaab6dfd472b265e962ada46f",
+                "compound_body": "unsafe {\n            command.pre_exec(move || {\n                if libc::dup2(fd, 9) < 0 {\n                    return Err(std::io::Error::last_os_error());\n                }\n                Ok(())\n            });\n        }"
+              }
+            ],
+            "operation_names": [
+              "command.pre_exec",
+              "libc::dup2"
+            ]
+          }
+        },
+        {
+          "line": 65,
+          "enclosing": "fn session_child_cannot_retain_parent_gate_lock()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "095ddb731ee8d2c5f925a80a9718476c48b9ede8df27e1163162e7271b251888",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 75,
+          "enclosing": "fn session_child_cannot_retain_parent_gate_lock()",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "da21a5b898cbb21c6a8c7ced50d466f2b13e415f2d9a2c63dfcf8ba694328ed5",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4a fixture repair reviewed; adapted body, not parent-equal",
+            "classification": "Fixture registration retained with safe allocation-free descriptor helpers. All original descriptors remain CLOEXEC before dup2; clear target fd9 CLOEXEC even if owner_fd is already9 so real production guard, not fixture flags, proves parent lock release.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "9fe51492c39a5c5031d1225837ebc5b94633c05e",
+                "line": 65,
+                "enclosing": "fn session_child_cannot_retain_parent_gate_lock()",
+                "compound_body_sha256": "b2f97de9e92974ab251a9869700bb4c5dcb34cc705ca933234d31f87f935b5ec",
+                "compound_body": "unsafe {\n        command.pre_exec(move || {\n            for fd in other_fds.into_iter().chain(std::iter::once(owner_fd)) {\n                let flags = libc::fcntl(fd, libc::F_GETFD);\n                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) < 0 {\n                    return Err(std::io::Error::last_os_error());\n                }\n            }\n            if libc::dup2(owner_fd, 9) < 0 {\n                return Err(std::io::Error::last_os_error());\n            }\n            Ok(())\n        });\n    }"
+              }
+            ],
+            "operation_names": [
+              "command.pre_exec",
+              "libc::dup2"
+            ]
+          }
+        },
+        {
+          "line": 87,
+          "enclosing": "fn session_child_cannot_retain_parent_gate_lock()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b09aea2f250de59674c7cdf3eb8fcee0524abc9ce6d32cad9247bd1637b002df",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 109,
+          "enclosing": "fn session_child_cannot_retain_parent_gate_lock()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b09aea2f250de59674c7cdf3eb8fcee0524abc9ce6d32cad9247bd1637b002df",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 5,
+      "parent_counts": {
+        "fork-parent": 5,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history.rs",
+      "current_blob_sha256": "ecb7f8f093a4adf63b872dd086a5f3ecaca70461b9cc1729f093b3f23ff9dd87",
+      "parent_blobs": {
+        "fork": "1bb7581b5c2e5de043822d5f032fb8f85dc1ec2a",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 294,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "562aa5badf01fad4e5c845dd7f677ceded155b6fddedc61981f893f9699bf615",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 303,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "1ddbfe6cfdef210c989928c1c264db3c4c9eb60cfbc76a8aed6137d4d60b7168",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 323,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "eae812a45bfa3db02d4b916c8858ba51fce85cd77eeac09e3122b4c733c10fc2",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 326,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "18baf7d2c69f061869bfea16f59e2edd06cae825e3ef70c3d7e795a95cd9a578",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 355,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f6cb3297ca3aecb84a98bfaa5dbebfea3be84f36d7e63523cce7cc8b3cfafaaa",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 369,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "e318acac80f54696fac64d44acf8419b37d4e1389294894e18b80e2592ab730c",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 399,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "5cde921b91e4ab5c006f0efcb5463f5d1f66dc283dcbdb71d587480080464a0d",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 415,
+          "enclosing": "fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f2ac5236a237e2a19fc7e07b5b891734edcac0edba5c2229f6eed40af0402a4b",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 454,
+          "enclosing": "fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "2da682f9f262d667e46ef9d13e6c41a63064cb65130d2ba9adc43398a7d40dac",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 461,
+          "enclosing": "fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "8ff48e46f018b3b24df99a210f07ea121dab9a4ba890cccef60d8bd3cb47417b",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 488,
+          "enclosing": "fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "65b82b6dfca4c4cb2cc599ac9e3fae6a73b0d132b5aea7a242813c909500797c",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 536,
+          "enclosing": "fn read_acl(path: &Path) -> Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "c613464da5cb03afc1b5ed0b9eb6fee7bc92fa5e91e8c36b3e1ac3cc3ac51f17",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 542,
+          "enclosing": "fn read_acl(path: &Path) -> Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "9da7e7105aa5959886d874296f17044f8249adaa2e4e52629cd3e98ed4283364",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 548,
+          "enclosing": "fn read_acl(path: &Path) -> Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f70625a59fecab00db40213b7e41710d9aa2bc01ce9d55330ccf68cd6e317dea",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 550,
+          "enclosing": "fn read_acl(path: &Path) -> Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7311f199ff17a200b7bd2e09f0993ba88c2e1dd9cf5fe86c1dc316d8508bdfa5",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 554,
+          "enclosing": "fn read_acl(path: &Path) -> Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f95bb139728188c821c8cd5611d33fde675b095129dcefa9ab3a4ffb7823f7ad",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 567,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "ebfeee1436920298bcde529dcfe349382cc7caea98113fcfcb1901ab6e5f0b8e",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 572,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b5f31794bebee335172e5d263de187606bebe8c69a5c477894425d6c281fc88d",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 574,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "796a5c4df46fafd5fe855f1a0038801c8cd7a00e6b9f9ec80f12c7fa43767db0",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 586,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "1c45c655ca024ea5452ef5063c8ea5653d21af9fc39fb5463c3ea98ef4954b71",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 591,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "589cfe80448d4f2b1af4d9117cf619985fee9ca5fbb7dffab58546a84a5f7387",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 593,
+          "enclosing": "fn write_acl(path: &Path, acl_text: &[u8]) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f95bb139728188c821c8cd5611d33fde675b095129dcefa9ab3a4ffb7823f7ad",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 23,
+      "parent_counts": {
+        "fork-parent": 23,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history_acl_tests.rs",
+      "current_blob_sha256": "d2d5d7c852f01064d558adceab2421e917336a96669575b17cc53da522e5d555",
+      "parent_blobs": {
+        "fork": "93ea73bdef4846839a2cd836c64e4e2dfaaebcbb",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 30,
+          "enclosing": "fn linux_private_edit_and_rewind_settle_access_before_writing()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 83,
+          "enclosing": "fn denied_owner_restore_retains_permission_error_without_replacing_original()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 126,
+          "enclosing": "fn denied_staging_edits_original_inode_and_blocks_rewind()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 155,
+          "enclosing": "fn unreadable_writable_file_is_written_but_not_restorable()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 4,
+      "parent_counts": {
+        "fork-parent": 4,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history_apply.rs",
+      "current_blob_sha256": "5a82a79b2f51d5715f005b8aaf918a30f81528ab074a0f5858f49725570e7b3b",
+      "parent_blobs": {
+        "fork": "75ddd3a4cc41602a6f1a2b85949841583231c20b",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 92,
+          "enclosing": "pub(super) fn apply(dir: &Path, change: &Change, reverse: bool) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "79b879cb6efbec3ce1c55dbb219d0d966686fafd698f42369ac0062b4fd4771b",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 102,
+          "enclosing": "pub(super) fn apply(dir: &Path, change: &Change, reverse: bool) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "5e36840619d0e90d639cfe43f760c6532ad13b4c2b0a52143527becdddf02ab1",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 3,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history_link_count.rs",
+      "current_blob_sha256": "a81295714b4d5c7be731156c935ae91c2144a74961a52645860a9a39632482ac",
+      "parent_blobs": {
+        "fork": "1c5dda20ea1d861acfb754266de1ae5cb7cb56ed",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 45,
+          "enclosing": "pub(super) fn single_link(path: &Path, _: &fs::Metadata) -> Result<bool>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "32acb301ab2f89581f2fba8254156cb461abd67a205757e1f40dbae97177e89c",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history_tests.rs",
+      "current_blob_sha256": "ab053cd4bdbc052554a0354529b9d1cf858b9f1a0214ea6067439765f2cbfb21",
+      "parent_blobs": {
+        "fork": "4518f14d9acb07c9ca459bb1bcb94ce3899346df",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 116,
+          "enclosing": "async fn failed_checkpointed_delete_preserves_contents_and_rewind()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 141,
+          "enclosing": "fn set_macos_test_xattr(path: &Path, name: &str, value: &[u8])",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "98cebaab7156d4ec4b2da6fefd3ab9f15af32a9614fa7d4bd4526937fe6a6b4f",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 162,
+          "enclosing": "fn get_macos_test_xattr(path: &Path, name: &str) -> Vec<u8>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "cf56ef8b93a122a013080d3992e432ea21a045a64ff8f550d5b0ec67a2de4a2e",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 261,
+          "enclosing": "fn checkpointed_new_files_match_ordinary_creation_mode_group_and_default_acl()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 327,
+          "enclosing": "fn linux_edit_and_rewind_preserve_posix_access_acl()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 398,
+          "enclosing": "fn tracked_edit_and_rewind_preserve_unprivileged_xattrs_and_group()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "c24dc7ca82e2d9226e28d172ef36ba9b9af6779bc1a87217d4d14216282e56cd",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 420,
+          "enclosing": "fn tracked_edit_and_rewind_preserve_unprivileged_xattrs_and_group()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "50652664368af7f3e8fc02c0d7956646938c59369afd465ff908f98d50d40dbe",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 432,
+          "enclosing": "fn tracked_edit_and_rewind_preserve_unprivileged_xattrs_and_group()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "50652664368af7f3e8fc02c0d7956646938c59369afd465ff908f98d50d40dbe",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 454,
+          "enclosing": "fn external_user_xattr_change_blocks_rewind_even_when_bytes_are_unchanged()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "5e424c440834e9daf641d39619ff5bb955805cc5867987ca99672616e232f28f",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 469,
+          "enclosing": "fn external_user_xattr_change_blocks_rewind_even_when_bytes_are_unchanged()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "e01a2ba1ebdf98441435e1478271033872551ec1aac8f2cd8b3c4231756dc3e0",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 483,
+          "enclosing": "fn external_user_xattr_change_blocks_rewind_even_when_bytes_are_unchanged()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "8cfa85b576b71e44096fde5eb639b3ef2ecaf157208f40c7c0a8c25a5f7a9295",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1225,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "c8b65b3e07d2cca32734366fa3a1ad060c2c429f87b223730406bc23bd448afd",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1229,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "1eecf478a55fd8008a0e4c40cf250fb1b98097f156a77a37e338071e639bfc49",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1234,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "4b8489389e8d100fec4626851b11e7f1a2f380db8bbfc7070f1ab9efafa44068",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1245,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "a8c83832622fb9bf7db63bafd5a92cf7f85ec4e0640e85ab82f3117a5a9910cf",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1260,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "f80b97a4a06359fe8478da07ee3ce7acdd19d390871a9bfb342bf0fe41af8f45",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1266,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "fa296ffc9a9dc952d6c5e9f1252a625fca3511cd5bb06606bbe5f4be3f394edd",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1277,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "00002f039807002f0154b5986984b1fb7d77905b913c7ca2045f02bff4e76e43",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 1279,
+          "enclosing": "fn set_protected_owner_only_dacl(path: &std::path::Path)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "005e2bbadbfe1e0e90588f2d41de131555f483d659545474f10931117bec7c35",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 19,
+      "parent_counts": {
+        "fork-parent": 19,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/file_history_windows.rs",
+      "current_blob_sha256": "e691d3810e51bbab1ba9dcd30729808601d3d47bfde0472243378b25739d14e3",
+      "parent_blobs": {
+        "fork": "bf0c1bcabce92132a2bf8a685b0be7d609fb7379",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 25,
+          "enclosing": "fn validated_descriptor(bytes: &[u8]) -> io::Result<Vec<u32>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3c4881674bee4288e33f5d3d39494cb7fa795b5cea7a54fa10785114877bd3af",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 30,
+          "enclosing": "fn validated_descriptor(bytes: &[u8]) -> io::Result<Vec<u32>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "624c50c1c831b01d795923febb003f3272bcb80904d657744b134e99788ebd61",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 40,
+          "enclosing": "fn validated_descriptor(bytes: &[u8]) -> io::Result<Vec<u32>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "641149cca7411d43797dcaee3228d1b86e31a9d9ed6b1103381cda2fbf48ef36",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 43,
+          "enclosing": "fn validated_descriptor(bytes: &[u8]) -> io::Result<Vec<u32>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "7926dfb392cdaa9563724ddf3714b77db1c62a2a08ac0442d1b666063e3b96d5",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 66,
+          "enclosing": "pub(super) fn read_security_descriptor(path: &Path) -> io::Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "56520186258f9219b256ade7e6dc29782f27eef1012693fd49e26ef7702f446e",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 81,
+          "enclosing": "pub(super) fn read_security_descriptor(path: &Path) -> io::Result<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "233adfa0bf5ac79dfd257b4b026d982963240602a42bc832f821c52c5338e0e8",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 120,
+          "enclosing": "pub(super) fn write_security_descriptor(path: &Path, bytes: &[u8]) -> io::Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "e87f63769ce5f467b9a3c58c850821ec680c306a4520f8e8ef19d454e1344ea3",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 8,
+      "parent_counts": {
+        "fork-parent": 8,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/hooks/process.rs",
+      "current_blob_sha256": "19a05d3cdaabe4aea0b1f7b55fdbc11c52dfc197efc43e8e1ede85afc6cab847",
+      "parent_blobs": {
+        "fork": "8004bf2b874a2e6f9adffce97b01b42020a04e30",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 27,
+          "enclosing": "fn drop(&mut self)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b7a144053d4ca3a894ce1d2e3d883cd55860bc3f52eb4d4638174f8fe7f552b6",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/import_tests.rs",
+      "current_blob_sha256": "692e354193ca6691d540665fb7deb90e998edad7b6ab1af76339a9c28e2feec3",
+      "parent_blobs": {
+        "fork": "4e827b27c8319b38e029446b4dd5f845f227b6e4",
+        "canonical": "df8aaa813e2f21227a7a9f02dee69639dba3eed7"
+      },
+      "blocks": [],
+      "count": 3,
+      "parent_counts": {
+        "fork-parent": 3,
+        "canonical": 3
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/inherited_children.rs",
+      "current_blob_sha256": "c1a65cba40b0809f4c9e397438c4159e80a45c3c9ad89c0f6103062441d88d90",
+      "parent_blobs": {
+        "fork": "b938a383ffd320a48fa6da5f2b61e50f9f4fd7d2",
+        "canonical": "a62687624ea3dae1c1a37c0a4a72b555db18f34a"
+      },
+      "blocks": [
+        {
+          "line": 33,
+          "enclosing": "fn children_of(pid: u32) -> HashSet<i32>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "2e1991b8442cd3e2cffa1222c892fdb1bcf13fa45d8d593753fe597269f97587",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 235,
+          "enclosing": "pub fn stop_registered_children_before_exec(grace: std::time::Duration) -> usize",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "022bf1158ba0b5a255bc2ecb256e57a8d64902ac52d403f69d3f942fa9e66ce5",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 296,
+          "enclosing": "fn stops_a_child_that_ignores_sigterm_and_its_group()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "1f878d093fc70cb5e3585a662e081a650e3379b4239a35cb1d3e5ddb96e938d0",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 300,
+          "enclosing": "fn stops_a_child_that_ignores_sigterm_and_its_group()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "51f1174fdd11ff57c3ca503974b3224341410ea0d470bd348e8f95bfeb0783b9",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 4,
+      "parent_counts": {
+        "fork-parent": 7,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/mobile_runner_process_tests.rs",
+      "current_blob_sha256": "ed4571c4f2338e64aaccd729f6001b77db7cbf996e8e323303a603ae903d4e91",
+      "parent_blobs": {
+        "fork": "20e5b95869f2993e026caaa5201ece75118ab586",
+        "canonical": "62c978b046d099f5b3c9e87fdd914be791a02d33"
+      },
+      "blocks": [
+        {
+          "line": 74,
+          "enclosing": "fn fake_child()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "8316386be3652f7e62fcd45e22058400fa1c1865cc0b4e0b79cf5533e96ede13",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/mobile_sync_tests_additional_tests.rs",
+      "current_blob_sha256": "453c4184ace4e964a5c89f44fa437cec6deffefa10d89c3fdd355447c367c018",
+      "parent_blobs": {
+        "fork": "19f6ecaece38069c937fd42de3decba896995a50",
+        "canonical": "b07fe169d004f4ad21d9b2cdf850c2d6bf8c4fab"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/platform.rs",
+      "current_blob_sha256": "be500c18f389835866c5cb4cbe8a3b0348eb3609f18c97018f9c89933276bea2",
+      "parent_blobs": {
+        "fork": "b4c81a648effe8bd86bcd0919427e30bbc0c5cda",
+        "canonical": "bd8916354d46976a2fed6a0112fa0a12fefc9178"
+      },
+      "blocks": [
+        {
+          "line": 287,
+          "enclosing": "pub fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result<std::process::Child>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "a5e0b29e5a51186b8a5a981f822c5eeebc363b03dc639693e451cd41230ea7c5",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 15,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/platform_tests.rs",
+      "current_blob_sha256": "bf019413a7e586a00e92e1fe0dbbed4b0d685dbe2d4cdfc2db3d915820bb6e28",
+      "parent_blobs": {
+        "fork": "b3e4c92c4ea66d9e6ec1e5bfe05709eb503aa4bb",
+        "canonical": "1b028f1fb3c243ee71ff80fa7e8bedf5713785bd"
+      },
+      "blocks": [
+        {
+          "line": 48,
+          "enclosing": "fn spawn_detached_creates_new_session()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "2b1724ffdff087ecb5dd7dc6877f19d7c17e0e756579a84275662e02083c9c1e",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 3,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/process_memory.rs",
+      "current_blob_sha256": "c9001c136a65172ec955afec0bc19e15de2da8742ae35bda00c884b6e7393a3f",
+      "parent_blobs": {
+        "fork": "fe7f2eb629f193be23a0d7ea78b1e3d0e007de3b",
+        "canonical": "6c87c3ad448003b4eb7df3a96632f295b893aaa7"
+      },
+      "blocks": [
+        {
+          "line": 352,
+          "enclosing": "pub fn set_allocator_decay_ms(dirty_ms: isize, muzzy_ms: isize) -> Result<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "2b32561039ef20dfb2d6ba414bc5c0490a54d2e1cd83117880aec956ed756e0d",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 355,
+          "enclosing": "pub fn set_allocator_decay_ms(dirty_ms: isize, muzzy_ms: isize) -> Result<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "88ff1abc01a1196dd308fd0b3c97c179aff83060301b913a663718962032c688",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 391,
+          "enclosing": "pub fn set_allocator_profiling_active(active: bool) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b52e5762f5c4b5dec04727cb828c6a8783f89c47e7c324b6cad2830b326b0198",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 422,
+          "enclosing": "pub fn dump_allocator_profile(path: Option<&Path>) -> Result<PathBuf>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "f488056e8682528c42ae5fb9d4a84982f46da9d4ee177aa222905bd6551484c6",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 445,
+          "enclosing": "pub fn set_allocator_profile_prefix(prefix: &str) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "ae16b3cf149b76c49b3ae9b151ed66593b13405e13c463d94b2badbc7f8a6643",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 795,
+          "enclosing": "fn jemalloc_tuning_info() -> Option<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "2bc5386828e01d1d4faaf1f9c2108588a05d552eeea9a357332e56a07a7c6bf3",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 801,
+          "enclosing": "fn jemalloc_tuning_info() -> Option<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "0df4594ee19bdd3de54d3157217cd125a1b9efe3de1b27c12ccf78cd0c900d40",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 807,
+          "enclosing": "fn jemalloc_tuning_info() -> Option<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "59ae622e540b802867e62486da2227c4a0e4d918124b00a117ada1331470d258",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 809,
+          "enclosing": "fn jemalloc_tuning_info() -> Option<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "bbeae72b3bb2a61f39e0d92f8e205c996b4f5af28cb8523ebdbb26c750a7d0c5",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 811,
+          "enclosing": "fn jemalloc_tuning_info() -> Option<AllocatorTuningInfo>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "bc53a90aa14e6a06c44d9e5fad0c6168ad837091b2aef8467bebc28b45c7fd8e",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 821,
+          "enclosing": "fn jemalloc_read_dynamic<T: Copy>(name: &str) -> Result<T>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "2687562bfc99c8c70b64a817e498e706be5d1225a90f57d13cd3913afe0c70e4",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 831,
+          "enclosing": "fn jemalloc_write_dynamic<T>(name: &str, value: T) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "0f95ec38d8aef1dc36a3eb70adb1383f6240601200a149a5590f9ec90212d4ae",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 841,
+          "enclosing": "fn jemalloc_void_ctl(name: &str) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "ade1084f4ed2893e04ed707769d43014ad3f2fc2f2677d027d85f4590ff2d33e",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 13,
+      "parent_counts": {
+        "fork-parent": 20,
+        "canonical": 13
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/provider/chatgpt_web_instance.rs",
+      "current_blob_sha256": "a24df3ff2881deb6f753f82a079ee8d2d8db0d1853df984129d1e867583272ed",
+      "parent_blobs": {
+        "fork": "7276ced5edfdd15c0a0e28c838ce9457aea9d4ff",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 407,
+          "enclosing": "async fn acquire(profile: &Path) -> Result<Self>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b790b8b5da62b4df2ab3229c64bfe94d7ade7bf5e9dc080758458da179018c1e",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 492,
+          "enclosing": "async fn launch(chrome: &Path, profile: &Path, headless: bool) -> Result<Self>",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "da62e14214c82d39659f2a8aa5ee963fed49d12c8eabe37e4dca648f67cf0671",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Existing registration retained; safe dup2 helpers preserve fd3 then fd4 order, first-error short circuit and pipe-owner lifetime through spawn.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "7276ced5edfdd15c0a0e28c838ce9457aea9d4ff",
+                "line": 492,
+                "enclosing": "async fn launch(chrome: &Path, profile: &Path, headless: bool) -> Result<Self>",
+                "compound_body_sha256": "a044ad9707eda6a9541176fb4b5fa561720d0130e7a3645275c2ed8ce00e07a2",
+                "compound_body": "unsafe {\n            command.pre_exec(move || {\n                if libc::dup2(child_in, 3) < 0 || libc::dup2(child_out, 4) < 0 {\n                    return Err(std::io::Error::last_os_error());\n                }\n                Ok(())\n            });\n        }"
+              }
+            ],
+            "operation_names": [
+              "command.pre_exec",
+              "libc::dup2"
+            ]
+          }
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/provider/chatgpt_web_tests.rs",
+      "current_blob_sha256": "e5b69d55144ef33caabadb966caef2d788f83beff78b77b2b7ef29c19d3c6bac",
+      "parent_blobs": {
+        "fork": "58a55c977c98f3b4074ca9b484340a8d5eaa3a1f",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/provider/models/catalog_scope_tests.rs",
+      "current_blob_sha256": "70916b795130a8a450f92de15259739fe284e1f292f6ee53ba30e17640344014",
+      "parent_blobs": {
+        "fork": "74d52224e799233de79bb71c2e5ab76a481405f1",
+        "canonical": null
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/session/render/image_context_tests.rs",
+      "current_blob_sha256": "9cb879b0418f84e93af98603bf5e3aeb9a32a86fcb356fabe0d7847e96471a6f",
+      "parent_blobs": {
+        "fork": "cb9118004675fd72dd42bd6d037a0a93f1414839",
+        "canonical": "9bd9c04a24ad80ec1a1f5b9227a63a08f75ca51c"
+      },
+      "blocks": [
+        {
+          "line": 28,
+          "enclosing": "unsafe fn alloc(&self, layout: Layout) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "102545876587811d40c9149dea81d307d68688b6eb748463f1ea9a45f707cc4e",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 33,
+          "enclosing": "unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "3cca71c11850ff1164a59f852881d3503d5d5c58fce6848f6c6d7469663f9117",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 37,
+          "enclosing": "unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout)",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "0b9bffdf916cd03bbccdbd6b20713dd200f74b25e048447c1de37cbe668e369b",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 42,
+          "enclosing": "unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "91a5af7c4bf0a6044fbc1ca445bf71c25a04e454eb0eeeb6d9a5de83e1ec37ea",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 9,
+      "parent_counts": {
+        "fork-parent": 10,
+        "canonical": 9
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/soft_interrupt_store_tests.rs",
+      "current_blob_sha256": "6b34127fed179e986ae65097ac2aa80ac9fcddef3abdf5ba2639e8258dc0c6de",
+      "parent_blobs": {
+        "fork": "56df93cc9eec1817fb26299a14267b30eba8e4f1",
+        "canonical": "cd8cebb3908657693be9885dd6da3eb7eac421a9"
+      },
+      "blocks": [
+        {
+          "line": 105,
+          "enclosing": "fn unreadable_parent_is_an_error_and_preserves_stored_prompts()",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "3b9d84e7e1d46b59bec25cf0313ebbe904297e978383a5e911142cd18aa2d837",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-base/src/subscription_catalog.rs",
+      "current_blob_sha256": "cb180745ce70629e639107914cacb0d06bfe96bcf9e20c4ca8436d975eb08954",
+      "parent_blobs": {
+        "fork": "a6aa0e5b119ccd55013b62e0e88c59c4ac3e7cb4",
+        "canonical": "22370f4558d8961e96fc16f43f6916bce4434ea0"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-desktop-open/src/lib.rs",
+      "current_blob_sha256": "9509d609ec0bf5758760e5430d36c11bfccb7775790e87e89feddca314e218b5",
+      "parent_blobs": {
+        "fork": "d4d9b9d14e9b9d26ca0357ac346656564e12190d",
+        "canonical": "30615ad262bc6b394ff765c63c630dddf68dcd66"
+      },
+      "blocks": [
+        {
+          "line": 85,
+          "enclosing": "fn spawn_detached(cmd: &mut Command) -> std::io::Result<std::process::Child>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "a5e0b29e5a51186b8a5a981f822c5eeebc363b03dc639693e451cd41230ea7c5",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-harness-api-server/src/translate/credentials.rs",
+      "current_blob_sha256": "248b5f3a8d6aae940e4082c87cd180daf8d7c3f0283221aacd508419b8024d23",
+      "parent_blobs": {
+        "fork": "5900429b66de2400897800a3bcb420b1e195db78",
+        "canonical": "96089e7a6e156ccd07b1fbe32ceb8667ef7ff20b"
+      },
+      "blocks": [
+        {
+          "line": 193,
+          "enclosing": "pub(super) fn atomic_replace(",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "a7524c07ef3dd6a8cee59e2f39c1d8d4e4b914b541bfca304f8b592cea19a64e",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 4,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-message-types/src/message_hash_tests.rs",
+      "current_blob_sha256": "36eb933eb0d50950fc55b51c37249a06e91c410d532c99278e8516ca32c6ad0e",
+      "parent_blobs": {
+        "fork": "0d6e60cc3cb0ee1765da698c66e394ab8f236d87",
+        "canonical": "0de286bac32707a4ddf1b93fadefe5b4ad2a4eb1"
+      },
+      "blocks": [
+        {
+          "line": 172,
+          "enclosing": "fn cpu_ns() -> u128",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "285c591702029b4a8d93d8e696ac986bb5eff7e9946e65f3ae165a703873cd35",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-message-types/tests/provider_native_lookup_probe.rs",
+      "current_blob_sha256": "3ef9da223ba53dc931536a8770e51ef0996d2880445da52bd9e6026c616900be",
+      "parent_blobs": {
+        "fork": "832a2e89e183e01c507793e2a9a4707d79c0404d",
+        "canonical": "eafd2fa798fb5a20a86168c743113316c85c2f7b"
+      },
+      "blocks": [
+        {
+          "line": 46,
+          "enclosing": "fn thread_cpu_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "285c591702029b4a8d93d8e696ac986bb5eff7e9946e65f3ae165a703873cd35",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-provider-anthropic/src/native_display_probe.rs",
+      "current_blob_sha256": "eb55c3d977dd502ddd93bf8bddf3150bc8613e5b5963beb62044b929246d97d6",
+      "parent_blobs": {
+        "fork": "c82fed48f5306610d85b0a07dad584920c728f53",
+        "canonical": "34812f94b98a28b5af111506008d10ae5eea82f8"
+      },
+      "blocks": [
+        {
+          "line": 32,
+          "enclosing": "pub(super) fn thread_cpu_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "285c591702029b4a8d93d8e696ac986bb5eff7e9946e65f3ae165a703873cd35",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 11,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-provider-claude-code-runtime/src/process.rs",
+      "current_blob_sha256": "f9e3996027bf5335e6f3a3560b575cdaf750ab74fea27640b8d4f7bb03ad1510",
+      "parent_blobs": {
+        "fork": "53c0c846c4987ca18cee0c819215fbc093e84062",
+        "canonical": null
+      },
+      "blocks": [
+        {
+          "line": 387,
+          "enclosing": "pub async fn shutdown(&self)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "c38ad7b5ca2e1ff81218efaed684ad686f735856f4f2329f922c813c0c844bc6",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs",
+      "current_blob_sha256": "9a835dcedb3962f3419e3ad6230659f80b25e5913fbe3fcd678682320b027662",
+      "parent_blobs": {
+        "fork": "823033d995cfd0d595df1b214cb61c28b1ab762a",
+        "canonical": "294c0394a2cfe61cfc82a33daff5b1c73376dc1f"
+      },
+      "blocks": [
+        {
+          "line": 147,
+          "enclosing": "fn thread_cpu_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "3b9985d0c575ea5dc705ca9e85a6dc953ce6f45effdba44c7e37e659855e7541",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-provider-gemini-runtime/src/request_body_tests.rs",
+      "current_blob_sha256": "4cd588d37e4bf96d6ea39a6897ebee1140ce63eb42f9d96bc59692125de877dc",
+      "parent_blobs": {
+        "fork": "2eacc3d10632c97b92d120d9d0fc5ff971380da3",
+        "canonical": "13a13dd52e287f794806769996f1f22689463417"
+      },
+      "blocks": [
+        {
+          "line": 112,
+          "enclosing": "fn thread_cpu_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "285c591702029b4a8d93d8e696ac986bb5eff7e9946e65f3ae165a703873cd35",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs",
+      "current_blob_sha256": "38c5f063dae08fd940ea92ac517a6015dfb88dfce6c37c543689d537798a4fcd",
+      "parent_blobs": {
+        "fork": "35b2ce44c16d8c2fad4e0ea3271117ec6a9b53cf",
+        "canonical": "13b93daa41e01f53c0e7411afa1f4d73840ba349"
+      },
+      "blocks": [
+        {
+          "line": 167,
+          "enclosing": "pub(crate) fn thread_cpu_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "285c591702029b4a8d93d8e696ac986bb5eff7e9946e65f3ae165a703873cd35",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs",
+      "current_blob_sha256": "d365e69bcea3c1abab0fc5b28d5f849d990392e1cf4e0d7f82251a9c85d7ec6a",
+      "parent_blobs": {
+        "fork": "93d5bf3dfac8ca6004971c38c45f5a5b0adfbe81",
+        "canonical": "6b6d21a29a8065f48f6245c43739bbdc6f6ed709"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-sdk/src/launch_credential_links.rs",
+      "current_blob_sha256": "e5af1f1bb20ceb6dbc3d862e74c84dddc21c5db3213e4a10634c08a4c76f84d4",
+      "parent_blobs": {
+        "fork": "199e3822f7cce9aac7263bd444a97480315ba150",
+        "canonical": "199e3822f7cce9aac7263bd444a97480315ba150"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-serverless/src/alloc_meter.rs",
+      "current_blob_sha256": "78d47d25a736b3453797c0171ff0940141ce014c38c4141b8c60ab69534c1574",
+      "parent_blobs": {
+        "fork": null,
+        "canonical": "9f3ea53f477db40455e422464033f1bba67679df"
+      },
+      "blocks": [
+        {
+          "line": 32,
+          "enclosing": "unsafe fn alloc(&self, layout: Layout) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "102545876587811d40c9149dea81d307d68688b6eb748463f1ea9a45f707cc4e",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 40,
+          "enclosing": "unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "3cca71c11850ff1164a59f852881d3503d5d5c58fce6848f6c6d7469663f9117",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 48,
+          "enclosing": "unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout)",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "0b9bffdf916cd03bbccdbd6b20713dd200f74b25e048447c1de37cbe668e369b",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 53,
+          "enclosing": "unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "6d3ce33f734c1bd7976fc5b321ba57f4d18588cf754cb966210cf4915f3362b4",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 9,
+      "parent_counts": {
+        "fork-parent": 0,
+        "canonical": 9
+      }
+    },
+    {
+      "path": "crates/jcode-terminal-prompt/src/secret_pty_tests.rs",
+      "current_blob_sha256": "1e17507076b8bc56ccdc71157357a7e41fd7c1d13bbd380857fdbac3cc0789ac",
+      "parent_blobs": {
+        "fork": "27e3f1fb2e6ca3acd0adeb2ee739c71878cfabfa",
+        "canonical": "27e3f1fb2e6ca3acd0adeb2ee739c71878cfabfa"
+      },
+      "blocks": [
+        {
+          "line": 39,
+          "enclosing": "fn read_secret_over_pty(typed: &str) -> (String, String)",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "168e80e706247173adf50c7b3abd5beca2f2506be18e1e8c17d6ba12c7e4b280",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-tui-markdown/src/markdown_latex_image.rs",
+      "current_blob_sha256": "b3cc6af913133904f7aa897dbda8e7f9cf61080c57df3037fe88789d8fc63e6f",
+      "parent_blobs": {
+        "fork": "6e1c262be8b86de135cba603ab2da9bea38272e5",
+        "canonical": "48bb60535fa56519d61f3d39d17e8ae7edc5af9d"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/app/commands_review.rs",
+      "current_blob_sha256": "bf6b399486ff5f1beea0185c7a6225edae3db81d45170169c9ff0f8edaf6ab8d",
+      "parent_blobs": {
+        "fork": "7b91d1762980b1ab8a71594f2ffe2ada0cc9509a",
+        "canonical": "d285143c1a0bb33050b5b23e127e9e77fa0a6b33"
+      },
+      "blocks": [],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/app/dictation.rs",
+      "current_blob_sha256": "e9399c0a8b3707ad6cbebdeb98e57949d5f79ed0f10f760cc015c17a9c2c8641",
+      "parent_blobs": {
+        "fork": "d33af8e6f923a347c66a7725ec00868557167d58",
+        "canonical": "3b5752f7758bad0337c3b28296d2ac2d8e769293"
+      },
+      "blocks": [
+        {
+          "line": 507,
+          "enclosing": "fn shell_command(command: &str) -> Command",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "a5e0b29e5a51186b8a5a981f822c5eeebc363b03dc639693e451cd41230ea7c5",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs",
+      "current_blob_sha256": "2240d4d344f58e965c75d5f4d98072cd2dddc69bd5ca5bb45bbb50bb522aa1f9",
+      "parent_blobs": {
+        "fork": "8d4b8fb8077154450212836d8b5131ad288e004a",
+        "canonical": "8d4b8fb8077154450212836d8b5131ad288e004a"
+      },
+      "blocks": [
+        {
+          "line": 35,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "5edcb2fae24218c336ecce67d17314d9adad6a85d9f9709821abb64bf7f3106d",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 49,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "a6aec707d9541c6e6d0249e3e6501cdc332e93adca14564bdbc15a4f54ce0f65",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 53,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "6fbfa3c0f06a959778321aab74e4bb8fa362c8f6edfd202ddfb9dc5d9cc0d1a1",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 60,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "ebe033172757d80c836cd1ae072437813dfb05a6b963e70df2a447a36185dd1a",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 81,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b13e73ccc2e8802d49cb26b5762fdb3de253d2800f70d3e48ed16401585c7bb1",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 91,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "ae72528ab94b2c22f63f536d9436e928b68f0efb1cf13b2a8c50ac6d8db6b12f",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 96,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "c2c9289e648963f1d60cfed3be3c25567bff20c03a69b654fb38b1469314f9a7",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 101,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "93dc0000b9d9f8fc27d0942d68d6fc963a4290b9b68b526cd401955caa3ecb59",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 105,
+          "enclosing": "fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, u8)>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "4a39b7dc680e0d53ba8baf8d2afcc4ff7b9f162b4a1a4c5c04b1f9964f0744c0",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        }
+      ],
+      "count": 9,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 9
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/app/turn_notify.rs",
+      "current_blob_sha256": "ccad43cfb22f6e019d0eab6b5fec58359a68841c09db6172bf95dbd4f34e1979",
+      "parent_blobs": {
+        "fork": "eac93d89fc745bb4bd50b4405fc1dfcc61788b23",
+        "canonical": "d2c113d0222e2e5b825b78530c611ccaf99f1244"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/backend.rs",
+      "current_blob_sha256": "993621136a08cd73b2482622e918e85d2240c38f3cbe07a7eaef46083ef0fe4d",
+      "parent_blobs": {
+        "fork": "1b305c148d4dd212862000aa2eda89bed4b87ee9",
+        "canonical": "2166605ec869edbf8d0d5838a7cae4b918eda542"
+      },
+      "blocks": [
+        {
+          "line": 1314,
+          "enclosing": "pub(crate) fn close_dummy_peer(&mut self)",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "b4044e4335a39d5827b8dae18048d42f1f3eaa4af9c5d615d0148ebd2a756060",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/cloud_git.rs",
+      "current_blob_sha256": "bc32fefb63041bbe8e96f9c76e24f64c02c04839242c2b9f3447b8da45a81501",
+      "parent_blobs": {
+        "fork": "2ca03ce8139761748e30a49319ad8360eeaa756f",
+        "canonical": "a005180ea4852b10284de89f929f4547ef5567bc"
+      },
+      "blocks": [
+        {
+          "line": 230,
+          "enclosing": "pub(crate) async fn bounded_output_for(",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "55f489e0f0ac01cbc31cc96d54b1602132ab5edd8304e62415c28f97ae1e33e2",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "crates/jcode-tui/src/tui/terminal_events_pty_tests.rs",
+      "current_blob_sha256": "0285c8aa2729f944f14afc3fa5f25589bee6162a71f2a1eaed8b37ea52bae3cc",
+      "parent_blobs": {
+        "fork": "948f3b26fee66441bee8817c9cda4ed3799cf6a5",
+        "canonical": "3f8b975ac1e8b9c0e39182fd8dc47ed74163685e"
+      },
+      "blocks": [
+        {
+          "line": 75,
+          "enclosing": "fn live_queries_and_fragmented_color_replies_work_through_crossterm()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "54d67e7656b33165328cf2e622a6ebb05248e8773171a7411d336302f2b043c6",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 87,
+          "enclosing": "fn live_queries_and_fragmented_color_replies_work_through_crossterm()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b8a763f8f7901d95c7c578edc58d8b4ef98ce0bbe56f94f02614635369d1d920",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 88,
+          "enclosing": "fn live_queries_and_fragmented_color_replies_work_through_crossterm()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "494abe868683a0e77625ae41d1c9a7c82ba9203ea9c341bcc797e128333a11bd",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 104,
+          "enclosing": "fn live_queries_and_fragmented_color_replies_work_through_crossterm()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b32e30ea71bb019e9f2bb3eb373fd39d862e9f3d67aaf7f8be8cbfba846680f3",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 131,
+          "enclosing": "fn live_queries_and_fragmented_color_replies_work_through_crossterm()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "d33a7bd15868ee6709070a43b7f182d818148c9a5ec090f170ee3bd64aacf4a2",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 5,
+      "parent_counts": {
+        "fork-parent": 5,
+        "canonical": 5
+      }
+    },
+    {
+      "path": "crates/jcode-voice/src/global/hotkey.rs",
+      "current_blob_sha256": "823c037ca43e9e33e29a4c51a4bfc84b7e8e4a7e9a548d6822f240c7c80d3053",
+      "parent_blobs": {
+        "fork": "2589f1a80a4a786556333086c6ce4029ecd7e500",
+        "canonical": "82cafb059ae923422aab8090153aa2426899b9cf"
+      },
+      "blocks": [],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "crates/jcode-voice/src/nari.rs",
+      "current_blob_sha256": "be4786c853ec8635c7ee8cfc8e1b5f9f2a66deb93006e0fa05dee64774b2cb5d",
+      "parent_blobs": {
+        "fork": "e88b9808156f32db3b86c3feaccb01e00543aeba",
+        "canonical": "1ecdde183210259047d29195db728df161b27f52"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "examples/wire_capacity_probe/src/main.rs",
+      "current_blob_sha256": "e6728a484fd1bebe4191a20e5d7d8ffaef3e1bef0afd95db9faac8148f029347",
+      "parent_blobs": {
+        "fork": "e1f9bbe65384ec7ae0bff2decf1749fb5d8caa03",
+        "canonical": "502da340b37a546ec439f9d3ec0a8d3cf1b3d265"
+      },
+      "blocks": [
+        {
+          "line": 122,
+          "enclosing": "fn thread_ns() -> u64",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "2f56999a5d05540ca9c480bc06b91c7ee7990b8688db6de6b11abe3ecf01ec58",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 8,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "src/cli/auth_test/choice.rs",
+      "current_blob_sha256": "3ec49dbda56af316920a49b18a20700a262851f126aa985bf6de5fabb78c2b78",
+      "parent_blobs": {
+        "fork": "dd707434b143068b78320dcd0bbc91a62f0a42dd",
+        "canonical": "de65137826cba7b90f9f4c2b708c090dff571b49"
+      },
+      "blocks": [],
+      "count": 2,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 2
+      }
+    },
+    {
+      "path": "src/cli/cloud_group.rs",
+      "current_blob_sha256": "476a16e3ca1ca847d0acdc9bd26d0ca1faecdab289fac5eff24860dc5c82e923",
+      "parent_blobs": {
+        "fork": "0fbe690dbeba6a1f6c6d78a4fba475e54eef811a",
+        "canonical": "0fbe690dbeba6a1f6c6d78a4fba475e54eef811a"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "src/cli/cloud_session_ops.rs",
+      "current_blob_sha256": "b84b43f4c604e31ebe0da40d5c3861d5e43fec5dd189914ca65c8725648168a1",
+      "parent_blobs": {
+        "fork": "aecc0098804e4d677b408b40276fb349fda0e618",
+        "canonical": "64906882dd236fdefcbd0d507d061f0fe73089d6"
+      },
+      "blocks": [
+        {
+          "line": 417,
+          "enclosing": "pub(super) fn run_detached(reference: &str, message: &str) -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "993db641a4ef060a7d4fba325958f5d2c6d6b5414d4ea5191c498dc25a370b63",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 3,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "src/cli/commands/menubar.rs",
+      "current_blob_sha256": "c8d885806bfa855c4e43b5c3f2eba4ef7631e0b00ebd1f12de468cb1469bfa5b",
+      "parent_blobs": {
+        "fork": "8dbada2762b100fa1d864791b920ff87844c433b",
+        "canonical": "d6cd4df97812ebc34196431d1f752b84ef0683e1"
+      },
+      "blocks": [
+        {
+          "line": 200,
+          "enclosing": "pub fn ensure_menubar_helper_running()",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "1d2aaada32fe8b55a85bb3e054d134161d8d47ef9c1143c92975885681ddc04e",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        },
+        {
+          "line": 253,
+          "enclosing": "fn process_args(pid: u32) -> Option<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "ff9a02b8ca631c1279f7e6a2a2952ab0a78f6f22300c42bf8905aebeebcd72d4",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 268,
+          "enclosing": "fn process_args(pid: u32) -> Option<Vec<u8>>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "79cc127b54034d8561b58fca014aa999db312eb1726533ac7286b27b2c761dc8",
+          "enclosing_guard_parent_matches": [
+            "fork"
+          ]
+        },
+        {
+          "line": 584,
+          "enclosing": "fn new(mtm: MainThreadMarker) -> Retained<Self>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "7f3b8fb2eb3bac8eaba670f4375b3ccbcb5ec4786dbc981ad76024e33485b50b",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 662,
+          "enclosing": "pub(super) fn run_status_item_app()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "7533f42cabf4dfb2d46dac3a97b0d448cdf6271b8f409a2cc2f39d2a1d354df9",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 686,
+          "enclosing": "pub(super) fn run_status_item_app()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "2eb802a7b7f3fe6793198d0ab81889b4372b7a24994c1f97368f32001854490f",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 695,
+          "enclosing": "pub(super) fn run_status_item_app()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "0a41f064ada59412e9f9e5231a17016a152b46abd9e199616367077e5dfe32a1",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 700,
+          "enclosing": "pub(super) fn run_status_item_app()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b8de048e90690f9905ccba65b10ff333e00a05cdbe0d2228f26e0c796ed6eefc",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 839,
+          "enclosing": "fn rebuild_session_items(",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "2bd6118147be7f59e63119e8885b91fc8fe29746c6d7c2322fea18687fee5c55",
+          "enclosing_guard_parent_matches": []
+        },
+        {
+          "line": 850,
+          "enclosing": "fn rebuild_session_items(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "c2489cebd66c18f95a20a5a5b05ddb465468a314ce888abb7b45f3dd09c212ab",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same two ordered Objective-C calls, selector and retained handler; original outer block and represented NSString statement lifetime retained. No raw operation added.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "8dbada2762b100fa1d864791b920ff87844c433b",
+                "line": 866,
+                "enclosing": "fn rebuild_session_items(",
+                "compound_body_sha256": "b7e9a645dd26a5d8a6fbc32f8afe99330781503c91f1ad1832beb1dc513bca79",
+                "compound_body": "unsafe {\n                item.setTarget(Some(target));\n                item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)));\n            }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "d6cd4df97812ebc34196431d1f752b84ef0683e1",
+                "line": 759,
+                "enclosing": "fn rebuild_session_items(",
+                "compound_body_sha256": "b7e9a645dd26a5d8a6fbc32f8afe99330781503c91f1ad1832beb1dc513bca79",
+                "compound_body": "unsafe {\n                item.setTarget(Some(target));\n                item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)));\n            }"
+              }
+            ],
+            "operation_names": [
+              "item.setTarget",
+              "item.setRepresentedObject"
+            ]
+          }
+        },
+        {
+          "line": 852,
+          "enclosing": "fn rebuild_session_items(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "65aae3f45283f23f4c5c4b6382715a20fdbf3ae8ea576a714667d0fcd27e753e",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same two ordered Objective-C calls, selector and retained handler; original outer block and represented NSString statement lifetime retained. No raw operation added.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "8dbada2762b100fa1d864791b920ff87844c433b",
+                "line": 866,
+                "enclosing": "fn rebuild_session_items(",
+                "compound_body_sha256": "b7e9a645dd26a5d8a6fbc32f8afe99330781503c91f1ad1832beb1dc513bca79",
+                "compound_body": "unsafe {\n                item.setTarget(Some(target));\n                item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)));\n            }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "d6cd4df97812ebc34196431d1f752b84ef0683e1",
+                "line": 759,
+                "enclosing": "fn rebuild_session_items(",
+                "compound_body_sha256": "b7e9a645dd26a5d8a6fbc32f8afe99330781503c91f1ad1832beb1dc513bca79",
+                "compound_body": "unsafe {\n                item.setTarget(Some(target));\n                item.setRepresentedObject(Some(&NSString::from_str(&presence.session_id)));\n            }"
+              }
+            ],
+            "operation_names": [
+              "item.setTarget",
+              "item.setRepresentedObject"
+            ]
+          }
+        },
+        {
+          "line": 886,
+          "enclosing": "fn spawn_refresh_timer<F>(_mtm: MainThreadMarker, refresh: F)",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "16b068961b73da7ebe32f5fd2292e6afed0692033eb6dda976bad619179ba2cb",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same creation/add order, current owning main run loop, CommonModes and mem::forget. Existing MainThreadMarker now appears at private entry. UI captures remain !Send; literal dependency sendability is inherited unproven debt, with private main-loop/no-escape/process-lifetime confinement preserved.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "8dbada2762b100fa1d864791b920ff87844c433b",
+                "line": 893,
+                "enclosing": "fn spawn_refresh_timer<F>(refresh: F)",
+                "compound_body_sha256": "1aad802a6a45d5bc668d47da95c8bc05bd87323a84542e8aec5a69330edc89da",
+                "compound_body": "unsafe {\n            let timer = NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block);\n            let run_loop = NSRunLoop::currentRunLoop();\n            // Common modes (not just the default mode) so the counts and the\n            // session list keep updating while the dropdown menu is open\n            // (menu tracking runs the loop in NSEventTrackingRunLoopMode).\n            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop retains the timer; keep our reference alive too so the\n            // owned closure (and its captured `status_item`) lives for the whole\n            // process lifetime.\n            std::mem::forget(timer);\n        }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "d6cd4df97812ebc34196431d1f752b84ef0683e1",
+                "line": 786,
+                "enclosing": "fn spawn_refresh_timer<F>(refresh: F)",
+                "compound_body_sha256": "1aad802a6a45d5bc668d47da95c8bc05bd87323a84542e8aec5a69330edc89da",
+                "compound_body": "unsafe {\n            let timer = NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block);\n            let run_loop = NSRunLoop::currentRunLoop();\n            // Common modes (not just the default mode) so the counts and the\n            // session list keep updating while the dropdown menu is open\n            // (menu tracking runs the loop in NSEventTrackingRunLoopMode).\n            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop retains the timer; keep our reference alive too so the\n            // owned closure (and its captured `status_item`) lives for the whole\n            // process lifetime.\n            std::mem::forget(timer);\n        }"
+              }
+            ],
+            "operation_names": [
+              "NSTimer::timerWithTimeInterval_repeats_block",
+              "addTimer_forMode"
+            ]
+          }
+        },
+        {
+          "line": 892,
+          "enclosing": "fn spawn_refresh_timer<F>(_mtm: MainThreadMarker, refresh: F)",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "e687b8e1df18fc4a144bf52585b68c1cd488c42f84c8095b7cc0df26f3ee9439",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same creation/add order, current owning main run loop, CommonModes and mem::forget. Existing MainThreadMarker now appears at private entry. UI captures remain !Send; literal dependency sendability is inherited unproven debt, with private main-loop/no-escape/process-lifetime confinement preserved.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "8dbada2762b100fa1d864791b920ff87844c433b",
+                "line": 893,
+                "enclosing": "fn spawn_refresh_timer<F>(refresh: F)",
+                "compound_body_sha256": "1aad802a6a45d5bc668d47da95c8bc05bd87323a84542e8aec5a69330edc89da",
+                "compound_body": "unsafe {\n            let timer = NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block);\n            let run_loop = NSRunLoop::currentRunLoop();\n            // Common modes (not just the default mode) so the counts and the\n            // session list keep updating while the dropdown menu is open\n            // (menu tracking runs the loop in NSEventTrackingRunLoopMode).\n            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop retains the timer; keep our reference alive too so the\n            // owned closure (and its captured `status_item`) lives for the whole\n            // process lifetime.\n            std::mem::forget(timer);\n        }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "d6cd4df97812ebc34196431d1f752b84ef0683e1",
+                "line": 786,
+                "enclosing": "fn spawn_refresh_timer<F>(refresh: F)",
+                "compound_body_sha256": "1aad802a6a45d5bc668d47da95c8bc05bd87323a84542e8aec5a69330edc89da",
+                "compound_body": "unsafe {\n            let timer = NSTimer::timerWithTimeInterval_repeats_block(interval, true, &block);\n            let run_loop = NSRunLoop::currentRunLoop();\n            // Common modes (not just the default mode) so the counts and the\n            // session list keep updating while the dropdown menu is open\n            // (menu tracking runs the loop in NSEventTrackingRunLoopMode).\n            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop retains the timer; keep our reference alive too so the\n            // owned closure (and its captured `status_item`) lives for the whole\n            // process lifetime.\n            std::mem::forget(timer);\n        }"
+              }
+            ],
+            "operation_names": [
+              "NSTimer::timerWithTimeInterval_repeats_block",
+              "addTimer_forMode"
+            ]
+          }
+        }
+      ],
+      "count": 16,
+      "parent_counts": {
+        "fork-parent": 20,
+        "canonical": 12
+      }
+    },
+    {
+      "path": "src/cli/dispatch/server_lifecycle.rs",
+      "current_blob_sha256": "03c4e15bfe3b6653d297a45ea530a995ddd2f9d3f86242872fa27f54d567e4a1",
+      "parent_blobs": {
+        "fork": "a48cc43487f7260519da1db2e24ecbbd5015097a",
+        "canonical": "ea30a8f70a00d29882217ecf4287d62c8f95e7f7"
+      },
+      "blocks": [
+        {
+          "line": 143,
+          "enclosing": "pub(super) fn try_acquire_spawn_lock(path: &std::path::Path) -> Result<Option<SpawnLockGuard>>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "b3c50ffbf1e6320723dc6b43cacffdc189a6f7bd7b7d814f7dec85ea4125e66c",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 1,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "src/cli/macos_notification_broker.rs",
+      "current_blob_sha256": "7606c0c8c4febb7570952f1a07d70a427d5f3dc88912b3034c7358887203918a",
+      "parent_blobs": {
+        "fork": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+        "canonical": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912"
+      },
+      "blocks": [
+        {
+          "line": 74,
+          "enclosing": "fn did_receive_response(",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "95b224954948b691d610d46f8db58dcbbbbe3a2910705b61166375c60e9f3960",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 99,
+          "enclosing": "fn new(mtm: MainThreadMarker) -> Retained<Self>",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "7f3b8fb2eb3bac8eaba670f4375b3ccbcb5ec4786dbc981ad76024e33485b50b",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 176,
+          "enclosing": "fn spawn_inbox_timer(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "87ef06b22753b9daded30d97bf89d6c97bb842cf1e18a0be5f8ff408947b7644",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same creation/add order, current owning main run loop, CommonModes and mem::forget. Existing MainThreadMarker now appears at private entry. The center remains !Send; literal dependency sendability is inherited unproven debt, with private main-loop/no-escape/process-lifetime confinement preserved.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 166,
+                "enclosing": "fn spawn_inbox_timer(center: Retained<UNUserNotificationCenter>, authorization: Arc<AtomicU8>)",
+                "compound_body_sha256": "4a1a0381369fbaae47f6bc70fde8a097fbf687b03cb87c059b55101182676599",
+                "compound_body": "unsafe {\n            let timer =\n                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block);\n            NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop owns the timer, whose block owns the center.\n            std::mem::forget(timer);\n        }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 166,
+                "enclosing": "fn spawn_inbox_timer(center: Retained<UNUserNotificationCenter>, authorization: Arc<AtomicU8>)",
+                "compound_body_sha256": "4a1a0381369fbaae47f6bc70fde8a097fbf687b03cb87c059b55101182676599",
+                "compound_body": "unsafe {\n            let timer =\n                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block);\n            NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop owns the timer, whose block owns the center.\n            std::mem::forget(timer);\n        }"
+              }
+            ],
+            "operation_names": [
+              "NSTimer::timerWithTimeInterval_repeats_block",
+              "addTimer_forMode"
+            ]
+          }
+        },
+        {
+          "line": 180,
+          "enclosing": "fn spawn_inbox_timer(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "af76bdc59c19cbf5c885cecf7d766174e9495c4fd06cfbc77da9fd8332e1338a",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "Same creation/add order, current owning main run loop, CommonModes and mem::forget. Existing MainThreadMarker now appears at private entry. The center remains !Send; literal dependency sendability is inherited unproven debt, with private main-loop/no-escape/process-lifetime confinement preserved.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 166,
+                "enclosing": "fn spawn_inbox_timer(center: Retained<UNUserNotificationCenter>, authorization: Arc<AtomicU8>)",
+                "compound_body_sha256": "4a1a0381369fbaae47f6bc70fde8a097fbf687b03cb87c059b55101182676599",
+                "compound_body": "unsafe {\n            let timer =\n                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block);\n            NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop owns the timer, whose block owns the center.\n            std::mem::forget(timer);\n        }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 166,
+                "enclosing": "fn spawn_inbox_timer(center: Retained<UNUserNotificationCenter>, authorization: Arc<AtomicU8>)",
+                "compound_body_sha256": "4a1a0381369fbaae47f6bc70fde8a097fbf687b03cb87c059b55101182676599",
+                "compound_body": "unsafe {\n            let timer =\n                NSTimer::timerWithTimeInterval_repeats_block(POLL_INTERVAL_SECONDS, true, &block);\n            NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);\n            // The run loop owns the timer, whose block owns the center.\n            std::mem::forget(timer);\n        }"
+              }
+            ],
+            "operation_names": [
+              "NSTimer::timerWithTimeInterval_repeats_block",
+              "addTimer_forMode"
+            ]
+          }
+        },
+        {
+          "line": 292,
+          "enclosing": "fn submit(",
+          "exact_raw_block_parent_matches": [],
+          "raw_block_sha256": "e01e8a334242c65dbe04df22e5f745143cf222c49be0ff76b4ba403a47ce57b6",
+          "enclosing_guard_parent_matches": [],
+          "adapter_change": {
+            "status": "specific static r4 legacy-operation preservation reviewed; not parent-equal",
+            "classification": "The unchecked generic cast is removed in favor of checked NSDictionary class erasure. NSString property-list entries and owner lifetime are retained; class failure propagates before queue rename. The remaining setUserInfo primitive is unchanged.",
+            "parent_compound_spans": [
+              {
+                "parent": "fork",
+                "ref": "66235a55d0a10ff7a8e84e26b18ddb4971cadd39",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 278,
+                "enclosing": "fn submit(",
+                "compound_body_sha256": "8afe37f3a371b6cd718f6ab1e71777b937304113c8761c7f3e1722fd653dde1e",
+                "compound_body": "unsafe { content.setUserInfo(metadata.cast_unchecked()) }"
+              },
+              {
+                "parent": "canonical",
+                "ref": "ffb2574f5b9746860e7fe3ec285ccb33e3dc11db",
+                "blob": "08aa8e0a03ae4bdbc4ea17eca36e23a776b54912",
+                "line": 278,
+                "enclosing": "fn submit(",
+                "compound_body_sha256": "8afe37f3a371b6cd718f6ab1e71777b937304113c8761c7f3e1722fd653dde1e",
+                "compound_body": "unsafe { content.setUserInfo(metadata.cast_unchecked()) }"
+              }
+            ],
+            "operation_names": [
+              "setUserInfo",
+              "cast_unchecked"
+            ]
+          }
+        }
+      ],
+      "count": 10,
+      "parent_counts": {
+        "fork-parent": 9,
+        "canonical": 9
+      }
+    },
+    {
+      "path": "src/cli/ssh_transport.rs",
+      "current_blob_sha256": "e2f232568ac9bd4fb944f35c409e498ebf0b6d0b74d2403d6825db3ba70964de",
+      "parent_blobs": {
+        "fork": "e21e5c21a9ac8f2b1f426d4ed2182e2ed2447c9f",
+        "canonical": "fa12943aa590409a08fac15f3d371f8b1dcf416f"
+      },
+      "blocks": [
+        {
+          "line": 358,
+          "enclosing": "fn spawn_process(mut command: Command) -> Result<Self>",
+          "exact_raw_block_parent_matches": [
+            "canonical"
+          ],
+          "raw_block_sha256": "10a499ab2ba35ac84211b4d74e1ab983b1239b1b06d634e3454100f3be263e1b",
+          "enclosing_guard_parent_matches": [
+            "canonical"
+          ]
+        }
+      ],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 8,
+        "canonical": 1
+      }
+    },
+    {
+      "path": "src/cli/startup.rs",
+      "current_blob_sha256": "94f94cc4dd3e38c5b36f989731d82e8436f3c8a3d95c63f1c253c91d6d4a4a2d",
+      "parent_blobs": {
+        "fork": "9e496e4a88f4cf314fcfbc944e7a71e68f299b91",
+        "canonical": "cff69a8828813057a6d47c3d6ab6bf48f6a3380f"
+      },
+      "blocks": [],
+      "count": 1,
+      "parent_counts": {
+        "fork-parent": 2,
+        "canonical": 0
+      }
+    },
+    {
+      "path": "src/main.rs",
+      "current_blob_sha256": "3f150962a0ecd02691cdd7a412b590ad934a280afddf44f4a049c62a6ccfd4be",
+      "parent_blobs": {
+        "fork": "527c8f8085c340590945f323fb2926e8da31fb77",
+        "canonical": "3e895c0254879d11451205c46147ecfdf66c152f"
+      },
+      "blocks": [
+        {
+          "line": 47,
+          "enclosing": "fn configure_system_allocator()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "dea3cd77efdf001e58c7bb4d3a77a81cfbf82c0329cdc09ca039f559bd0cc99d",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 62,
+          "enclosing": "fn configure_system_allocator()",
+          "exact_raw_block_parent_matches": [
+            "fork",
+            "canonical"
+          ],
+          "raw_block_sha256": "0fdad9410e1bd39c462116eb39d4cb66d5f63459e351a9e1fd53d9cee7f25516",
+          "enclosing_guard_parent_matches": [
+            "fork",
+            "canonical"
+          ]
+        },
+        {
+          "line": 115,
+          "enclosing": "fn run_main() -> Result<()>",
+          "exact_raw_block_parent_matches": [
+            "fork"
+          ],
+          "raw_block_sha256": "8483d06a384a5c8da94280fd3c2a17db6a288a508249eecd5c0a68dabb526cc2",
+          "enclosing_guard_parent_matches": []
+        }
+      ],
+      "count": 6,
+      "parent_counts": {
+        "fork-parent": 6,
+        "canonical": 5
+      }
+    }
+  ]
+}

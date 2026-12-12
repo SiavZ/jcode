@@ -7,6 +7,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+const RETRY_LIMIT: usize = todo::followup::INCOMPLETE_TODO_MAX_ATTEMPTS as usize;
+
 fn open_snapshot() -> todo::followup::TodoSnapshot {
     todo::followup::TodoSnapshot {
         todos: vec![todo::TodoItem {
@@ -60,7 +62,15 @@ fn paused_plan_and_unregistered_sessions_never_continue() {
             plan_only,
             focus: None,
         });
-        assert!(next_followup(&mut state, &snapshot).follow_up.is_none());
+        let decision = next_followup(&mut state, &snapshot);
+        assert!(decision.follow_up.is_none());
+        let reason = if active { "plan-only" } else { "stopped" };
+        assert!(decision.notice.unwrap().contains(reason));
+        assert!(
+            next_followup(&mut state, &Default::default())
+                .notice
+                .is_none()
+        );
     }
 }
 
@@ -250,7 +260,7 @@ impl Drop for RestoreHome {
 async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progress() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let calls = Arc::new(AtomicUsize::new(0));
@@ -274,15 +284,16 @@ async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progre
     let (tx, rx) = mpsc::unbounded_channel();
     drop(rx);
     run_followups(&mut agent, tx.clone()).await.unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 43);
+    let expected_turns = 40 + RETRY_LIMIT;
+    assert_eq!(calls.load(Ordering::SeqCst), expected_turns);
     let state = read_state(&state_path(&session_id).unwrap()).unwrap();
     assert!(state.poke_enabled, "productive work must not disable poke");
-    assert_eq!(state.turns, 43);
+    assert_eq!(state.turns, expected_turns as u64);
     initialize_remote_session(&session_id, true).unwrap();
     run_followups(&mut agent, tx).await.unwrap();
     assert_eq!(
         calls.load(Ordering::SeqCst),
-        43,
+        expected_turns,
         "no-progress budget survives reattach"
     );
 }
@@ -291,7 +302,7 @@ async fn productive_remote_campaign_exceeds_old_turn_cap_then_stops_on_no_progre
 async fn delegated_work_durable_await_survives_process_task_refresh() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -322,7 +333,7 @@ async fn delegated_work_durable_await_survives_process_task_refresh() {
 async fn ordinary_session_enables_real_followups_without_client_opt_in() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -339,7 +350,7 @@ async fn ordinary_session_enables_real_followups_without_client_opt_in() {
     // client-specific subscription or an explicit /poke command.
     drop(rx);
     run_followups(&mut agent, tx.clone()).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), RETRY_LIMIT);
     let persisted = std::fs::read(state_path(&session_id).unwrap()).unwrap();
     initialize_remote_session(&session_id, true).unwrap();
     assert_eq!(
@@ -349,7 +360,7 @@ async fn ordinary_session_enables_real_followups_without_client_opt_in() {
     run_followups(&mut agent, tx.clone()).await.unwrap();
     assert_eq!(
         provider.calls.load(Ordering::SeqCst),
-        3,
+        RETRY_LIMIT,
         "reattaching must not reset retry budgets"
     );
 
@@ -363,7 +374,7 @@ async fn ordinary_session_enables_real_followups_without_client_opt_in() {
             .poke_enabled
     );
     run_followups(&mut agent, tx.clone()).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), RETRY_LIMIT);
 
     // Arming needs no Agent lock and does not launch an overlapping turn.
     let (data, _) = control(&session_id, "poke", &["on".into()])
@@ -372,7 +383,7 @@ async fn ordinary_session_enables_real_followups_without_client_opt_in() {
     assert_eq!(data["poke_enabled"], true);
     assert!(data.get("next_prompt").is_none());
     run_followups(&mut agent, tx).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 6);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2 * RETRY_LIMIT);
 
     initialize_remote_session("remote-disabled", false).unwrap();
     initialize_remote_session("remote-disabled", true).unwrap();
@@ -387,7 +398,7 @@ async fn ordinary_session_enables_real_followups_without_client_opt_in() {
 async fn undelivered_goal_continues_once_after_last_attempt_finishes() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -422,7 +433,7 @@ async fn undelivered_goal_continues_once_after_last_attempt_finishes() {
 async fn ordinary_session_respects_host_default_off_and_explicit_on() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     std::fs::write(
         home.path().join("config.toml"),
@@ -446,13 +457,15 @@ async fn ordinary_session_respects_host_default_off_and_explicit_on() {
             .unwrap()
             .poke_enabled
     );
-    assert!(rx.try_recv().is_err(), "disabled continuation is silent");
+    assert!(
+        matches!(rx.try_recv(), Ok(ServerEvent::Notification { message, .. }) if message.contains("Auto-poke skipped: auto-poke is off"))
+    );
 
     control(&session_id, "poke", &["on".into()])
         .unwrap()
         .unwrap();
     run_followups(&mut agent, tx).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), RETRY_LIMIT);
     let mut notices = 0;
     while let Ok(event) = rx.try_recv() {
         match event {
@@ -465,14 +478,17 @@ async fn ordinary_session_respects_host_default_off_and_explicit_on() {
             _ => {}
         }
     }
-    assert_eq!(notices, 3, "observers see every daemon-owned continuation");
+    assert_eq!(
+        notices, RETRY_LIMIT,
+        "observers see every daemon-owned continuation"
+    );
 }
 
 #[tokio::test]
 async fn deliberate_empty_reply_starts_no_daemon_continuation() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider {
@@ -511,7 +527,7 @@ async fn deliberate_empty_reply_starts_no_daemon_continuation() {
 async fn quiet_wake_after_real_reply_keeps_daemon_continuation() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider {
@@ -549,7 +565,7 @@ async fn quiet_wake_after_real_reply_keeps_daemon_continuation() {
 async fn cancelled_session_does_not_restart_for_unfinished_todos() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -569,16 +585,16 @@ async fn cancelled_session_does_not_restart_for_unfinished_todos() {
         0
     );
     assert!(
-        rx.try_recv().is_err(),
-        "cancel must not announce another poke"
+        matches!(rx.try_recv(), Ok(ServerEvent::Notification { message, .. }) if message.contains("turn was interrupted"))
     );
+    assert!(rx.try_recv().is_err());
 }
 
 #[tokio::test]
 async fn remote_loop_runtime_executes_turns_persists_controls_and_recovers_actual_context() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -617,12 +633,12 @@ async fn remote_loop_runtime_executes_turns_persists_controls_and_recovers_actua
     )
     .await
     .unwrap();
-    // One launch plus three bounded real follow-up turns.
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 4);
+    // One launch plus the bounded real follow-up turns.
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1 + RETRY_LIMIT);
     run_followups(&mut agent, tx.clone()).await.unwrap();
     assert_eq!(
         provider.calls.load(Ordering::SeqCst),
-        4,
+        1 + RETRY_LIMIT,
         "persisted budget cannot reset at each turn"
     );
 
@@ -645,7 +661,7 @@ async fn remote_loop_runtime_executes_turns_persists_controls_and_recovers_actua
             .active
     );
     run_followups(&mut guard, tx.clone()).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 4);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1 + RETRY_LIMIT);
     let (resumed, _) = execute(&mut guard, "improve", &["resume".into()])
         .await
         .unwrap();
@@ -669,7 +685,7 @@ async fn remote_loop_runtime_executes_turns_persists_controls_and_recovers_actua
             .contains("Do not edit files")
     );
     run_followups(&mut guard, tx.clone()).await.unwrap();
-    assert_eq!(provider.calls.load(Ordering::SeqCst), 4);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1 + RETRY_LIMIT);
     // Stopping an unrelated workflow must not clobber the active refactor.
     control(&session_id, "improve", &["stop".into()])
         .unwrap()
@@ -801,7 +817,7 @@ fn progress(todos: &[todo::TodoItem]) -> (usize, usize) {
 async fn todo_less_backend_mirrors_todowrite_and_closes_its_lane_without_pokes() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let agent = |provider: &NativeTodoProvider| {
@@ -863,7 +879,7 @@ async fn todo_less_backend_mirrors_todowrite_and_closes_its_lane_without_pokes()
 async fn native_worker_still_owns_and_is_poked_about_its_lane() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let provider = RecordingProvider::default();
@@ -890,7 +906,7 @@ async fn native_worker_still_owns_and_is_poked_about_its_lane() {
 fn poke_pause_rearms_on_next_user_turn_while_explicit_off_stays_off() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
 
     let session_id = "session_escape_rearm_test";
@@ -1008,8 +1024,8 @@ async fn deliberate_empty_reply_fires_no_turn_end_hook() {
     use std::os::unix::fs::PermissionsExt;
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
-    let previous_hook = std::env::var_os("JCODE_HOOK_TURN_END");
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
+    let previous_hook = jcode_env::var_os("JCODE_HOOK_TURN_END");
     crate::env::set_var("JCODE_HOME", home.path());
     let record = home.path().join("turn_end.log");
     let script = home.path().join("turn_end.sh");

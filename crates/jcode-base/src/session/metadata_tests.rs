@@ -6,7 +6,7 @@ use crate::message::{ContentBlock, Role};
 fn isolated(f: impl FnOnce()) {
     let _guard = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let old = std::env::var_os("JCODE_HOME");
+    let old = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
     match old {

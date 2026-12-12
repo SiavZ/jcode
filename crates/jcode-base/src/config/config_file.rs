@@ -169,14 +169,14 @@ impl Config {
     }
 
     pub(crate) fn global_path() -> Option<PathBuf> {
-        std::env::var_os("JCODE_GLOBAL_HOME")
+        jcode_env::var_os("JCODE_GLOBAL_HOME")
             .map(PathBuf::from)
             .map(|home| home.join("config.toml"))
             .or_else(Self::path)
     }
 
     fn apply_global_agent_defaults(config: &mut Self) -> anyhow::Result<()> {
-        let Some(home) = std::env::var_os("JCODE_GLOBAL_HOME") else {
+        let Some(home) = jcode_env::var_os("JCODE_GLOBAL_HOME") else {
             return Ok(());
         };
         let global = Self::load_from_path(&PathBuf::from(home).join("config.toml"))?;

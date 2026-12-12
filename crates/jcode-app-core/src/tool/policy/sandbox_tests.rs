@@ -63,12 +63,12 @@ fn env_value_selects_mode_and_typos_fail_closed() {
 #[test]
 fn non_unicode_sandbox_setting_fails_closed() {
     const CHILD: &str = "JCODE_TEST_NON_UNICODE_SANDBOX";
-    if std::env::var_os(CHILD).is_some() {
+    if jcode_env::var_os(CHILD).is_some() {
         assert!(required("non-unicode-sandbox-setting"));
         return;
     }
     use std::os::unix::ffi::OsStringExt;
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
+    let output = jcode_env::command(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "tool::policy::sandbox::tests::non_unicode_sandbox_setting_fails_closed",

@@ -132,3 +132,84 @@ fn live_worker_lane_pinned_band_rows_fit_and_count() {
         crate::tui::ui::messages_test_hooks::todo_payload_counts(payload).expect("counts");
     assert_eq!((done, total), (0, 2));
 }
+
+#[test]
+fn plan_bottleneck_survives_modular_pinned_band_and_fits_cell_budget() {
+    let _env_lock = crate::storage::lock_test_env();
+    let _render_lock = crate::tui::ui::render_state_test_lock();
+    let _pin = PinTodosEnvGuard::enable();
+    let mut app = create_test_app();
+    app.pinned_todos_payload = Some(
+        serde_json::json!({"todos": [
+            pinned_band_todo("task", "Task with work remaining", "pending")
+        ]})
+        .to_string(),
+    );
+    app.pinned_plan_balance_row = Some("編译器👩‍💻 lane has work remaining".into());
+    for width in [16, 24, 40, 100] {
+        let (lines, _) = crate::tui::ui::viewport::pinned_todo_band_lines(&app, width, 30);
+        assert!(lines.iter().all(|line| line.width() <= usize::from(width)));
+        assert!(lines.len() <= 30);
+        if width == 100 {
+            assert!(
+                lines
+                    .iter()
+                    .any(|line| line.to_string().contains("Plan bottleneck"))
+            );
+        }
+    }
+    let payload = app.pinned_todos_payload.clone();
+    {
+        let _disabled = jcode_env::EnvVarGuard::set("JCODE_PIN_TODOS", "0");
+        crate::config::invalidate_config_cache();
+        assert!(
+            crate::tui::ui::viewport::pinned_todo_band_lines(&app, 100, 30)
+                .0
+                .is_empty()
+        );
+    }
+    crate::config::invalidate_config_cache();
+    for invalid in ["{", r#"{"todos":[]}"#] {
+        app.pinned_todos_payload = Some(invalid.into());
+        assert!(
+            !crate::tui::ui::viewport::pinned_todo_band_lines(&app, 100, 30)
+                .0
+                .iter()
+                .any(|line| line.to_string().contains("Plan bottleneck"))
+        );
+    }
+    app.pinned_todos_payload = payload;
+    app.background_task_rows = (0..3)
+        .map(|id| crate::tui::BackgroundTaskRow {
+            task_id: format!("task-{id}"),
+            label: format!("retained task {id}"),
+            percent: None,
+            status: crate::tui::BackgroundTaskRowStatus::Running,
+            completed_at: None,
+        })
+        .collect();
+    for height in [3, 4, 5, 6, 8] {
+        let with_plan = crate::tui::ui::viewport::pinned_todo_band_lines(&app, 100, height).0;
+        let balance = app.pinned_plan_balance_row.take();
+        let without_plan = crate::tui::ui::viewport::pinned_todo_band_lines(&app, 100, height).0;
+        app.pinned_plan_balance_row = balance;
+        assert!(with_plan.len() <= usize::from(height).max(without_plan.len()));
+        for id in 0..3 {
+            assert_eq!(
+                with_plan
+                    .iter()
+                    .any(|line| line.to_string().contains(&format!("retained task {id}"))),
+                without_plan
+                    .iter()
+                    .any(|line| line.to_string().contains(&format!("retained task {id}")))
+            );
+        }
+    }
+    app.background_task_rows.clear();
+    app.pinned_todos_payload = None;
+    assert!(
+        crate::tui::ui::viewport::pinned_todo_band_lines(&app, 100, 30)
+            .0
+            .is_empty()
+    );
+}

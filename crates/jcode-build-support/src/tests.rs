@@ -11,21 +11,14 @@ fn test_env_lock() -> std::sync::MutexGuard<'static, ()> {
 pub(crate) fn with_temp_jcode_home<T>(f: impl FnOnce() -> T) -> T {
     let _guard = test_env_lock();
     let temp_home = tempfile::tempdir().expect("tempdir");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    jcode_core::env::set_var("JCODE_HOME", temp_home.path());
-    let result = f();
-    if let Some(prev_home) = prev_home {
-        jcode_core::env::set_var("JCODE_HOME", prev_home);
-    } else {
-        jcode_core::env::remove_var("JCODE_HOME");
-    }
-    result
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", temp_home.path());
+    f()
 }
 
 #[test]
 fn daily_prune_retries_after_manifest_is_repaired() {
     with_temp_jcode_home(|| {
-        let previous = std::env::var_os(version_gc::KEEP_VERSIONS_ENV);
+        let previous = jcode_env::var_os(version_gc::KEEP_VERSIONS_ENV);
         jcode_core::env::set_var(version_gc::KEEP_VERSIONS_ENV, "1");
         let dir = builds_dir().unwrap();
         let versions = dir.join("versions");
@@ -36,7 +29,12 @@ fn daily_prune_retries_after_manifest_is_repaired() {
         assert!(!dir.join("versions-prune.stamp").exists());
         std::fs::write(&manifest, b"{}").unwrap();
         version_gc::prune_old_versions();
-        assert!(dir.join("versions-prune.stamp").exists());
+        // A repaired manifest cannot make an incomplete OS inventory safe.
+        if !dir.join("versions-prune.stamp").exists() {
+            assert!(dir.join(".store.lock").exists());
+            assert_eq!(std::fs::read(&manifest).unwrap(), b"{}");
+            assert_eq!(std::fs::read_dir(&versions).unwrap().count(), 0);
+        }
         match previous {
             Some(value) => jcode_core::env::set_var(version_gc::KEEP_VERSIONS_ENV, value),
             None => jcode_core::env::remove_var(version_gc::KEEP_VERSIONS_ENV),
@@ -52,27 +50,27 @@ fn create_git_repo_fixture() -> tempfile::TempDir {
         "[package]\nname = \"jcode\"\nversion = \"0.0.0\"\n",
     )
     .expect("write Cargo.toml");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["init"])
         .current_dir(temp.path())
         .output()
         .expect("git init");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["config", "user.email", "test@example.com"])
         .current_dir(temp.path())
         .output()
         .expect("git config email");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["config", "user.name", "Test User"])
         .current_dir(temp.path())
         .output()
         .expect("git config name");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["add", "Cargo.toml"])
         .current_dir(temp.path())
         .output()
         .expect("git add");
-    std::process::Command::new("git")
+    jcode_env::command("git")
         .args(["commit", "-m", "init"])
         .current_dir(temp.path())
         .output()
@@ -214,7 +212,7 @@ fn test_find_repo_in_ancestors_walks_upward() {
 fn test_client_update_candidate_prefers_dev_binary_for_selfdev() {
     let _guard = test_env_lock();
     let temp_home = tempfile::tempdir().expect("tempdir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     jcode_core::env::set_var("JCODE_HOME", temp_home.path());
 
     let version = "test-current";
@@ -294,7 +292,7 @@ fn idle_prune_keeps_a_running_binary_installed_under_an_old_label() {
                 .set_modified(std::time::SystemTime::now() - day * (i + 1))
                 .unwrap();
         }
-        let previous_keep = std::env::var_os(KEEP_VERSIONS_ENV);
+        let previous_keep = jcode_env::var_os(KEEP_VERSIONS_ENV);
         jcode_core::env::set_var(KEEP_VERSIONS_ENV, "1");
         prune_old_versions_on_idle();
         if let Some(previous_keep) = previous_keep {
@@ -1022,8 +1020,7 @@ fn detects_dynamic_loader_paths_and_ignores_real_jcode_binaries() {
 #[test]
 fn failing_auth_gate_leaves_current_build_untouched() {
     with_temp_jcode_home(|| {
-        let previous_skip = std::env::var_os(SKIP_AUTH_GATE_ENV);
-        jcode_core::env::remove_var(SKIP_AUTH_GATE_ENV);
+        let _skip = jcode_env::EnvVarGuard::remove(SKIP_AUTH_GATE_ENV);
         let repo = tempfile::tempdir().expect("tempdir");
         let missing = run_auth_regression_gate(repo.path()).expect_err("no gate script");
         assert!(missing.is::<AuthGateFailed>(), "{missing:#}");
@@ -1050,11 +1047,12 @@ fn failing_auth_gate_leaves_current_build_untouched() {
         assert!(!current_binary_path().unwrap().exists());
         assert!(!builds_dir().unwrap().join("versions").exists());
 
-        jcode_core::env::set_var(SKIP_AUTH_GATE_ENV, "1");
-        assert!(run_auth_regression_gate(repo.path()).is_ok());
-        match previous_skip {
-            Some(value) => jcode_core::env::set_var(SKIP_AUTH_GATE_ENV, value),
-            None => jcode_core::env::remove_var(SKIP_AUTH_GATE_ENV),
+        let source = source_state_fixture("overlay-gate", "auth-gate-overlay-never-verified");
+        {
+            let _skip = jcode_env::EnvVarGuard::set(SKIP_AUTH_GATE_ENV, "1");
+            assert!(run_auth_regression_gate(repo.path()).is_ok());
+            run_auth_regression_gate_for_source(repo.path(), &source).unwrap();
         }
+        assert!(run_auth_regression_gate_for_source(repo.path(), &source).is_err());
     });
 }

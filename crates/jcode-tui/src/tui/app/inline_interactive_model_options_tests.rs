@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn model_options_export_native_routes_and_levels_without_touching_a_draft() {
     let _env = crate::storage::lock_test_env();
-    let _home = ConfigHomeGuard(std::env::var_os("JCODE_HOME"));
+    let _home = ConfigHomeGuard(jcode_env::var_os("JCODE_HOME"));
     let dir = tempfile::tempdir().unwrap();
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::config::Config::invalidate_cache();
@@ -74,11 +74,11 @@ fn model_options_export_native_routes_and_levels_without_touching_a_draft() {
 #[test]
 fn model_options_export_hydrates_the_same_direct_routes_as_models() {
     let _env = crate::storage::lock_test_env();
-    let _home = ConfigHomeGuard(std::env::var_os("JCODE_HOME"));
+    let _home = ConfigHomeGuard(jcode_env::var_os("JCODE_HOME"));
     let dir = tempfile::tempdir().unwrap();
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::config::Config::invalidate_cache();
-    let old = std::env::var_os("JCODE_BEDROCK_ENABLE");
+    let old = jcode_env::var_os("JCODE_BEDROCK_ENABLE");
     crate::env::set_var("JCODE_BEDROCK_ENABLE", "1");
     crate::auth::AuthStatus::invalidate_cache();
     let mut app = crate::tui::app::tests::create_test_app();
@@ -118,7 +118,7 @@ fn model_options_export_hydrates_the_same_direct_routes_as_models() {
 #[test]
 fn external_model_changed_preserves_queued_prompts_until_the_local_ack() {
     let _env = crate::storage::lock_test_env();
-    let _home = ConfigHomeGuard(std::env::var_os("JCODE_HOME"));
+    let _home = ConfigHomeGuard(jcode_env::var_os("JCODE_HOME"));
     let dir = tempfile::tempdir().unwrap();
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::config::Config::invalidate_cache();

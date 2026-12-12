@@ -144,13 +144,13 @@ fn test_account_picker_arrows_navigate_and_bare_letters_search() {
             picker
                 .entries
                 .iter()
-                .any(|entry| entry.name == "OpenAI Otter · first@example.com · unknown plan")
+                .any(|entry| entry.name == "OpenAI Otter · f***t@example.com · unknown plan")
         );
         assert!(
             picker
                 .entries
                 .iter()
-                .any(|entry| entry.name == "OpenAI Fox · second@example.com · unknown plan")
+                .any(|entry| entry.name == "OpenAI Fox · s***d@example.com · unknown plan")
         );
 
         app.handle_key(KeyCode::Down, KeyModifiers::empty())
@@ -275,8 +275,8 @@ fn test_account_picker_renders_each_oauth_email_in_combined_and_scoped_views() {
             crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
                 record_id: None,
                 label: format!("claude-{}", index + 1),
-                access: "access".to_string(),
-                refresh: "refresh".to_string(),
+                access: format!("access-{index}"),
+                refresh: format!("refresh-{index}"),
                 expires,
                 email: Some((*email).to_string()),
                 scopes: Vec::new(),
@@ -288,8 +288,8 @@ fn test_account_picker_renders_each_oauth_email_in_combined_and_scoped_views() {
             crate::auth::codex::upsert_account(crate::auth::codex::OpenAiAccount {
                 record_id: None,
                 label: format!("openai-{}", index + 1),
-                access_token: "access".to_string(),
-                refresh_token: "refresh".to_string(),
+                access_token: format!("access-{index}"),
+                refresh_token: format!("refresh-{index}"),
                 id_token: None,
                 account_id: Some(format!("acct_{index}")),
                 expires_at: Some(expires),
@@ -310,7 +310,8 @@ fn test_account_picker_renders_each_oauth_email_in_combined_and_scoped_views() {
                 for email in claude_emails.iter().chain(openai_emails.iter()) {
                     let expected = scope.is_none() || email.starts_with(scope.unwrap());
                     assert_eq!(
-                        rendered.contains(email),
+                        rendered.lines().any(|line| line.starts_with("│")
+                            && line.contains(&crate::auth::account_store::mask_email(email))),
                         expected,
                         "scope {scope:?}, preview {preview}: {rendered}"
                     );
@@ -326,7 +327,7 @@ fn test_account_command_uses_fast_auth_snapshot_without_running_cursor_status() 
     use std::os::unix::fs::PermissionsExt;
 
     with_temp_jcode_home(|| {
-        let prev_cursor_cli_path = std::env::var_os("JCODE_CURSOR_CLI_PATH");
+        let prev_cursor_cli_path = jcode_env::var_os("JCODE_CURSOR_CLI_PATH");
         let temp = tempfile::TempDir::new().expect("create temp dir");
         let marker = temp.path().join("cursor-status-ran");
         let script = temp.path().join("cursor-agent-mock");
@@ -477,7 +478,7 @@ fn test_login_command_opens_inline_login_picker() {
 }
 
 #[test]
-fn test_account_openai_compatible_settings_renders_provider_settings() {
+fn test_accounts_openai_compatible_settings_renders_provider_settings() {
     let mut app = create_test_app();
     app.input = "/accounts openai-compatible settings".to_string();
     app.submit_input();
@@ -493,7 +494,7 @@ fn test_account_openai_compatible_settings_renders_provider_settings() {
 }
 
 #[test]
-fn test_account_default_provider_command_saves_config() {
+fn test_accounts_default_provider_command_saves_config() {
     let _guard = crate::storage::lock_test_env();
     let mut app = create_test_app();
     app.input = "/accounts default-provider openai".to_string();
@@ -838,7 +839,7 @@ fn test_account_ux_single_filtered_account_stays_visible_in_full_frame() {
         // The picker shows the login email next to the name (upstream 3b52c5430).
         assert_eq!(
             picker.selected_entry().unwrap().name,
-            "Claude Otter · first@example.com · unknown plan"
+            "Claude Otter · f***t@example.com · unknown plan"
         );
 
         let backend = ratatui::backend::TestBackend::new(80, 24);
@@ -1249,13 +1250,13 @@ fn test_account_picker_supports_arrow_and_vim_navigation() {
             picker
                 .entries
                 .iter()
-                .any(|entry| entry.name == "OpenAI Otter · first@example.com · unknown plan")
+                .any(|entry| entry.name == "OpenAI Otter · f***t@example.com · unknown plan")
         );
         assert!(
             picker
                 .entries
                 .iter()
-                .any(|entry| entry.name == "OpenAI Fox · second@example.com · unknown plan")
+                .any(|entry| entry.name == "OpenAI Fox · s***d@example.com · unknown plan")
         );
 
         app.handle_key(KeyCode::Down, KeyModifiers::empty())

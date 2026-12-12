@@ -98,11 +98,52 @@ fn cached_inventory() -> Arc<Inventory> {
     inventory
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_INVENTORY: std::cell::RefCell<Option<Arc<Inventory>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Test-only fixture: render the router from these `(provider, label, email)`
+/// logins, in priority order, instead of the saved auth files.
+#[cfg(test)]
+pub(crate) fn set_test_logins(logins: &[(&'static str, &str, &str)]) {
+    let inventory = Inventory {
+        logins: logins
+            .iter()
+            .map(|(provider, label, email)| OAuthLogin {
+                provider,
+                label: (*label).into(),
+                email: Some((*email).into()),
+                active: true,
+            })
+            .collect(),
+        pool: AccountPool {
+            members: logins
+                .iter()
+                .map(|(provider, label, _)| account_key(provider, Some(label)))
+                .collect(),
+            priorities: logins
+                .iter()
+                .zip(1..)
+                .map(|((provider, label, _), priority)| {
+                    (account_key(provider, Some(label)), priority)
+                })
+                .collect(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    TEST_INVENTORY.with(|slot| *slot.borrow_mut() = Some(Arc::new(inventory)));
+}
+
 /// Tests load on the caller's thread and cache per thread: the shared
 /// background refresh read whichever home `JCODE_HOME` named at that moment,
 /// so one test's saved accounts changed another test's header height.
 #[cfg(test)]
 fn cached_inventory() -> Arc<Inventory> {
+    if let Some(inventory) = TEST_INVENTORY.with(|slot| slot.borrow().clone()) {
+        return inventory;
+    }
     thread_local! {
         static CACHE: std::cell::RefCell<Option<(Arc<Inventory>, Instant)>> =
             const { std::cell::RefCell::new(None) };

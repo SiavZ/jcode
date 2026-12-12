@@ -79,3 +79,48 @@ fn build_shell_command_uses_disk_backed_scratch_directory() {
     assert_eq!(paths, vec![expected.as_str(), expected.as_str()]);
     assert!(std::path::Path::new(&expected).is_dir());
 }
+
+#[cfg(any(windows, unix))]
+#[tokio::test]
+async fn overlay_precedes_client_identity_scratch_and_noninteractive_sanitizers() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scratch = temp.path().join("scratch");
+    let _identity_guards: Vec<_> = crate::terminal_launch::AGENT_IDENTITY_ENV_VARS
+        .iter()
+        .map(jcode_env::EnvVarGuard::remove)
+        .collect();
+    assert!(crate::terminal_launch::AGENT_IDENTITY_ENV_VARS.contains(&"AM_ME"));
+    let _scratch = jcode_env::EnvVarGuard::set("JCODE_SCRATCH_DIR", &scratch);
+    let _tmpdir = jcode_env::EnvVarGuard::set("TMPDIR", temp.path().join("overlay-must-not-win"));
+    let _askpass = jcode_env::EnvVarGuard::set("SSH_ASKPASS", "overlay-must-not-restore-askpass");
+    let _prompt = jcode_env::EnvVarGuard::set("GIT_TERMINAL_PROMPT", "1");
+    crate::hooks::with_client_terminal_env(
+        vec![("AM_ME".into(), "authorized-client".into())],
+        async {
+            let command = build_shell_command("echo environment-construction-only");
+            let selected = |key: &str| {
+                command
+                    .as_std()
+                    .get_envs()
+                    .find(|(name, _)| *name == std::ffi::OsStr::new(key))
+                    .map(|(_, value)| value)
+            };
+            assert_eq!(
+                selected("AM_ME"),
+                Some(Some(std::ffi::OsStr::new("authorized-client")))
+            );
+            assert_eq!(selected("TMPDIR"), Some(Some(scratch.as_os_str())));
+            assert_eq!(
+                selected("JCODE_SCRATCH_DIR"),
+                Some(Some(scratch.as_os_str()))
+            );
+            assert_eq!(selected("SSH_ASKPASS"), Some(None));
+            assert_eq!(
+                selected("GIT_TERMINAL_PROMPT"),
+                Some(Some(std::ffi::OsStr::new("0")))
+            );
+        },
+    )
+    .await;
+}

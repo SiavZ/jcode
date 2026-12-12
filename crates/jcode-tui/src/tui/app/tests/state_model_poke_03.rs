@@ -1672,7 +1672,7 @@ impl AzureLoginEnvGuard {
     fn save(keys: &[&'static str]) -> Self {
         let saved = keys
             .iter()
-            .map(|key| (*key, std::env::var(key).ok()))
+            .map(|key| (*key, jcode_env::var(key).ok()))
             .collect();
         for key in keys {
             crate::env::remove_var(key);
@@ -1761,7 +1761,7 @@ fn test_azure_login_completion_switches_local_model_without_completion() {
     assert_eq!(auth_changed.load(Ordering::SeqCst), 1);
     assert_eq!(complete_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
-        std::env::var("JCODE_RUNTIME_PROVIDER").as_deref(),
+        jcode_env::var("JCODE_RUNTIME_PROVIDER").as_deref(),
         Ok("azure-openai")
     );
     assert_eq!(
@@ -2799,7 +2799,7 @@ fn test_finish_turn_auto_pokes_again_when_todos_remain() {
 
         assert!(app.pending_queued_dispatch);
         assert_eq!(app.queued_messages().len(), 1);
-        assert!(app.queued_messages()[0].contains("Continue working, or update the todo tool."));
+        assert!(app.queued_messages()[0].contains("Keep working on them."));
     });
 }
 
@@ -3220,3 +3220,20 @@ mod additional_test_open_work_rearms_auto_poke_after_completion_gate_breaker;
 
 #[path = "state_model_poke_03_turn_completion.rs"]
 mod turn_completion;
+
+#[test]
+fn timed_loop_requeues_and_stops() {
+    with_temp_jcode_home(|| {
+        let mut app = create_test_app();
+        assert!(app.handle_timed_loop("/loop 0"));
+        assert!(app.timed_loop.is_none());
+        assert!(app.handle_timed_loop("/loop 0.5 test this"));
+        assert!(app.queued_messages.pop().unwrap().contains("test this"));
+        app.pending_queued_dispatch = false;
+        assert!(app.schedule_turn_end_followups_after_response(true));
+        assert!(app.handle_timed_loop("/loop stop"));
+        assert!(app.queued_messages.is_empty());
+        assert!(!app.pending_queued_dispatch);
+        assert!(app.timed_loop.is_none());
+    });
+}

@@ -12,6 +12,7 @@ pub(crate) struct PinnedTodoBand {
     /// Index of the expand/collapse control row within `card`.
     pub(super) more_line: Option<usize>,
     pub(super) tasks: Vec<Line<'static>>,
+    row_budget: u16,
 }
 
 impl PinnedTodoBand {
@@ -134,7 +135,7 @@ pub(crate) fn pinned_todo_band(
             width as usize,
         ));
     }
-    pinned_todo_band_for_payload(
+    let mut band = pinned_todo_band_for_payload(
         app.pinned_todos_payload(),
         app.pinned_todos_expanded(),
         app.diff_mode(),
@@ -142,7 +143,26 @@ pub(crate) fn pinned_todo_band(
         viewport_height,
         tasks,
         agent_footer_rows,
-    )
+    );
+    if !band.card.is_empty()
+        && band.height() < band.row_budget
+        && app
+            .pinned_todos_payload()
+            .and_then(super::super::messages::todo_payload_counts)
+            .is_some_and(|(_, total)| total > 0)
+        && let Some(row) = app.plan_balance_row()
+    {
+        let line = Line::from(vec![
+            Span::raw("  "),
+            Span::styled("Plan bottleneck ", Style::default().fg(Color::Yellow)),
+            Span::styled(row.to_owned(), Style::default().fg(dim_color())),
+        ]);
+        band.tasks.insert(
+            0,
+            super::super::truncate_line_with_ellipsis_to_width(&line, usize::from(width)),
+        );
+    }
+    band
 }
 
 pub(super) fn pinned_todo_band_for_payload(
@@ -278,6 +298,7 @@ pub(super) fn pinned_todo_band_for_payload(
         framed,
         more_line,
         tasks,
+        row_budget: available,
     }
 }
 

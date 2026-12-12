@@ -47,7 +47,7 @@ fn store_path() -> Option<PathBuf> {
     }
     #[cfg(not(any(test, feature = "test-support")))]
     {
-        if let Ok(explicit) = std::env::var("JCODE_SCHEMA_QUIRKS_PATH") {
+        if let Ok(explicit) = jcode_env::var("JCODE_SCHEMA_QUIRKS_PATH") {
             return Some(PathBuf::from(explicit));
         }
         match jcode_storage::jcode_dir() {

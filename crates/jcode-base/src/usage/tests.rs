@@ -21,7 +21,7 @@ async fn saved_account_usage_uses_target_headers_without_changing_active_account
         }
     }
     let _restore = Restore {
-        home: std::env::var_os("JCODE_HOME"),
+        home: jcode_env::var_os("JCODE_HOME"),
         active_override: auth::codex::get_active_account_override(),
     };
     crate::env::set_var("JCODE_HOME", dir.path());
@@ -118,10 +118,15 @@ async fn saved_account_usage_uses_target_headers_without_changing_active_account
         Some(confirmed),
         "cached display data must not re-confirm recovery"
     );
+    assert_eq!(
+        report.oauth_source_key.as_deref(),
+        Some("openai:oauth:usage-target")
+    );
     assert!(
-        report
+        !report
             .extra_info
-            .contains(&("Account label".into(), "usage-target".into()))
+            .iter()
+            .any(|(_, value)| value == "usage-target")
     );
     assert_eq!(
         auth::codex::active_account_label().as_deref(),
@@ -564,6 +569,7 @@ fn test_usage_data_from_provider_report_maps_limits_and_extra_usage() {
         openai_reset_credits: None,
         anthropic_limit_reset: None,
         error: None,
+        oauth_source_key: None,
         last_used_unix_secs: None,
     };
 
@@ -970,11 +976,8 @@ fn attach_activity_refreshes_openai_oauth_totals_even_on_error() {
                 1
             );
         }
-        assert!(
-            report
-                .extra_info
-                .contains(&("Account label".into(), label.into()))
-        );
+        assert!(report.oauth_source_key.as_deref().unwrap().ends_with(label));
+        assert!(!report.extra_info.iter().any(|(_, value)| value == label));
         assert!(report.extra_info.contains(&("Plan".into(), "Plus".into())));
         assert!(report.error.is_some());
     }
@@ -1007,7 +1010,7 @@ fn anthropic_usage_cache_key_changes_when_same_label_holds_new_token() {
 fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
     let _guard = crate::storage::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     let key = anthropic_usage_cache_key("sk-ant-oat01-some-token", Some("work"));
     update_anthropic_usage_credentials([("work", "sk-ant-oat01-some-token")].into_iter());
@@ -1044,7 +1047,7 @@ fn anthropic_usage_invalidate_by_label_clears_every_token_for_that_label() {
 async fn active_usage_snapshot_is_dropped_after_same_label_relogin() {
     let _guard = crate::storage::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
@@ -1095,7 +1098,7 @@ async fn active_usage_snapshot_is_dropped_after_same_label_relogin() {
 async fn usage_report_finishing_after_account_switch_keeps_old_account_key() {
     let _guard = crate::storage::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
@@ -1174,7 +1177,7 @@ async fn usage_report_finishing_after_account_switch_keeps_old_account_key() {
 fn account_switch_while_enqueueing_usage_does_not_tie_report_to_old_key() {
     let _guard = crate::storage::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
     crate::auth::claude::set_active_account_override(None);
     let far_future = chrono::Utc::now().timestamp_millis() + 3_600_000;
@@ -1247,11 +1250,8 @@ fn attach_activity_refreshes_anthropic_oauth_totals_even_on_error() {
                 1
             );
         }
-        assert!(
-            report
-                .extra_info
-                .contains(&("Account label".into(), label.into()))
-        );
+        assert!(report.oauth_source_key.as_deref().unwrap().ends_with(label));
+        assert!(!report.extra_info.iter().any(|(_, value)| value == label));
         assert!(report.error.is_some());
         assert!(report.extra_info.contains(&("Plan".into(), "Max".into())));
     }
@@ -1407,7 +1407,7 @@ mod provider_quota_tests;
 fn anthropic_usage_follows_a_token_refresh_of_the_same_login() {
     let _guard = crate::storage::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", dir.path());
 
     let label = "refresh-carry";
@@ -1455,3 +1455,23 @@ mod additional_test_usage_data_default;
 
 #[path = "subscription_cases_1_tests.rs"]
 mod subscription_cases_1;
+#[test]
+fn masked_email_collisions_do_not_merge_usage() {
+    let mut results = Vec::new();
+    for (key, email) in [
+        ("openai:oauth:openai-fox", "alice@example.org"),
+        ("openai:oauth:openai-otter", "anne@example.org"),
+    ] {
+        let provider_name = openai_provider_display_name(Some(email), 2, false);
+        assert_eq!(provider_name, "OpenAI - a***e@example.org");
+        upsert_provider_usage(
+            &mut results,
+            ProviderUsage {
+                provider_name,
+                oauth_source_key: Some(key.into()),
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(results.len(), 2);
+}

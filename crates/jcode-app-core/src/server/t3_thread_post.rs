@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 
 use crate::session_env::T3_THREAD_KEY as THREAD_KEY;
 const POST_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
@@ -51,10 +50,10 @@ pub(super) async fn post(
     message: &str,
 ) -> PostOutcome {
     let t3_command = |node: Option<&String>| {
-        let mut command = Command::new(node.map_or("t3", String::as_str));
+        let mut command = jcode_env::tokio_command(node.map_or("t3", String::as_str));
         command.env_clear();
         for key in PASSED_ENV {
-            if let Some(value) = std::env::var_os(key) {
+            if let Some(value) = jcode_env::var_os(key) {
                 command.env(key, value);
             }
         }

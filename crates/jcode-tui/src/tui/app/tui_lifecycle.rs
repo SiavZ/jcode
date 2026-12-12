@@ -511,6 +511,7 @@ impl App {
             auto_poke_attempts: 0,
             turn_guardrail_stopped: false,
             consecutive_guardrail_stops: 0,
+            timed_loop: None,
             overnight_auto_poke: None,
             pending_provider_failover: None,
             automatic_failover_targets: Vec::new(),
@@ -592,6 +593,7 @@ impl App {
             remote_provider_name: None,
             remote_provider_model: None,
             remote_model_route: None,
+            replay_facts: None,
             remote_model_catalog_generation: 0,
             remote_resolved_credential: None,
             remote_provider_oauth_email: None,
@@ -722,6 +724,7 @@ impl App {
             todo_card_rendered_hash: 0,
             todo_completion_report: Default::default(),
             pinned_todos_payload: None,
+            pinned_plan_balance_row: None,
             justrust_status: Default::default(),
             sync_wait_ratio: Default::default(),
             pinned_todos_rendered_hash: 0,
@@ -855,6 +858,7 @@ impl App {
             last_stream_error: None,
             last_submitted_input: None,
             last_submitted_draft: None,
+            restored_failed_input: None,
             reload_info: Vec::new(),
             debug_trace: DebugTrace::new(),
             streaming_md_renderer: RefCell::new(IncrementalMarkdownRenderer::new(None)),
@@ -1067,6 +1071,7 @@ impl App {
             auto_poke_attempts: 0,
             turn_guardrail_stopped: false,
             consecutive_guardrail_stops: 0,
+            timed_loop: None,
             overnight_auto_poke: None,
             pending_provider_failover: None,
             automatic_failover_targets: Vec::new(),
@@ -1148,6 +1153,7 @@ impl App {
             remote_provider_name: None,
             remote_provider_model: None,
             remote_model_route: None,
+            replay_facts: None,
             remote_model_catalog_generation: 0,
             remote_resolved_credential: None,
             remote_provider_oauth_email: None,
@@ -1278,6 +1284,7 @@ impl App {
             todo_card_rendered_hash: 0,
             todo_completion_report: Default::default(),
             pinned_todos_payload: None,
+            pinned_plan_balance_row: None,
             justrust_status: Default::default(),
             sync_wait_ratio: Default::default(),
             pinned_todos_rendered_hash: 0,
@@ -1411,6 +1418,7 @@ impl App {
             last_stream_error: None,
             last_submitted_input: None,
             last_submitted_draft: None,
+            restored_failed_input: None,
             reload_info: Vec::new(),
             debug_trace: DebugTrace::new(),
             streaming_md_renderer: RefCell::new(IncrementalMarkdownRenderer::new(None)),
@@ -1701,23 +1709,10 @@ impl App {
     pub fn set_startup_model_switch(&mut self, spec: String) {
         self.pending_model_switch = Some(spec);
     }
-    /// Mark that a server was just spawned - run_remote will retry initial connection
-    /// instead of failing fatally, allowing the TUI to show while the server starts.
-    pub fn set_server_spawning(&mut self) {
-        self.server_spawning = true;
-        self.remote_startup_phase = Some(super::RemoteStartupPhase::StartingServer);
-        self.remote_startup_phase_started = Some(Instant::now());
-    }
-
-    /// Stage a CLI-requested model spec (`--provider`/`--model`) to apply once
-    /// after connecting to an already-running shared server.
-    pub fn set_initial_model_spec(&mut self, model_spec: String) {
-        if self.pending_startup_accounts.is_none() {
-            self.pending_initial_model_spec = Some(model_spec);
-        }
-    }
 
     pub(in crate::tui::app) fn take_pending_initial_model_spec(&mut self) -> Option<String> {
         self.pending_initial_model_spec.take()
     }
 }
+
+include!("tui_lifecycle_helpers_01.rs");

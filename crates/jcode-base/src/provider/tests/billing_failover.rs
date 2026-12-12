@@ -89,7 +89,7 @@ fn billing_failover_test_provider() -> MultiProvider {
 }
 
 fn write_two_profile_config(a_base: &str, b_base: &str, failover_mode: &str) {
-    let jcode_home = std::env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
+    let jcode_home = jcode_env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
     std::fs::write(
         std::path::PathBuf::from(jcode_home).join("config.toml"),
         format!(
@@ -163,7 +163,7 @@ fn billing_metadata_402_with_http_401_does_not_offer_or_suppress_profile() {
             spawn_canned_chat_server("200 OK", "text/event-stream", b_answer_body());
         write_two_profile_config(&a_base, &b_base, "countdown");
         let config_path =
-            std::path::PathBuf::from(std::env::var_os("JCODE_HOME").unwrap()).join("config.toml");
+            std::path::PathBuf::from(jcode_env::var_os("JCODE_HOME").unwrap()).join("config.toml");
         let config = std::fs::read_to_string(&config_path).unwrap();
         std::fs::write(&config_path, config.replace("glm-5.3", "model-402")).unwrap();
         crate::config::invalidate_config_cache();
@@ -264,7 +264,7 @@ fn billing_402_in_countdown_mode_offers_sibling_without_resending() {
 }
 
 fn write_three_profile_config(a_base: &str, b_base: &str, c_base: &str) {
-    let jcode_home = std::env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
+    let jcode_home = jcode_env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
     let profile = |name: &str, base: &str| {
         format!(
             r#"
@@ -484,7 +484,7 @@ fn billing_402_without_sibling_keeps_original_error() {
             "application/json",
             BILLING_402_BODY.to_string(),
         );
-        let jcode_home = std::env::var_os("JCODE_HOME").expect("JCODE_HOME");
+        let jcode_home = jcode_env::var_os("JCODE_HOME").expect("JCODE_HOME");
         std::fs::write(
             std::path::PathBuf::from(jcode_home).join("config.toml"),
             format!(

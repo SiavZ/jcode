@@ -30,7 +30,7 @@ mod tests {
     fn runtime_same_future_model_keeps_endpoint_and_key_capacity() {
         let _lock = jcode_base::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         jcode_base::env::set_var("JCODE_HOME", home.path());
         struct Restore(Option<std::ffi::OsString>);
         impl Drop for Restore {

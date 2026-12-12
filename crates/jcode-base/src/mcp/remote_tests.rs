@@ -902,7 +902,7 @@ async fn shared_manager_and_pool_replace_expired_handles_without_replaying_calls
         }
     }
     let home = tempfile::tempdir().unwrap();
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     McpConfig::set_project_approval(
         project.path(),

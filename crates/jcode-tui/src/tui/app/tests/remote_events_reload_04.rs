@@ -1,5 +1,7 @@
 #[path = "remote_events_reload_04/debug_frames.rs"]
 mod debug_frames;
+#[path = "remote_events_reload_04/guardrail_reroute.rs"]
+mod guardrail_reroute;
 
 fn test_pending_remote_message(
     content: &str,
@@ -125,6 +127,170 @@ fn test_remote_error_with_retryable_pending_schedules_retry() {
 }
 
 #[test]
+fn hosted_turn_uncertainty_does_not_replay_pending_input() {
+    for message in [
+        "hosted turn outcome unknown: lost submission response",
+        "turn failed (409 Conflict): session already has an active turn",
+        "turn failed (409 Conflict): session already owned or unavailable",
+        "turn failed (409 Conflict): invalid or unavailable handoff",
+    ] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("original", true, true, 0));
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                id: 11,
+                message: message.to_string(),
+                server_resumes: false,
+                retry_after_secs: Some(5),
+            },
+            &mut remote,
+        );
+        assert!(app.rate_limit_pending_message.is_none());
+        assert!(app.rate_limit_reset.is_none());
+        assert!(app.pending_fallback_offer.is_none());
+        assert!(
+            app.display_messages()
+                .iter()
+                .any(|m| m.content.contains("Check the session"))
+        );
+    }
+}
+
+#[test]
+fn hosted_stop_and_failed_vault_repair_restore_input_without_replay() {
+    for message in [
+        "turn failed (409 Conflict): turn execution or persistence failed: turn explicitly cancelled",
+        "The selected account is missing from the cloud vault. Check /login.",
+        "No AI provider account is signed in on this machine.",
+    ] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("original", false, true, 0));
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                server_resumes: false,
+                id: 11,
+                message: message.into(),
+                retry_after_secs: None,
+            },
+            &mut remote,
+        );
+        assert_eq!(app.input, "original");
+        assert!(app.rate_limit_pending_message.is_none());
+        assert!(app.rate_limit_reset.is_none());
+        assert!(app.pending_fallback_offer.is_none());
+    }
+}
+
+fn gateway_byok_rate_limit_error(status: &str) -> String {
+    format!(
+        "turn failed ({status}): turn execution or persistence failed: Anthropic BYOK error (429 Too Many Requests): This request would exceed your account's rate limit. Please try again later."
+    )
+}
+
+#[test]
+fn test_gateway_byok_rate_limit_without_hint_pauses_and_restores_input() {
+    for status in ["502 Bad Gateway", "429 Too Many Requests"] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.is_remote = true;
+        app.remote_model_options.clear();
+        app.current_message_id = Some(11);
+        app.is_processing = true;
+        app.status = ProcessingStatus::Streaming;
+        app.auto_poke_incomplete_todos = true;
+        app.auto_poke_default_on = true;
+        app.last_submitted_input = Some("please help".to_string());
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("please help", false, true, 0));
+
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                server_resumes: false,
+                id: 11,
+                message: gateway_byok_rate_limit_error(status),
+                retry_after_secs: None,
+            },
+            &mut remote,
+        );
+
+        assert!(!app.is_processing, "{status}");
+        assert!(app.rate_limit_pending_message.is_none(), "{status}");
+        assert!(app.rate_limit_reset.is_none(), "{status}");
+        assert!(!app.auto_poke_incomplete_todos, "{status}");
+        assert!(!app.auto_poke_default_on, "{status}");
+        assert_eq!(app.input, "please help", "{status}");
+        assert!(app.pending_fallback_offer.is_none(), "{status}");
+        assert!(
+            app.display_messages().iter().any(|m| m
+                .content
+                .contains("gateway's upstream provider is rate limited")),
+            "{status}"
+        );
+        assert!(
+            !app.display_messages()
+                .iter()
+                .any(|m| m.content.contains("Connection lost")),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn test_gateway_byok_rate_limit_with_retry_hint_keeps_timed_retry() {
+    for status in ["502 Bad Gateway", "429 Too Many Requests"] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.current_message_id = Some(11);
+        app.is_processing = true;
+        app.auto_poke_incomplete_todos = true;
+        app.last_submitted_input = Some("please help".to_string());
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("please help", false, true, 0));
+        let before = Instant::now();
+
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                server_resumes: false,
+                id: 11,
+                message: gateway_byok_rate_limit_error(status),
+                retry_after_secs: Some(30),
+            },
+            &mut remote,
+        );
+
+        let pending = app
+            .rate_limit_pending_message
+            .as_ref()
+            .expect("timed retry remains held");
+        assert_eq!(pending.retry_attempts, 1, "{status}");
+        assert!(
+            app.rate_limit_reset.unwrap() >= before + Duration::from_secs(30),
+            "{status}"
+        );
+        assert!(app.auto_poke_incomplete_todos, "{status}");
+        assert!(app.input.is_empty(), "{status}");
+        assert!(
+            !app.display_messages()
+                .iter()
+                .any(|m| m.content.contains("Connection lost")),
+            "{status}"
+        );
+    }
+}
+
+#[test]
 fn test_remote_non_retryable_error_gets_short_auto_poke_retry() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -133,9 +299,9 @@ fn test_remote_non_retryable_error_gets_short_auto_poke_retry() {
 
     app.auto_poke_incomplete_todos = true;
     app.queued_messages
-        .push("You have 1 incomplete todo. Continue working, or update the todo tool.".to_string());
+        .push("You have 1 incomplete todo. Keep working on them.".to_string());
     app.rate_limit_pending_message = Some(test_pending_remote_message(
-        "You have 1 incomplete todo. Continue working, or update the todo tool.",
+        "You have 1 incomplete todo. Keep working on them.",
         true,
         true,
         0,
@@ -198,9 +364,9 @@ fn test_remote_non_retryable_error_stops_auto_poke_after_short_retry_budget() {
 
     app.auto_poke_incomplete_todos = true;
     app.queued_messages
-        .push("You have 1 incomplete todo. Continue working, or update the todo tool.".to_string());
+        .push("You have 1 incomplete todo. Keep working on them.".to_string());
     app.rate_limit_pending_message = Some(test_pending_remote_message(
-        "You have 1 incomplete todo. Continue working, or update the todo tool.",
+        "You have 1 incomplete todo. Keep working on them.",
         true,
         true,
         2,
@@ -241,7 +407,7 @@ fn test_remote_fatal_model_endpoint_error_fails_fast_without_retry_budget() {
 
     app.auto_poke_incomplete_todos = true;
     app.queued_messages
-        .push("You have 1 incomplete todo. Continue working, or update the todo tool.".to_string());
+        .push("You have 1 incomplete todo. Keep working on them.".to_string());
     app.rate_limit_pending_message = Some(test_pending_remote_message("continue", true, true, 0));
     app.is_processing = true;
     app.status = ProcessingStatus::Streaming;
@@ -288,9 +454,9 @@ fn test_remote_connectivity_error_waits_for_network_with_bounded_retry_budget() 
 
     app.auto_poke_incomplete_todos = true;
     app.queued_messages
-        .push("You have 1 incomplete todo. Continue working, or update the todo tool.".to_string());
+        .push("You have 1 incomplete todo. Keep working on them.".to_string());
     app.rate_limit_pending_message = Some(test_pending_remote_message(
-        "You have 1 incomplete todo. Continue working, or update the todo tool.",
+        "You have 1 incomplete todo. Keep working on them.",
         true,
         true,
         0,
@@ -348,7 +514,7 @@ fn test_remote_connectivity_error_without_auto_retry_still_waits_for_network() {
 
     app.auto_poke_incomplete_todos = true;
     app.queued_messages
-        .push("You have 1 incomplete todo. Continue working, or update the todo tool.".to_string());
+        .push("You have 1 incomplete todo. Keep working on them.".to_string());
     app.rate_limit_pending_message = Some(test_pending_remote_message(
         "Continue working on the task.",
         true,
@@ -584,7 +750,7 @@ fn test_info_widget_data_includes_connection_type() {
 fn test_remote_tui_state_prefers_cached_model_during_brief_connecting_phase() {
     let _guard = crate::storage::lock_test_env();
     let temp_home = tempfile::TempDir::new().expect("create temp home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp_home.path());
 
     let session_id = "session_otter_123";
@@ -616,7 +782,7 @@ fn test_remote_tui_state_prefers_cached_model_during_brief_connecting_phase() {
 fn test_remote_tui_state_falls_back_to_cached_model_after_startup_phase_clears() {
     let _guard = crate::storage::lock_test_env();
     let temp_home = tempfile::TempDir::new().expect("create temp home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp_home.path());
 
     let session_id = "session_otter_124";
@@ -645,7 +811,7 @@ fn test_remote_tui_state_falls_back_to_cached_model_after_startup_phase_clears()
 fn test_new_for_remote_uses_startup_stub_without_loading_full_transcript() {
     let _guard = crate::storage::lock_test_env();
     let temp_home = tempfile::TempDir::new().expect("create temp home");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp_home.path());
 
     let session_id = "session_otter_stub_125";
@@ -699,8 +865,8 @@ fn test_new_for_remote_uses_startup_stub_without_loading_full_transcript() {
 /// otherwise leak a concrete model into the header.
 fn with_neutral_remote_model_hints<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
-    let prev_model = std::env::var_os("JCODE_MODEL");
-    let prev_provider = std::env::var_os("JCODE_PROVIDER");
+    let prev_model = jcode_env::var_os("JCODE_MODEL");
+    let prev_provider = jcode_env::var_os("JCODE_PROVIDER");
     // "unknown" is sanitized to no-hint and, unlike removing the var, also
     // suppresses the config default_model fallback.
     crate::env::set_var("JCODE_MODEL", "unknown");
@@ -736,8 +902,8 @@ fn test_remote_tui_state_shows_connected_after_startup_phase_clears_without_mode
 #[test]
 fn test_remote_tui_state_hides_brief_connecting_phase_without_cached_model() {
     let _guard = crate::storage::lock_test_env();
-    let prev_model = std::env::var_os("JCODE_MODEL");
-    let prev_provider = std::env::var_os("JCODE_PROVIDER");
+    let prev_model = jcode_env::var_os("JCODE_MODEL");
+    let prev_provider = jcode_env::var_os("JCODE_PROVIDER");
     crate::env::set_var("JCODE_MODEL", "unknown");
     crate::env::remove_var("JCODE_PROVIDER");
 
@@ -764,8 +930,8 @@ fn test_remote_tui_state_hides_brief_connecting_phase_without_cached_model() {
 #[test]
 fn test_remote_tui_state_prefers_configured_model_during_brief_connecting_phase() {
     let _guard = crate::storage::lock_test_env();
-    let prev_model = std::env::var_os("JCODE_MODEL");
-    let prev_provider = std::env::var_os("JCODE_PROVIDER");
+    let prev_model = jcode_env::var_os("JCODE_MODEL");
+    let prev_provider = jcode_env::var_os("JCODE_PROVIDER");
     crate::env::set_var("JCODE_MODEL", "gpt-5.4");
     crate::env::set_var("JCODE_PROVIDER", "openai");
 
@@ -1267,7 +1433,7 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
     let _restore = RestoreEnv(
         tracked_env
             .into_iter()
-            .map(|key| (key, std::env::var_os(key)))
+            .map(|key| (key, jcode_env::var_os(key)))
             .collect(),
     );
     for key in tracked_env {
@@ -1390,7 +1556,7 @@ fn test_anthropic_api_cost_accounts_for_split_cache_tokens() {
     //   - bill cache-creation (cache-write) tokens, which Anthropic charges at a
     //     premium over the input rate.
     let _guard = crate::storage::lock_test_env();
-    let saved_runtime = std::env::var_os("JCODE_RUNTIME_PROVIDER");
+    let saved_runtime = jcode_env::var_os("JCODE_RUNTIME_PROVIDER");
     crate::env::set_var("JCODE_RUNTIME_PROVIDER", "claude-api");
     crate::auth::AuthStatus::invalidate_cache();
 
@@ -1631,7 +1797,7 @@ fn test_remote_fast_mode_tier_bills_premium_rates_and_reprices_on_toggle() {
 fn test_info_widget_local_gemini_shows_oauth_auth_method() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("create temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let path = crate::auth::gemini::tokens_path().expect("gemini tokens path");
@@ -2399,222 +2565,13 @@ fn test_credential_failure_breaker_resets_on_turn_success() {
     );
 }
 
-/// An OAuth -> API-key route switch must update the auth badge immediately,
-/// instead of keeping the previous route's server-resolved credential.
-#[test]
-fn test_remote_model_changed_updates_resolved_credential() {
-    let mut app = create_test_app();
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
-
-    app.is_remote = true;
-    app.remote_provider_name = Some("Claude".to_string());
-    app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
-
-    app.handle_server_event(
-        crate::protocol::ServerEvent::ModelChanged {
-            route_selection: None,
-            context_window: None,
-            id: 0,
-            model: "claude-opus-5-5".to_string(),
-            provider_name: Some("Claude".to_string()),
-            error: None,
-            provider_oauth_email: None,
-            provider_oauth_account_label: None,
-            resolved_credential: Some(jcode_provider_core::ResolvedCredential::ApiKey),
-            reasoning_effort: None,
-        },
-        &mut remote,
-    );
-
-    assert_eq!(
-        app.remote_resolved_credential,
-        Some(jcode_provider_core::ResolvedCredential::ApiKey)
-    );
-    let data = crate::tui::TuiState::info_widget_data(&app);
-    assert_eq!(
-        data.auth_method,
-        crate::tui::info_widget::AuthMethod::AnthropicApiKey
-    );
-}
-
 #[path = "model_changed_fixture.rs"]
 mod model_changed_fixture;
 use model_changed_fixture::model_changed_event;
 
-/// The panel's window and the compaction budget must not disagree. Every site that
-/// assigns `context_limit` directly used to update the panel while skipping the
-/// budget sync, so a correct panel could sit on a stale compaction trigger — about
-/// five times too early on a 1M route.
-#[test]
-fn test_setting_context_limit_also_syncs_the_compaction_budget() {
-    let mut app = create_test_app();
-
-    app.set_context_limit_and_sync_budget(1_000_000);
-
-    assert_eq!(
-        app.context_limit, 1_000_000,
-        "panel must show the new window"
-    );
-    let budget = app
-        .registry
-        .compaction()
-        .try_read()
-        .expect("compaction lock")
-        .token_budget();
-    assert_eq!(
-        budget, 1_000_000,
-        "compaction budget must follow the panel limit, or the session compacts early"
-    );
-}
-
-/// The server re-sends ModelChanged on resume so the client learns the resolved
-/// context window. Re-reporting the model the client already runs must adopt the
-/// window without announcing a phantom "Switched to model" line.
-#[test]
-fn test_remote_model_changed_for_same_model_adopts_window_silently() {
-    let mut app = create_test_app();
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
-    app.is_remote = true;
-    app.remote_provider_model = Some("gpt-5.6-terra".to_string());
-    let before = app.display_messages().len();
-
-    let crate::protocol::ServerEvent::ModelChanged {
-        id,
-        model,
-        provider_name,
-        error,
-        resolved_credential,
-        reasoning_effort,
-        ..
-    } = model_changed_event(None, None)
-    else {
-        unreachable!()
-    };
-    app.handle_server_event(
-        crate::protocol::ServerEvent::ModelChanged {
-            route_selection: None,
-            id,
-            model,
-            provider_name,
-            context_window: Some(1_000_000),
-            error,
-            resolved_credential,
-            provider_oauth_email: None,
-            provider_oauth_account_label: None,
-            reasoning_effort,
-        },
-        &mut remote,
-    );
-
-    assert_eq!(app.context_limit, 1_000_000);
-    assert!(
-        !app.display_messages()[before..]
-            .iter()
-            .any(|msg| msg.content.contains("Switched to model")),
-        "a resume re-report of the same model must not announce a switch"
-    );
-
-    app.remote_provider_model = Some("other-model".to_string());
-    app.handle_server_event(model_changed_event(None, None), &mut remote);
-    assert!(
-        app.display_messages()[before..]
-            .iter()
-            .any(|msg| msg.content.contains("Switched to model: gpt-5.6-terra")),
-        "a real switch is still announced"
-    );
-}
-
-/// Issue #1504: the effort chip must follow the effort the server reports for
-/// the switched-to model: adopt a new level, clear on `None`, and leave the
-/// running model's effort untouched when the switch fails.
-#[test]
-fn test_remote_model_changed_updates_reasoning_effort() {
-    let mut app = create_test_app();
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
-    app.is_remote = true;
-
-    app.remote_reasoning_effort = Some("medium".to_string());
-    app.handle_server_event(model_changed_event(None, Some("high")), &mut remote);
-    assert_eq!(app.remote_reasoning_effort.as_deref(), Some("high"));
-
-    app.handle_server_event(model_changed_event(None, None), &mut remote);
-    assert!(
-        app.remote_reasoning_effort.is_none(),
-        "a switch to a model without effort must clear the chip"
-    );
-
-    app.remote_reasoning_effort = Some("low".to_string());
-    app.handle_server_event(
-        model_changed_event(Some("switch failed"), None),
-        &mut remote,
-    );
-    assert_eq!(
-        app.remote_reasoning_effort.as_deref(),
-        Some("low"),
-        "a failed switch keeps the running model's effort"
-    );
-}
-
-#[test]
-fn test_server_waiting_for_network_connection_phase_sets_status_and_exempts_stall_guard() {
-    let mut app = create_test_app();
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
-
-    let waiting_phase =
-        crate::network_retry::waiting_for_network_connection_phase("listening via ip monitor");
-    app.handle_server_event(
-        crate::protocol::ServerEvent::ConnectionPhase {
-            phase: waiting_phase,
-        },
-        &mut remote,
-    );
-
-    assert!(
-        app.is_processing,
-        "ConnectionPhase from a server-initiated turn should adopt processing state"
-    );
-    assert!(
-        matches!(
-            &app.status,
-            ProcessingStatus::WaitingForNetwork { listener } if listener == "listening via ip monitor"
-        ),
-        "expected ProcessingStatus::WaitingForNetwork, got {:?}",
-        app.status
-    );
-
-    // Simulate a long offline period exceeding the stream stall timeout.
-    app.last_stream_activity = Some(
-        Instant::now()
-            .checked_sub(Duration::from_secs(3600))
-            .unwrap_or_else(Instant::now),
-    );
-    rt.block_on(crate::tui::app::remote::detect_and_cancel_stall(
-        &mut app,
-        &mut remote,
-    ));
-
-    assert!(
-        app.is_processing,
-        "stall guard must NOT cancel a turn while WaitingForNetwork"
-    );
-    assert!(
-        matches!(app.status, ProcessingStatus::WaitingForNetwork { .. }),
-        "status must remain WaitingForNetwork after stall guard tick, got {:?}",
-        app.status
-    );
-}
 
 #[path = "remote_events_reload_04_additional_tests.rs"]
 mod additional_test_remote_fast_status_tracks_history_tier_including_explicit_off;
+
+
+include!("remote_events_reload_04_helpers_01.rs");

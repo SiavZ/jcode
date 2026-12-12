@@ -20,7 +20,7 @@ fn rewind_native_ssh_uses_host_checkpoints_and_immutable_ids() {
     ) {
         return;
     }
-    crate::env::set_var("JCODE_GLOBAL_HOME", std::env::var("JCODE_HOME").unwrap());
+    crate::env::set_var("JCODE_GLOBAL_HOME", jcode_env::var("JCODE_HOME").unwrap());
     assert!(crate::tui::is_ssh_remote());
     let mut app = client();
     app.session.add_message(

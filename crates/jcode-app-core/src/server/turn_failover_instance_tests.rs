@@ -1,0 +1,158 @@
+// Purpose: Recheck prepared Claude Code identity, consent and mapped credentials before mutation.
+#[test]
+fn prepared_claude_code_switch_rechecks_identity_pool_and_saved_credentials() {
+    for case in [
+        "source_excluded",
+        "target_excluded",
+        "target_removed",
+        "wrong_instance",
+        "wrong_runtime",
+        "wrong_model",
+        "missing_selection",
+        "wrong_default",
+        "default_changed",
+        "mapped_rejected",
+        "mapped_missing",
+        "mapped_live_rejected",
+        "mapped_refreshable",
+        "default_ready",
+        "target_exhausted",
+    ] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let mapped = case.starts_with("mapped_");
+        let mut config = crate::config::Config::load();
+        config.provider.cross_provider_failover =
+            crate::config::CrossProviderFailoverMode::Countdown;
+        config.provider.claude_code.default_instance = if case.starts_with("default_") {
+            "cc-recheck-target".into()
+        } else {
+            "default".into()
+        };
+        config.provider.claude_code.instances =
+            ["default", "cc-recheck-source", "cc-recheck-target"]
+                .into_iter()
+                .map(|id| crate::config::ClaudeCodeInstanceConfig {
+                    id: id.into(),
+                    jcode_account: (mapped && id == "cc-recheck-target")
+                        .then(|| "claude-otter".into()),
+                    ..Default::default()
+                })
+                .collect();
+        config.save().unwrap();
+        if mapped {
+            crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
+                label: "claude-otter".into(),
+                access: "prepared-account-access".into(),
+                refresh: "prepared-account-refresh".into(),
+                expires: i64::MAX,
+                email: None,
+                subscription_type: Some("max".into()),
+                scopes: vec![],
+            })
+            .unwrap();
+        }
+        let provider = ClaudeCodeInstances {
+            instance: Arc::new(StdMutex::new("cc-recheck-source".into())),
+            ids: ["cc-recheck-source", "cc-recheck-target"],
+            spent: "cc-recheck-source",
+            before_limit: BeforeLimit::Nothing,
+            calls: Arc::new(StdMutex::new(Vec::new())),
+        };
+        let mut agent = Agent::new(Arc::new(provider.clone()), crate::tool::Registry::empty());
+        let mut target = pick_failover_target(&agent, "429 rate limit exceeded").expect(case);
+        let mut pool = crate::auth::account_pool::AccountPool::load();
+        match case {
+            "source_excluded" => pool.excluded.push("claude-code:cc-recheck-source".into()),
+            "target_excluded" => pool.excluded.push("claude-code:cc-recheck-target".into()),
+            "target_removed" => {
+                config
+                    .provider
+                    .claude_code
+                    .instances
+                    .retain(|i| i.id != "cc-recheck-target");
+                config.save().unwrap();
+            }
+            "default_changed" => {
+                config.provider.claude_code.default_instance = "cc-recheck-source".into();
+                config.save().unwrap();
+            }
+            "missing_selection" => target.selection = None,
+            "wrong_runtime" => {
+                target.selection.as_mut().unwrap().runtime_key =
+                    jcode_provider_core::RuntimeKey::OpenAIOAuth
+            }
+            "wrong_model" => target.selection.as_mut().unwrap().model = "unadvertised-model".into(),
+            "wrong_instance" | "wrong_default" => {
+                let selection = target.selection.as_mut().unwrap();
+                let id = (case == "wrong_instance").then(|| "unconfigured-instance".to_owned());
+                selection.api_method = jcode_provider_core::claude_code_api_method(id.as_deref());
+                selection.runtime_key =
+                    jcode_provider_core::RuntimeKey::ClaudeCode { instance: id };
+            }
+            "mapped_rejected"
+            | "mapped_missing"
+            | "mapped_live_rejected"
+            | "mapped_refreshable" => {
+                let mut auth = crate::auth::claude::load_auth_file().unwrap();
+                if case == "mapped_missing" {
+                    auth.anthropic_accounts.clear();
+                } else {
+                    let account = &mut auth.anthropic_accounts[0];
+                    if case != "mapped_live_rejected" {
+                        account.expires = 1;
+                    }
+                    if case != "mapped_refreshable" {
+                        account.refresh = "prepared-permanently-rejected-refresh".into();
+                        crate::auth::refresh_state::record_permanent_rejection(
+                            "claude",
+                            &account.refresh,
+                            "invalid_grant",
+                        )
+                        .unwrap();
+                    }
+                }
+                crate::auth::claude::save_auth_file(&auth).unwrap();
+            }
+            "target_exhausted" => {
+                let next = crate::provider::claude_code_failover_instances(
+                    "cc-recheck-target",
+                    "weekly limit reached [account-usage-limit resets_at=4102444800]",
+                    Some(true),
+                );
+                assert!(!next.iter().any(|id| id == "cc-recheck-target"));
+            }
+            "default_ready" => {}
+            _ => unreachable!(),
+        }
+        pool.save().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let result = apply_failover_target(&mut agent, &target, 1, &tx);
+        if matches!(
+            case,
+            "mapped_live_rejected" | "mapped_refreshable" | "default_ready"
+        ) {
+            result.unwrap_or_else(|error| panic!("{case}: {error}"));
+            assert_eq!(
+                provider.instance.lock().unwrap().as_str(),
+                "cc-recheck-target",
+                "{case}"
+            );
+        } else {
+            assert!(result.is_err(), "{case}");
+            assert_eq!(
+                provider.instance.lock().unwrap().as_str(),
+                "cc-recheck-source",
+                "{case}"
+            );
+            assert!(
+                rx.try_recv().is_err(),
+                "{case}: no rollback or model change may be published"
+            );
+        }
+        assert!(
+            provider.calls.lock().unwrap().is_empty(),
+            "{case}: preparing never runs tools or inference"
+        );
+    }
+}

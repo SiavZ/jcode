@@ -31,7 +31,7 @@ impl IsolatedEnv {
         let previous = values
             .into_iter()
             .map(|(key, value)| {
-                let previous = std::env::var_os(key);
+                let previous = jcode_env::var_os(key);
                 crate::env::set_var(key, value);
                 (key, previous)
             })
@@ -586,8 +586,8 @@ async fn rejected_startup_launch_keeps_recovery_reminder_for_retry() -> Result<(
 #[tokio::test]
 async fn idle_unloaded_worker_wakes_from_dm_after_restart() -> Result<()> {
     // Revival has one process-global context, just as a restarted daemon does.
-    if std::env::var_os("JCODE_IDLE_WORKER_WAKE_PROBE").is_none() {
-        let output = std::process::Command::new(std::env::current_exe()?)
+    if jcode_env::var_os("JCODE_IDLE_WORKER_WAKE_PROBE").is_none() {
+        let output = jcode_env::command(std::env::current_exe()?)
             .args([
                 "server::headless_recovery_tests::idle_unloaded_worker_wakes_from_dm_after_restart",
                 "--exact",

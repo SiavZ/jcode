@@ -405,7 +405,7 @@ fn opencode_db_public_importers_propagate_committed_wal_error_without_saving() {
             }
         }
     }
-    let _home = HomeGuard(std::env::var_os("JCODE_HOME"));
+    let _home = HomeGuard(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", dir.path());
     let snapshot = committed_wal_without_shm(&dir);
     let path = db_path().unwrap();
@@ -438,7 +438,7 @@ fn opencode_db_public_importers_propagate_committed_wal_error_without_saving() {
 #[test]
 #[ignore]
 fn opencode_db_live_snapshot() {
-    let Some(path) = std::env::var_os("OPENCODE_DB_LIVE").map(PathBuf::from) else {
+    let Some(path) = jcode_env::var_os("OPENCODE_DB_LIVE").map(PathBuf::from) else {
         return;
     };
     let start = std::time::Instant::now();

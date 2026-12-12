@@ -49,8 +49,13 @@ impl AcpRuntime {
         let id = &session.session_id;
         session.observe_own_turn_end(&event);
         // `_jcode/*` notes ride the same path, so they also flow between turns.
-        self.write_ext_notes(session.ext.observe(id, &event))
-            .await?;
+        let notes = session.ext.observe(id, &event);
+        let suppress_notification_fallback = matches!(&event, ServerEvent::Notification { .. })
+            && !self.client.capabilities().notices
+            && notes
+                .iter()
+                .any(|(extension, _, _)| self.ext_enabled(extension));
+        self.write_ext_notes(notes).await?;
         self.report_injected_steers(session, &event).await?;
         match event {
             ServerEvent::TokenUsage {
@@ -139,10 +144,13 @@ impl AcpRuntime {
                     self.write_compaction_update(id, &compaction, "completed")
                         .await?;
                 }
-                for update in mapper.map_event(event) {
+                for RoutedUpdate { session_id, update } in mapper.map_event_routed(event) {
+                    if suppress_notification_fallback {
+                        continue;
+                    }
                     self.write_notification(
                         "session/update",
-                        json!({"sessionId":id,"update":update}),
+                        json!({"sessionId":session_id.as_deref().unwrap_or(id),"update":update}),
                     )
                     .await?;
                 }
@@ -234,7 +242,8 @@ impl AcpRuntime {
                 )
                 .await
             {
-                Ok(session) => {
+                Ok(mut session) => {
+                    session.activity = Arc::clone(&old.activity);
                     // Mid-prompt the new connection keeps answering for it.
                     let planning = permission::set_tool_approval(
                         &session,
@@ -295,6 +304,8 @@ impl AcpRuntime {
 
     async fn read_idle_events(&self, session: Arc<DaemonSession>) -> Result<()> {
         let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_client_capabilities(self.client.capabilities())
+            .with_activity(Arc::clone(&session.activity))
             .with_mcp_servers(&session.mcp_servers);
         loop {
             // Enabled before the checks below, so a handoff between them still wakes us.

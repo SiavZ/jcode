@@ -164,7 +164,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         let market = tempfile::tempdir().unwrap();
-        let _guard = HomeGuard(std::env::var_os("JCODE_HOME"));
+        let _guard = HomeGuard(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         write_json(
             &market.path().join(".claude-plugin/marketplace.json"),
@@ -254,7 +254,7 @@ mod tests {
     async fn in_flight_mcp_work_never_blocks_the_prompt_boundary() {
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let _guard = HomeGuard(std::env::var_os("JCODE_HOME"));
+        let _guard = HomeGuard(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", home.path());
         let registry = Registry::empty();
         let manager = Arc::new(RwLock::new(crate::mcp::McpManager::for_dir(None)));
@@ -298,7 +298,7 @@ mod tests {
         let replacement = temp.path().join("replacement.json");
         std::fs::write(&replacement, b"new").unwrap();
         assert!(
-            std::process::Command::new("/bin/cp")
+            jcode_env::command("/bin/cp")
                 .arg(&replacement)
                 .arg(&registry_path)
                 .status()

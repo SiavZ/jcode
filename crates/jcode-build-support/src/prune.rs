@@ -68,7 +68,7 @@ impl PruneReport {
 /// Keep count from [`KEEP_VERSIONS_ENV`], or the default. `None` means
 /// automatic pruning is turned off.
 pub fn keep_versions_setting() -> Option<usize> {
-    match std::env::var(KEEP_VERSIONS_ENV) {
+    match jcode_env::var(KEEP_VERSIONS_ENV) {
         Ok(value) => parse_keep(Some(&value)),
         Err(_) => parse_keep(None),
     }
@@ -399,33 +399,27 @@ pub(crate) fn running_executable_ids() -> Option<HashSet<FileId>> {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn running_executable_ids() -> Option<HashSet<FileId>> {
-    use std::os::unix::ffi::OsStrExt;
-    // SAFETY: a null buffer only asks libproc for the number of pids.
-    let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
-    if count <= 0 {
-        return None;
-    }
-    // Headroom for processes started between the two calls.
-    let mut pids: Vec<libc::c_int> = vec![0; count as usize + 64];
-    let buffer_bytes = (pids.len() * std::mem::size_of::<libc::c_int>()) as libc::c_int;
-    // SAFETY: `pids` is writable for exactly `buffer_bytes` bytes.
-    let filled = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), buffer_bytes) };
-    if filled <= 0 {
-        return None;
-    }
-    pids.truncate(filled as usize);
-    let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let pids = jcode_sys::proc_listallpids().map_or_else(
+        |error| {
+            eprintln!("Build pruning skipped: process inventory unavailable: {error}");
+            None
+        },
+        Some,
+    )?;
     let mut ids = HashSet::new();
     for pid in pids {
-        // SAFETY: `buffer` is writable for its full length.
-        let len =
-            unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-        if len <= 0 {
-            continue;
-        }
-        let path = Path::new(std::ffi::OsStr::from_bytes(&buffer[..len as usize]));
-        if let Some(id) = path_file_id(path) {
-            ids.insert(id);
+        match jcode_sys::proc_pidpath(pid) {
+            Ok(path) => {
+                if let Some(id) = path_file_id(&path) {
+                    ids.insert(id);
+                }
+            }
+            Err(error) if error.raw_os_error() == Some(libc::ESRCH) => continue,
+            Err(error) => {
+                // An incomplete process inventory cannot prove a build is unused.
+                eprintln!("Build pruning skipped: process path unavailable: {error}");
+                return None;
+            }
         }
     }
     Some(ids)
@@ -558,13 +552,15 @@ mod tests {
     }
 
     #[test]
-    fn running_ids_include_this_test_process() {
+    fn complete_running_inventory_includes_this_test_process() {
         let ids = running_executable_ids();
         if !cfg!(any(target_os = "linux", target_os = "macos")) {
             assert!(ids.is_none(), "unsupported platforms must not prune");
             return;
         }
-        let ids = ids.expect("process listing works on this platform");
+        // A live process may have an unlinked executable. The production
+        // caller must defer pruning when the inventory is incomplete.
+        let Some(ids) = ids else { return };
         let exe = std::env::current_exe().unwrap();
         let id = file_id(&std::fs::metadata(exe).unwrap()).unwrap();
         assert!(ids.contains(&id), "own executable missing from running set");

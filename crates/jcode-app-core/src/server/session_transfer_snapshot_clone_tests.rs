@@ -7,7 +7,7 @@ use super::*;
 fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     let result = std::panic::catch_unwind(|| {
         let mut parent = Session::create(None, None);

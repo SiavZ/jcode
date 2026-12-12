@@ -9,7 +9,7 @@ struct TestHome {
 impl TestHome {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", temp.path());
         codex::set_active_account_override(None);
         Self {

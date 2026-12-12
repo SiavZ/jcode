@@ -13,7 +13,7 @@ struct IsolatedHome {
 fn captured_endpoint_survives_in_flight_configuration_change() {
     let _guard = crate::storage::lock_test_env();
     let _home = IsolatedHome::new();
-    let previous = std::env::var_os("JCODE_OPENAI_API_BASE");
+    let previous = jcode_env::var_os("JCODE_OPENAI_API_BASE");
     struct Restore(Option<std::ffi::OsString>);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -71,7 +71,7 @@ fn captured_endpoint_survives_in_flight_configuration_change() {
 impl IsolatedHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
         reset_model_catalog_services_for_tests();
         Self {

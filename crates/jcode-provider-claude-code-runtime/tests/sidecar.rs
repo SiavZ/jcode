@@ -53,7 +53,7 @@ async fn multiprovider_sidecar_uses_pinned_one_shot_account() {
     ];
     let _env = Env(values
         .iter()
-        .map(|(key, _)| (*key, std::env::var_os(key)))
+        .map(|(key, _)| (*key, jcode_env::var_os(key)))
         .collect());
     for (key, value) in values {
         jcode_base::env::set_var(key, value);

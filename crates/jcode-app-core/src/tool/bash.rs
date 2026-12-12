@@ -603,7 +603,7 @@ fn spawn_detached_progress_follower(task_id: String, output_file: std::path::Pat
 }
 
 fn tool_scratch_dir() -> Option<std::path::PathBuf> {
-    let dir = std::env::var_os("JCODE_SCRATCH_DIR")
+    let dir = jcode_env::var_os("JCODE_SCRATCH_DIR")
         .filter(|value| !value.is_empty())
         .map(std::path::PathBuf::from)
         .or_else(|| {
@@ -633,22 +633,29 @@ const NON_INTERACTIVE_ENV: &[(&str, &str)] = &[
     ("PIP_NO_INPUT", "1"),
 ];
 
-#[cfg(not(windows))]
 fn configure_non_interactive(command: &mut TokioCommand) {
     command.stdin(Stdio::null());
     command.envs(NON_INTERACTIVE_ENV.iter().copied());
     command.env_remove("SSH_ASKPASS");
+    // SAFETY: the hook only calls the async-signal-safe setsid wrapper.
+    #[cfg(unix)]
     unsafe {
         command.pre_exec(|| {
             // New session: no controlling tty, own process group (so group
             // kills still work). Ignore failure if already a group leader.
-            libc::setsid();
-            Ok(())
+            match jcode_sys::setsid() {
+                Err(error)
+                    if error.raw_os_error() == Some(libc::EPERM)
+                        && jcode_sys::getpgrp() as u32 == std::process::id() =>
+                {
+                    Ok(())
+                }
+                result => result,
+            }
         });
     }
 }
 
-#[cfg(not(windows))]
 fn configure_tool_env(command: &mut std::process::Command) {
     if let Some(dir) = tool_scratch_dir() {
         command.env("TMPDIR", &dir).env("JCODE_SCRATCH_DIR", dir);
@@ -666,7 +673,7 @@ fn build_contained_shell_command(cmd_str: &str, sandbox: Option<&SandboxPlan>) -
     {
         // prepare() refuses Required on Windows before reaching here.
         let _ = sandbox;
-        let mut cmd = TokioCommand::new("cmd.exe");
+        let mut cmd = jcode_env::tokio_command("cmd.exe");
         // cmd.exe does not use the standard C runtime argument-decoding rules.
         // Passing the command through `arg` makes Rust escape nested quotes for
         // CommandLineToArgvW, which can corrupt commands such as:
@@ -679,6 +686,8 @@ fn build_contained_shell_command(cmd_str: &str, sandbox: Option<&SandboxPlan>) -
         // selects the documented quote handling used with this form.
         cmd.args(["/D", "/S", "/C"])
             .raw_arg(format!("\"{cmd_str}\""));
+        configure_tool_env(cmd.as_std_mut());
+        configure_non_interactive(&mut cmd);
         cmd
     }
     #[cfg(not(windows))]
@@ -851,7 +860,7 @@ impl Tool for BashTool {
 
             // Give each agent its own browser session without blocking async workers.
             if !cfg!(windows)
-                && std::env::var("BROWSER_SESSION").is_err()
+                && jcode_env::var("BROWSER_SESSION").is_err()
                 && let Some(session_name) =
                     crate::browser::ensure_browser_session_for_async(&ctx.session_id, None).await
             {
@@ -872,39 +881,9 @@ impl Tool for BashTool {
     }
 }
 
-const FILE_EDIT_HINT: &str = "Note: this command edits files in place. Next time use `edit` \
-(exact replacements, all-or-nothing, pass `edits` for several) or `apply_patch` \
-(multi-file patches). They fail loudly on a missed match \
-instead of silently writing nothing, and show a reviewable diff.";
-
-/// Detect shell commands that rewrite source files in place, where a missed
-/// match silently does nothing. The command still runs, the agent is nudged.
-fn file_edit_hint(command: &str) -> Option<&'static str> {
-    let compact: String = command.split_whitespace().collect::<Vec<_>>().join(" ");
-    let sed_in_place = compact.split(['|', ';', '&']).any(|segment| {
-        let mut words = segment.split_whitespace();
-        words.next() == Some("sed")
-            && words.any(|word| {
-                word == "--in-place"
-                    || word.starts_with("--in-place=")
-                    || (word.starts_with('-') && !word.starts_with("--") && word[1..].contains('i'))
-            })
-    });
-    let perl_in_place = compact
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .windows(2)
-        .any(|pair| pair[0] == "perl" && pair[1].starts_with('-') && pair[1].contains('i'));
-    let script_rewrite = (compact.contains("python") || compact.contains("node "))
-        && (compact.contains(".replace(") || compact.contains("re.sub("))
-        && (compact.contains(",'w')")
-            || compact.contains(",\"w\")")
-            || compact.contains(", 'w')")
-            || compact.contains(", \"w\")")
-            || compact.contains("write_text(")
-            || compact.contains("writeFileSync("));
-    (sed_in_place || perl_in_place || script_rewrite).then_some(FILE_EDIT_HINT)
-}
+#[path = "bash_file_edit_hint.rs"]
+mod bash_file_edit_hint;
+use bash_file_edit_hint::file_edit_hint;
 
 #[cfg(test)]
 #[path = "bash_file_edit_hint_tests.rs"]

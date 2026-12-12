@@ -50,7 +50,7 @@ pub fn apply_current_client_terminal_env(cmd: &mut std::process::Command) {
     }
 }
 pub(super) fn hooks_suppressed() -> bool {
-    std::env::var_os("JCODE_HOOKS_DISABLED").is_some()
+    jcode_env::var_os("JCODE_HOOKS_DISABLED").is_some()
 }
 pub(super) fn truncate_bytes(value: &str, limit: usize) -> &str {
     if value.len() <= limit {

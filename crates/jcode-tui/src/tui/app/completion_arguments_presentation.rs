@@ -80,9 +80,11 @@ impl App {
             });
         }
         let candidates = if prefix.starts_with("/effort ") {
-            [
-                "none", "minimal", "low", "medium", "high", "xhigh", "max", "swarm",
-            ]
+            (if self.is_remote {
+                self.remote_available_efforts()
+            } else {
+                self.provider.available_efforts()
+            })
             .iter()
             .map(|e| (format!("/effort {}", e), effort_display_label(e)))
             .collect()

@@ -17,7 +17,7 @@ use anyhow::{Context, Result, anyhow};
 use jcode_message_types::ToolDefinition;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::process::{Child, ChildStdin};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::control;
@@ -440,7 +440,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         );
     }
     let argv = settings::build_argv(&launch.spec);
-    let mut command = Command::new(&launch.binary);
+    let mut command = jcode_env::tokio_command(&launch.binary);
     command
         .args(&argv)
         .stdin(Stdio::piped())
@@ -456,7 +456,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     command.envs(
         settings::TODO_TOOL_ENV
             .iter()
-            .filter(|(key, _)| std::env::var_os(key).is_none())
+            .filter(|(key, _)| jcode_env::var_os(key).is_none())
             .copied(),
     );
     // Claude Code runs this session's tools, so it gets the session tool env,

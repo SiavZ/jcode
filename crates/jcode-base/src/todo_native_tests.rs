@@ -5,7 +5,7 @@ use serde_json::json;
 #[test]
 fn native_todos_persist_and_publish_for_a_session_without_a_worker_lane() {
     let _guard = crate::storage::lock_test_env();
-    let previous_home = std::env::var_os("JCODE_HOME");
+    let previous_home = jcode_env::var_os("JCODE_HOME");
     let home = tempfile::tempdir().unwrap();
     crate::env::set_var("JCODE_HOME", home.path());
     let session = "native-todo-normal-session";

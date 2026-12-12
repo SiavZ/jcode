@@ -139,7 +139,7 @@ impl Drop for RuntimeEnv {
 async fn direct_cancel_persists_an_active_headless_turn_without_stopping_a_finished_one() {
     let _lock = crate::storage::lock_test_env();
     let directory = tempfile::tempdir().unwrap();
-    let _env = RuntimeEnv(std::env::var_os("JCODE_RUNTIME_DIR"));
+    let _env = RuntimeEnv(jcode_env::var_os("JCODE_RUNTIME_DIR"));
     crate::env::set_var("JCODE_RUNTIME_DIR", directory.path());
     for finished in [false, true] {
         let session_id = if finished {

@@ -8,7 +8,7 @@ async fn definition_model_effort_and_tools_apply_to_a_user_level_worker() {
     let home = tempfile::TempDir::new().unwrap();
     let project = tempfile::TempDir::new().unwrap();
     std::fs::create_dir_all(project.path().join(".git")).unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     // A user-level definition needs no trust.
     write_definition(
@@ -36,7 +36,7 @@ async fn definition_tool_restriction_survives_a_resume() {
     let home = tempfile::TempDir::new().unwrap();
     let project = tempfile::TempDir::new().unwrap();
     std::fs::create_dir_all(project.path().join(".git")).unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     write_definition(
         home.path(),
@@ -67,7 +67,7 @@ async fn worker_is_not_assignable_before_its_definition_is_applied() {
     let home = tempfile::TempDir::new().unwrap();
     let project = tempfile::TempDir::new().unwrap();
     std::fs::create_dir_all(project.path().join(".git")).unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     write_definition(
         home.path(),
@@ -119,7 +119,7 @@ async fn project_definition_policy_is_ignored_until_trusted() {
     let home = tempfile::TempDir::new().unwrap();
     let project = tempfile::TempDir::new().unwrap();
     std::fs::create_dir_all(project.path().join(".git")).unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     write_definition(
         project.path(),
@@ -165,8 +165,8 @@ async fn force_swarm_defaults_makes_operator_defaults_win_over_a_definition() {
     let home = tempfile::TempDir::new().unwrap();
     let project = tempfile::TempDir::new().unwrap();
     std::fs::create_dir_all(project.path().join(".git")).unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
-    let previous_force = std::env::var_os("JCODE_SWARM_FORCE_DEFAULTS");
+    let previous = jcode_env::var_os("JCODE_HOME");
+    let previous_force = jcode_env::var_os("JCODE_SWARM_FORCE_DEFAULTS");
     crate::env::set_var("JCODE_HOME", home.path());
     write_definition(
         home.path(),
@@ -214,7 +214,7 @@ async fn definition_comes_from_the_coordinator_dir_not_the_worker_dir() {
         "---\nname: reviewer\ndescription: Reviews code\n---\nCOORDINATOR_PERSONA\n",
     )
     .unwrap();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
 
     let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(

@@ -69,7 +69,7 @@ pub fn profile_dir() -> Result<PathBuf> {
 /// Chrome or Chromium for the private instance.
 /// `JCODE_CHATGPT_WEB_CHROME` overrides discovery.
 pub fn find_chrome() -> Option<PathBuf> {
-    let configured = std::env::var_os("JCODE_CHATGPT_WEB_CHROME")
+    let configured = jcode_env::var_os("JCODE_CHATGPT_WEB_CHROME")
         .map(PathBuf::from)
         .or_else(|| {
             crate::config::config()
@@ -81,9 +81,9 @@ pub fn find_chrome() -> Option<PathBuf> {
         });
     find_chrome_in(
         configured,
-        std::env::var_os("PATH"),
+        jcode_env::var_os("PATH"),
         APP_CANDIDATES,
-        dirs::home_dir(),
+        jcode_env::home_dir(),
     )
 }
 
@@ -168,8 +168,8 @@ fn is_windows_mount(dir: &Path) -> bool {
 pub fn display_available() -> bool {
     display_available_with(
         cfg!(target_os = "macos"),
-        std::env::var_os("DISPLAY"),
-        std::env::var_os("WAYLAND_DISPLAY"),
+        jcode_env::var_os("DISPLAY"),
+        jcode_env::var_os("WAYLAND_DISPLAY"),
     )
 }
 
@@ -462,7 +462,7 @@ impl Instance {
         let child_out = from_chrome_write.as_raw_fd();
         let user_agent = if headless {
             // Prints and exits without opening a browser.
-            let version = tokio::process::Command::new(chrome)
+            let version = jcode_env::tokio_command(chrome)
                 .arg("--version")
                 .kill_on_drop(true)
                 .output();
@@ -481,7 +481,7 @@ impl Instance {
         } else {
             None
         };
-        let mut command = tokio::process::Command::new(chrome);
+        let mut command = jcode_env::tokio_command(chrome);
         command
             .args(chrome_args(profile, headless, user_agent.as_deref()))
             .stdin(std::process::Stdio::null())
@@ -491,10 +491,8 @@ impl Instance {
         // SAFETY: only async-signal-safe dup2 calls run between fork and exec.
         unsafe {
             command.pre_exec(move || {
-                if libc::dup2(child_in, 3) < 0 || libc::dup2(child_out, 4) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
+                jcode_sys::dup2_raw(child_in, 3)?;
+                jcode_sys::dup2_raw(child_out, 4)
             });
         }
         let child = command
@@ -971,7 +969,7 @@ pub async fn export_session_from_main_browser() -> Result<Option<ExportedSession
         async move {
             let output = tokio::time::timeout(
                 Duration::from_secs(45),
-                tokio::process::Command::new(&binary)
+                jcode_env::tokio_command(&binary)
                     .arg(action)
                     .arg(params.to_string())
                     .stdin(std::process::Stdio::null())

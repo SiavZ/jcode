@@ -23,7 +23,7 @@ impl Drop for TestHome {
 pub(super) fn fixture() -> (TestHome, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
-    let old = std::env::var_os("JCODE_HOME");
+    let old = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
     (TestHome { _dir: home, old }, work)
 }
@@ -1317,7 +1317,7 @@ fn macos_edit_and_rewind_preserve_the_file_acl() {
     fs::write(&path, b"before").unwrap();
     // An additive entry gives the file a non-default extended ACL without
     // blocking the test's own writes or the temp-dir cleanup.
-    let set = std::process::Command::new("/bin/chmod")
+    let set = jcode_env::command("/bin/chmod")
         .args(["+a", "everyone allow read"])
         .arg(&path)
         .status()

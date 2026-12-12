@@ -238,7 +238,7 @@ mod tests {
         .expect("write hook");
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
             .expect("chmod hook");
-        let previous = std::env::var_os(event_env);
+        let previous = jcode_env::var_os(event_env);
         crate::env::set_var(event_env, script.to_string_lossy().to_string());
         let event = event_env
             .trim_start_matches("JCODE_HOOK_")

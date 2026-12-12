@@ -11,7 +11,7 @@ use std::{path::Path, time::Duration};
 #[tokio::test]
 async fn genuine_child_mcp_write_is_restored_from_checkpoint() {
     let dir = tempfile::tempdir().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
+    let old_home = jcode_env::var_os("JCODE_HOME");
     struct Home(Option<std::ffi::OsString>);
     impl Drop for Home {
         fn drop(&mut self) {

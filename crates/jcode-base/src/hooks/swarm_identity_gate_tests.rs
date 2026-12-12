@@ -52,14 +52,14 @@ async fn gates_and_transformers_keep_context_across_awaited_phases() {
         "JCODE_HOOK_AGENT_TYPE",
         "JCODE_HOOK_SWARM_LABEL",
     ] {
-        restored.0.push((key, std::env::var_os(key)));
+        restored.0.push((key, jcode_env::var_os(key)));
         crate::env::set_var(key, "stale-inherited-identity");
     }
     for key in [
         "JCODE_HOOK_POST_TOOL_FEEDBACK",
         "JCODE_HOOK_POST_TOOL_FEEDBACK_TIMEOUT_MS",
     ] {
-        restored.0.push((key, std::env::var_os(key)));
+        restored.0.push((key, jcode_env::var_os(key)));
     }
     for mode in ["gate", "transform", "feedback"] {
         let transform = mode == "transform";
@@ -218,7 +218,7 @@ fn observer_with_swarm_identity_gets_env_payload_and_stdin_json() {
             agent_type: Some("reviewer".into()),
         },
     );
-    let prev = std::env::var_os("JCODE_HOOK_TURN_END");
+    let prev = jcode_env::var_os("JCODE_HOOK_TURN_END");
     crate::env::set_var("JCODE_HOOK_TURN_END", script.to_string_lossy().to_string());
     dispatch_observer(
         HookEvent::new("turn_end")

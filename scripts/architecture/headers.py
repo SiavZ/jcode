@@ -23,7 +23,7 @@ def first_comment(text: str, language: str) -> list[str]:
     markers = {'rust': ('//!', '///', '//'), 'javascript': ('//',),
                'typescript': ('//',), 'swift': ('//',), 'c': ('//',),
                'cpp': ('//',), 'go': ('//',), 'sql': ('--',),
-               'html': (), 'css': ()}.get(language, ('#',))
+               'html': (), 'css': (), 'tla': ('\\*',)}.get(language, ('#',))
     for index, raw in enumerate(lines):
         line = raw.strip()
         if index == 0 and line.startswith('#!'):

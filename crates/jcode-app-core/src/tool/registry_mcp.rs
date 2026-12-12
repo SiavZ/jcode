@@ -30,7 +30,7 @@ impl Registry {
             None => Default::default(),
         };
         let fresh = if let Some(pool) = shared_pool {
-            let sid = session_id.unwrap_or_else(|| "unknown".to_string());
+            let sid = session_id.clone().unwrap_or_else(|| "unknown".to_string());
             McpManager::with_shared_pool_for_dir(pool, sid, working_dir)
         } else {
             McpManager::for_dir(working_dir)
@@ -57,7 +57,7 @@ impl Registry {
                 }
             };
             if changed.is_empty() {
-                if let Some(tx) = event_tx {
+                if let Some(tx) = &event_tx {
                     let mut counts = std::collections::BTreeMap::<String, usize>::new();
                     for (name, _) in previous.read().await.all_tools().await {
                         *counts.entry(name).or_default() += 1;
@@ -70,6 +70,35 @@ impl Registry {
                     }) {
                         crate::logging::debug(&format!("MCP status receiver closed: {error}"));
                     }
+                }
+                if let Some(expected) = self.tools.read().await.get("mcp").cloned() {
+                    let registry = self.clone();
+                    let manager = Arc::clone(&previous);
+                    tokio::spawn(crate::hooks::inherit_client_terminal_env(async move {
+                        let configs: Vec<_> = manager
+                            .read()
+                            .await
+                            .config()
+                            .servers
+                            .iter()
+                            .filter(|(_, c)| c.is_enabled())
+                            .map(|(n, c)| (n.clone(), c.clone()))
+                            .collect();
+                        // Join existing attempts too: an unchanged reconnect must not announce ready early.
+                        let results =
+                            futures::future::join_all(configs.iter().map(|(name, config)| async {
+                                manager.read().await.connect(name, config).await
+                            }))
+                            .await;
+                        for error in results.into_iter().filter_map(Result::err) {
+                            crate::logging::warn(&format!(
+                                "MCP reconnect readiness failed: {error:#}"
+                            ));
+                        }
+                        registry
+                            .publish_mcp_ready(&event_tx, &session_id, &manager, &expected)
+                            .await;
+                    }));
                 }
                 return;
             }
@@ -390,7 +419,55 @@ impl Registry {
                         }
                     }
                 }
+                registry
+                    .publish_mcp_ready(&event_tx, &session_id, &mcp_manager, &mcp_tool)
+                    .await;
             }));
+        } else {
+            self.publish_mcp_ready(&event_tx, &session_id, &mcp_manager, &mcp_tool)
+                .await;
+        }
+    }
+
+    async fn publish_mcp_ready(
+        &self,
+        event_tx: &Option<tokio::sync::mpsc::UnboundedSender<crate::protocol::ServerEvent>>,
+        session_id: &Option<String>,
+        manager: &Arc<tokio::sync::RwLock<crate::mcp::McpManager>>,
+        expected: &Arc<dyn Tool>,
+    ) {
+        let (Some(tx), Some(session_id)) = (event_tx, session_id) else {
+            return;
+        };
+        let manager = manager.read().await;
+        let connected = manager.connected_servers().await;
+        let mut failed_servers: Vec<_> = manager
+            .config()
+            .servers
+            .iter()
+            .filter(|(name, config)| config.is_enabled() && !connected.contains(name))
+            .map(|(name, _)| name.clone())
+            .collect();
+        failed_servers.sort();
+        let tool_count = manager.all_tools().await.len();
+        // A retired registration cannot announce readiness for its replacement.
+        let tools = self.tools.read().await;
+        if tools
+            .get("mcp")
+            .is_some_and(|current| Arc::ptr_eq(current, expected))
+            && tx
+                .send(crate::protocol::ServerEvent::McpReady {
+                    session_id: session_id.clone(),
+                    tool_count,
+                    failed_servers,
+                })
+                .is_err()
+        {
+            crate::logging::debug("MCP readiness observer disconnected");
         }
     }
 }
+
+#[cfg(test)]
+#[path = "registry_mcp_ready_tests.rs"]
+mod ready_tests;

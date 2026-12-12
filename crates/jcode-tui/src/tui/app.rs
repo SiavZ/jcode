@@ -113,6 +113,7 @@ pub(crate) mod onboarding_flow;
 mod onboarding_flow_control;
 pub(crate) mod onboarding_graph;
 mod onboarding_repair;
+pub(crate) mod onboarding_serverless;
 mod onboarding_sim;
 mod prepared_recovery;
 mod productivity;
@@ -121,6 +122,8 @@ mod remote;
 mod remote_header_hint;
 mod remote_notifications;
 mod replay;
+mod timed_loop;
+pub use replay::ReplayFacts;
 mod replay_export;
 mod response_output;
 #[cfg(test)]
@@ -1163,6 +1166,7 @@ pub struct App {
     /// every ~7s until manually interrupted).
     consecutive_guardrail_stops: u8,
     // When armed by /overnight, automatically continue guarded follow-up turns until wake/wrap.
+    timed_loop: Option<timed_loop::TimedLoop>,
     overnight_auto_poke: Option<OvernightAutoPokeState>,
     // Pending cross-provider resend after a failover warning/countdown.
     pending_provider_failover: Option<PendingProviderFailover>,
@@ -1374,6 +1378,14 @@ pub struct App {
     remote_provider_model: Option<String>,
     remote_model_route: Option<crate::provider::RouteSelection>,
     /// Remote catalog revision used to await the post-login model snapshot.
+    /// Saved-session facts supplied alongside an offline replay file.
+    replay_facts: Option<replay::ReplayFacts>,
+    /// Monotonic counter bumped each time the server pushes a fresh remote model
+    /// catalog snapshot (`AvailableModelsUpdated`). The onboarding readiness
+    /// validation uses this to wait for the post-login catalog refresh to land
+    /// before capturing the model label, so it reports the freshly-selected
+    /// model (e.g. gpt-5.5 after an OpenAI login) instead of the stale pre-login
+    /// default.
     remote_model_catalog_generation: u64,
     /// Server-resolved billing identity for subscription and cost displays.
     remote_resolved_credential: Option<jcode_provider_core::ResolvedCredential>,
@@ -1627,6 +1639,8 @@ pub struct App {
     /// they are allowed to be unread until it does.
     #[allow(dead_code)]
     pinned_todos_payload: Option<String>,
+    /// Lane bottleneck summary for the top of the pinned todo band.
+    pinned_plan_balance_row: Option<String>,
     /// Hash of the todo payload behind `pinned_todos_payload`, used to skip
     /// re-serializing when nothing changed between ticks.
     #[allow(dead_code)]
@@ -1924,6 +1938,9 @@ pub struct App {
     // lose what they typed and can resend after recovering.
     last_submitted_input: Option<String>,
     last_submitted_draft: Option<(Option<u64>, input::PreparedInput)>,
+    // Prompt restored after a turn error, withdrawn if the server later resumes
+    // that turn (e.g. after a reload) so it does not linger in the input line.
+    restored_failed_input: Option<String>,
     // Store reload info to pass to agent after reconnection (remote mode)
     reload_info: Vec<String>,
     debug_trace: DebugTrace,
@@ -2745,44 +2762,6 @@ impl App {
         };
         self.cache_provider_identity(&provider)
     }
-
-    /// Human-facing profile label for KV-cache diagnostics (#1286).
-    ///
-    /// Kept separate from [`Self::kv_cache_provider_name`] on purpose: the
-    /// baseline stores the machine id, while people reading `KV_CACHE_USAGE`
-    /// want the profile the session actually talks to.
-    fn kv_cache_provider_label(&self) -> String {
-        if self.uses_server_or_replay_metadata() {
-            self.remote_provider_name
-                .clone()
-                .unwrap_or_else(|| self.provider.display_name())
-        } else {
-            self.provider.display_name()
-        }
-    }
-
-    /// OAuth account serving requests, so an account failover (e.g. after a
-    /// 429) is attributed instead of looking like an unexplained eviction.
-    fn kv_cache_account(&self) -> Option<String> {
-        if self.is_remote
-            && let Some(label) = self.remote_provider_oauth_account_label.as_deref()
-            && !label.is_empty()
-        {
-            return Some(label.to_string());
-        }
-        let method = self.current_route_api_method()?;
-        jcode_provider_core::oauth_account_label(&method).map(str::to_string)
-    }
-
-    fn kv_cache_provider_model(&self) -> String {
-        if self.uses_server_or_replay_metadata() {
-            self.remote_provider_model
-                .clone()
-                .unwrap_or_else(|| self.provider.model())
-        } else {
-            self.provider.model()
-        }
-    }
 }
 
 // The cache-relevant projection lives in `jcode-message-types` (re-exported
@@ -2794,3 +2773,5 @@ use crate::message::{cache_relevant_message_value, cache_relevant_messages};
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+include!("app_helpers_01.rs");

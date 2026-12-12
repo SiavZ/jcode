@@ -119,7 +119,7 @@ pub fn model_route_metadata_is_recommended(
 
 impl ModelRoute {
     pub fn api_method_kind(&self) -> ModelRouteApiMethod {
-        ModelRouteApiMethod::parse(&self.api_method)
+        ModelRouteApiMethod::parse_for_provider(&self.api_method, &self.provider)
     }
 
     pub fn estimated_reference_cost_micros(&self) -> Option<u64> {

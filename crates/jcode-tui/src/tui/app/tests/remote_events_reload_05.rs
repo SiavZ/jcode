@@ -974,59 +974,18 @@ fn test_save_input_for_reload_removes_stale_file_when_state_is_empty() {
     with_temp_jcode_home(|| {
         let mut app = create_test_app();
         let session_id = format!("test-391-stale-{}", std::process::id());
-
-        // First reload snapshot holds a queued message.
         app.queued_messages.push("old queued".to_string());
         app.save_input_for_reload(&session_id);
-
-        let path = crate::storage::jcode_dir()
-            .expect("jcode dir")
-            .join(format!("client-input-{}", session_id));
-        assert!(path.exists(), "first save should write the reload file");
-
-        // An empty save while the file is FRESH must preserve it: another client
-        // attached to the same session may have just saved its own queued
-        // messages during the same reload handoff.
+        let path = crate::storage::jcode_dir().unwrap().join(format!("client-input-{session_id}"));
+        assert!(path.exists());
+        // Another client may own a fresh snapshot; an empty client cannot delete it.
         app.queued_messages.clear();
         app.save_input_for_reload(&session_id);
-        assert!(
-            path.exists(),
-            "an empty save must not delete a fresh reload file (multi-client safety)"
-        );
-
-        // Backdate the file past the staleness window; now an empty save must
-        // remove it so a long-stale queue cannot resurrect on a later restore.
-        #[cfg(unix)]
-        {
-            let stale_age_secs = 400; // > 300s staleness cutoff
-            let target = std::time::SystemTime::now() - Duration::from_secs(stale_age_secs);
-            let since_epoch = target
-                .duration_since(std::time::SystemTime::UNIX_EPOCH)
-                .expect("clock before epoch");
-            let times = [
-                libc::timespec {
-                    tv_sec: since_epoch.as_secs() as libc::time_t,
-                    tv_nsec: 0,
-                },
-                libc::timespec {
-                    tv_sec: since_epoch.as_secs() as libc::time_t,
-                    tv_nsec: 0,
-                },
-            ];
-            let c_path = std::ffi::CString::new(path.to_str().expect("utf8 path")).expect("c path");
-            let rc = unsafe { libc::utimensat(libc::AT_FDCWD, c_path.as_ptr(), times.as_ptr(), 0) };
-            assert_eq!(rc, 0, "backdating the reload file mtime should succeed");
-
-            app.save_input_for_reload(&session_id);
-            assert!(
-                !path.exists(),
-                "an empty save must remove a stale reload file so old queued messages cannot resurrect"
-            );
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = std::fs::remove_file(&path);
-        }
+        assert!(path.exists());
+        let target = std::time::SystemTime::now() - Duration::from_secs(400);
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(target).unwrap();
+        app.save_input_for_reload(&session_id);
+        assert!(!path.exists(), "a stale queue must not resurrect on restore");
     });
 }
 

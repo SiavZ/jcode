@@ -15,7 +15,7 @@ impl Drop for TestHome {
 fn replacement_public_api_roundtrip_preserves_defaults_and_rejections_preserve_disk_bytes() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let _home = TestHome(std::env::var_os("JCODE_HOME"));
+    let _home = TestHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", temp.path());
     let mut initial = fixture();
     initial.active_openai_account = Some("work".into());

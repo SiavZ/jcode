@@ -212,6 +212,8 @@ fn narrow_terminal_has_no_dock() {
 fn dock_width_ignores_content() {
     let before_reply = dock_data();
     let after_reply = info_widget::InfoWidgetData {
+        provider_name: Some("openai".into()),
+        service_tier: Some("priority".into()),
         session_name: Some("a much longer session name ".repeat(5)),
         tokens_per_second: Some(42.0),
         cache_hit_info: Some(info_widget::CacheHitInfo {
@@ -233,7 +235,7 @@ fn dock_width_ignores_content() {
     assert_ne!(
         info_widget::dock_text_lines(&after_reply, 200),
         info_widget::dock_text_lines(&before_reply, 200),
-        "cache information changes the dock contents"
+        "runtime details change the dock contents"
     );
     assert_eq!(
         info_widget::dock_width(&before_reply, 160),

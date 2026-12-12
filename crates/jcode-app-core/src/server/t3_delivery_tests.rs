@@ -34,7 +34,7 @@ async fn complete_after_t3_close(sid: &str, stub_tail: &str, stub: T3Stub) -> (S
     .unwrap();
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
+        &jcode_env::var_os("PATH").unwrap_or_default(),
     )))
     .unwrap();
     let _path_guard = (stub == T3Stub::OnPath).then(|| ScopedEnvVar::set("PATH", path));

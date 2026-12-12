@@ -110,7 +110,7 @@ mod tests {
     fn save_drops_default_entries_and_round_trips() {
         let _guard = crate::storage::lock_test_env();
         let home = tempfile::tempdir().expect("home");
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
 
         let mut overrides = SkillOverrides::new();

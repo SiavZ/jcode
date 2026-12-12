@@ -89,7 +89,7 @@ async fn run(language: Option<&str>, source: &str, timeout_ms: u64) -> Result<St
     if !cfg!(target_os = "macos") {
         bail!("Safari AppleScript is available only on macOS");
     }
-    let mut cmd = tokio::process::Command::new("/usr/bin/osascript");
+    let mut cmd = jcode_env::tokio_command("/usr/bin/osascript");
     if let Some(language) = language {
         cmd.args(["-l", language]);
     }

@@ -102,7 +102,6 @@
         {"target": "crates/jcode-base/src/skill.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod skill"},
         {"target": "crates/jcode-base/src/skill_overrides.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod skill_overrides"},
         {"target": "crates/jcode-base/src/soft_interrupt_store.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod soft_interrupt_store"},
-        {"target": "crates/jcode-base/src/sponsors.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod sponsors"},
         {"target": "crates/jcode-base/src/stdin_detect.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stdin_detect"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod storage"},
         {"target": "crates/jcode-base/src/subscription_api.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod subscription_api"},

@@ -383,16 +383,10 @@ pub(crate) fn native_available_efforts(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get(&model)
         .cloned();
-    if let Some(advertised) = advertised {
-        let mut efforts: Vec<_> = advertised
-            .iter()
-            .filter_map(|effort| jcode_provider_core::canonical_reasoning_effort(effort))
-            .collect();
-        jcode_provider_core::sort_reasoning_efforts(&mut efforts);
-        efforts.push("swarm");
-        return efforts;
-    }
-    jcode_provider_core::OPENAI_SELECTABLE_EFFORTS.to_vec()
+    let mut efforts =
+        jcode_provider_core::reasoning::openai_model_efforts(&model, advertised.as_deref());
+    jcode_provider_core::sort_reasoning_efforts(&mut efforts);
+    efforts
 }
 
 pub(crate) fn reload_capabilities(

@@ -2,8 +2,12 @@
 use super::*;
 
 #[test]
-fn gateway_initializers_require_grants_and_reject_unsupported_exact_routes() {
+fn gateway_initializers_require_grants_preserve_exact_native_routes_and_reject_other_routes() {
     let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let _tenant = jcode_env::EnvVarGuard::set(
+        crate::serverless_client::SERVERLESS_TENANT_ENV,
+        "test-tenant",
+    );
     let auth_path = home.root().join("auth.json");
     std::fs::write(&auth_path, "malformed-local-auth").unwrap();
     crate::env::set_var(
@@ -52,11 +56,19 @@ fn gateway_initializers_require_grants_and_reject_unsupported_exact_routes() {
                 let gateway = initialize(None).await.unwrap();
                 assert_eq!(gateway.name(), "serverless");
                 assert!(gateway.available_models_for_switching().is_empty());
-                let raw = "claude-oauth@WORK:future-gateway-model";
+                let native = initialize(Some("claude-oauth@WORK:future-gateway-model"))
+                    .await
+                    .unwrap();
+                assert_eq!(native.model(), "future-gateway-model");
+                assert_eq!(
+                    native.active_route_api_method().as_deref(),
+                    Some("claude-oauth@WORK")
+                );
+                let raw = "unsupported-provider:future-gateway-model";
                 let error = initialize(Some(raw))
                     .await
                     .err()
-                    .expect("gateway cannot honor exact model/account routes");
+                    .expect("unsupported gateway runtime must fail without local fallback");
                 assert!(error.to_string().contains(raw));
                 assert!(
                     error

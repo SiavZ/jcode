@@ -10,7 +10,7 @@ impl EnvRestore {
             "JCODE_DISABLE_CLAUDE_MCP",
             "CLAUDE_PLUGIN_ROOT",
         ]
-        .map(|key| (key, std::env::var_os(key)));
+        .map(|key| (key, jcode_env::var_os(key)));
         crate::env::set_var("JCODE_HOME", home);
         crate::env::set_var("JCODE_DISABLE_CLAUDE_MCP", "1");
         crate::env::set_var("CLAUDE_PLUGIN_ROOT", "/wrong-parent-environment");

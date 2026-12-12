@@ -18,7 +18,7 @@ use std::fs;
 fn actual_panel_and_applet_import_preserves_originals_and_local_identities() {
     let _guard = crate::storage::lock_test_env();
     let home = IsolatedTempDir::new();
-    let previous = std::env::var_os("JCODE_HOME");
+    let previous = jcode_env::var_os("JCODE_HOME");
     struct Restore(Option<std::ffi::OsString>);
     impl Drop for Restore {
         fn drop(&mut self) {

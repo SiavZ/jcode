@@ -68,6 +68,7 @@ pub(in crate::tool) struct SessionToolPolicy {
     pub(in crate::tool) allowed_tools: Option<HashSet<String>>,
     pub(in crate::tool) disabled_tools: HashSet<String>,
     owner: Option<u64>,
+    pub(in crate::tool) creation_ceiling: Option<HashSet<String>>,
     pub(in crate::tool) additional_allowlists: Vec<HashSet<String>>,
     pub(in crate::tool) revision: u64,
     pub(in crate::tool) grant: Option<PolicyGrant>,
@@ -167,6 +168,9 @@ pub(crate) fn register_session_tool_policy_with_grant(
 ) -> SessionToolPolicyRegistration {
     let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
     let mut policies = POLICIES.write().unwrap_or_else(|e| e.into_inner());
+    let creation_ceiling = policies
+        .get(session_id)
+        .and_then(|p| p.creation_ceiling.clone());
     let grant = match (
         policies.get(session_id).and_then(|p| p.grant.as_ref()),
         grant,
@@ -181,6 +185,7 @@ pub(crate) fn register_session_tool_policy_with_grant(
             allowed_tools,
             disabled_tools,
             owner: Some(owner),
+            creation_ceiling,
             additional_allowlists: Vec::new(),
             revision: NEXT_REVISION.fetch_add(1, Ordering::Relaxed),
             grant,
@@ -251,6 +256,7 @@ pub(crate) fn set_session_tool_policy(
             allowed_tools,
             disabled_tools,
             owner: None,
+            creation_ceiling: None,
             additional_allowlists: Vec::new(),
             revision: NEXT_REVISION.fetch_add(1, Ordering::Relaxed),
             grant: None,
@@ -321,3 +327,56 @@ pub(crate) fn session_tool_policy_allows_tool_for_test(
 #[cfg(test)]
 #[path = "inherited_policy_tests.rs"]
 mod inherited_tests;
+
+/// Creation constraints attenuate the immutable grant and survive new owners.
+pub(crate) fn install_creation_ceiling(session_id: &str, names: Option<&[String]>) {
+    let Some(names) = names else { return };
+    let mut policies = POLICIES.write().unwrap_or_else(|e| e.into_inner());
+    let Some(policy) = policies.get_mut(session_id) else {
+        return;
+    };
+    let requested: HashSet<String> = names.iter().cloned().collect();
+    let ceiling = policy.creation_ceiling.as_ref().map_or_else(
+        || requested.clone(),
+        |prior| name_policy::intersect_allowed(prior, &requested),
+    );
+    let grant = PolicyGrant::new(Some(ceiling.clone()), HashSet::new());
+    policy.grant = Some(
+        policy
+            .grant
+            .as_ref()
+            .map_or_else(|| grant.clone(), |prior| prior.attenuate(&grant)),
+    );
+    policy.creation_ceiling = Some(ceiling);
+    policy.revision = NEXT_REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(crate) fn creation_allows(session_id: &str, name: &str) -> bool {
+    session_tool_policy(session_id)
+        .and_then(|p| p.creation_ceiling)
+        .is_none_or(|names| tool_name_is_allowed(&names, name) && !sdk::custom(session_id, name))
+}
+
+pub(crate) fn restrict_swarm_child(parent: &str, child: &str) -> Result<()> {
+    let Some(restriction) = inherited_tool_restriction(parent) else {
+        return Ok(());
+    };
+    let mut policies = POLICIES.write().unwrap_or_else(|e| e.into_inner());
+    let dest = policies
+        .get_mut(child)
+        .ok_or_else(|| anyhow::anyhow!("missing worker policy"))?;
+    apply_tool_restriction(
+        &mut dest.allowed_tools,
+        &mut dest.disabled_tools,
+        Some(&restriction),
+    );
+    let requested = PolicyGrant::new(dest.allowed_tools.clone(), dest.disabled_tools.clone());
+    dest.grant = Some(
+        dest.grant
+            .as_ref()
+            .map_or_else(|| requested.clone(), |prior| prior.attenuate(&requested)),
+    );
+    dest.creation_ceiling = dest.allowed_tools.clone();
+    dest.revision = NEXT_REVISION.fetch_add(1, Ordering::Relaxed);
+    Ok(())
+}

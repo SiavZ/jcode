@@ -224,7 +224,7 @@ impl DataFixture {
             "CLAUDE_PLUGIN_DATA",
         ]
         .into_iter()
-        .map(|key| (key, std::env::var_os(key)))
+        .map(|key| (key, jcode_env::var_os(key)))
         .collect();
         crate::env::set_var("JCODE_HOME", &home);
         crate::env::set_var("JCODE_DISABLE_CLAUDE_MCP", "1");
@@ -288,7 +288,7 @@ fn plugin_mcp_data_is_intrinsic_single_pass_and_discovery_is_read_only() {
     );
     assert!(!fixture.home.join("plugins/data").exists());
     assert_eq!(
-        std::env::var("CLAUDE_PLUGIN_DATA").unwrap(),
+        jcode_env::var("CLAUDE_PLUGIN_DATA").unwrap(),
         "/spoofed-parent-data"
     );
 }
@@ -343,7 +343,7 @@ for line in sys.stdin:
         manager.disconnect_all().await;
     }
     assert_eq!(
-        std::env::var("CLAUDE_PLUGIN_DATA").unwrap(),
+        jcode_env::var("CLAUDE_PLUGIN_DATA").unwrap(),
         "/spoofed-parent-data"
     );
     assert!(fixture.temp.path().exists());

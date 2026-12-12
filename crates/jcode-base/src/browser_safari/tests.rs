@@ -239,7 +239,7 @@ async fn generated_applescript_compiles_without_execution() {
     for (index, source) in samples.iter().enumerate() {
         let path = dir.path().join(format!("{index}.applescript"));
         tokio::fs::write(&path, source).await.unwrap();
-        let mut command = tokio::process::Command::new("/usr/bin/osacompile");
+        let mut command = jcode_env::tokio_command("/usr/bin/osacompile");
         command
             .arg("-o")
             .arg(dir.path().join(format!("{index}.scpt")))

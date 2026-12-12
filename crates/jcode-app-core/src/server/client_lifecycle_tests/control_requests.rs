@@ -765,3 +765,6 @@ fn unreadable_store_never_confirms_a_live_or_persisted_cancel() {
         );
     }
 }
+
+#[path = "runtime_usage.rs"]
+mod runtime_usage;

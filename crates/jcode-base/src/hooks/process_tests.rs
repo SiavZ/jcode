@@ -10,7 +10,7 @@
 use super::*;
 
 fn shell(script: &str) -> Command {
-    let mut command = Command::new("/bin/sh");
+    let mut command = jcode_env::command("/bin/sh");
     command.args(["-c", script]);
     command
 }

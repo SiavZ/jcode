@@ -37,8 +37,11 @@ mod model_state;
 use model_state::apply_model_catalog;
 mod turn_state;
 use turn_state::*;
+mod subagents;
+use subagents::{AcpClientCapabilities, RoutedUpdate, SessionActivity};
 mod event_mapper;
 mod jcode_ext;
+mod notices;
 use event_mapper::EventMapper;
 pub(crate) use event_mapper::tool_kind;
 mod output;
@@ -68,7 +71,7 @@ fn is_host_tool_env_key(key: &str) -> bool {
 }
 
 fn host_tool_env() -> HashMap<String, String> {
-    std::env::vars()
+    jcode_env::vars()
         .filter(|(key, _)| is_host_tool_env_key(key))
         .collect()
 }
@@ -170,6 +173,7 @@ struct DaemonSession {
     ui_state: Mutex<SessionUiState>,
     working_dir: Option<PathBuf>,
     active_skill: Mutex<Option<String>>,
+    activity: Arc<std::sync::Mutex<SessionActivity>>,
     /// Wakes the between-turn reader when a request needs the daemon reply or a prompt ends.
     reader_handoff: tokio::sync::Notify,
     /// Held by the between-turn reader while it reads; see `daemon_events`.
@@ -322,3 +326,8 @@ mod mode_permission_tests;
 mod tests;
 #[cfg(test)]
 mod turn_envelope_tests;
+
+#[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
+mod subagent_tests;

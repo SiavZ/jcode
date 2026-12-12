@@ -1598,6 +1598,7 @@ server_resumes: false,
                 id,
                 agent_profile_name,
                 system_prompt,
+                tool_allowlist,
                 supports_pdf_panels: requested_pdf_panels,
                 supports_user_response: requested_user_response,
                 supports_ask_user: requested_ask_user,
@@ -1654,14 +1655,11 @@ server_resumes: false,
                         });
                         continue;
                     }
-                // Overrides are creation-only. In particular, never apply one to
-                // a target attachment or a repeated Subscribe on this connection.
-                if let Some(prompt) = new_session_system_prompt(
-                    provisional_session,
-                    target_session_id.as_deref(),
-                    system_prompt.as_deref(),
-                ) {
-                    agent.lock().await.set_system_prompt(prompt);
+                if let Err(error) = apply_creation_overrides(&agent, provisional_session, target_session_id.as_deref(), tool_allowlist, system_prompt.as_deref()).await {
+                    if let Err(send_error) = client_event_tx.send(ServerEvent::Error { id, message: error.to_string(), retry_after_secs: None, server_resumes: false }) {
+                        crate::logging::debug(&format!("Client disconnected before creation policy rejection: {send_error}"));
+                    }
+                    break;
                 }
                 // Empty Subscribe snapshots clear terminal variables inherited from a prior pane.
                 continue_on_disconnect = requested_continuation;
@@ -2574,6 +2572,10 @@ server_resumes: false,
                 super::runtime_mcp::spawn_control(id, args, &client_session_id, &client_connection_id,
                     &agent, &registry, &sessions, &client_connections, &swarm_members, &client_event_tx,
                     active_terminal_env.clone(), &mcp_control_slots, _request_activity);
+            }
+            Request::RuntimeCommand { id, command, args } if command == "usage" => {
+                super::account_usage::request_runtime_usage(id, args, client_event_tx.clone(), _request_activity,
+                    client_connection_id.clone(), client_session_id.clone(), Arc::clone(&client_connections));
             }
             Request::RuntimeCommand { id, command, args } => {
                 let result: anyhow::Result<(serde_json::Value, String)> = async {

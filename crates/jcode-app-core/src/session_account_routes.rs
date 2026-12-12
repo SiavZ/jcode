@@ -153,7 +153,7 @@ mod tests {
     fn saved_routes_follow_rename_without_retargeting_another_login() {
         let _guard = crate::storage::lock_test_env();
         let temp = tempfile::tempdir().unwrap();
-        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
         crate::env::set_var("JCODE_HOME", temp.path());
         crate::auth::codex::set_active_account_override(None);
         let actual = crate::auth::codex::upsert_account_from_tokens(
@@ -259,8 +259,8 @@ mod tests {
     fn claude_account_route_is_served_by_its_cli_instance() {
         let _guard = crate::storage::lock_test_env();
         let temp = tempfile::tempdir().unwrap();
-        let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
-        let previous_bin = std::env::var_os("JCODE_CLAUDE_CODE_BIN");
+        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
+        let previous_bin = jcode_env::var_os("JCODE_CLAUDE_CODE_BIN");
         crate::env::set_var("JCODE_HOME", temp.path());
         // Any existing file stands in for the `claude` binary; nothing spawns.
         crate::env::set_var("JCODE_CLAUDE_CODE_BIN", std::env::current_exe().unwrap());

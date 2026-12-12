@@ -30,7 +30,7 @@ use std::sync::OnceLock;
 /// `JCODE_SANDBOX=required`.
 pub(crate) fn required(session: &str) -> bool {
     env_requires(
-        std::env::var_os("JCODE_SANDBOX")
+        jcode_env::var_os("JCODE_SANDBOX")
             .as_deref()
             .map(|value| value.to_str().unwrap_or("required")),
     ) || roots::roots_revision(session) > 0
@@ -167,11 +167,11 @@ pub(crate) fn prepare(
 #[cfg(unix)]
 pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command {
     let Some(plan) = plan else {
-        return Command::new(shell);
+        return jcode_env::command(shell);
     };
     #[cfg(target_os = "macos")]
     {
-        let mut cmd = Command::new(SANDBOX_EXEC);
+        let mut cmd = jcode_env::command(SANDBOX_EXEC);
         cmd.arg("-p").arg(sbpl_profile(&plan.writable)).arg(shell);
         cmd
     }
@@ -179,7 +179,7 @@ pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command 
     {
         use std::os::fd::AsRawFd;
         use std::os::unix::process::CommandExt;
-        let mut cmd = Command::new(shell);
+        let mut cmd = jcode_env::command(shell);
         let ruleset = std::sync::Arc::clone(&plan.ruleset);
         unsafe {
             cmd.pre_exec(move || landlock::restrict_self(ruleset.as_raw_fd()));
@@ -192,7 +192,7 @@ pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command 
         if plan.is_some() {
             crate::logging::error("Sandbox plan cannot run on this platform");
         }
-        Command::new("/nonexistent/jcode-sandbox-unavailable")
+        jcode_env::command("/nonexistent/jcode-sandbox-unavailable")
     }
 }
 
@@ -245,7 +245,7 @@ const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 /// nested profile fails here instead of at the first tool call.
 #[cfg(target_os = "macos")]
 fn probe_backend() -> Result<&'static str, String> {
-    let status = Command::new(SANDBOX_EXEC)
+    let status = jcode_env::command(SANDBOX_EXEC)
         .arg("-p")
         .arg(sbpl_profile(&[PathBuf::from("/dev")]))
         .arg("/usr/bin/true")
@@ -285,6 +285,7 @@ fn probe_backend() -> Result<&'static str, String> {
 #[cfg(target_os = "macos")]
 fn platform_writable() -> Option<PathBuf> {
     let mut buf = vec![0u8; 1024];
+    // SAFETY: buf is writable for exactly its passed length; confstr retains no pointer.
     let len = unsafe {
         libc::confstr(
             libc::_CS_DARWIN_USER_TEMP_DIR,

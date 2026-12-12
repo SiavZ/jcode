@@ -541,6 +541,9 @@ async fn start_processing_turn(
                 id, error
             )),
         }
+        let _ = tx.send(ServerEvent::StatusDetail {
+            detail: crate::protocol::turn_step_detail("waiting for agent to release session"),
+        });
         let (completion_report, push_body, push_title, push_dir, quiet) = {
             let agent = report_agent.lock().await;
             // A deliberate empty reply, or a wake dropped before it ran, did
@@ -604,8 +607,12 @@ async fn start_processing_turn(
             }
         }
         let pending = pending_queue.lock().map(|queue| queue.len()).unwrap_or(0);
-        if pending > 0 {
-            let _ = tx.send(ServerEvent::SoftInterruptQueue { pending });
+        if pending > 0
+            && tx
+                .send(ServerEvent::SoftInterruptQueue { pending })
+                .is_err()
+        {
+            crate::logging::debug("Client disconnected before queue status publication");
         }
         complete_client_turn(
             id,
@@ -991,7 +998,9 @@ pub(super) fn send_pending_account_notices(
 ) {
     if let Ok(mut agent_guard) = agent.try_lock() {
         for notice in agent_guard.take_account_notices() {
-            let _ = client_event_tx.send(notice);
+            if client_event_tx.send(notice).is_err() {
+                crate::logging::debug("Client disconnected before account notice publication");
+            }
         }
     }
 }

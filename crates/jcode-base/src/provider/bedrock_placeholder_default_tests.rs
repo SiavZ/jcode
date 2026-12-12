@@ -57,7 +57,7 @@ fn new_bedrock_provider_starts_on_newest_cached_flagship() {
         "AWS_REGION",
         "AWS_DEFAULT_REGION",
     ];
-    let saved: Vec<_> = keys.iter().map(|k| (*k, std::env::var_os(k))).collect();
+    let saved: Vec<_> = keys.iter().map(|k| (*k, jcode_env::var_os(k))).collect();
     for key in &keys[1..] {
         crate::env::remove_var(key);
     }

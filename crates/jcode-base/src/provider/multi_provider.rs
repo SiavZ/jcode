@@ -287,6 +287,17 @@ impl MultiProvider {
         chars: usize,
         tokens: usize,
     ) -> Option<ProviderFailoverPrompt> {
+        self.pool_prompt_before_priority(from, reason, chars, tokens, None)
+    }
+
+    pub(super) fn pool_prompt_before_priority(
+        &self,
+        from: ActiveProvider,
+        reason: String,
+        chars: usize,
+        tokens: usize,
+        cutoff: Option<u32>,
+    ) -> Option<ProviderFailoverPrompt> {
         let from_provider = Self::provider_key(from);
         // This window's account (its pin, else the login it resolved to).
         let from_label = self.selected_account_for_provider(from).or_else(|| {
@@ -347,7 +358,14 @@ impl MultiProvider {
                         crate::auth::account_pool::account_key(from_provider, Some(&label)),
                         from,
                         spec,
-                        format!("{} ({label})", Self::provider_label(from)),
+                        format!(
+                            "{} ({})",
+                            Self::provider_label(from),
+                            crate::auth::account_store::provider_account_name(
+                                Self::provider_key(from),
+                                &label
+                            )
+                        ),
                     ));
                 }
             }
@@ -397,7 +415,16 @@ impl MultiProvider {
                 ),
             };
             let display = label
-                .map(|label| format!("{} ({label})", Self::provider_label(target_provider)))
+                .map(|label| {
+                    format!(
+                        "{} ({})",
+                        Self::provider_label(target_provider),
+                        crate::auth::account_store::provider_account_name(
+                            Self::provider_key(target_provider),
+                            label
+                        )
+                    )
+                })
                 .unwrap_or_else(|| {
                     if target_key.ends_with("-api") {
                         format!("{} API key", Self::provider_label(target_provider))
@@ -413,16 +440,12 @@ impl MultiProvider {
                 keys.push((key.clone(), true));
             }
         }
-        let pool = crate::auth::account_pool::AccountPool::load();
-        let mut order = pool.partition(&keys).0;
-        if let Some(position) = order.iter().position(|key| *key == source_key) {
-            order.rotate_left(position + 1);
-        }
-        order.sort_by_cached_key(|key| pool.priority(key));
+        // Reconsider recovered accounts ahead of the failed source before metered routes.
+        let order = pool.partition(&keys).0;
         let configured_model = crate::config::Config::load().provider.default_model;
         let target = order
             .into_iter()
-            .filter(|key| *key != source_key)
+            .filter(|key| *key != source_key && cutoff.is_none_or(|tier| pool.priority(key) < tier))
             .find_map(|key| {
                 let group: Vec<_> = candidates
                     .iter()
@@ -480,7 +503,11 @@ impl MultiProvider {
         prompt.target_route = Some(target.2.clone());
         prompt.to_label = target.3.clone();
         if let Some(label) = from_label {
-            prompt.from_label = format!("{} ({label})", Self::provider_label(from));
+            prompt.from_label = format!(
+                "{} ({})",
+                Self::provider_label(from),
+                crate::auth::account_store::provider_account_name(Self::provider_key(from), &label)
+            );
         }
         Some(prompt)
     }
@@ -650,7 +677,7 @@ fn candidate_matches_configured_model(
         && candidate_model == model
 }
 
-fn saved_account_can_serve_model(provider: &str, label: &str, model: &str) -> bool {
+pub(super) fn saved_account_can_serve_model(provider: &str, label: &str, model: &str) -> bool {
     let now = chrono::Utc::now().timestamp_millis();
     let (access_present, refresh, expired, known_model) = match provider {
         "openai" => {

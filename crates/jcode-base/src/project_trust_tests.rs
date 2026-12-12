@@ -6,7 +6,7 @@ struct Env(&'static str, Option<std::ffi::OsString>);
 
 impl Env {
     fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-        let previous = std::env::var_os(key);
+        let previous = jcode_env::var_os(key);
         crate::env::set_var(key, value);
         Self(key, previous)
     }
@@ -213,10 +213,7 @@ fn real_git_worktree_resolves_to_canonical_main_root() {
             linked.to_str().unwrap(),
         ],
     ] {
-        let output = std::process::Command::new("git")
-            .args(args)
-            .output()
-            .unwrap();
+        let output = jcode_env::command("git").args(args).output().unwrap();
         assert!(
             output.status.success(),
             "{}",

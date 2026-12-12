@@ -15,6 +15,9 @@ identity = {
 }
 with tempfile.TemporaryDirectory(prefix="jcode-push-hook-") as directory:
     root = Path(directory)
+    ignore = hook.parents[2] / ".gitleaksignore"
+    if ignore.is_file():
+        shutil.copyfile(ignore, root / ignore.name)
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.PIPE, text=True).strip()
@@ -29,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="jcode-push-hook-") as directory:
     for key, value in identity.items():
         git("config", key, value)
     (root / "README").write_text("Safe initial commit\n")
-    git("add", "README")
+    git("add", ".")
     git("commit", "-qm", "Safe fixture")
     safe = git("rev-parse", "HEAD")
     assert push(safe) == 0, "Safe new branch must pass"

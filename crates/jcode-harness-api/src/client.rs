@@ -121,6 +121,7 @@ impl<R: BufRead, W: Write> HarnessClient<R, W> {
         self.send(ApiRequest::Hello {
             min_version: API_VERSION_MAJOR,
             max_version: API_VERSION_MAJOR,
+            supports_tool_output_delta: true,
             client: client_name.to_string(),
             supports_user_response: false,
         })?;

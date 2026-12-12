@@ -56,7 +56,7 @@ fn chromium_detector_ping_requires_unchanged_exact_native_attestation() {
         "const vm=require('vm');process.stdout.write(vm.runInNewContext({}+\"\\ndetectBrowserName()\",{{IS_GECKO:false,navigator:{{userAgent:'Mozilla/5.0 Chrome/140.0 Safari/537.36'}}}}));",
         serde_json::to_string(&detector).unwrap()
     );
-    let report = match std::process::Command::new("node")
+    let report = match jcode_env::command("node")
         .args(["-e", &javascript])
         .output()
     {

@@ -53,7 +53,7 @@ async fn feedback_split_automatic_worker_does_not_use_one_shot_preference() {
 async fn feedback_split_uses_acknowledged_server_defaults_for_each_role() {
     let _guard = crate::storage::lock_test_env();
     let _home = SplitTestHome::new();
-    let server_home = std::env::var_os("JCODE_HOME").unwrap();
+    let server_home = jcode_env::var_os("JCODE_HOME").unwrap();
     let client_home = tempfile::tempdir().unwrap();
     std::fs::write(
         client_home.path().join("config.toml"),

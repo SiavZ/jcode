@@ -105,7 +105,7 @@ fn new_login_account_entries() -> Vec<crate::tui::PickerEntry> {
                 provider: provider_id.to_string(),
                 api_method: "new account".to_string(),
                 available: true,
-                detail: "Sign in with a new account label without replacing saved credentials"
+                detail: "Sign in with a new account without replacing saved credentials"
                     .to_string(),
                 estimated_reference_cost_micros: None,
             }],
@@ -176,15 +176,15 @@ fn saved_login_entry(
     use crate::tui::{AccountPickerAction, PickerAction, PickerEntry, PickerOption};
     PickerEntry {
         name: format!(
-            "{provider_name} · {label} · {}",
-            email.unwrap_or("email unknown")
+            "{provider_name} · {}",
+            crate::auth::account_store::masked_account_name(email)
         ),
         options: vec![PickerOption {
             provider: provider_id.to_string(),
             api_method: "sign in again".to_string(),
             available: true,
             detail: format!(
-                "Sign in again to {label} · {account_use} · {}{}",
+                "Sign in again · {account_use} · {}{}",
                 if expired { "expired" } else { "valid" },
                 if active { " · active saved login" } else { "" }
             ),
@@ -267,7 +267,7 @@ impl App {
                 default_label.as_deref() == Some(&account.label),
             );
             rows.push([
-                account_display_name("OpenAI", &account.label, accounts.len()),
+                account.label.clone(),
                 email,
                 status.to_string(),
                 account_id.to_string(),
@@ -283,9 +283,8 @@ impl App {
         for account in &accounts {
             lines.push(String::new());
             lines.push(format!(
-                "### {} (`{}`)",
-                account_display_name("OpenAI", &account.label, accounts.len()),
-                account.label
+                "### OpenAI · {}",
+                crate::auth::account_store::masked_account_name(account.email.as_deref())
             ));
             for (label, value) in
                 crate::provider_activity::openai_oauth_usage_summary(&account.label)
@@ -315,8 +314,8 @@ impl App {
                 .to_string();
         }
 
-        let headers = ["Account", "Email", "Status", "Use", "Subscription"];
-        let mut rows: Vec<[String; 5]> = Vec::new();
+        let headers = ["Provider", "Email", "Status", "Use", "Subscription"];
+        let mut rows: Vec<_> = Vec::new();
         for account in &accounts {
             let mark = scope_mark(
                 window_label.as_deref() == Some(&account.label),
@@ -327,11 +326,7 @@ impl App {
             } else {
                 "expired"
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
+            let email = crate::auth::account_store::masked_account_name(account.email.as_deref());
             let sub = account.subscription_type.as_deref().unwrap_or("unknown");
             let account_use = anthropic_account_use(account.subscription_type.as_deref());
             let sub = if mark.is_empty() {
@@ -340,7 +335,7 @@ impl App {
                 format!("{sub} ({mark})")
             };
             rows.push([
-                account_display_name("Claude", &account.label, accounts.len()),
+                "Claude".into(),
                 email,
                 status.to_string(),
                 account_use.to_string(),
@@ -373,11 +368,7 @@ impl App {
             } else {
                 "expired"
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
+            let email = crate::auth::account_store::masked_account_name(account.email.as_deref());
             let plan = account.subscription_type.as_deref().unwrap_or("unknown");
             let account_use = anthropic_account_use(account.subscription_type.as_deref());
             let label = account.label.clone();
@@ -463,14 +454,10 @@ impl App {
                 Some(_) => "expired",
                 None => "valid",
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
-            let account_id = account.account_id.as_deref().unwrap_or("unknown");
+            let email = crate::auth::account_store::masked_account_name(account.email.as_deref());
             let label = account.label.clone();
             let display_name = account_display_name("OpenAI", &label, accounts.len());
+            let account_id = account.account_id.as_deref().unwrap_or("unknown");
             let scope_suffix = self.account_row_scope_suffix("openai", &label);
             let (capacity, mut details) = account_usage_presentation("openai", &label);
             details.extend(openai_account_usage_details(&label));
@@ -569,19 +556,18 @@ pub(super) fn account_display_name(provider: &str, label: &str, account_count: u
     format!("{provider} {animal}")
 }
 
-/// Show the full login identity in the local picker so similarly named accounts
-/// can be distinguished without opening provider settings.
+/// Keep local aliases distinct while masking saved login identities.
 pub(super) fn account_picker_display_name(
     provider: &str,
     label: &str,
     account_count: usize,
     email: Option<&str>,
 ) -> String {
-    let name = account_display_name(provider, label, account_count);
-    match email.map(str::trim).filter(|email| !email.is_empty()) {
-        Some(email) => format!("{name} · {email}"),
-        None => format!("{name} · email unknown"),
-    }
+    format!(
+        "{} · {}",
+        account_display_name(provider, label, account_count),
+        crate::auth::account_store::masked_account_name(email)
+    )
 }
 
 /// Anthropic exposes the subscription kind but not an explicit work/personal
@@ -595,8 +581,8 @@ pub(super) fn anthropic_account_use(subscription_type: Option<&str>) -> &'static
     }
 }
 
-fn format_account_table(headers: &[&str; 5], rows: &[[String; 5]]) -> Vec<String> {
-    let mut widths = [0usize; 5];
+fn format_account_table<const N: usize>(headers: &[&str; N], rows: &[[String; N]]) -> Vec<String> {
+    let mut widths = [0usize; N];
     for (i, h) in headers.iter().enumerate() {
         widths[i] = unicode_width::UnicodeWidthStr::width(*h);
     }
@@ -606,8 +592,8 @@ fn format_account_table(headers: &[&str; 5], rows: &[[String; 5]]) -> Vec<String
         }
     }
 
-    let render_row = |cells: &[String; 5]| -> String {
-        let mut parts: Vec<String> = Vec::with_capacity(5);
+    let render_row = |cells: &[String; N]| -> String {
+        let mut parts: Vec<String> = Vec::with_capacity(N);
         for (i, cell) in cells.iter().enumerate() {
             let pad =
                 widths[i].saturating_sub(unicode_width::UnicodeWidthStr::width(cell.as_str()));
@@ -616,7 +602,7 @@ fn format_account_table(headers: &[&str; 5], rows: &[[String; 5]]) -> Vec<String
         format!("  {}", parts.join("  ").trim_end())
     };
 
-    let header_cells: [String; 5] = std::array::from_fn(|i| headers[i].to_string());
+    let header_cells: [String; N] = std::array::from_fn(|i| headers[i].to_string());
     let mut lines = vec![render_row(&header_cells)];
     for row in rows {
         lines.push(render_row(row));
@@ -666,8 +652,8 @@ mod account_display_tests {
                     false,
                     true,
                 );
-                assert!(entry.name.contains(label));
-                assert!(entry.name.contains("me@example.com"));
+                assert!(!entry.name.contains(label));
+                assert!(entry.name.contains("m*@example.com"));
                 assert!(entry.is_current);
                 assert_eq!(entry.options[0].api_method, "sign in again");
                 assert!(entry.options[0].detail.contains("Sign in again"));
@@ -703,7 +689,7 @@ mod account_display_tests {
             ];
             assert_eq!(entries.iter().filter(|entry| entry.is_current).count(), 1);
             assert!(entries[0].options[0].detail.contains("active saved login"));
-            assert!(entries[1].name.contains("work@example.com"));
+            assert!(entries[1].name.contains("w***k@example.com"));
             assert!(matches!(&entries[1].action,
                 crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Replace { provider_id, label })
                 if provider_id == provider && label == "work"));
@@ -716,30 +702,22 @@ mod account_display_tests {
         assert!(entry.options[0].available);
         assert!(entry.options[0].detail.contains("expired"));
         assert!(!entry.is_current);
-        assert!(entry.name.contains("email unknown"));
+        assert!(entry.name.contains("Email unavailable"));
         assert!(matches!(entry.action,
             crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Replace { provider_id, label })
             if provider_id == "claude" && label == "work"));
     }
 
     #[test]
-    fn picker_names_show_full_email_for_single_and_multiple_accounts() {
+    fn picker_names_show_masked_email() {
         assert_eq!(
             account_picker_display_name("Claude", "claude-otter", 1, Some("personal@example.com")),
-            "Claude · personal@example.com"
+            "Claude · p***l@example.com"
         );
-        assert_eq!(
-            account_picker_display_name("OpenAI", "openai-fox", 2, Some("work@example.com")),
-            "OpenAI Fox · work@example.com"
-        );
-    }
-
-    #[test]
-    fn picker_names_handle_missing_and_blank_emails() {
         for email in [None, Some(""), Some("  ")] {
             assert_eq!(
-                account_picker_display_name("Claude", "claude-otter", 2, email),
-                "Claude Otter · email unknown"
+                account_picker_display_name("Claude", "claude-otter", 1, email),
+                "Claude · Email unavailable"
             );
         }
     }

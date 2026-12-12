@@ -102,6 +102,7 @@ fn fstype(path: &Path) -> Option<String> {
             return None;
         }
     };
+    // SAFETY: statfs contains only C integer fields and arrays, all valid when zeroed.
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // SAFETY: c is NUL-terminated and st is a valid out-pointer.
     if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {
@@ -122,6 +123,7 @@ fn fstype(path: &Path) -> Option<String> {
             return None;
         }
     };
+    // SAFETY: statfs contains only C integer fields and arrays, all valid when zeroed.
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // SAFETY: c is NUL-terminated and st is a valid out-pointer.
     if unsafe { libc::statfs(c.as_ptr(), &mut st) } != 0 {

@@ -9,6 +9,8 @@ use crate::tui::connection_type_icon;
 use ratatui::prelude::*;
 #[path = "ui_header/account_router.rs"]
 mod account_router;
+#[cfg(test)]
+pub(crate) use account_router::set_test_logins;
 
 /// UI chrome is single-line. Budget the same trailing cell as the transcript
 /// preparer so even an exactly-full header cannot acquire a continuation row.
@@ -516,7 +518,7 @@ fn header_provider_auth_tag(
     auth: &AuthStatus,
     active: ActiveCredentialOverrides,
 ) -> &'static str {
-    let runtime_provider = std::env::var("JCODE_RUNTIME_PROVIDER").ok();
+    let runtime_provider = jcode_env::var("JCODE_RUNTIME_PROVIDER").ok();
 
     // Anthropic and OpenAI share one credential-resolution source of truth so
     // the header tag never drifts from the info widget / model-switch line. We
@@ -595,7 +597,7 @@ fn header_provider_label(
 }
 
 fn abbreviate_home(path: &str) -> String {
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = jcode_env::home_dir() {
         let home_str = home.display().to_string();
         if path == home_str {
             return "~".to_string();
@@ -839,7 +841,17 @@ fn build_persistent_header_with_auth(
     let provider_label = if model_is_placeholder {
         String::new()
     } else {
-        header_provider_label(&app.provider_name(), auth, active)
+        let name = app.provider_name();
+        if name.eq_ignore_ascii_case("serverless") {
+            let family = crate::provider::provider_for_model(&model).unwrap_or("serverless");
+            match jcode_provider_core::parse_provider_hint(family).and_then(|p| active.get(p)) {
+                Some(crate::auth::ActiveCredential::OAuth) => format!("oauth:{family}"),
+                Some(crate::auth::ActiveCredential::ApiKey) => format!("api-key:{family}"),
+                None => family.to_owned(),
+            }
+        } else {
+            header_provider_label(&name, auth, active)
+        }
     };
     let upstream = if model_is_placeholder {
         None
@@ -875,16 +887,50 @@ pub(crate) fn build_header_lines(app: &dyn TuiState, width: u16) -> Vec<Line<'st
     )
 }
 
-fn build_header_lines_with_auth(
+/// Provider used to mark the active account row. Wrapper runtimes such as
+/// serverless report their own name, so fall back to the model's provider.
+fn router_provider_name(app: &dyn TuiState) -> String {
+    let name = app.provider_name();
+    if jcode_provider_core::parse_provider_hint(&name).is_some() {
+        return name;
+    }
+    if name.eq_ignore_ascii_case("serverless") {
+        let family = crate::provider::provider_for_model(&app.provider_model());
+        let credential = family
+            .and_then(jcode_provider_core::parse_provider_hint)
+            .and_then(|p| app.active_dual_credential(p));
+        if credential.is_none()
+            || (credential == Some(crate::auth::ActiveCredential::OAuth)
+                && app.startup_oauth_account_label().is_none())
+        {
+            // Keep inventory visible, but never guess the gateway's active row
+            // from a local default login or from the model name alone.
+            return name;
+        }
+    }
+    crate::provider::provider_for_model(&app.provider_model())
+        .map(str::to_string)
+        .unwrap_or(name)
+}
+
+pub(super) fn inline_account_router_lines(app: &dyn TuiState, width: u16) -> Vec<Line<'static>> {
+    fit_header_lines(
+        account_router_lines(
+            app,
+            &app.auth_status(),
+            ActiveCredentialOverrides::from_app(app),
+        ),
+        width,
+    )
+}
+
+fn account_router_lines(
     app: &dyn TuiState,
-    width: u16,
     auth: &AuthStatus,
     active: ActiveCredentialOverrides,
 ) -> Vec<Line<'static>> {
-    let mut lines: Vec<Line> = Vec::new();
-    let align = ratatui::layout::Alignment::Left;
-    let w = width as usize;
-
+    let mut lines = Vec::new();
+    let align = Alignment::Left;
     // Local startup inventory uses saved metadata only. SSH must never present
     // this machine's credentials as the remote server's inventory.
     let (login_heading, auth_lines) = if let Some(host) = crate::tui::ssh_remote_host() {
@@ -893,7 +939,7 @@ fn build_header_lines_with_auth(
         // inventory as if it described providers configured on the server.
         // Only the daemon's credential-free OAuth account report is shown.
         match account_router::remote_lines(
-            &app.provider_name(),
+            &router_provider_name(app),
             app.startup_oauth_account_label().as_deref(),
         ) {
             Some(lines) if !lines.is_empty() => (
@@ -908,7 +954,7 @@ fn build_header_lines_with_auth(
             account_router::lines(
                 auth,
                 active,
-                &app.provider_name(),
+                &router_provider_name(app),
                 app.startup_oauth_account_label().as_deref(),
             ),
         )
@@ -923,6 +969,21 @@ fn build_header_lines_with_auth(
     for line in auth_lines {
         lines.push(line.alignment(align));
     }
+
+    lines
+}
+
+fn build_header_lines_with_auth(
+    app: &dyn TuiState,
+    width: u16,
+    auth: &AuthStatus,
+    active: ActiveCredentialOverrides,
+) -> Vec<Line<'static>> {
+    let mut lines: Vec<Line> = Vec::new();
+    let align = ratatui::layout::Alignment::Left;
+    let w = width as usize;
+
+    lines.extend(account_router_lines(app, auth, active));
 
     let mcps = app.mcp_servers();
     if !mcps.is_empty() {
@@ -1004,90 +1065,6 @@ pub(super) fn build_updates_box_lines(width: u16, max_lines: usize) -> Vec<Line<
 
 // Borrow the cached entries only while building owned output. Do not introduce a
 // header-side cache: the changelog getter remains responsible for invalidation.
-fn updates_box_lines_from_entries(
-    w: usize,
-    max_lines: usize,
-    new_entries: &[String],
-) -> Vec<Line<'static>> {
-    if new_entries.is_empty() {
-        return Vec::new();
-    }
-
-    // Budget for content lines inside the box (borders take 2 lines).
-    let content_budget = (max_lines - 2).min(8);
-    let has_more = new_entries.len() > content_budget;
-    let display_count = if has_more {
-        content_budget.saturating_sub(1)
-    } else {
-        new_entries.len()
-    };
-
-    let mut content: Vec<Line> = Vec::new();
-    for entry in new_entries.iter().take(display_count) {
-        content.push(Line::from(Span::styled(
-            format!("• {}", entry),
-            Style::default().fg(dim_color()),
-        )));
-    }
-    if has_more {
-        content.push(Line::from(Span::styled(
-            format!(
-                "  …{} more · /changelog to see all",
-                new_entries.len() - display_count
-            ),
-            Style::default().fg(dim_color()),
-        )));
-    }
-    if content.is_empty() {
-        return Vec::new();
-    }
-
-    render_rounded_box(
-        "Updates",
-        content,
-        w.saturating_sub(2),
-        Style::default().fg(dim_color()),
-    )
-    .into_iter()
-    .map(|line| line.alignment(Alignment::Left))
-    .collect()
-}
-
-/// Build both header sections from one authentication snapshot. Credential
-/// discovery can touch several files on Windows, so the render path must not
-/// repeat it for the persistent and secondary portions of the same frame.
-pub(in crate::tui) fn build_header_sections(
-    app: &dyn TuiState,
-    width: u16,
-) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
-    // No historical startup/account-router snapshot was recorded. Do not
-    // manufacture one using today's version, authentication and update state.
-    if app.is_replay() {
-        return (Vec::new(), Vec::new());
-    }
-    let start = std::time::Instant::now();
-    let auth = app.auth_status();
-    let auth_ms = start.elapsed().as_millis();
-    let active = ActiveCredentialOverrides::from_app(app);
-    let active_ms = start.elapsed().as_millis() - auth_ms;
-    let persistent = fit_header_lines(
-        build_persistent_header_with_auth(app, width, &auth, active),
-        width,
-    );
-    let persistent_ms = start.elapsed().as_millis() - auth_ms - active_ms;
-    let secondary = fit_header_lines(
-        build_header_lines_with_auth(app, width, &auth, active),
-        width,
-    );
-    let total_ms = start.elapsed().as_millis();
-    if total_ms >= 20 {
-        crate::logging::info(&format!(
-            "[TIMING] header_sections: total={total_ms}ms auth={auth_ms}ms active={active_ms}ms persistent={persistent_ms}ms secondary={}ms",
-            total_ms - auth_ms - active_ms - persistent_ms
-        ));
-    }
-    (persistent, secondary)
-}
 
 #[cfg(test)]
 #[path = "ui_header/header_tests.rs"]
@@ -1161,3 +1138,5 @@ mod changelog_borrow_tests {
         });
     }
 }
+
+include!("ui_header_helpers_01.rs");

@@ -20,14 +20,14 @@ fn reaped_detached_exit_survives_concurrent_status_reads() -> Result<()> {
             let tmp = tempdir()?;
             let manager = Arc::new(BackgroundTaskManager::with_output_dir(tmp.path().into()));
             let info = manager.reserve_task_info();
-            assert!(std::process::Command::new("mkfifo").arg(&info.output_file).status()?.success());
-            let mut child = std::process::Command::new("/bin/sh").args(["-c", "exit 7"])
+            assert!(jcode_env::command("mkfifo").arg(&info.output_file).status()?.success());
+            let mut child = jcode_env::command("/bin/sh").args(["-c", "exit 7"])
                 .stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
             let result: Result<()> = async {
                 let pid = child.id();
                 let deadline = std::time::Instant::now() + Duration::from_secs(5);
                 loop {
-                    let state = std::process::Command::new("ps").args(["-p", &pid.to_string(), "-o", "stat="]).output()?;
+                    let state = jcode_env::command("ps").args(["-p", &pid.to_string(), "-o", "stat="]).output()?;
                     if String::from_utf8_lossy(&state.stdout).trim_start().starts_with('Z') {
                         break;
                     }
@@ -111,7 +111,7 @@ fn check_status_output_read_keeps_other_tasks_responsive(detached: bool) -> Resu
                 }))?;
                 assert!(!crate::platform::is_process_running(100_000_000));
                 std::fs::write(&info.status_file, serde_json::to_vec_pretty(&running)?)?;
-                assert!(std::process::Command::new("mkfifo").arg(&info.output_file).status()?.success());
+                assert!(jcode_env::command("mkfifo").arg(&info.output_file).status()?.success());
                 let other = manager.spawn_with_notify("bash", None, "other-session", false, false, |_| async {
                     std::future::pending::<()>().await;
                     Ok(TaskResult::completed(Some(0)))
@@ -219,7 +219,7 @@ async fn detached_cancel_grace_keeps_other_sessions_responsive_and_rechecks_stat
         let manager = BackgroundTaskManager::with_output_dir(tmp.path().into());
         let ready = tmp.path().join("ready");
         let terminated = tmp.path().join("term");
-        let mut command = std::process::Command::new("/bin/sh");
+        let mut command = jcode_env::command("/bin/sh");
         command
             .args(["-c", "trap 'printf term > \"$1\"' TERM; printf ready > \"$2\"; while :; do read -r line || :; done", "cancel-test"])
             .args([&terminated, &ready])

@@ -8,7 +8,7 @@ pub(super) fn parse_env_bool(value: &str) -> Option<bool> {
 }
 
 pub(super) fn provider_features_enabled(api_base: &str) -> bool {
-    if let Ok(raw) = std::env::var("JCODE_OPENROUTER_PROVIDER_FEATURES") {
+    if let Ok(raw) = jcode_env::var("JCODE_OPENROUTER_PROVIDER_FEATURES") {
         if let Some(value) = parse_env_bool(&raw) {
             return value;
         }
@@ -21,7 +21,7 @@ pub(super) fn provider_features_enabled(api_base: &str) -> bool {
 }
 
 pub(super) fn model_catalog_enabled() -> bool {
-    if let Ok(raw) = std::env::var("JCODE_OPENROUTER_MODEL_CATALOG") {
+    if let Ok(raw) = jcode_env::var("JCODE_OPENROUTER_MODEL_CATALOG") {
         if let Some(value) = parse_env_bool(&raw) {
             return value;
         }

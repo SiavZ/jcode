@@ -46,7 +46,7 @@ def inventory(root: Path, paths: list[str] | None = None) -> list[dict]:
             if lang:
                 record['classification'] = 'code'
             elif path.suffix.lower() in DATA_SUFFIXES or path.name in {
-                'LICENSE', 'COPYING', 'NOTICE', '.gitignore', '.gitattributes', '.gitkeep',
+                'LICENSE', 'COPYING', 'NOTICE', '.gitignore', '.gitattributes', '.gitkeep', '.gitleaksignore',
             }:
                 record['classification'] = 'artifact'
             if lang:

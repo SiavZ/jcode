@@ -78,12 +78,15 @@ pub fn claude_code_routes_for(
             (None, None) => "Claude Code CLI, default login".to_string(),
         };
         for model in models {
+            let available = instance.jcode_account.as_deref().is_none_or(|label| {
+                super::super::multi_provider::saved_account_can_serve_model("claude", label, &model)
+            });
             routes.push(ModelRoute {
                 catalog_metadata: None,
                 model,
                 provider: provider_label.clone(),
                 api_method: api_method.clone(),
-                available: true,
+                available,
                 detail: detail.clone(),
                 usage: None,
                 cheapness: None,

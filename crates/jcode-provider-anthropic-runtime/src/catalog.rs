@@ -12,6 +12,10 @@ impl AnthropicProvider {
     /// live `GET /v1/models` endpoint works and that the model under test is in
     /// the live catalog.
     pub async fn fetch_live_model_ids_for_doctor(&self) -> Result<Vec<String>> {
+        anyhow::ensure!(
+            self.tenant.is_none(),
+            "tenant model discovery is owned by the vault"
+        );
         let oauth_scope = self.catalog_scope_for_route(true);
         let api_scope = self.catalog_scope_for_route(false);
         let (token, is_oauth) = self.get_access_token().await?;
@@ -49,6 +53,9 @@ impl AnthropicProvider {
     }
 
     pub(super) async fn refresh_catalogs(&self, force: bool) -> Result<()> {
+        if self.tenant.is_some() {
+            return Ok(());
+        }
         // Custom messages gateways must never leak their API keys to the
         // official catalog. Genuine subscription OAuth may still discover
         // directly even when messages are routed through a local proxy.
@@ -143,7 +150,7 @@ mod tests {
     async fn gateway_catalog_discovery_stops_before_http() {
         let _lock = jcode_base::storage::lock_test_env();
         let home = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         jcode_base::env::set_var("JCODE_HOME", home.path());
         struct RestoreHome(Option<std::ffi::OsString>);
         impl Drop for RestoreHome {

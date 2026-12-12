@@ -402,7 +402,7 @@ fn store_openai_accounts(count: usize) -> Vec<String> {
 }
 
 fn write_provider_config(body: &str) {
-    let jcode_home = std::env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
+    let jcode_home = jcode_env::var_os("JCODE_HOME").expect("test JCODE_HOME should be set");
     std::fs::write(
         std::path::PathBuf::from(jcode_home).join("config.toml"),
         format!("[provider]\n{body}\n"),

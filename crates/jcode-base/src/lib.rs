@@ -93,7 +93,6 @@
 //! ├── crates/jcode-base/src/skill.rs
 //! ├── crates/jcode-base/src/skill_overrides.rs
 //! ├── crates/jcode-base/src/soft_interrupt_store.rs
-//! ├── crates/jcode-base/src/sponsors.rs
 //! ├── crates/jcode-base/src/stdin_detect.rs
 //! ├── crates/jcode-base/src/storage.rs
 //! ├── crates/jcode-base/src/subscription_api.rs
@@ -153,6 +152,7 @@ pub mod embedding_stub;
 pub mod env;
 pub mod extension_ports;
 pub mod extension_runtime;
+pub use jcode_core::sys;
 pub mod external_auth;
 pub mod file_history;
 pub mod gateway;
@@ -215,7 +215,6 @@ pub mod sidecar;
 pub mod skill;
 pub mod skill_overrides;
 pub mod soft_interrupt_store;
-pub mod sponsors;
 pub mod stdin_detect;
 pub mod storage;
 pub mod subscription_api;

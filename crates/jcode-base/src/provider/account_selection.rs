@@ -11,7 +11,7 @@ impl MultiProvider {
             return Ok(());
         }
         if target == ActiveProvider::Claude
-            && std::env::var("CLAUDE_CODE_OAUTH_TOKEN").is_ok_and(|token| !token.trim().is_empty())
+            && jcode_env::var("CLAUDE_CODE_OAUTH_TOKEN").is_ok_and(|token| !token.trim().is_empty())
         {
             // External OAuth tokens retain their existing precedence and identity.
             return Ok(());
@@ -79,8 +79,8 @@ impl MultiProvider {
                             .push(format!(
                                 "⚡ Routed {} account: **{}** -> **{}** (previous account unavailable)",
                                 Self::provider_label(target),
-                                label,
-                                next
+                                crate::auth::account_store::provider_account_name(Self::provider_key(target), &label),
+                                crate::auth::account_store::provider_account_name(Self::provider_key(target), &next)
                             ));
                         next
                     }

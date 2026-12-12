@@ -291,18 +291,15 @@ check "uninstall keeps config/auth for a cheap return" \
 # ---------------------------------------------------------------------------
 echo ""
 echo "-- Section D: Windows PATH parity (static audit) --"
-sh_text=$(cat "$install_sh")
-ps1_text=$(cat "$install_ps1")
-
-printf '%s' "$sh_text" | grep -q 'SetEnvironmentVariable.*"User"'
+grep -q 'SetEnvironmentVariable.*"User"' "$install_sh"
 check "install.sh (Git Bash) persists the Windows user PATH" \
   "SetEnvironmentVariable(...,'User') present" "no user-PATH persistence found" "$?"
 
-printf '%s' "$sh_text" | grep -q 'SendMessageTimeout(\[IntPtr\]0xffff' || printf '%s' "$sh_text" | grep -q '0x001A'
+grep -q 'SendMessageTimeout(\[IntPtr\]0xffff' "$install_sh" || grep -q '0x001A' "$install_sh"
 check "install.sh broadcasts WM_SETTINGCHANGE after PATH change" \
   "0x001A broadcast present" "no WM_SETTINGCHANGE broadcast" "$?"
 
-printf '%s' "$sh_text" | grep -q '_win_path_key'
+grep -q '_win_path_key' "$install_sh"
 check "install.sh dedupes stale Windows PATH entries" \
   "case/slash-insensitive dedupe helper present" "no dedupe logic" "$?"
 
@@ -379,11 +376,11 @@ check "Git Bash install persists + dedupes the Windows user PATH" \
 check "Git Bash install broadcasts WM_SETTINGCHANGE" \
   "broadcast recorded" "no broadcast" "$?"
 
-printf '%s' "$ps1_text" | grep -q 'Resolve-JcodePathUpdate'
+grep -q 'Resolve-JcodePathUpdate' "$install_ps1"
 check "install.ps1 persists + dedupes the user PATH" \
   "Resolve-JcodePathUpdate present" "helper missing" "$?"
 
-printf '%s' "$ps1_text" | grep -q 'SendMessageTimeout(\[IntPtr\]0xffff'
+grep -q 'SendMessageTimeout(\[IntPtr\]0xffff' "$install_ps1"
 check "install.ps1 broadcasts WM_SETTINGCHANGE to HWND_BROADCAST" \
   "SendMessageTimeout(HWND_BROADCAST, ...) present" "broadcast missing" "$?"
 

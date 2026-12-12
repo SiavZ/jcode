@@ -131,7 +131,7 @@ async fn serve_next_daemon(
 /// the message with a bare Reloading and died partway through a frame.
 async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     let _env = crate::storage::lock_test_env();
-    let _restore = RestoreSocket(std::env::var_os("JCODE_SOCKET"));
+    let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("reload.sock");
     let listener = tokio::net::UnixListener::bind(&path).unwrap();

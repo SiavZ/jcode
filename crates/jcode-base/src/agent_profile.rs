@@ -387,7 +387,7 @@ mod tests {
         let _lock = crate::storage::lock_test_env();
         let home = tempfile::tempdir()?;
         let cwd = tempfile::tempdir()?;
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         struct Restore(Option<std::ffi::OsString>);
         impl Drop for Restore {
             fn drop(&mut self) {

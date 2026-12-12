@@ -91,7 +91,7 @@ pub async fn probe_instance(
     instance: &ClaudeCodeInstance,
 ) -> Result<ClaudeCodeIdentity> {
     let instance = &settings::with_account_token(instance.clone()).await?;
-    let mut command = tokio::process::Command::new(settings.resolved_binary());
+    let mut command = jcode_env::tokio_command(settings.resolved_binary());
     command
         .args(settings::build_probe_argv(&settings.setting_sources))
         .stdin(std::process::Stdio::piped())
@@ -1026,7 +1026,7 @@ impl Provider for ClaudeCodeProvider {
         let instance = settings::with_account_token(self.active_instance()).await?;
         let requested_model = self.model();
         let model = settings::normalize_model_id(&requested_model);
-        let mut command = tokio::process::Command::new(self.binary());
+        let mut command = jcode_env::tokio_command(self.binary());
         command
             .args(settings::build_oneshot_argv(&model, system))
             .stdin(std::process::Stdio::piped())

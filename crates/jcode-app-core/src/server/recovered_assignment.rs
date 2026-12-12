@@ -151,7 +151,7 @@ mod tests {
     impl Home {
         fn new() -> Self {
             let temp = tempfile::TempDir::new().unwrap();
-            let previous = std::env::var_os("JCODE_HOME");
+            let previous = jcode_env::var_os("JCODE_HOME");
             crate::env::set_var("JCODE_HOME", temp.path());
             Self {
                 _temp: temp,

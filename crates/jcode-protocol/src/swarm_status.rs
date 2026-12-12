@@ -340,3 +340,27 @@ pub struct AwaitedMemberStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_report: Option<String>,
 }
+
+/// Prefix for concrete post-response work shown by clients.
+pub const TURN_STEP_DETAIL_PREFIX: &str = "turn-step: ";
+
+pub fn turn_step_detail(step: &str) -> String {
+    format!("{TURN_STEP_DETAIL_PREFIX}{step}")
+}
+
+pub fn parse_turn_step_detail(detail: &str) -> Option<&str> {
+    detail
+        .strip_prefix(TURN_STEP_DETAIL_PREFIX)
+        .map(str::trim)
+        .filter(|step| !step.is_empty())
+}
+
+#[test]
+fn turn_step_detail_roundtrip_and_validation() {
+    assert_eq!(
+        parse_turn_step_detail(&turn_step_detail(" saving ")),
+        Some("saving")
+    );
+    assert_eq!(parse_turn_step_detail("turn-step:  "), None);
+    assert_eq!(parse_turn_step_detail("saving"), None);
+}

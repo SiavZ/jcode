@@ -58,6 +58,8 @@ pub(crate) fn admission_category(name: &str) -> Option<AdmissionCategory> {
     use AdmissionCategory::*;
     Some(match name {
         "read" | "agentgrep" | "jcode_docs" | "conversation_search" | "session_search" => Inspect,
+        "clock" => InspectActions(&["curr_time"]),
+        "env" => SessionState,
         "memory" => InspectActions(&["recall", "search", "list", "related"]),
         // Loading skills can expand dynamic capabilities and is not inspection.
         "skill_manage" => InspectActions(&["list", "read"]),
@@ -128,7 +130,7 @@ fn is_claude_code_plan_file(name: &str, input: &Value) -> bool {
         .effective_instances()
         .iter()
         .filter_map(|instance| instance.resolved_home())
-        .chain(dirs::home_dir().map(|home| home.join(".claude")))
+        .chain(jcode_env::home_dir().map(|home| home.join(".claude")))
         .any(|home| parent == home.join("plans"))
 }
 

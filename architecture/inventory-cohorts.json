@@ -40,7 +40,7 @@
     {"patterns": ["Cargo.lock"], "cohort": "phase00-workspace", "classification": "generated", "generator": "external: cargo"},
     {"patterns": ["flake.lock"], "cohort": "phase00-workspace", "classification": "generated", "generator": "external: nix flake lock"},
     {"patterns": ["sdk/typescript/package-lock.json"], "cohort": "phase00-sdk-{build}", "classification": "generated", "generator": "external: npm install"},
-    {"patterns": ["Cargo.toml", "flake.nix", ".cargo/**", ".gitignore", ".gitattributes", "LICENSE", ".claude/**"], "cohort": "phase00-workspace"},
+    {"patterns": ["Cargo.toml", "clippy.toml", "flake.nix", ".cargo/**", ".gitignore", ".gitattributes", ".gitleaksignore", "LICENSE", ".claude/**"], "cohort": "phase00-workspace"},
     {"patterns": ["crates/jcode-protocol/**", "crates/jcode-harness-api/**", "crates/jcode-harness-api-server/**", "crates/jcode-sdk/**"], "cohort": "phase01-command-kernel"},
     {"patterns": ["crates/jcode-session-types/**", "crates/jcode-compaction-core/**", "crates/jcode-base/src/session.rs", "crates/jcode-base/src/session/**", "crates/jcode-base/src/session_tests.rs", "crates/jcode-base/src/session_tests/**", "crates/jcode-base/src/compaction.rs", "crates/jcode-base/src/compaction/**", "crates/jcode-base/src/compaction_tests.rs", "crates/jcode-base/src/compaction_tests/**", "crates/jcode-app-core/src/session_commands.rs", "crates/jcode-app-core/src/session_commands/**", "crates/jcode-app-core/src/session_commands_tests.rs", "crates/jcode-app-core/src/session_commands_tests/**"], "cohort": "phase02-sessions"},
     {"patterns": ["crates/jcode-command-risk/**", "crates/jcode-tui-permissions/**", "crates/jcode-base/src/hooks.rs", "crates/jcode-base/src/hooks/**", "crates/jcode-base/src/hooks_tests.rs", "crates/jcode-base/src/hooks_tests/**"], "cohort": "phase03-policy"},
@@ -55,6 +55,6 @@
     {"patterns": ["scripts/**"], "cohort": "phase00-scripts-{language}", "build_identity": "repository-scripts"},
     {"patterns": ["docs/**", "changelog/**", "*.md", ".jcode/**"], "cohort": "phase00-docs", "build_identity": "repository-docs"},
     {"patterns": ["assets/**", "indian-man-portrait.svg"], "cohort": "phase00-assets", "build_identity": "repository-assets"},
-    {"patterns": ["score_shard.py", "fork-prompt-session-*.json"], "cohort": "phase00-repository-root", "build_identity": "repository"}
+    {"patterns": ["score_shard.py", "fork-prompt-session-*.json", "verification/**"], "cohort": "phase00-repository-root", "build_identity": "repository"}
   ]
 }

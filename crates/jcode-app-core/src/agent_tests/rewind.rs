@@ -11,7 +11,7 @@ struct AssistantRewindHome {
 impl AssistantRewindHome {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", dir.path());
         crate::config::Config::invalidate_cache();
         Self {
@@ -294,7 +294,7 @@ async fn rewind_reset_failure_keeps_gate_closed_on_next_turn() {
             crate::config::Config::invalidate_cache();
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let mut agent = Agent::new(Arc::new(FailingConversationReset), Registry::empty());
@@ -358,7 +358,7 @@ async fn rewind_waits_for_compaction_lock_and_discards_future_summary() {
             crate::config::Config::invalidate_cache();
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let mut agent = Agent::new(Arc::new(BoundSavedAccountProvider), Registry::empty());
@@ -453,7 +453,7 @@ async fn queued_human_steering_captures_separate_boundaries_and_keeps_prior_edit
             crate::config::Config::invalidate_cache();
         }
     }
-    let _restore = RestoreHome(std::env::var_os("JCODE_HOME"));
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
     crate::config::Config::invalidate_cache();
     let mut agent = Agent::new(Arc::new(BoundSavedAccountProvider), Registry::empty());

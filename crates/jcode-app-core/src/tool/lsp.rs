@@ -13,7 +13,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{Child, ChildStdin, ChildStdout},
     time::timeout,
 };
 
@@ -86,7 +86,7 @@ fn expand_string_with_data(
             "CLAUDE_PROJECT_DIR" | "JCODE_PROJECT_DIR" | "workspaceFolder" => {
                 workspace.to_string_lossy().into_owned()
             }
-            _ => match std::env::var(name) {
+            _ => match jcode_env::var(name) {
                 Ok(value) => value,
                 Err(_) if preserve_missing => format!("${{{name}}}"),
                 Err(error) => {
@@ -390,12 +390,12 @@ struct Client {
 }
 impl Client {
     fn spawn(server: &PluginServer, workspace: &Path) -> Result<Self> {
-        let mut command = Command::new(&server.config.command);
+        let mut command = jcode_env::tokio_command(&server.config.command);
         // Relative executable paths are rooted at the plugin, bare commands use PATH.
         if Path::new(&server.config.command).components().count() > 1
             && !Path::new(&server.config.command).is_absolute()
         {
-            command = Command::new(server.root.join(&server.config.command));
+            command = jcode_env::tokio_command(server.root.join(&server.config.command));
         }
         let data = server
             .plugin
@@ -589,7 +589,7 @@ mod tests {
         let _restore = Restore(
             ["JCODE_HOME", "CLAUDE_PLUGIN_DATA"]
                 .into_iter()
-                .map(|key| (key, std::env::var_os(key)))
+                .map(|key| (key, jcode_env::var_os(key)))
                 .collect(),
         );
         let home = tempfile::tempdir().unwrap();
@@ -656,7 +656,7 @@ mod tests {
             );
             client.shutdown().await;
             assert_eq!(
-                std::env::var("CLAUDE_PLUGIN_DATA").unwrap(),
+                jcode_env::var("CLAUDE_PLUGIN_DATA").unwrap(),
                 "/spoofed-parent-data"
             );
         }

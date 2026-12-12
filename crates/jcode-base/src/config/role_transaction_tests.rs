@@ -15,7 +15,7 @@ use super::Config;
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::process::{Child, Command};
+use std::process::Child;
 use std::time::Duration;
 
 thread_local! {
@@ -51,10 +51,10 @@ pub(super) fn contended() {
 
 #[test]
 fn role_update_process_worker() {
-    let Ok(address) = std::env::var("JCODE_ROLE_TEST_BARRIER") else {
+    let Ok(address) = jcode_env::var("JCODE_ROLE_TEST_BARRIER") else {
         return;
     };
-    let role = std::env::var("JCODE_ROLE_TEST_TARGET").unwrap();
+    let role = jcode_env::var("JCODE_ROLE_TEST_TARGET").unwrap();
     let stream = TcpStream::connect(address).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
@@ -87,7 +87,7 @@ impl Drop for Worker {
 fn worker(home: &std::path::Path, target: &str) -> (Worker, BufReader<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let child = Command::new(std::env::current_exe().unwrap())
+    let child = jcode_env::command(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "config::config_file::role_transaction_tests::role_update_process_worker",
@@ -209,8 +209,8 @@ struct TestHome {
 impl TestHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
-        let previous_global = std::env::var_os("JCODE_GLOBAL_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
+        let previous_global = jcode_env::var_os("JCODE_GLOBAL_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
         crate::env::set_var("JCODE_GLOBAL_HOME", directory.path());
         Self {

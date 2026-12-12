@@ -8,7 +8,7 @@ struct TestHome {
 impl TestHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
         crate::config::Config::invalidate_cache();
         Self {

@@ -29,7 +29,7 @@ pub(in crate::tui::app::remote) fn record_auto_reload_attempt() {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let prev = std::env::var(AUTO_RELOAD_LOOP_GUARD_ENV).ok();
+    let prev = jcode_env::var(AUTO_RELOAD_LOOP_GUARD_ENV).ok();
     let next = format_next_auto_reload_loop_guard(prev.as_deref(), now_secs);
     crate::env::set_var(AUTO_RELOAD_LOOP_GUARD_ENV, next);
 }
@@ -39,18 +39,18 @@ pub(super) fn auto_reload_loop_guard_tripped() -> bool {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let raw = std::env::var(AUTO_RELOAD_LOOP_GUARD_ENV).ok();
+    let raw = jcode_env::var(AUTO_RELOAD_LOOP_GUARD_ENV).ok();
     auto_reload_loop_guard_tripped_at(raw.as_deref(), now_secs)
 }
 
 pub(super) fn clear_auto_reload_loop_guard() {
-    if std::env::var_os(AUTO_RELOAD_LOOP_GUARD_ENV).is_some() {
+    if jcode_env::var_os(AUTO_RELOAD_LOOP_GUARD_ENV).is_some() {
         crate::env::remove_var(AUTO_RELOAD_LOOP_GUARD_ENV);
     }
 }
 
 pub(super) fn allow_runtime_identity_mismatch() -> bool {
-    std::env::var_os("JCODE_ALLOW_SERVER_VERSION_MISMATCH").is_some()
+    jcode_env::var_os("JCODE_ALLOW_SERVER_VERSION_MISMATCH").is_some()
 }
 
 /// Parse a jcode version string into an orderable `(major, minor, patch)`, but
@@ -155,7 +155,7 @@ pub(super) fn should_defer_history_for_runtime_identity_with_allow(
 /// unorderable and short-circuit the comparison).
 pub(super) fn client_release_version() -> String {
     if (cfg!(test) || cfg!(debug_assertions))
-        && let Some(v) = std::env::var_os("JCODE_TEST_CLIENT_VERSION_OVERRIDE")
+        && let Some(v) = jcode_env::var_os("JCODE_TEST_CLIENT_VERSION_OVERRIDE")
     {
         return v.to_string_lossy().into_owned();
     }

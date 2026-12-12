@@ -11,14 +11,14 @@ pub(super) fn prepare(args: &mut Args) -> Result<BTreeMap<String, AccountPin>> {
     };
     let requested = !args.account.is_empty() || !run_accounts.is_empty();
     let serverless = args.serverless
-        || std::env::var_os(crate::serverless_client::SERVERLESS_RUNTIME_ENV).is_some_and(
+        || jcode_env::var_os(crate::serverless_client::SERVERLESS_RUNTIME_ENV).is_some_and(
             |value| {
                 value
                     .to_str()
                     .is_none_or(|value| value.trim().eq_ignore_ascii_case("serverless"))
             },
         )
-        || std::env::var_os(crate::serverless_client::SERVERLESS_GRANT_ENV)
+        || jcode_env::var_os(crate::serverless_client::SERVERLESS_GRANT_ENV)
             .is_some_and(|value| value.to_str().is_none_or(|value| !value.trim().is_empty()));
     anyhow::ensure!(
         !requested

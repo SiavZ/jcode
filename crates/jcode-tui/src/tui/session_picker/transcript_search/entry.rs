@@ -17,6 +17,7 @@ pub(super) struct Entry {
     pub(super) working_dir: Option<String>,
     pub(super) server_name: Option<String>,
     pub(super) cloud: bool,
+    pub(super) recency: i64,
 }
 
 /// Bytes compared at each end of an index to detect an in-place refresh.
@@ -35,6 +36,7 @@ impl Entry {
             working_dir: session.working_dir.clone(),
             server_name: session.server_name.clone(),
             cloud: session.server_icon.as_deref() == Some("☁"),
+            recency: super::super::session_resume_time(session).timestamp(),
             has_prompt: session.first_user_prompt.is_some(),
             opening_prompt: session
                 .first_user_prompt
@@ -71,6 +73,7 @@ impl Entry {
             && self.working_dir == session.working_dir
             && self.server_name == session.server_name
             && self.cloud == (session.server_icon.as_deref() == Some("☁"))
+            && self.recency == super::super::session_resume_time(session).timestamp()
             && self.has_prompt == session.first_user_prompt.is_some()
             && self.opening_prompt == session.first_user_prompt.as_deref().unwrap_or("")
             && self.user_intention == session.user_intention.as_deref().unwrap_or("")

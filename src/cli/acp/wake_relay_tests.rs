@@ -619,7 +619,7 @@ async fn a_relayed_wake_does_not_hold_another_clients_approval() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_failed_post_reports_the_mcp_reason() {
-    let mut command = tokio::process::Command::new("sh");
+    let mut command = jcode_env::tokio_command("sh");
     command.args([
         "-c",
         r#"echo '{"content":[{"type":"text","text":"thread not found"}],"isError":true}'; echo warn >&2"#,

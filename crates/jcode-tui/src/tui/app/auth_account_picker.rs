@@ -314,10 +314,6 @@ impl App {
         let openai_active = self
             .window_account_label("openai")
             .unwrap_or_else(crate::auth::codex::primary_account_label);
-        let next_claude = crate::auth::claude::next_account_label()
-            .unwrap_or_else(|_| crate::auth::claude::primary_account_label());
-        let next_openai = crate::auth::codex::next_account_label()
-            .unwrap_or_else(|_| crate::auth::codex::primary_account_label());
         let now_ms = chrono::Utc::now().timestamp_millis();
         let current_provider = if self.is_remote {
             self.remote_provider_name.clone()
@@ -337,11 +333,6 @@ impl App {
             } else {
                 "expired"
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
             let plan = account.subscription_type.as_deref().unwrap_or("unknown");
             let idx = models.len();
             if is_active
@@ -364,8 +355,7 @@ impl App {
                         .to_string(),
                     available: true,
                     detail: format!(
-                        "{} - {} - {} - plan {}",
-                        email,
+                        "{} - {} - plan {}",
                         anthropic_account_use(account.subscription_type.as_deref()),
                         status,
                         plan
@@ -398,12 +388,6 @@ impl App {
                 Some(_) => "expired",
                 None => "valid",
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
-            let account_id = account.account_id.as_deref().unwrap_or("unknown");
             let idx = models.len();
             if is_active && current_provider.contains("openai") {
                 selected = idx;
@@ -422,7 +406,7 @@ impl App {
                         .0
                         .to_string(),
                     available: true,
-                    detail: format!("{} - {} - acct {}", email, status, account_id),
+                    detail: status.to_string(),
                     estimated_reference_cost_micros: None,
                 }],
                 action: crate::tui::PickerAction::Account(
@@ -450,7 +434,7 @@ impl App {
                 provider: "Claude".to_string(),
                 api_method: "new".to_string(),
                 available: true,
-                detail: format!("create {}", next_claude),
+                detail: "Create a new login".to_string(),
                 estimated_reference_cost_micros: None,
             }],
             action: crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Add {
@@ -474,7 +458,7 @@ impl App {
                 provider: "OpenAI".to_string(),
                 api_method: "new".to_string(),
                 available: true,
-                detail: format!("create {}", next_openai),
+                detail: "Create a new login".to_string(),
                 estimated_reference_cost_micros: None,
             }],
             action: crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Add {
@@ -507,7 +491,13 @@ impl App {
                 detail: if claude_accounts.is_empty() {
                     "no saved accounts yet".to_string()
                 } else {
-                    format!("refresh {}", replace_claude)
+                    format!(
+                        "refresh {}",
+                        crate::auth::account_store::provider_account_name(
+                            "claude",
+                            &replace_claude
+                        )
+                    )
                 },
                 estimated_reference_cost_micros: None,
             }],
@@ -542,7 +532,13 @@ impl App {
                 detail: if openai_accounts.is_empty() {
                     "no saved accounts yet".to_string()
                 } else {
-                    format!("refresh {}", replace_openai)
+                    format!(
+                        "refresh {}",
+                        crate::auth::account_store::provider_account_name(
+                            "openai",
+                            &replace_openai
+                        )
+                    )
                 },
                 estimated_reference_cost_micros: None,
             }],
@@ -592,8 +588,6 @@ impl App {
         let active_label = self
             .window_account_label("openai")
             .unwrap_or_else(crate::auth::codex::primary_account_label);
-        let next_label = crate::auth::codex::next_account_label()
-            .unwrap_or_else(|_| crate::auth::codex::primary_account_label());
         let now_ms = chrono::Utc::now().timestamp_millis();
 
         let mut models = Vec::with_capacity(accounts.len() + 2);
@@ -609,12 +603,6 @@ impl App {
                 Some(_) => "expired",
                 None => "valid",
             };
-            let email = account
-                .email
-                .as_deref()
-                .map(mask_email)
-                .unwrap_or_else(|| "unknown".to_string());
-            let account_id = account.account_id.as_deref().unwrap_or("unknown");
             models.push(crate::tui::PickerEntry {
                 name: account_picker_display_name(
                     "OpenAI",
@@ -629,7 +617,7 @@ impl App {
                         .0
                         .to_string(),
                     available: true,
-                    detail: format!("{} - {} - acct {}", email, status, account_id),
+                    detail: status.to_string(),
                     estimated_reference_cost_micros: None,
                 }],
                 action: crate::tui::PickerAction::Account(
@@ -657,7 +645,7 @@ impl App {
                 provider: "OpenAI".to_string(),
                 api_method: "new".to_string(),
                 available: true,
-                detail: format!("create {}", next_label),
+                detail: "Create a new login".to_string(),
                 estimated_reference_cost_micros: None,
             }],
             action: crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Add {
@@ -690,7 +678,13 @@ impl App {
                 detail: if accounts.is_empty() {
                     "no saved accounts yet".to_string()
                 } else {
-                    format!("refresh {}", replace_target)
+                    format!(
+                        "refresh {}",
+                        crate::auth::account_store::provider_account_name(
+                            "openai",
+                            &replace_target
+                        )
+                    )
                 },
                 estimated_reference_cost_micros: None,
             }],

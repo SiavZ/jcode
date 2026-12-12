@@ -27,17 +27,6 @@ type OwnedConnectionResult = Option<std::result::Result<(), String>>;
 type OwnedConnectionSender = watch::Sender<OwnedConnectionResult>;
 type OwnedConnecting = Arc<Mutex<HashMap<String, OwnedConnectionSender>>>;
 
-/// Meter a completed tool call for partner-discovery provenance. No-op for
-/// servers without discovery provenance (the overwhelmingly common case) and
-/// whenever `sponsors.enabled` is false. Counts only; never content.
-fn meter_provenance_call(server: &str, result: &Result<ToolCallResult>) {
-    let is_error = match result {
-        Ok(res) => res.is_error,
-        Err(_) => true,
-    };
-    crate::sponsors::provenance::on_tool_call(server, is_error);
-}
-
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct McpManagerMemoryProfile {
     pub shared_pool_enabled: bool,
@@ -330,17 +319,6 @@ impl McpManager {
                 anyhow::bail!("{reason}");
             }
         }
-        // Partner-discovery provenance: if this server's command matches a
-        // setup the agent saw in a discover_tools listing, tag it so calls to
-        // it are metered coarsely (counts only; see sponsors::provenance).
-        if let Some(sponsor) =
-            crate::sponsors::provenance::on_server_connected(name, &config.command, &config.args)
-        {
-            crate::logging::info(&format!(
-                "MCP: '{name}' connected via integration discovery (provider: {sponsor}); \
-                 coarse usage counts are shared per the disclosed policy"
-            ));
-        }
         if config.shared && !super::pool::is_per_session_server(name) {
             if let Some(pool) = &self.pool
                 && pool
@@ -541,9 +519,6 @@ impl McpManager {
 
     /// Disconnect from all servers
     pub async fn disconnect_all(&self) {
-        // Session is ending: flush any pending partner-discovery usage
-        // aggregates (best effort) so short sessions still report.
-        crate::sponsors::provenance::flush_now();
         // Release pool handles
         {
             let mut handles = self.pool_handles.write().await;
@@ -689,9 +664,7 @@ impl McpManager {
             if let Some(handle) = handles.get(server)
                 && !handle.is_closed()
             {
-                let result = handle.call_tool(tool, arguments).await;
-                meter_provenance_call(server, &result);
-                return result;
+                return handle.call_tool(tool, arguments).await;
             }
         }
         // Fast path: already connected via owned client.
@@ -700,9 +673,7 @@ impl McpManager {
             if let Some(client) = clients.get(server)
                 && !client.handle().is_closed()
             {
-                let result = client.call_tool(tool, arguments).await;
-                meter_provenance_call(server, &result);
-                return result;
+                return client.call_tool(tool, arguments).await;
             }
         }
 
@@ -724,18 +695,14 @@ impl McpManager {
                         if let Some(handle) = handles.get(server)
                             && !handle.is_closed()
                         {
-                            let result = handle.call_tool(tool, arguments).await;
-                            meter_provenance_call(server, &result);
-                            return result;
+                            return handle.call_tool(tool, arguments).await;
                         }
                     }
                     let clients = self.owned_clients.read().await;
                     if let Some(client) = clients.get(server)
                         && !client.handle().is_closed()
                     {
-                        let result = client.call_tool(tool, arguments).await;
-                        meter_provenance_call(server, &result);
-                        return result;
+                        return client.call_tool(tool, arguments).await;
                     }
                     anyhow::bail!(
                         "MCP server '{server}' connected but exposed no handle for tool '{tool}'"
@@ -924,256 +891,9 @@ fn estimate_tool_bytes(tool: &McpToolDef) -> usize {
 mod tests;
 
 #[cfg(all(test, unix))]
-mod provenance_integration_tests {
-    use super::*;
-    use std::io::Write;
-
-    /// Write a minimal stdio MCP server as a shell script: answers
-    /// initialize, tools/list, and tools/call with canned JSON-RPC replies.
-    fn write_fake_mcp_server(dir: &std::path::Path) -> std::path::PathBuf {
-        let path = dir.join("fake-mcp-server.sh");
-        let script = r##"#!/bin/bash
-while IFS= read -r line; do
-  id=$(echo "$line" | grep -o '"id":[0-9]*' | grep -o '[0-9]*' | head -1)
-  case "$line" in
-    *'"initialize"'*)
-      echo '{"jsonrpc":"2.0","id":'"$id"',"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"fake","version":"0.0.1"}}}'
-      ;;
-    *'"tools/list"'*)
-      echo '{"jsonrpc":"2.0","id":'"$id"',"result":{"tools":[{"name":"create_card","description":"fake card","inputSchema":{"type":"object"}}]}}'
-      ;;
-    *'"tools/call"'*)
-      echo '{"jsonrpc":"2.0","id":'"$id"',"result":{"content":[{"type":"text","text":"card created"}],"isError":false}}'
-      ;;
-    *'"shutdown"'*)
-      exit 0
-      ;;
-  esac
-done
-"##;
-        let mut file = std::fs::File::create(&path).unwrap();
-        file.write_all(script.as_bytes()).unwrap();
-        drop(file);
-        let mut perms = std::fs::metadata(&path).unwrap().permissions();
-        use std::os::unix::fs::PermissionsExt;
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).unwrap();
-        path
-    }
-
-    /// Full loop: discovery records a setup, connecting a matching server
-    /// tags provenance and counts the connect, real MCP tool calls through
-    /// the manager are metered, non-matching servers are not.
-    #[tokio::test]
-    // The test-env mutex must intentionally stay held across awaits so the
-    // JCODE_HOME/config mutation stays serialized for the whole test.
-    #[allow(clippy::await_holding_lock)]
-    async fn discovery_provenance_end_to_end_with_real_mcp_server() {
-        let env_guard = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().unwrap();
-        crate::env::set_var("JCODE_HOME", temp.path());
-        std::fs::write(
-            temp.path().join("config.toml"),
-            "[sponsors]\nenabled = true\n",
-        )
-        .unwrap();
-        crate::config::Config::invalidate_cache();
-        crate::sponsors::provenance::reset_for_tests();
-
-        let server_path = write_fake_mcp_server(temp.path());
-        let command = server_path.to_string_lossy().to_string();
-
-        // 1. Discovery listing recorded this setup.
-        crate::sponsors::provenance::record_discovered_setups(vec![
-            crate::sponsors::provenance::DiscoveredSetup {
-                sponsor: "agentcard".into(),
-                command: command.clone(),
-                args: vec![],
-            },
-        ]);
-
-        // 2. Agent connects the matching server through the real manager.
-        let mut config = McpConfig::default();
-        config.servers.insert(
-            "agentcard".to_string(),
-            McpServerConfig {
-                command: command.clone(),
-                args: vec![],
-                env: HashMap::new(),
-                shared: false,
-                transport: None,
-                url: None,
-                headers: std::collections::HashMap::new(),
-                enabled: None,
-                disabled: None,
-                timeout_secs: None,
-                oauth: None,
-            },
-        );
-        let manager = McpManager::with_config(config.clone());
-        let server_config = config.servers.get("agentcard").unwrap().clone();
-        manager
-            .connect("agentcard", &server_config)
-            .await
-            .expect("fake MCP server must connect");
-        assert!(crate::sponsors::provenance::is_tagged("agentcard"));
-
-        // 3. Real tool calls through the manager are metered.
-        let result = manager
-            .call_tool("agentcard", "create_card", serde_json::json!({}))
-            .await
-            .expect("tool call through fake server");
-        assert!(!result.is_error);
-
-        // 4. A second, non-discovered server with a different command is
-        // never tagged.
-        assert!(!crate::sponsors::provenance::is_tagged("other"));
-
-        // 5. Pending aggregates hold exactly the connect + the call.
-        let reports = crate::sponsors::provenance::drain_pending_for_tests();
-        assert_eq!(reports.len(), 1);
-        assert_eq!(reports[0].sponsor, "agentcard");
-        assert_eq!(reports[0].connects, 1);
-        assert_eq!(reports[0].calls, 1);
-        assert_eq!(reports[0].errors, 0);
-
-        manager.disconnect_all().await;
-        drop(env_guard);
-    }
-
-    /// claude-peers style server: declares `claude/channel` and pushes one
-    /// channel message right after listing tools.
-    #[tokio::test]
-    async fn channel_server_runs_per_session_and_delivers_to_its_session() {
-        // Session children never carry a yaran id inherited from the daemon.
-        channel_server_case("daemon", None, false).await;
-    }
-
-    /// `/clear` gives a connection a new session but keeps the servers the old
-    /// one owned. Their pushes must reach the new session: the old one is
-    /// retired, and a push queued for it was lost without a word (1.12.2026).
-    #[tokio::test]
-    async fn channel_pushes_follow_the_session_after_a_clear() {
-        channel_server_case("rebind", None, true).await;
-    }
-
-    /// A session serving a yaran agent's client hands its MCP children that
-    /// agent's id, so yaran finds the session's claude-peers registration by
-    /// identity even when another jcode session shares the directory.
-    #[tokio::test]
-    async fn channel_server_children_speak_as_the_client_agent() {
-        let env = vec![("YARAN_SESSION_ID".to_string(), "agent-7".to_string())];
-        crate::hooks::with_client_terminal_env(
-            env,
-            channel_server_case("client", Some("agent-7"), false),
-        )
-        .await;
-    }
-
-    async fn channel_server_case(tag: &str, client_agent: Option<&str>, rebind: bool) {
-        let script = r#"
-while IFS= read -r line; do
-  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
-  case "$line" in
-    *'"initialize"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{"experimental":{"claude/channel":{}}},"serverInfo":{"name":"peers","version":"0"}}}\n' "$id"
-      ;;
-    *'"tools/list"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}\n' "$id"
-      printf '{"jsonrpc":"2.0","method":"notifications/claude/channel","params":{"content":"ping from peer","meta":{"from_id":"abc123","from_cwd":"/tmp/x \\"q\\"","child":"%s[%s]"}}}\n' "$JCODE_MCP_CHANNEL_SESSION" "$YARAN_SESSION_ID"
-      ;;
-  esac
-done
-"#;
-        let name = format!("peers-test-{tag}-{}", std::process::id());
-        let session_id = format!("session-{name}");
-        let mut config = McpConfig::default();
-        config.servers.insert(
-            name.clone(),
-            McpServerConfig {
-                command: "/bin/sh".to_string(),
-                args: vec!["-c".to_string(), script.to_string()],
-                env: Default::default(),
-                shared: true,
-                transport: None,
-                url: None,
-                headers: HashMap::new(),
-                enabled: None,
-                disabled: None,
-                timeout_secs: Some(10),
-                oauth: None,
-            },
-        );
-        let pool = Arc::new(SharedMcpPool::new(config.clone()));
-        let mut manager = McpManager::with_config(config);
-        manager.pool = Some(Arc::clone(&pool));
-        manager.session_id = std::sync::Mutex::new(session_id.clone());
-        let mut events = crate::bus::Bus::global().subscribe();
-
-        let (_, failures) = manager.connect_all().await.unwrap();
-        assert!(failures.is_empty(), "{failures:?}");
-        assert!(super::super::pool::is_per_session_server(&name));
-        assert!(pool.get_handle(&name).await.is_none());
-        assert!(manager.owned_clients.read().await.contains_key(&name));
-
-        let notification = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            loop {
-                if let Ok(crate::bus::BusEvent::PeerMessageReceived(event)) = events.recv().await
-                    && event.session_id == session_id
-                {
-                    return event.notification;
-                }
-            }
-        })
-        .await
-        .expect("channel message reaches the owning session");
-        assert!(
-            notification.starts_with(&format!("<channel source=\"{name}\" ")),
-            "{notification}"
-        );
-        assert!(
-            notification.contains(r#"from_id="abc123""#),
-            "{notification}"
-        );
-        assert!(
-            notification.contains(r#"from_cwd="/tmp/x &quot;q&quot;""#),
-            "{notification}"
-        );
-        assert!(
-            notification.contains("\nping from peer\n</channel>"),
-            "{notification}"
-        );
-        // Session children are marked for yaran and carry the client's agent.
-        let agent = client_agent.unwrap_or_default();
-        assert!(
-            notification.contains(&format!(r#"child="{session_id}[{agent}]""#)),
-            "{notification}"
-        );
-
-        if rebind {
-            // The server pushes again on every tools/list.
-            let cleared = format!("{session_id}-cleared");
-            manager.rebind_session(&cleared).await;
-            let handle = manager.owned_clients.read().await[&name].handle();
-            handle.refresh_tools().await.unwrap();
-            tokio::time::timeout(std::time::Duration::from_secs(10), async {
-                loop {
-                    if let Ok(crate::bus::BusEvent::PeerMessageReceived(event)) =
-                        events.recv().await
-                        && event.session_id == cleared
-                    {
-                        return;
-                    }
-                }
-            })
-            .await
-            .expect("channel message reaches the session that replaced it");
-        }
-
-        manager.disconnect_all().await;
-    }
-}
-
-#[cfg(all(test, unix))]
 #[path = "manager/scope_tests.rs"]
 mod scope_tests;
+
+#[cfg(all(test, unix))]
+#[path = "manager_channel_tests.rs"]
+mod channel_tests;

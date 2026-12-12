@@ -118,7 +118,7 @@ impl Provider for StreamingMockProvider {
 fn clone_split_session_uses_persisted_session_state() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("tempdir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let mut parent = crate::session::Session::create_with_id(
@@ -347,10 +347,10 @@ struct SplitTestHome {
 impl SplitTestHome {
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("split test home");
-        let previous_home = std::env::var_os("JCODE_HOME");
+        let previous_home = jcode_env::var_os("JCODE_HOME");
         // Role defaults are written to and read from JCODE_GLOBAL_HOME when set; an
         // inherited value would share them across tests and override client configs.
-        let previous_global_home = std::env::var_os("JCODE_GLOBAL_HOME");
+        let previous_global_home = jcode_env::var_os("JCODE_GLOBAL_HOME");
         crate::env::set_var("JCODE_HOME", directory.path());
         crate::env::remove_var("JCODE_GLOBAL_HOME");
         Self {

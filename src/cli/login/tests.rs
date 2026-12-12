@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn claude_code_choice_ignores_ambient_browser_suppression() {
     let _guard = crate::storage::lock_test_env();
-    let old_no_browser = std::env::var_os("NO_BROWSER");
+    let old_no_browser = jcode_env::var_os("NO_BROWSER");
     crate::env::set_var("NO_BROWSER", "1");
     let claude = login_provider_for_choice(&ProviderChoice::Claude).unwrap();
     assert_eq!(
@@ -115,9 +115,9 @@ fn claude_code_method_rejects_other_provider_account_and_noninteractive_options(
 fn claude_code_native_import_refuses_previously_trusted_file_shadow() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
-    let old_config = std::env::var_os("CLAUDE_CONFIG_DIR");
-    let old_native = std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
+    let old_home = jcode_env::var_os("JCODE_HOME");
+    let old_config = jcode_env::var_os("CLAUDE_CONFIG_DIR");
+    let old_native = jcode_env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
     crate::env::set_var("JCODE_HOME", temp.path());
     let config_dir = temp.path().join("claude-config");
     crate::env::set_var("CLAUDE_CONFIG_DIR", &config_dir);
@@ -155,9 +155,9 @@ fn claude_code_native_import_refuses_previously_trusted_file_shadow() {
 fn expired_claude_code_file_does_not_shadow_fresh_native_login() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
-    let old_config = std::env::var_os("CLAUDE_CONFIG_DIR");
-    let old_native = std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
+    let old_home = jcode_env::var_os("JCODE_HOME");
+    let old_config = jcode_env::var_os("CLAUDE_CONFIG_DIR");
+    let old_native = jcode_env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
     crate::env::set_var("JCODE_HOME", temp.path());
     let config_dir = temp.path().join("claude-config");
     crate::env::set_var("CLAUDE_CONFIG_DIR", &config_dir);
@@ -193,9 +193,9 @@ fn expired_claude_code_file_does_not_shadow_fresh_native_login() {
 fn shadowed_claude_code_file_login_does_not_keep_new_trust() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
-    let old_config = std::env::var_os("CLAUDE_CONFIG_DIR");
-    let old_native = std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
+    let old_home = jcode_env::var_os("JCODE_HOME");
+    let old_config = jcode_env::var_os("CLAUDE_CONFIG_DIR");
+    let old_native = jcode_env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
     crate::env::set_var("JCODE_HOME", temp.path());
     crate::env::remove_var("CLAUDE_CODE_OAUTH_TOKEN");
     let config_dir = temp.path().join("claude-config");
@@ -241,9 +241,9 @@ fn shadowed_claude_code_file_login_does_not_keep_new_trust() {
 fn unusable_claude_code_file_falls_back_to_native_snapshot() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let old_home = std::env::var_os("JCODE_HOME");
-    let old_config = std::env::var_os("CLAUDE_CONFIG_DIR");
-    let old_native = std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
+    let old_home = jcode_env::var_os("JCODE_HOME");
+    let old_config = jcode_env::var_os("CLAUDE_CONFIG_DIR");
+    let old_native = jcode_env::var_os("CLAUDE_CODE_OAUTH_TOKEN");
     crate::env::set_var("JCODE_HOME", temp.path());
     let config_dir = temp.path().join("claude-config");
     crate::env::set_var("CLAUDE_CONFIG_DIR", &config_dir);
@@ -286,8 +286,8 @@ fn unusable_claude_code_file_falls_back_to_native_snapshot() {
 fn novita_login_saves_private_key_and_rejects_empty_replacement() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_key = std::env::var_os("NOVITA_API_KEY");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_key = jcode_env::var_os("NOVITA_API_KEY");
     crate::env::set_var("JCODE_HOME", temp.path());
     let profile = crate::provider_catalog::NOVITA_PROFILE;
     login_openai_compatible_flow(
@@ -304,7 +304,7 @@ fn novita_login_saves_private_key_and_rejects_empty_replacement() {
     let saved = std::fs::read_to_string(&path).unwrap();
     assert!(saved.contains("NOVITA_API_KEY=novita_test_key"));
     // File only (#1386): the key must not be copied into the process env.
-    assert_eq!(std::env::var_os("NOVITA_API_KEY"), prev_key);
+    assert_eq!(jcode_env::var_os("NOVITA_API_KEY"), prev_key);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -359,7 +359,7 @@ fn scriptable_resume_command_matches_input_kind() {
 fn load_pending_login_removes_expired_record() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let path = pending_login_path("openai", None).expect("pending path");
@@ -385,7 +385,7 @@ fn load_pending_login_removes_expired_record() {
 fn load_pending_login_accepts_legacy_format() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let path = pending_login_path("gemini", None).expect("pending path");
@@ -517,7 +517,7 @@ struct ScopedLoginTestHome(Option<std::ffi::OsString>);
 
 impl ScopedLoginTestHome {
     fn new(path: &Path) -> Self {
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", path);
         Self(previous)
     }
@@ -718,7 +718,7 @@ fn claude_code_login_command_resolves_instance_homes() {
         ..Default::default()
     };
     let _guard = crate::storage::lock_test_env();
-    let previous = std::env::var_os(crate::config::CLAUDE_CODE_BIN_ENV);
+    let previous = jcode_env::var_os(crate::config::CLAUDE_CODE_BIN_ENV);
     crate::env::remove_var(crate::config::CLAUDE_CODE_BIN_ENV);
 
     let (binary, home, id) = claude_code_login_command(&settings, None).unwrap();
@@ -745,8 +745,8 @@ fn claude_code_login_command_resolves_instance_homes() {
 async fn complete_saved_muse_subscription_login_uses_code_only_path() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var("JCODE_HOME", temp.path());
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
@@ -814,8 +814,8 @@ async fn complete_saved_muse_subscription_login_uses_code_only_path() {
 async fn cancelling_muse_subscription_login_during_polling_prevents_credential_persistence() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var("JCODE_HOME", temp.path());
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
@@ -881,8 +881,8 @@ async fn cancelling_muse_subscription_login_during_polling_prevents_credential_p
 async fn replacing_muse_subscription_login_during_polling_prevents_credential_persistence() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var("JCODE_HOME", temp.path());
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
@@ -952,8 +952,8 @@ async fn replacing_muse_subscription_login_during_polling_prevents_credential_pe
 async fn complete_scriptable_muse_subscription_login_fails_if_already_cancelled() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
-    let prev_home = std::env::var_os("JCODE_HOME");
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var("JCODE_HOME", temp.path());
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
@@ -991,7 +991,7 @@ async fn complete_scriptable_muse_subscription_login_fails_if_already_cancelled(
 #[tokio::test]
 async fn muse_device_login_slow_down_accumulates_delay_code_only() {
     let _guard = crate::storage::lock_test_env();
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
     let poll_intervals = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1046,7 +1046,7 @@ async fn muse_device_login_slow_down_accumulates_delay_code_only() {
 #[tokio::test]
 async fn muse_device_login_slow_down_accumulates_delay_challenge_loop() {
     let _guard = crate::storage::lock_test_env();
-    let prev_opt_in = std::env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
+    let prev_opt_in = jcode_env::var_os(auth::muse::EXPERIMENTAL_ENV_VAR);
     crate::env::set_var(auth::muse::EXPERIMENTAL_ENV_VAR, "1");
 
     let poll_intervals = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));

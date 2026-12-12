@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 use anyhow::Result;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -108,15 +109,15 @@ pub(crate) fn test_jcode_home_lock() -> std::sync::MutexGuard<'static, ()> {
 ///
 /// Can be overridden with `$JCODE_RUNTIME_DIR`.
 pub fn runtime_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("JCODE_RUNTIME_DIR") {
+    if let Ok(dir) = jcode_env::var("JCODE_RUNTIME_DIR") {
         return PathBuf::from(dir);
     }
-    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+    if let Ok(dir) = jcode_env::var("XDG_RUNTIME_DIR") {
         return PathBuf::from(dir);
     }
     #[cfg(target_os = "macos")]
     {
-        if let Ok(dir) = std::env::var("TMPDIR") {
+        if let Ok(dir) = jcode_env::var("TMPDIR") {
             return PathBuf::from(dir);
         }
     }
@@ -132,13 +133,13 @@ fn fallback_runtime_dir() -> PathBuf {
 
 #[cfg(unix)]
 fn runtime_user_discriminator() -> String {
-    unsafe { libc::geteuid() }.to_string()
+    jcode_sys::geteuid().to_string()
 }
 
 #[cfg(not(unix))]
 fn runtime_user_discriminator() -> String {
-    let raw = std::env::var("USERNAME")
-        .or_else(|_| std::env::var("USER"))
+    let raw = jcode_env::var("USERNAME")
+        .or_else(|_| jcode_env::var("USER"))
         .unwrap_or_else(|_| "user".to_string());
     let sanitized: String = raw
         .chars()
@@ -230,7 +231,7 @@ pub fn jcode_dir() -> Result<PathBuf> {
         return Ok(path);
     }
 
-    let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
+    let home = jcode_env::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
     Ok(home.join(".jcode"))
 }
 
@@ -241,7 +242,7 @@ pub fn user_jcode_dir() -> Result<PathBuf> {
     if is_test_process() {
         return jcode_dir();
     }
-    let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
+    let home = passwd_home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
     Ok(home.join(".jcode"))
 }
 
@@ -260,13 +261,13 @@ fn jcode_home_env() -> Option<PathBuf> {
     }) {
         return Some(dir);
     }
-    let configured = std::env::var_os("JCODE_HOME").map(PathBuf::from);
+    let configured = jcode_env::var_os("JCODE_HOME").map(PathBuf::from);
     if !is_test_process() {
         return configured;
     }
     let effective = configured
         .clone()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".jcode")));
+        .or_else(|| jcode_env::home_dir().map(|home| home.join(".jcode")));
     match effective {
         Some(path) if !inside_real_jcode_home(&path) => configured,
         _ => Some(test_process_jcode_home().clone()),
@@ -305,10 +306,10 @@ pub fn running_with_sandboxed_home() -> bool {
     if is_test_process() {
         return true;
     }
-    let Some(configured) = std::env::var_os("JCODE_HOME").map(PathBuf::from) else {
+    let Some(configured) = jcode_env::var_os("JCODE_HOME").map(PathBuf::from) else {
         return false;
     };
-    let Some(default) = dirs::home_dir().map(|home| home.join(".jcode")) else {
+    let Some(default) = passwd_home_dir().map(|home| home.join(".jcode")) else {
         return true;
     };
 
@@ -333,7 +334,7 @@ pub fn logs_dir() -> Result<PathBuf> {
 /// When `JCODE_RUNTIME_DIR` is set (tests and sandboxed temp servers), it
 /// takes precedence so isolated runs never touch the real jcode home.
 pub fn durable_state_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("JCODE_RUNTIME_DIR") {
+    if let Ok(dir) = jcode_env::var("JCODE_RUNTIME_DIR") {
         return PathBuf::from(dir).join("durable-state");
     }
     match jcode_dir() {
@@ -354,7 +355,7 @@ pub fn app_config_dir() -> Result<PathBuf> {
     }
 
     let config_dir =
-        dirs::config_dir().ok_or_else(|| anyhow::anyhow!("No config directory found"))?;
+        jcode_env::config_dir().ok_or_else(|| anyhow::anyhow!("No config directory found"))?;
     Ok(config_dir.join("jcode"))
 }
 
@@ -376,7 +377,7 @@ pub fn user_home_path(relative: impl AsRef<Path>) -> Result<PathBuf> {
         return Ok(path.join("external").join(relative));
     }
 
-    let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
+    let home = jcode_env::home_dir().ok_or_else(|| anyhow::anyhow!("No home directory"))?;
     Ok(home.join(relative))
 }
 
@@ -387,7 +388,7 @@ pub fn user_home_path(relative: impl AsRef<Path>) -> Result<PathBuf> {
 pub fn harden_user_config_permissions() {
     #[cfg(windows)]
     {
-        if let Some(config_dir) = dirs::config_dir() {
+        if let Some(config_dir) = jcode_env::config_dir() {
             let jcode_config_dir = config_dir.join("jcode");
             if jcode_config_dir.exists() {
                 schedule_windows_path_hardening(&jcode_config_dir, true);
@@ -404,7 +405,7 @@ pub fn harden_user_config_permissions() {
 
     #[cfg(not(windows))]
     {
-        if let Some(config_dir) = dirs::config_dir() {
+        if let Some(config_dir) = jcode_env::config_dir() {
             let jcode_config_dir = config_dir.join("jcode");
             if jcode_config_dir.exists() {
                 let _ = jcode_core::fs::set_directory_permissions_owner_only(&jcode_config_dir);
@@ -729,9 +730,7 @@ fn assert_test_process_spares_real_jcode_home(path: &Path) {
 /// of any existing ancestor. The user's home comes from the passwd entry, so a
 /// test that points `HOME` at a temp dir may use that dir's `.jcode`.
 fn inside_real_jcode_home(path: &Path) -> bool {
-    passwd_home_dir()
-        .or_else(dirs::home_dir)
-        .is_some_and(|home| path_inside(path, &home.join(".jcode")))
+    passwd_home_dir().is_some_and(|home| path_inside(path, &home.join(".jcode")))
 }
 
 fn path_inside(path: &Path, real: &Path) -> bool {
@@ -755,35 +754,13 @@ fn path_inside(path: &Path, real: &Path) -> bool {
 #[cfg(unix)]
 fn passwd_home_dir() -> Option<PathBuf> {
     static HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    HOME.get_or_init(|| {
-        use std::os::unix::ffi::OsStrExt;
-        let mut buf = vec![0 as libc::c_char; 16 * 1024];
-        // SAFETY: zeroed `passwd` is a valid out-parameter for getpwuid_r.
-        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
-        let mut result: *mut libc::passwd = std::ptr::null_mut();
-        // SAFETY: all pointers reference live, correctly sized buffers owned here.
-        let rc = unsafe {
-            libc::getpwuid_r(
-                libc::getuid(),
-                &mut pwd,
-                buf.as_mut_ptr(),
-                buf.len(),
-                &mut result,
-            )
-        };
-        if rc != 0 || result.is_null() || pwd.pw_dir.is_null() {
-            return None;
-        }
-        // SAFETY: pw_dir is a NUL-terminated string inside `buf`, which is alive.
-        let dir = unsafe { std::ffi::CStr::from_ptr(pwd.pw_dir) }.to_bytes();
-        (!dir.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(dir)))
-    })
-    .clone()
+    HOME.get_or_init(|| jcode_sys::passwd_home_dir(jcode_sys::getuid()))
+        .clone()
 }
 
 #[cfg(not(unix))]
 fn passwd_home_dir() -> Option<PathBuf> {
-    None
+    dirs::home_dir()
 }
 
 fn write_bytes_inner(path: &Path, bytes: &[u8], durable: bool, secret: bool) -> Result<()> {
@@ -1049,7 +1026,7 @@ mod env_file_tests {
     #[test]
     fn test_process_cannot_write_into_the_real_jcode_home() {
         assert!(is_test_process(), "cargo test harness must be detected");
-        let Some(home) = dirs::home_dir() else {
+        let Some(home) = passwd_home_dir() else {
             return;
         };
         let probe = home
@@ -1071,7 +1048,7 @@ mod env_file_tests {
         let _guard = crate::test_jcode_home_lock();
         let temp = tempfile::tempdir().expect("temp dir");
         let (pinned, pin) = pin_jcode_dir().expect("pin");
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         jcode_core::env::set_var("JCODE_HOME", temp.path());
         let during = jcode_dir().expect("pinned dir");
         drop(pin);
@@ -1107,8 +1084,8 @@ mod env_file_tests {
     #[test]
     fn test_process_never_resolves_the_real_jcode_home() {
         let _guard = crate::test_jcode_home_lock();
-        let previous = std::env::var_os("JCODE_HOME");
-        let real = dirs::home_dir().map(|home| home.join(".jcode"));
+        let previous = jcode_env::var_os("JCODE_HOME");
+        let real = passwd_home_dir().map(|home| home.join(".jcode"));
         let mut resolved = Vec::new();
         for value in [None, real.clone()] {
             match &value {

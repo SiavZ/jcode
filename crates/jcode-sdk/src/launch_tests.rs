@@ -88,7 +88,7 @@ fn sibling_executable_fallback_uses_platform_suffix() {
 #[test]
 fn relative_global_home_uses_launcher_working_directory() {
     const ROOT: &str = "JCODE_SDK_RELATIVE_HOME_TEST_ROOT";
-    if let Some(root) = std::env::var_os(ROOT) {
+    if let Some(root) = jcode_env::var_os(ROOT) {
         let root = fs::canonicalize(root).unwrap();
         let binary = root.join("capture-home");
         let captured = root.join("captured-home");
@@ -116,7 +116,7 @@ fn relative_global_home_uses_launcher_working_directory() {
         assert!(launch_instance(&options).is_err());
         assert_eq!(
             fs::read_to_string(root.join("instance/config.toml")).unwrap(),
-            if std::env::var_os("JCODE_GLOBAL_HOME").is_some() {
+            if jcode_env::var_os("JCODE_GLOBAL_HOME").is_some() {
                 "private settings"
             } else {
                 "shared settings"
@@ -130,7 +130,7 @@ fn relative_global_home_uses_launcher_working_directory() {
     }
     for nested in [false, true] {
         let root = tempfile::tempdir().unwrap();
-        let mut command = Command::new(std::env::current_exe().unwrap());
+        let mut command = jcode_env::command(std::env::current_exe().unwrap());
         command
             .args([
                 "--exact",

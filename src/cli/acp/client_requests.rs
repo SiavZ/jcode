@@ -22,6 +22,7 @@ pub(super) struct ClientRpc {
     /// Our request id -> (the session it is for, its waiter).
     pending: std::sync::Mutex<HashMap<u64, (String, oneshot::Sender<Value>)>>,
     next_id: AtomicU64,
+    capabilities: std::sync::Mutex<AcpClientCapabilities>,
     /// The client's input closed: nothing can answer any more.
     disconnected: AtomicBool,
     next_compaction: AtomicU64,
@@ -33,6 +34,8 @@ pub(super) struct ClientRpc {
 
 impl ClientRpc {
     pub(super) fn observe_initialize(&self, params: &Value) {
+        *self.capabilities.lock().unwrap_or_else(|e| e.into_inner()) =
+            AcpClientCapabilities::from_initialize_params(params);
         let caps = &params["clientCapabilities"];
         let offered = |value: &Value| !value.is_null();
         self.elicitation_form
@@ -40,6 +43,10 @@ impl ClientRpc {
         self.compaction_updates
             .store(offered(&caps["session"]["compaction"]), Ordering::SeqCst);
     }
+    pub(super) fn capabilities(&self) -> AcpClientCapabilities {
+        *self.capabilities.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub(super) fn asks_user(&self) -> bool {
         self.elicitation_form.load(Ordering::SeqCst)
     }

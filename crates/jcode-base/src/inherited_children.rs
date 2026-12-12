@@ -82,10 +82,8 @@ mod imp {
     /// Reap whatever has exited. Returns the PIDs still alive.
     fn reap(pids: &mut HashSet<i32>) {
         pids.retain(|&pid| {
-            let mut status = 0;
-            // SAFETY: plain syscall on a PID we inherited and nobody else owns.
-            let rc = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-            rc == 0
+            // A PID we inherited and nobody else owns. Errors mean it is gone.
+            matches!(jcode_sys::waitpid_nohang(pid), Ok(None))
         });
     }
 
@@ -100,11 +98,18 @@ mod imp {
                 // MCP children run in their own process group (see mcp client),
                 // so this also stops `npx` wrappers' node grandchildren.
                 // SAFETY: signalling a process group we created.
-                unsafe {
-                    libc::kill(-pid, libc::SIGKILL);
-                    libc::kill(pid, libc::SIGKILL);
+                let group = jcode_sys::kill(-pid, libc::SIGKILL);
+                let child = jcode_sys::kill(pid, libc::SIGKILL);
+                if group.is_ok() || child.is_ok() {
+                    killed += 1;
                 }
-                killed += 1;
+                for error in [group, child].into_iter().filter_map(Result::err) {
+                    if error.raw_os_error() != Some(libc::ESRCH) {
+                        crate::logging::warn(&format!(
+                            "Could not signal inherited MCP process: {error}"
+                        ));
+                    }
+                }
             }
         }
         let before = inherited.len();
@@ -133,7 +138,7 @@ mod imp {
     mod tests {
         #[test]
         fn reaps_exited_inherited_child() {
-            let child = std::process::Command::new("true").spawn().unwrap();
+            let child = jcode_env::command("true").spawn().unwrap();
             let pid = child.id() as i32;
             std::mem::forget(child);
             std::thread::sleep(std::time::Duration::from_millis(200));
@@ -147,15 +152,12 @@ mod imp {
         #[cfg(target_os = "linux")]
         #[test]
         fn detects_mcp_marker() {
-            let mut child = std::process::Command::new("sleep")
+            let mut child = jcode_env::command("sleep")
                 .arg("5")
                 .env(super::super::MCP_CHILD_MARKER_ENV, "x")
                 .spawn()
                 .unwrap();
-            let mut plain = std::process::Command::new("sleep")
-                .arg("5")
-                .spawn()
-                .unwrap();
+            let mut plain = jcode_env::command("sleep").arg("5").spawn().unwrap();
             // Some process launchers return before the final image's environ is
             // visible through procfs. Wait for the observable marker, not a
             // fixed startup delay, and retain diagnostics on a real failure.
@@ -233,10 +235,15 @@ pub fn stop_registered_children_before_exec(grace: std::time::Duration) -> usize
             unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) == 0 }
         };
         let signal = |pid: i32, sig: libc::c_int| {
-            // SAFETY: signals a child (and the group it leads) we spawned.
-            unsafe {
-                libc::kill(-pid, sig);
-                libc::kill(pid, sig);
+            // Both attempts matter: the child may not lead its process group.
+            for target in [-pid, pid] {
+                if let Err(error) = jcode_sys::kill(target, sig)
+                    && error.raw_os_error() != Some(libc::ESRCH)
+                {
+                    crate::logging::warn(&format!(
+                        "Could not signal owned child {target}: {error}"
+                    ));
+                }
             }
         };
         let mut live: Vec<i32> = pids.into_iter().filter(|&pid| running(pid)).collect();
@@ -271,7 +278,7 @@ mod reload_stop_tests {
     fn stops_a_child_that_ignores_sigterm_and_its_group() {
         // The shell ignores SIGTERM (like a mid-turn agent); its `sleep`s are the
         // tool subprocesses that must stop with it.
-        let child = std::process::Command::new("sh")
+        let child = jcode_env::command("sh")
             .args(["-c", "trap '' TERM; while :; do sleep 0.1; done"])
             .process_group(0)
             .spawn()

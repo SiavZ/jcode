@@ -820,7 +820,7 @@ async fn resumed_claude_account_pin_selects_its_cli_instance() {
             }
         }
     }
-    let _bin = RestoreBin(std::env::var_os("JCODE_CLAUDE_CODE_BIN"));
+    let _bin = RestoreBin(jcode_env::var_os("JCODE_CLAUDE_CODE_BIN"));
     // Any existing file stands in for the `claude` binary; nothing spawns.
     crate::env::set_var("JCODE_CLAUDE_CODE_BIN", std::env::current_exe().unwrap());
     store_claude_accounts();

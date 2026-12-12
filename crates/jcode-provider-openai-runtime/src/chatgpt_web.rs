@@ -437,7 +437,7 @@ impl Tab<'_> {
 /// turn writes its prompt, error and owned page DOM there (owner-only). The
 /// files contain conversation data, so this is never on by default.
 async fn debug_dump(browser: &Tab<'_>, prompt: &str, error: &anyhow::Error) {
-    let Some(dir) = std::env::var_os("JCODE_CHATGPT_WEB_DEBUG_DIR") else {
+    let Some(dir) = jcode_env::var_os("JCODE_CHATGPT_WEB_DEBUG_DIR") else {
         return;
     };
     let dir = std::path::PathBuf::from(dir).join(next_owned_tab_name());
@@ -585,7 +585,7 @@ async fn poll_for_response(
     effort: &str,
     tx: &mpsc::Sender<Result<StreamEvent>>,
 ) -> Result<WebAnswer> {
-    let timeout_secs = std::env::var("JCODE_CHATGPT_WEB_TIMEOUT_SECS")
+    let timeout_secs = jcode_env::var("JCODE_CHATGPT_WEB_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(900)
@@ -709,7 +709,7 @@ const INTERRUPTED_RECOVERY: Duration = Duration::from_secs(180);
 /// the composer-only path.
 fn network_path_enabled() -> bool {
     !matches!(
-        std::env::var("JCODE_CHATGPT_WEB_NETWORK").as_deref(),
+        jcode_env::var("JCODE_CHATGPT_WEB_NETWORK").as_deref(),
         Ok("0" | "false" | "off")
     )
 }
@@ -770,7 +770,7 @@ async fn poll_network_stream(
     redirect_sandbox: bool,
     tx: &mpsc::Sender<Result<StreamEvent>>,
 ) -> Result<WebAnswer> {
-    let timeout_secs = std::env::var("JCODE_CHATGPT_WEB_TIMEOUT_SECS")
+    let timeout_secs = jcode_env::var("JCODE_CHATGPT_WEB_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(900)

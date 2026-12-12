@@ -2234,7 +2234,7 @@ fn streaming_guard_creates_visible_macos_sleep_assertion() {
     {
         let _streaming = StreamingGuard::new("session_power");
 
-        let output = std::process::Command::new("pmset")
+        let output = jcode_env::command("pmset")
             .args(["-g", "assertions"])
             .output()
             .expect("pmset -g assertions should run on macOS");
@@ -2246,7 +2246,7 @@ fn streaming_guard_creates_visible_macos_sleep_assertion() {
         );
     }
 
-    let output = std::process::Command::new("pmset")
+    let output = jcode_env::command("pmset")
         .args(["-g", "assertions"])
         .output()
         .expect("pmset -g assertions should run on macOS");
@@ -3162,7 +3162,7 @@ fn legacy_journal_entries_with_inline_compaction_still_load() -> Result<()> {
 #[test]
 #[ignore]
 fn write_compaction_elision_compat_fixture() -> Result<()> {
-    let Some(home) = std::env::var_os("JCODE_COMPAT_FIXTURE_HOME") else {
+    let Some(home) = jcode_env::var_os("JCODE_COMPAT_FIXTURE_HOME") else {
         return Ok(());
     };
     let _env_lock = lock_env();
@@ -3195,7 +3195,7 @@ fn write_compaction_elision_compat_fixture() -> Result<()> {
 #[test]
 #[ignore]
 fn read_compaction_elision_compat_fixture() -> Result<()> {
-    let Some(home) = std::env::var_os("JCODE_COMPAT_FIXTURE_HOME") else {
+    let Some(home) = jcode_env::var_os("JCODE_COMPAT_FIXTURE_HOME") else {
         return Ok(());
     };
     let _env_lock = lock_env();
@@ -3221,3 +3221,45 @@ mod memory_profile;
 
 #[path = "cases_additional_tests.rs"]
 mod additional_test_session_exists_roundtrip;
+
+#[test]
+fn hosted_handoff_rebuilds_provider_history_before_first_append() -> Result<()> {
+    let mut session = Session::create_with_id("handoff".into(), None, None);
+    session.add_message(
+        Role::User,
+        vec![ContentBlock::Text {
+            text: "Read the file".into(),
+            cache_control: None,
+        }],
+    );
+    session.add_message(
+        Role::Assistant,
+        vec![ContentBlock::ToolUse {
+            id: "call_1".into(),
+            name: "read".into(),
+            input: serde_json::json!({"file_path": "README.md"}),
+            thought_signature: None,
+        }],
+    );
+    session.add_message(
+        Role::User,
+        vec![ContentBlock::ToolResult {
+            tool_use_id: "call_1".into(),
+            content: "Hello".into(),
+            is_error: None,
+        }],
+    );
+
+    // Gateway handoff resumes directly from JSON, without a disk load or new user message.
+    let mut resumed: Session = serde_json::from_str(&serde_json::to_string(&session)?)?;
+    assert_eq!(resumed.provider_messages().len(), 3);
+    assert_eq!(
+        serde_json::to_value(resumed.provider_messages())?,
+        serde_json::to_value(session.messages_for_provider_uncached())?
+    );
+    assert_eq!(
+        resumed.provider_message_prefix_hashes(),
+        session.provider_message_prefix_hashes()
+    );
+    Ok(())
+}

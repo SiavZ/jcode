@@ -5,7 +5,7 @@ use super::*;
 async fn resume_all_continues_interrupted_idle_live_session() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("tempdir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let provider = Arc::new(StreamingMockProvider::default());
@@ -108,7 +108,7 @@ async fn resume_all_continues_interrupted_idle_live_session() {
 async fn resume_all_keeps_recovery_pending_when_launch_is_refused() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("tempdir");
-    let prev_home = std::env::var_os("JCODE_HOME");
+    let prev_home = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", temp.path());
 
     let provider: Arc<dyn Provider> = Arc::new(StreamingMockProvider::default());

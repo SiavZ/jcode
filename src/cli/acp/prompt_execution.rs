@@ -126,6 +126,8 @@ impl AcpRuntime {
             lost = Some(error);
         }
         let mut mapper = EventMapper::new(session.session_id.clone(), self.profile)
+            .with_client_capabilities(self.client.capabilities())
+            .with_activity(Arc::clone(&session.activity))
             .with_mcp_servers(&session.mcp_servers);
         let mut outcome = TurnOutcome::default();
         let mut usage = TurnUsage::default();

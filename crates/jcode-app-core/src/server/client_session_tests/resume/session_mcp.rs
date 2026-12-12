@@ -10,7 +10,7 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) fn new() -> Self {
         let home = tempfile::tempdir().unwrap();
-        let previous = std::env::var_os("JCODE_HOME");
+        let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
         std::fs::write(home.path().join("server.sh"), r#"
 printf '%s\n' "$SERVER_MARKER" >> "$START_COUNT"

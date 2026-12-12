@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 pub(super) struct TestSessionEnv(Option<std::ffi::OsString>);
 impl TestSessionEnv {
     pub(super) fn new() -> Self {
-        let previous = std::env::var_os("JCODE_TEST_SESSION");
+        let previous = jcode_env::var_os("JCODE_TEST_SESSION");
         crate::env::set_var("JCODE_TEST_SESSION", "1");
         Self(previous)
     }

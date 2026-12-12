@@ -97,7 +97,10 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
 
     // Otherwise use the same shared ranking the TUI uses.
     let current_api_method = agent.session_route_api_method().unwrap_or_default();
-    let source_key = jcode_provider_core::route_pool_key(&current_api_method);
+    let source_key = jcode_provider_core::route_pool_key_for_provider(
+        &current_api_method,
+        &agent.provider_name(),
+    );
     let pool = crate::auth::account_pool::AccountPool::load();
     let ranked = jcode_provider_core::rank_fallback_routes(
         &routes,
@@ -116,7 +119,10 @@ pub(super) fn pick_failover_target(agent: &Agent, error: &str) -> Option<Failove
             let spec = RouteSelection::from_model_route(route).routed_model_spec();
             allowed(&spec)
                 && crate::provider::MultiProvider::is_failover_route_pool_approved(&spec)
-                && jcode_provider_core::route_pool_key(&route.api_method) != source_key
+                && jcode_provider_core::route_pool_key_for_provider(
+                    &route.api_method,
+                    &route.provider,
+                ) != source_key
         })
         .map(|route| {
             let selection = RouteSelection::from_model_route(route);
@@ -148,9 +154,13 @@ fn pick_claude_code_instance(
             routes
                 .iter()
                 .find(|route| route.available && route.model == model && route.api_method == method)
+                .map(|route| (route, id))
         })
-        .map(|route| {
-            let selection = RouteSelection::from_model_route(route);
+        .map(|(route, id)| {
+            let mut selection = RouteSelection::from_model_route(route);
+            // Capture the configured default's identity across countdown-time configuration changes.
+            selection.runtime_key =
+                jcode_provider_core::RuntimeKey::ClaudeCode { instance: Some(id) };
             FailoverTarget {
                 spec: selection.routed_model_spec(),
                 selection: Some(selection),
@@ -181,6 +191,59 @@ pub(super) fn apply_failover_target(
         window_allows_failover_to(agent, &target.spec),
         "Same-provider account failover is disabled for this window"
     );
+    // Selection and application can be separated by other work. A user may
+    // withdraw consent, exclude an account or remove its login in between.
+    let claude_code_target = matches!(
+        agent.provider_handle().name(),
+        "Claude Code" | "claude-code"
+    )
+    .then(|| {
+        let selection = target.selection.as_ref()?;
+        let jcode_provider_core::RuntimeKey::ClaudeCode { instance } = &selection.runtime_key
+        else {
+            return None;
+        };
+        let default = crate::auth::claude_code::default_instance_id();
+        let target_id = instance.as_deref().unwrap_or(&default);
+        let current = agent
+            .provider_handle()
+            .resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode)?;
+        let eligible =
+            crate::provider::claude_code_failover_instances(&current, "", agent.account_failover())
+                .iter()
+                .any(|id| id == target_id);
+        let advertised = agent.model_routes().iter().any(|route| {
+            let route_selection = RouteSelection::from_model_route(route);
+            matches!(&route_selection.runtime_key,
+                    jcode_provider_core::RuntimeKey::ClaudeCode { instance }
+                    if instance.as_deref().unwrap_or(&default) == target_id)
+                && route.available
+                && route.model == agent.provider_model()
+                && route.model == selection.model
+                && route.api_method == selection.api_method
+        });
+        Some(eligible && advertised && target.spec == selection.routed_model_spec())
+    });
+    if let Some(reason) = (jcode_provider_core::AutomaticFailoverEligibility {
+        automatic_consent: crate::config::Config::load()
+            .provider
+            .cross_provider_failover
+            == crate::config::CrossProviderFailoverMode::Countdown,
+        source_pool_member: claude_code_target
+            .unwrap_or_else(|| {
+                Some(super::provider_control::automatic_failover_source_is_pool_member(agent))
+            })
+            .unwrap_or(false),
+        target_pool_approved: claude_code_target
+            .unwrap_or_else(|| {
+                Some(crate::provider::MultiProvider::is_failover_route_pool_approved(&target.spec))
+            })
+            .unwrap_or(false),
+    })
+    .denial_reason()
+    {
+        anyhow::bail!("Auto-switch canceled: {reason}.");
+    }
     match target.selection.as_ref() {
         Some(selection) => agent.set_route_selection(selection)?,
         None => agent.set_model(&target.spec)?,
@@ -337,126 +400,6 @@ pub(super) async fn process_reserved_locked_message_with_server_failover(
     super::runtime_ssh_loops::run_reserved_followups(agent, lease, event_tx).await
 }
 
-/// A server wake has no local user echo. Persist it as a context entry and
-/// publish its delivery before streaming, including when receipt notifications
-/// were disabled. Failover retries reuse that entry rather than publishing it
-/// again.
-pub(super) async fn process_reserved_locked_context_with_server_failover(
-    agent: &mut Agent,
-    lease: &crate::agent::TurnLease,
-    content: &str,
-    system_reminder: Option<String>,
-    display_role: crate::session::StoredDisplayRole,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> anyhow::Result<()> {
-    agent.validate_server_turn(lease)?;
-    let reminder = system_reminder.clone();
-    let result = agent
-        .run_reserved_streaming_mpsc(
-            lease,
-            content,
-            Vec::new(),
-            system_reminder,
-            event_tx.clone(),
-            Some(display_role),
-        )
-        .await;
-    if result.is_ok() {
-        crate::runtime_memory_log::emit_event(
-            crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                "turn_completed",
-                "message_turn_finished",
-            )
-            .with_session_id(agent.session_id().to_string())
-            .force_attribution(),
-        );
-        crate::process_memory::release_retained_heap_debounced(
-            "server_turn_completed",
-            std::time::Duration::from_secs(30),
-        );
-    }
-    retry_turn_with_server_failover(agent, lease, result, reminder, event_tx.clone()).await?;
-    super::runtime_ssh_loops::run_reserved_followups(agent, lease, event_tx).await
-}
-
-/// [`process_locked_message_with_server_failover`] for callers holding an
-/// `Arc<Mutex<Agent>>`.
-#[cfg(test)]
-pub(super) async fn process_server_initiated_message(
-    agent: Arc<Mutex<Agent>>,
-    content: &str,
-    images: Vec<(String, String)>,
-    system_reminder: Option<String>,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> anyhow::Result<()> {
-    let mut guard = agent.lock().await;
-    process_locked_message_with_server_failover(
-        &mut guard,
-        content,
-        images,
-        system_reminder,
-        event_tx,
-    )
-    .await
-}
-
-/// Given the result of a turn attempt, switch to the next pool-approved
-/// account and re-run the same turn while it keeps failing with a
-/// usage/rate-limit error.
-pub(super) async fn retry_turn_with_server_failover(
-    agent: &mut Agent,
-    lease: &crate::agent::TurnLease,
-    mut result: anyhow::Result<()>,
-    reminder: Option<String>,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> anyhow::Result<()> {
-    agent.validate_server_turn(lease)?;
-    let mut attempts = 0;
-    while let Err(error) = &result {
-        if attempts >= MAX_SERVER_FAILOVERS {
-            break;
-        }
-        let message = crate::util::format_error_chain(error);
-        // Only retry a turn whose last persisted message is still the
-        // request (user prompt or tool results). Never re-ask after the
-        // model already produced a partial reply.
-        if agent.last_message_role() != Some(crate::message::Role::User) {
-            break;
-        }
-        // Tools already ran inside the failed, unsaved stream (a Claude Code
-        // CLI turn runs them itself): a resend would run them again.
-        if error
-            .downcast_ref::<jcode_agent_runtime::StreamError>()
-            .is_some_and(|stream_error| stream_error.side_effects_ran)
-        {
-            break;
-        }
-        // A provider wake adopts a turn only that provider's child holds;
-        // another account or provider would get the notice as a prompt.
-        if agent
-            .last_message_text()
-            .is_some_and(jcode_message_types::is_provider_wake)
-        {
-            break;
-        }
-        let Some(target) = pick_failover_target(agent, &message) else {
-            break;
-        };
-        if let Err(switch_error) = apply_failover_target(agent, &target, attempts + 1, &event_tx) {
-            crate::logging::warn(&format!(
-                "Server account failover to {} failed: {switch_error}",
-                target.spec
-            ));
-            break;
-        }
-        attempts += 1;
-        result = agent
-            .continue_turn_after_failover(lease, reminder.clone(), event_tx.clone())
-            .await;
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -552,6 +495,38 @@ mod tests {
     }
 
     #[test]
+    fn applying_failover_rechecks_source_membership_before_switching() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let mut pool = crate::auth::account_pool::AccountPool {
+            members: vec!["anthropic-api".into(), "openai-api".into()],
+            ..Default::default()
+        };
+        pool.save().unwrap();
+        let provider = TwoAccountProvider {
+            on_openai: Arc::new(StdMutex::new(false)),
+            calls: Arc::new(StdMutex::new(Vec::new())),
+        };
+        let mut agent = Agent::new_with_session(
+            Arc::new(provider.clone()),
+            crate::tool::Registry::empty(),
+            crate::session::Session::create(None, None),
+            None,
+        );
+        let target = pick_failover_target(&agent, "HTTP 429 Too Many Requests")
+            .expect("both accounts are initially enrolled");
+        pool.excluded.push("anthropic-api".into());
+        pool.save().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let error = apply_failover_target(&mut agent, &target, 1, &tx).unwrap_err();
+        assert!(error.to_string().contains("source account"));
+        assert!(!*provider.on_openai.lock().unwrap());
+        assert!(
+            rx.try_recv().is_err(),
+            "a canceled switch emits no model change"
+        );
+    }
+
+    #[test]
     fn usage_limit_switches_pool_account_and_retries_same_turn() {
         let _guard = crate::storage::lock_test_env();
         // Serialize process-wide environment outside the asynchronous runtime.
@@ -561,7 +536,7 @@ mod tests {
             .expect("test runtime")
             .block_on(async {
                 let home = tempfile::tempdir().unwrap();
-                let prev_home = std::env::var_os("JCODE_HOME");
+                let prev_home = jcode_env::var_os("JCODE_HOME");
                 crate::env::set_var("JCODE_HOME", home.path());
                 crate::config::Config::invalidate_cache();
                 let pool = crate::auth::account_pool::AccountPool {
@@ -656,7 +631,7 @@ mod tests {
             .expect("test runtime")
             .block_on(async {
                 let home = tempfile::tempdir().unwrap();
-                let prev_home = std::env::var_os("JCODE_HOME");
+                let prev_home = jcode_env::var_os("JCODE_HOME");
                 crate::env::set_var("JCODE_HOME", home.path());
                 let provider = TwoAccountProvider {
                     on_openai: Arc::new(StdMutex::new(true)),
@@ -703,7 +678,7 @@ mod tests {
             .expect("test runtime")
             .block_on(async {
                 let home = tempfile::tempdir().unwrap();
-                let prev_home = std::env::var_os("JCODE_HOME");
+                let prev_home = jcode_env::var_os("JCODE_HOME");
                 crate::env::set_var("JCODE_HOME", home.path());
                 crate::config::Config::invalidate_cache();
                 let pool = crate::auth::account_pool::AccountPool {
@@ -805,7 +780,7 @@ mod tests {
             .expect("test runtime")
             .block_on(async {
                 let home = tempfile::tempdir().unwrap();
-                let prev_home = std::env::var_os("JCODE_HOME");
+                let prev_home = jcode_env::var_os("JCODE_HOME");
                 crate::env::set_var("JCODE_HOME", home.path());
                 crate::config::Config::invalidate_cache();
                 crate::auth::account_pool::AccountPool {
@@ -961,18 +936,17 @@ mod tests {
             Ok(())
         }
         fn model_routes(&self) -> Vec<ModelRoute> {
-            self.ids
-                .iter()
-                .map(|id| ModelRoute {
-                    catalog_metadata: Default::default(),
-                    model: "claude-opus-5-5".into(),
-                    provider: format!("Claude Code ({id})"),
-                    api_method: jcode_provider_core::claude_code_api_method(Some(id)),
-                    available: true,
-                    detail: String::new(),
-                    cheapness: None,
-                    usage: None,
-                })
+            let settings = crate::auth::claude_code::settings();
+            crate::provider::claude_code_routes_for(&settings, |_| vec!["claude-opus-5-5".into()])
+                .into_iter()
+                .filter(
+                    |route| match RouteSelection::from_model_route(route).runtime_key {
+                        jcode_provider_core::RuntimeKey::ClaudeCode { instance } => self
+                            .ids
+                            .contains(&instance.as_deref().unwrap_or(&settings.default_instance)),
+                        _ => false,
+                    },
+                )
                 .collect()
         }
         fn fork(&self) -> Arc<dyn Provider> {
@@ -1004,7 +978,7 @@ mod tests {
             .expect("test runtime")
             .block_on(async {
                 let home = tempfile::tempdir().unwrap();
-                let prev_home = std::env::var_os("JCODE_HOME");
+                let prev_home = jcode_env::var_os("JCODE_HOME");
                 crate::env::set_var("JCODE_HOME", home.path());
                 std::fs::write(
                     home.path().join("config.toml"),
@@ -1178,9 +1152,43 @@ mod tests {
     }
 
     #[test]
+    fn prepared_switch_rechecks_source_membership_before_mutation() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        crate::config::Config::invalidate_cache();
+        let provider = TwoAccountProvider {
+            on_openai: Arc::new(StdMutex::new(false)),
+            calls: Arc::new(StdMutex::new(Vec::new())),
+        };
+        let mut agent = Agent::new(Arc::new(provider.clone()), crate::tool::Registry::empty());
+        // This could have been prepared while both accounts were enrolled.
+        let target = FailoverTarget {
+            selection: None,
+            spec: "openai-api:gpt-6.1-sol".into(),
+            label: "backup".into(),
+        };
+        crate::auth::account_pool::AccountPool {
+            members: vec!["anthropic-api".into(), "openai-api".into()],
+            excluded: vec!["anthropic-api".into()],
+            ..Default::default()
+        }
+        .save()
+        .unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let error = apply_failover_target(&mut agent, &target, 1, &tx).unwrap_err();
+        assert!(error.to_string().contains("source account"), "{error}");
+        assert!(!*provider.on_openai.lock().unwrap());
+        assert!(rx.try_recv().is_err(), "no model change may be published");
+        crate::config::Config::invalidate_cache();
+    }
+
+    include!("turn_failover_instance_tests.rs");
+
+    #[test]
     fn context_and_generic_errors_do_not_switch_accounts() {
         // Context overflows are handled by compaction, not account switching.
         assert!(!error_wants_failover("context length exceeded"));
         assert!(!error_wants_failover("stream closed unexpectedly"));
     }
 }
+
+include!("turn_failover_helpers_01.rs");

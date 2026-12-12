@@ -209,11 +209,11 @@ fn empty_discovery_offers_explicit_marketplace_actions_without_starting_io() {
 #[test]
 fn background_loading_reports_errors_without_writing_or_blocking_input() {
     const FLAG: &str = "JCODE_PLUGIN_UI_WORKER_TEST";
-    if std::env::var_os(FLAG).is_none() {
+    if jcode_env::var_os(FLAG).is_none() {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(home.path().join("plugins")).unwrap();
         std::fs::write(home.path().join("plugins/registry.json"), "broken registry").unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = jcode_env::command(std::env::current_exe().unwrap())
             .arg("background_loading_reports_errors_without_writing_or_blocking_input")
             .arg("--test-threads=1")
             .env(FLAG, "1")
@@ -313,7 +313,7 @@ fn slash_operations_execute_against_real_scoped_registry() {
 #[test]
 fn dependency_errors_appear_in_background_plugin_snapshot() {
     const FLAG: &str = "JCODE_PLUGIN_DEPENDENCY_UI_TEST";
-    if std::env::var_os(FLAG).is_none() {
+    if jcode_env::var_os(FLAG).is_none() {
         let root = tempfile::tempdir().unwrap();
         let market = root.path().join("market");
         let project = root.path().join("project");
@@ -350,7 +350,7 @@ fn dependency_errors_appear_in_background_plugin_snapshot() {
             .unwrap();
         let registry = home.join("plugins/registry.json");
         let before = std::fs::read(&registry).unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = jcode_env::command(std::env::current_exe().unwrap())
             .arg("dependency_errors_appear_in_background_plugin_snapshot")
             .arg("--test-threads=1")
             .env(FLAG, "1")
@@ -372,7 +372,7 @@ fn dependency_errors_appear_in_background_plugin_snapshot() {
         return;
     }
     let dialog = Dialog::plugins(
-        PathBuf::from(std::env::var_os("JCODE_DEPENDENCY_UI_PROJECT").unwrap()),
+        PathBuf::from(jcode_env::var_os("JCODE_DEPENDENCY_UI_PROJECT").unwrap()),
         PluginCommand::Browse("errors".into()),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

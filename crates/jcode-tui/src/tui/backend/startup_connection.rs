@@ -106,6 +106,7 @@ impl RemoteConnection {
         let subscribe_id = conn.next_request_id;
         let (account_pins, supports_session_accounts) = take_subscribe_account_fields();
         conn.send_request(Request::Subscribe {
+            tool_allowlist: None,
             agent_profile_name: agent_profile_name.map(str::to_owned),
             system_prompt: None,
             supports_pdf_panels: false,
@@ -175,7 +176,7 @@ impl RemoteConnection {
         // draw stalls during scrolling. The TUI hydrates the persisted remote
         // catalog cache for normal `/model` use; explicit refresh paths still
         // request fresh catalog data when needed.
-        if std::env::var_os("JCODE_REMOTE_BOOTSTRAP_MODEL_CATALOG").is_some() {
+        if jcode_env::var_os("JCODE_REMOTE_BOOTSTRAP_MODEL_CATALOG").is_some() {
             conn.send_request(Request::GetModelCatalog {
                 subscribe_usage_updates: true,
                 id: conn.next_request_id,
