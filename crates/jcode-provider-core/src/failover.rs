@@ -164,11 +164,11 @@ pub fn is_content_policy_error(message: &str) -> bool {
 }
 
 pub fn classify_failover_error_message(message: &str) -> FailoverDecision {
-    // A failover offer quotes the original failure. Caching it again nests the
-    // offer inside the next one and restarts the provider cooldown on every turn.
-    if message
-        .trim_start()
-        .starts_with(PROVIDER_FAILOVER_PROMPT_PREFIX)
+    // Both routing reports quote earlier failures. Caching either one nests
+    // reports and restarts the provider cooldown on every turn.
+    let message = message.trim_start();
+    if message.starts_with(PROVIDER_FAILOVER_PROMPT_PREFIX)
+        || message.starts_with("No tokens/providers left:")
         || is_content_policy_error(message)
     {
         return FailoverDecision::None;

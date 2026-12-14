@@ -326,6 +326,7 @@ fn test_no_provider_error_mentions_tokens_and_details() {
         assert!(text.contains("No tokens/providers left"));
         assert!(text.contains("OpenAI: rate limited"));
         assert!(text.contains("GitHub Copilot: not configured"));
+        assert!(!MultiProvider::classify_failover_error(&err).should_mark_provider_unavailable());
     });
 }
 
