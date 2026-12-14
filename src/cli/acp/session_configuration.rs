@@ -175,14 +175,16 @@ pub(super) fn session_models(state: &SessionUiState) -> Option<Value> {
 }
 
 pub(super) fn available_efforts(state: &SessionUiState) -> Vec<&'static str> {
-    crate::provider::inferred_reasoning_efforts(
-        state.provider_name.as_deref(),
-        state.model.as_deref(),
-    )
-    .into_iter()
-    // `swarm` is a TUI sentinel, not provider effort levels.
-    .filter(|effort| !effort.starts_with("swarm"))
-    .collect()
+    let (provider, model) = match &state.selected_route {
+        Some(route) => (Some(route.api_method.as_str()), Some(route.model.as_str())),
+        None => (state.provider_name.as_deref(), state.model.as_deref()),
+    };
+    crate::provider::named_profile_reasoning_efforts(crate::config::config(), provider, model)
+        .unwrap_or_else(|| crate::provider::inferred_reasoning_efforts(provider, model))
+        .into_iter()
+        // Swarm modes are TUI-only.
+        .filter(|effort| !effort.starts_with("swarm"))
+        .collect()
 }
 
 /// The effort the session actually runs with, restricted to `efforts`.

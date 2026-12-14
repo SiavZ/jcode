@@ -10,6 +10,33 @@ fn effort_option(state: &SessionUiState) -> Value {
 }
 
 #[test]
+fn auth_never_again_acp_efforts_follow_the_profile_for_shared_models() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().canonicalize().unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        r#"[providers.gateway]
+base_url = "https://gateway.example.test/v1"
+[[providers.gateway.models]]
+id = "gpt-6.3-astra"
+reasoning_efforts = ["low", "xhigh"]
+"#,
+    )
+    .unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(dir);
+    let mut state = SessionUiState {
+        provider_name: Some("gateway".into()),
+        model: Some("gpt-6.3-astra".into()),
+        reasoning_effort: Some("xhigh".into()),
+        ..Default::default()
+    };
+    assert_eq!(available_efforts(&state), ["low", "xhigh"]);
+    assert_eq!(effort_option(&state)["currentValue"], "xhigh");
+    state.provider_name = Some("OpenAI".into());
+    assert!(available_efforts(&state).contains(&"persistent"));
+}
+
+#[test]
 fn unset_deepseek_effort_reports_provider_default_not_medium() {
     let state = SessionUiState {
         provider_name: Some("OpenCode Go".to_string()),
