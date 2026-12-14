@@ -567,6 +567,13 @@ fn named_profile_routes_exclude_generation_only_and_preserve_model_metadata() {
     assert_eq!(metadata.supports_structured_outputs, Some(true));
     assert_eq!(metadata.supports_thinking, Some(true));
     assert_eq!(metadata.reasoning_efforts, ["max", "low", "high"]);
+
+    let remote_route = named_provider_profile_route_for_model_in(
+        "chat-vision",
+        &std::collections::BTreeMap::from([("example".into(), profile)]),
+    )
+    .expect("configured model must resolve remotely");
+    assert_eq!(remote_route, routes[0]);
 }
 
 #[test]

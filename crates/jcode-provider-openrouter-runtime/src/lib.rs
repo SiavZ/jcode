@@ -813,6 +813,12 @@ impl OpenRouterProvider {
         effort: &str,
         strict_openai_schema: bool,
     ) -> bool {
+        // Swarm resolves its global default after selection; respect the model's ladder too.
+        if self.configured_reasoning_efforts().is_some()
+            && !self.available_efforts().contains(&effort)
+        {
+            return false;
+        }
         if self.supports_deepseek_reasoning_effort() {
             let effort = match effort {
                 "minimal" => "low",
@@ -990,6 +996,7 @@ impl OpenRouterProvider {
                 }
             })
             .and_then(|effort| self.normalize_reasoning_effort_for_self(&effort))
+            .filter(|effort| self.available_efforts().contains(&effort.as_str()))
     }
 
     pub(crate) fn supports_any_reasoning_effort(&self) -> bool {

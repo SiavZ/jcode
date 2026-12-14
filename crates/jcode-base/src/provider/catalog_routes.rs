@@ -986,7 +986,7 @@ fn append_openrouter_routes(
                     )
                 });
             routes.push(ModelRoute {
-                catalog_metadata: None,
+                catalog_metadata: openrouter.model_metadata(&model),
                 model: model.clone(),
                 provider,
                 api_method,

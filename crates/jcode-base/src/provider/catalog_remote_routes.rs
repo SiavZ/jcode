@@ -377,27 +377,12 @@ pub(super) fn named_provider_profile_route_for_model_in(
         return None;
     }
     for (profile_name, profile_config) in providers {
-        if !named_provider_profile_routes(profile_name, profile_config)
-            .iter()
-            .any(|route| route.model == model)
+        if let Some(route) = named_provider_profile_routes(profile_name, profile_config)
+            .into_iter()
+            .find(|route| route.model == model)
         {
-            continue;
+            return Some(route);
         }
-        let detail = if profile_config.base_url.trim().is_empty() {
-            "configured provider profile".to_string()
-        } else {
-            profile_config.base_url.trim().to_string()
-        };
-        return Some(ModelRoute {
-            catalog_metadata: None,
-            model: model.to_string(),
-            provider: profile_name.clone(),
-            api_method: format!("openai-compatible:{}", profile_name),
-            available: true,
-            detail,
-            usage: None,
-            cheapness: None,
-        });
     }
     None
 }

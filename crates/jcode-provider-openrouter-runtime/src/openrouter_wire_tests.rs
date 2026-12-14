@@ -230,6 +230,71 @@ fn opencode_session_header_is_sent_on_the_wire_only_to_opencode_hosts() {
 }
 
 #[test]
+fn named_profile_reasoning_defaults_and_swarm_respect_model_effort_ladder_on_wire() {
+    let _lock = ENV_LOCK.lock();
+    let namespace = EnvVarGuard::remove("JCODE_OPENROUTER_CACHE_NAMESPACE");
+    let global_effort = EnvVarGuard::set("JCODE_OPENAI_REASONING_EFFORT", "low");
+    let swarm_effort = EnvVarGuard::set("JCODE_SWARM_ROOT_EFFORT", "low");
+    for (efforts, default, selected, expected) in [
+        (&["high"][..], None, None, None),
+        (&["high"][..], Some("low"), None, None),
+        (&["high"][..], Some("none"), None, None),
+        (&["high"][..], Some("high"), None, Some("high")),
+        (&["low", "high"][..], None, None, Some("low")),
+        (&["high"][..], None, Some("swarm"), None),
+        (&["low", "high"][..], None, Some("swarm"), Some("low")),
+    ] {
+        jcode_base::config::invalidate_config_cache();
+        let (api_base, captured) = spawn_single_response_chat_server();
+        let profile = jcode_base::config::NamedProviderConfig {
+            base_url: api_base,
+            auth: jcode_base::config::NamedProviderAuth::None,
+            default_model: Some("future-reasoner".into()),
+            disable_reasoning_heuristics: true,
+            models: vec![jcode_base::config::NamedProviderModelConfig {
+                id: "future-reasoner".into(),
+                reasoning: Some(true),
+                reasoning_efforts: efforts.iter().map(|effort| (*effort).into()).collect(),
+                reasoning_effort: default.map(str::to_string),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let provider = OpenRouterProvider::new_named_openai_compatible("custom", &profile).unwrap();
+        assert!(provider.set_reasoning_effort("none").is_err());
+        if let Some(selected) = selected {
+            provider.set_reasoning_effort(selected).unwrap();
+        } else {
+            assert_eq!(provider.reasoning_effort().as_deref(), expected);
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let mut stream = provider
+                .complete(&[Message::user("hello")], &[], "test", None)
+                .await
+                .unwrap();
+            while let Some(event) = stream.next().await {
+                event.unwrap();
+            }
+        });
+        let raw = captured.recv_timeout(Duration::from_secs(5)).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            body.get("reasoning_effort")
+                .and_then(|value| value.as_str()),
+            expected,
+            "efforts={efforts:?} default={default:?} selected={selected:?}: {body}"
+        );
+    }
+    drop((namespace, global_effort, swarm_effort));
+    jcode_base::config::invalidate_config_cache();
+}
+
+#[test]
 fn issue_2020_explicit_none_respects_compatible_profile_opt_in_on_wire() {
     let _lock = ENV_LOCK.lock();
     for (profile_id, model, support, reasoning, efforts, expected) in [

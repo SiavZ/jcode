@@ -2,6 +2,61 @@
 use super::*;
 
 #[test]
+fn active_named_profile_routes_preserve_runtime_model_capabilities() {
+    with_clean_provider_test_env(|| {
+        let runtime = enter_test_runtime();
+        let _enter = runtime.enter();
+        let provider = test_multi_provider_with_openai();
+        let profile = crate::config::NamedProviderConfig {
+            base_url: "https://api.example.test/v1".into(),
+            auth: crate::config::NamedProviderAuth::None,
+            model_catalog: false,
+            default_model: Some("future-profile-chat".into()),
+            models: vec![crate::config::NamedProviderModelConfig {
+                id: "future-profile-chat".into(),
+                context_window: Some(256_000),
+                max_input_tokens: Some(240_000),
+                max_output_tokens: Some(16_000),
+                supports_chat: Some(true),
+                supports_thinking: Some(true),
+                reasoning_efforts: vec!["low".into(), "high".into()],
+                input: vec!["text".into()],
+                output: vec!["text".into()],
+                supported_endpoints: vec!["chat/completions".into()],
+                supports_tool_calls: Some(false),
+                supports_streaming: Some(false),
+                supports_structured_outputs: Some(false),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let direct = Arc::new(
+            jcode_provider_openrouter_runtime::OpenRouterProvider::new_named_openai_compatible(
+                "catalog-fixture",
+                &profile,
+            )
+            .unwrap(),
+        );
+        let expected = direct.model_metadata("future-profile-chat").unwrap();
+        *provider.openrouter.write().unwrap() = Some(direct);
+        *provider.active.write().unwrap() = ActiveProvider::OpenRouter;
+
+        let route = provider
+            .model_routes()
+            .into_iter()
+            .find(|route| route.api_method == "openai-compatible:catalog-fixture")
+            .expect("active direct profile must contribute its model route");
+        assert_eq!(route.model, "future-profile-chat");
+        assert_eq!(route.catalog_metadata, Some(expected));
+        let metadata = route.catalog_metadata.unwrap();
+        assert_eq!(metadata.supports_tool_calls, Some(false));
+        assert_eq!(metadata.supports_streaming, Some(false));
+        assert_eq!(metadata.supports_structured_outputs, Some(false));
+        assert_eq!(metadata.supports_image_input, Some(false));
+    });
+}
+
+#[test]
 fn catalog_refresh_reaches_every_runtime_slot_and_compatible_profile() {
     #[derive(Clone, Default)]
     struct CatalogProbe {
