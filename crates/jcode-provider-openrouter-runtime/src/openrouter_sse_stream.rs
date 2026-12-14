@@ -75,6 +75,9 @@ fn local_endpoint_troubleshooting_hint(api_base: &str, model: &str) -> &'static 
 /// which is not the caller's rate limit: name the outage instead. A local
 /// proxy relaying that outage gets the same hint, since the proxy is up.
 fn response_hint(status: u16, body: &str, api_base: &str, model: &str) -> &'static str {
+    if jcode_provider_core::failover::is_content_policy_error(body) {
+        return "Hint: the provider blocked this request under its content policy. Review the message and conversation context before retrying.";
+    }
     let lower = body.to_lowercase();
     if status == 429 && is_provider_overload_message(&lower) && !lower.contains("rate limit") {
         return PROVIDER_OUTAGE_HINT;
@@ -91,8 +94,11 @@ fn http_status_hint(status: u16, api_base: &str, model: &str) -> &'static str {
     let endpoint_hint = local_endpoint_troubleshooting_hint(api_base, model);
     let is_local = !endpoint_hint.starts_with("Hint: check network");
     match status {
-        401 | 403 => {
+        401 => {
             "Hint: the provider rejected the API key. Check that the key is valid and allowed to use this model, or switch to another provider with /model."
+        }
+        403 => {
+            "Hint: the provider denied access. Check the response and your permissions for this model."
         }
         402 => {
             "Hint: this is a billing limit, not a network problem. The key's balance or token allowance is used up: raise the limit or top up in the provider's dashboard, use another key, or switch to another provider with /model. If the key's allowance is resettable, it may recover after its reset time."
@@ -353,7 +359,9 @@ async fn stream_response(
             .or_else(|| jcode_provider_core::retry_after::retry_after_body(&body));
         let hint = if azure_responses {
             match status.as_u16() {
-                401 | 402 | 403 | 500..=599 => http_status_hint(status.as_u16(), &api_base, &model),
+                401 | 402 | 403 | 500..=599 => {
+                    response_hint(status.as_u16(), &body, &api_base, &model)
+                }
                 429 => {
                     "Hint: Azure rate limited the request; jcode will retry before returning this error."
                 }
@@ -1352,11 +1360,7 @@ mod tests {
         assert!(hint.contains("/model"), "{hint}");
         assert!(!hint.contains("network connectivity"), "{hint}");
 
-        for status in [401u16, 403] {
-            let hint = http_status_hint(status, "https://api.example.com/v1", "m");
-            assert!(hint.contains("API key"), "{status}: {hint}");
-            assert!(!hint.contains("network connectivity"), "{status}: {hint}");
-        }
+        assert!(http_status_hint(401, "https://api.example.com/v1", "m").contains("API key"));
         assert!(http_status_hint(404, "https://api.example.com/v1", "m").contains("/v1"));
         // Local servers keep their own advice (e.g. `ollama pull` for a 404).
         assert!(
@@ -1366,5 +1370,17 @@ mod tests {
         assert!(
             http_status_hint(503, "http://localhost:11434/v1", "llama3.2").contains("ollama serve")
         );
+    }
+
+    #[test]
+    fn forbidden_hint_distinguishes_content_policy_from_access_denial() {
+        let api = "https://api.example.com/v1";
+        let body = r#"{"error":{"type":"content_policy_violation","message":"Rejected"}}"#;
+        let hint = response_hint(403, body, api, "m");
+        assert!(hint.contains("content policy"), "{hint}");
+        assert!(!hint.contains("API key"), "{hint}");
+        let denied = response_hint(403, "Forbidden", api, "m");
+        assert!(denied.contains("access"), "{denied}");
+        assert!(!denied.contains("rejected the API key"), "{denied}");
     }
 }

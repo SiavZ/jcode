@@ -112,7 +112,8 @@ pub(super) async fn record_processing_completion(
                         crate::telemetry::ErrorCategory::ProviderTimeout,
                     );
                 } else if crate::provider::error_looks_like_credential_failure(&msg)
-                    || lower.contains("403 forbidden")
+                    || (lower.contains("403 forbidden")
+                        && !jcode_provider_core::failover::is_content_policy_error(&msg))
                 {
                     // Use the shared credential-failure classifier instead of a
                     // bare `contains("auth")`: that substring also matched

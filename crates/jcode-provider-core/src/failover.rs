@@ -149,7 +149,30 @@ pub fn is_definitive_usage_exhaustion(message: &str) -> bool {
     .any(|needle| lower.contains(needle))
 }
 
+/// A request-specific rejection can carry the same 403 as an account failure.
+pub fn is_content_policy_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower
+        .lines()
+        .filter(|line| !is_request_metadata(line))
+        .any(|line| {
+            line.contains("content_policy_violation")
+                || line.contains("content policy violation")
+                || line.contains("blocked by content safety policy")
+                || line.contains("content blocked by safety policy")
+        })
+}
+
 pub fn classify_failover_error_message(message: &str) -> FailoverDecision {
+    // A failover offer quotes the original failure. Caching it again nests the
+    // offer inside the next one and restarts the provider cooldown on every turn.
+    if message
+        .trim_start()
+        .starts_with(PROVIDER_FAILOVER_PROMPT_PREFIX)
+        || is_content_policy_error(message)
+    {
+        return FailoverDecision::None;
+    }
     let lower = message.to_ascii_lowercase();
 
     let request_size_or_context = [
@@ -575,6 +598,30 @@ mod tests {
 
         let parsed = parse_failover_prompt_message(&prompt.to_error_message()).expect("prompt");
         assert_eq!(parsed, prompt);
+        assert_eq!(
+            classify_failover_error_message(&prompt.to_error_message()),
+            FailoverDecision::None
+        );
+    }
+
+    #[test]
+    fn content_policy_rejection_does_not_disable_the_provider() {
+        for body in [
+            r#"{"error":{"code":"content_policy_violation","message":"Rejected"}}"#,
+            "Request blocked by content safety policy",
+        ] {
+            let error = format!("status: 403 Forbidden\n  response: {body}");
+            assert_eq!(
+                classify_failover_error_message(&error),
+                FailoverDecision::None
+            );
+        }
+        assert_eq!(
+            classify_failover_error_message(
+                "model: content_policy_violation\n  status: 403 Forbidden\n  response: access denied"
+            ),
+            FailoverDecision::RetryAndMarkUnavailable
+        );
     }
 
     #[test]
