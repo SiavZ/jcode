@@ -27,7 +27,7 @@ switch ($Step) {
         }
     }
     'compile' {
-        & cargo test --locked --target x86_64-pc-windows-msvc --lib --bins --no-run
+        & cargo test --locked --target x86_64-pc-windows-msvc -p jcode -p jcode-base -p jcode-tui -p jcode-app-core -p jcode-transport --lib --bins --no-run
         if ($LASTEXITCODE -ne 0) {
           throw 'Windows library/binary test compilation failed'
         }
@@ -39,7 +39,7 @@ switch ($Step) {
           'command_candidates_adds_extension_on_windows',
           'command_exists_for_known_binary',
           'command_exists_absolute_path',
-          'sibling_socket_path_roundtrip',
+          'only_a_final_sock_extension_is_special',
           'cleanup_socket_pair_removes_main_and_debug_files',
           'is_process_running_reports_exited_children_as_stopped',
           'spawn_replacement_process_returns_without_waiting_for_child_exit',
@@ -49,6 +49,7 @@ switch ($Step) {
           'busy_pipe_is_reported_as_a_live_socket_path',
           'stream_pair_round_trips_bytes',
           'split_stream_supports_concurrent_read_and_write',
+          'auto_provider_noninteractive_skips_untrusted_external_auth_instead_of_blocking',
           'test_cancel_command_idle_reports_nothing_to_cancel',
           'test_menu_number_rejected_as_api_key',
           'test_command_palette_suppressed_while_api_key_prompt_pending',
@@ -62,8 +63,12 @@ switch ($Step) {
           & ./scripts/invoke_cargo_with_timeout.ps1 `
             -Name "Windows targeted test: $testName" `
             -TimeoutSeconds 300 `
-            -CargoArgs @('test', '--locked', '--target', 'x86_64-pc-windows-msvc', '-p', 'jcode', '-p', 'jcode-base', '-p', 'jcode-tui', '--lib', $testName, '--', '--nocapture')
+            -CargoArgs @('test', '--locked', '--target', 'x86_64-pc-windows-msvc', '-p', 'jcode', '-p', 'jcode-base', '-p', 'jcode-tui', '-p', 'jcode-app-core', '-p', 'jcode-transport', '--lib', $testName, '--', '--nocapture')
         }
+        & ./scripts/invoke_cargo_with_timeout.ps1 `
+          -Name 'Windows Claude Code account limit regression' `
+          -TimeoutSeconds 300 `
+          -CargoArgs @('test', '--locked', '--target', 'x86_64-pc-windows-msvc', '-p', 'jcode-provider-claude-code-runtime', '--test', 'fake_cli', 'native_cases_1::auth_never_again_usage_limit_error_names_the_account', '--', '--exact', '--nocapture')
     }
     'hotkeys' {
         & ./scripts/invoke_cargo_with_timeout.ps1 `

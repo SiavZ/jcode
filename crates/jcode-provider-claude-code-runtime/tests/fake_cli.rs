@@ -31,6 +31,7 @@ struct Fake {
     _dir: tempfile::TempDir,
     root: PathBuf,
     log: PathBuf,
+    wrapper: PathBuf,
 }
 
 impl Fake {
@@ -39,8 +40,30 @@ impl Fake {
         let root = dir.path().to_path_buf();
         let log = root.join("argv.log");
         // A tiny wrapper so each test has its own state dir and argv log.
-        let wrapper = root.join("claude");
+        let wrapper = root
+            .join("claude")
+            .with_extension(std::env::consts::EXE_EXTENSION);
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake_claude.py");
+        #[cfg(windows)]
+        {
+            // A batch wrapper cannot forward the CLI's quoted JSON arguments intact.
+            static LAUNCHER: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+            let bytes = LAUNCHER.get_or_init(|| {
+                let status = jcode_env::command("rustc")
+                    .arg(script.with_file_name("cases").join("windows_launcher.rs"))
+                    .arg("-o")
+                    .arg(&wrapper)
+                    .status()
+                    .expect("compile fake Claude launcher");
+                assert!(status.success());
+                std::fs::read(&wrapper).unwrap()
+            });
+            if !wrapper.exists() {
+                std::fs::write(&wrapper, bytes).unwrap();
+            }
+            std::fs::copy(script, root.join("fake_claude.py")).unwrap();
+        }
+        #[cfg(not(windows))]
         std::fs::write(
             &wrapper,
             format!(
@@ -60,12 +83,13 @@ impl Fake {
             _dir: dir,
             root,
             log,
+            wrapper,
         }
     }
 
     fn settings(&self) -> ClaudeCodeSettings {
         ClaudeCodeSettings {
-            binary: self.root.join("claude").display().to_string(),
+            binary: self.wrapper.display().to_string(),
             ..ClaudeCodeSettings::default()
         }
     }

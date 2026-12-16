@@ -34,21 +34,30 @@ function Stop-ProcessTree {
 }
 
 $timeoutMilliseconds = $TimeoutSeconds * 1000
+$stdout = [IO.Path]::GetTempFileName()
 
 Write-Host "::group::$Name"
 try {
     Write-Host "cargo $($CargoArgs -join ' ')"
-    $process = Start-Process -FilePath 'cargo' -ArgumentList $CargoArgs -NoNewWindow -PassThru
+    $process = Start-Process -FilePath 'cargo' -ArgumentList $CargoArgs -NoNewWindow -PassThru -RedirectStandardOutput $stdout
 
     if (-not $process.WaitForExit($timeoutMilliseconds)) {
         Stop-ProcessTree -Process $process
         throw "$Name timed out after $TimeoutSeconds seconds"
     }
 
+    $process.WaitForExit()
     $exitCode = $process.ExitCode
     if ($exitCode -ne 0) {
         throw "$Name failed with exit code $exitCode"
     }
+    # A multi-package filter may legitimately match only one test binary.
+    if ($CargoArgs[0] -eq 'test' -and
+        -not (Select-String -LiteralPath $stdout -Quiet -Pattern '^test result: ok\. [1-9][0-9]* passed;')) {
+        throw "$Name matched zero passing tests"
+    }
 } finally {
+    Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ }
+    Remove-Item -LiteralPath $stdout -Force
     Write-Host '::endgroup::'
 }

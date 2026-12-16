@@ -19,7 +19,7 @@
     Use a local jcode .tar.gz artifact instead of downloading from GitHub.
 .PARAMETER BuildFromSource
     If no prebuilt release asset is available, explicitly allow a source build.
-    Source builds require Git for Windows with Bash, Rust, and the Visual Studio C++ Build Tools.
+    Source builds require Git for Windows with Bash, Rust, Python 3 (python), and the Visual Studio C++ Build Tools.
 .PARAMETER ConfigureAlacritty
     Install Alacritty through winget when it is not already available.
 .PARAMETER ConfigureHotkey
@@ -1120,19 +1120,29 @@ if ($DownloadMode -eq "tar") {
     if (-not (Test-Path -LiteralPath (Join-Path $SrcDir "scripts/check_auth_regressions.sh") -PathType Leaf)) {
         Write-Err "Missing scripts/check_auth_regressions.sh in $Version"
     }
-    # .cargo/config.toml sets a POSIX shell rustc wrapper for local builds.
-    # Windows cannot run it, so clear it for this build.
-    $env:CARGO_BUILD_RUSTC_WRAPPER = ""
-    # A one-shot Git shell alias uses Git for Windows' Bash even when PATH selects WSL.
-    & git -C $SrcDir -c 'alias.jcode-auth-gate=!JCODE_HOME= JCODE_AUTH_GATE_CARGO=cargo /bin/bash ./scripts/check_auth_regressions.sh' jcode-auth-gate
-    if ($LASTEXITCODE -ne 0) { Write-Err "Auth/session regression gate failed for $Version" }
+    $previousWrapper = $env:CARGO_BUILD_RUSTC_WRAPPER
+    $previousRelease = $env:JCODE_RELEASE_BUILD
+    $previousSemver = $env:JCODE_BUILD_SEMVER
+    try {
+        # Older tags configure a POSIX rustc wrapper that Windows cannot run.
+        $env:CARGO_BUILD_RUSTC_WRAPPER = ""
+        # A one-shot Git shell alias uses Git for Windows' Bash even when PATH selects WSL.
+        & git -C $SrcDir -c 'alias.jcode-auth-gate=!JCODE_HOME= JCODE_AUTH_GATE_CARGO=cargo /bin/bash ./scripts/check_auth_regressions.sh' jcode-auth-gate
+        if ($LASTEXITCODE -ne 0) { Write-Err "Auth/session regression gate failed for $Version" }
 
-    Write-Info "Building jcode from source (this can take several minutes)..."
-    $manifest = Join-Path $SrcDir "Cargo.toml"
-    $cargoResult = Invoke-ProcessWithTimeout -FilePath "cargo" -ArgumentList @(
-        "build", "--release", "--locked", "-p", "jcode", "--bin", "jcode",
-        "--manifest-path", "`"$manifest`""
-    ) -TimeoutSeconds 1800 -FriendlyName "cargo-build" -CaptureOutput
+        Write-Info "Building jcode from source (this can take several minutes)..."
+        $manifest = Join-Path $SrcDir "Cargo.toml"
+        $env:JCODE_RELEASE_BUILD = "1"
+        $env:JCODE_BUILD_SEMVER = $Version
+        $cargoResult = Invoke-ProcessWithTimeout -FilePath "cargo" -ArgumentList @(
+            "build", "--release", "--locked", "-p", "jcode", "--bin", "jcode",
+            "--manifest-path", "`"$manifest`""
+        ) -TimeoutSeconds 1800 -FriendlyName "cargo-build" -CaptureOutput
+    } finally {
+        $env:CARGO_BUILD_RUSTC_WRAPPER = $previousWrapper
+        $env:JCODE_RELEASE_BUILD = $previousRelease
+        $env:JCODE_BUILD_SEMVER = $previousSemver
+    }
     if ($cargoResult.TimedOut) {
         Write-LogTail -Path $cargoResult.StdoutPath -Label "cargo stdout"
         Write-LogTail -Path $cargoResult.StderrPath -Label "cargo stderr"

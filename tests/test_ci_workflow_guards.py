@@ -45,8 +45,10 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn('run: ./.github/scripts/ci_windows.ps1 targeted\n', block)
         block = WINDOWS.read_text().split("    'targeted' {\n", 1)[1].split('\n    }', 1)[0]
         invocation = re.search(r'-CargoArgs @\(([^\n]+)\)', block).group(1)
-        for package in ('jcode', 'jcode-base', 'jcode-tui'):
+        for package in ('jcode', 'jcode-base', 'jcode-tui', 'jcode-app-core', 'jcode-transport'):
             self.assertIn(f"'-p', '{package}'", invocation)
+        self.assertIn('only_a_final_sock_extension_is_special', block)
+        self.assertIn('native_cases_1::auth_never_again_usage_limit_error_names_the_account', block)
         self.assertIn('hardlinks_preserve_edit_behavior_but_disable_restore', block)
         self.assertIn("'--lib', $testName, '--'", invocation)
 

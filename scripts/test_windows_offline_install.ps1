@@ -4,7 +4,8 @@ Set-StrictMode -Version Latest
 $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
 $original = @{}
 foreach ($key in @('LOCALAPPDATA', 'USERPROFILE', 'TEMP', 'JCODE_HOME', 'JCODE_INSTALL_PS1_IMPORT_ONLY',
-                   'JCODE_SKIP_SERVER_RELOAD', 'JCODE_INSTALL_SKIP_BINARY_VALIDATION', 'CARGO_BUILD_RUSTC_WRAPPER')) {
+                   'JCODE_SKIP_SERVER_RELOAD', 'JCODE_INSTALL_SKIP_BINARY_VALIDATION', 'CARGO_BUILD_RUSTC_WRAPPER',
+                   'JCODE_RELEASE_BUILD', 'JCODE_BUILD_SEMVER')) {
     $original[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 
@@ -87,6 +88,15 @@ try {
     $BuildFromSource = $true
     $Version = 'v0.0.1-eval'
     $env:TEMP = Join-Path $root 'temp with spaces'
+    $env:CARGO_BUILD_RUSTC_WRAPPER = 'caller-wrapper'
+    $env:JCODE_RELEASE_BUILD = 'caller-release'
+    $env:JCODE_BUILD_SEMVER = 'caller-version'
+    function Assert-CallerEnvironment {
+        if ($env:CARGO_BUILD_RUSTC_WRAPPER -ne 'caller-wrapper' -or
+            $env:JCODE_RELEASE_BUILD -ne 'caller-release' -or $env:JCODE_BUILD_SEMVER -ne 'caller-version') {
+            throw 'Source build changed caller environment'
+        }
+    }
     function Get-JcodeReleaseDownloadBases { @() }
     function Assert-JcodeSourceBuildPrerequisites {}
     function Invoke-ProcessWithTimeout($FilePath, $ArgumentList) {
@@ -96,12 +106,15 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Fixture git init failed' }
             if ($gate -ne 'missing') {
                 New-Item -ItemType Directory -Path (Join-Path $path 'scripts') | Out-Null
-                $script = ": > gate-ran`nexit $gate`n"
+                $script = 'test "$JCODE_RELEASE_BUILD" != 1 || exit 99' + "`n: > gate-ran`nexit $gate`n"
                 [IO.File]::WriteAllText((Join-Path $path 'scripts/check_auth_regressions.sh'), $script)
             }
         } elseif ($FilePath -eq 'cargo') {
             $checkout = Split-Path -Parent $path
             if ($gate -ne '0' -or -not (Test-Path (Join-Path $checkout 'gate-ran'))) { throw 'Build before gate' }
+            if ($env:JCODE_RELEASE_BUILD -ne '1' -or $env:JCODE_BUILD_SEMVER -ne 'v0.0.1-eval' -or
+                $env:CARGO_BUILD_RUSTC_WRAPPER) { throw 'Missing source release identity or invalid rustc wrapper' }
+            if ($failBuild) { throw 'Simulated Cargo failure' }
             $release = Join-Path $checkout 'target/release'
             New-Item -ItemType Directory -Path $release -Force | Out-Null
             Copy-Item -LiteralPath $first -Destination (Join-Path $release 'jcode.exe')
@@ -114,11 +127,41 @@ try {
             $expected = if ($gate -eq 'missing') { 'Missing scripts/check_auth_regressions.sh' } else { 'Auth/session regression gate failed' }
             if ($_.Exception.Message -notlike "*$expected*") { throw }
         }
+        Assert-CallerEnvironment
         Assert-Installed '0.0.2-eval' $second
     }
     $gate = '0'
+    $failBuild = $true
+    try { Invoke-JcodeInstall; throw 'Installer ignored build failure' }
+    catch { if ($_.Exception.Message -ne 'Simulated Cargo failure') { throw } }
+    Assert-CallerEnvironment
+    Assert-Installed '0.0.2-eval' $second
+    $failBuild = $false
+    $env:JCODE_RELEASE_BUILD = $null
+    $env:JCODE_BUILD_SEMVER = $null
     Invoke-JcodeInstall
+    if ((Test-Path Env:JCODE_RELEASE_BUILD) -or (Test-Path Env:JCODE_BUILD_SEMVER) -or
+        $env:CARGO_BUILD_RUSTC_WRAPPER -ne 'caller-wrapper') { throw 'Source build leaked temporary environment' }
     Assert-Installed '0.0.1-eval' $first
+
+    # Exercise the CI filter guard without invoking Cargo or building the workspace.
+    function Start-Process($FilePath, $ArgumentList, [switch]$NoNewWindow, [switch]$PassThru, $RedirectStandardOutput) {
+        if ($FilePath -ne 'cargo') { throw "Unexpected process $FilePath" }
+        Set-Content -LiteralPath $RedirectStandardOutput -Value $summary
+        $process = [pscustomobject]@{ ExitCode = $code }
+        Add-Member -InputObject $process -MemberType ScriptMethod -Name WaitForExit -Value { $true }
+        return $process
+    }
+    $runner = Join-Path $PSScriptRoot 'invoke_cargo_with_timeout.ps1'
+    $code = 0
+    $summary = @('test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 9 filtered out')
+    try { & $runner -Name 'empty' -CargoArgs @('test', 'gone'); throw 'Accepted zero passing tests' }
+    catch { if ($_.Exception.Message -notlike '*matched zero passing tests*') { throw } }
+    $summary += 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out'
+    & $runner -Name 'mixed' -CargoArgs @('test', 'present')
+    $code = 101
+    try { & $runner -Name 'failed' -CargoArgs @('test', 'present'); throw 'Accepted failed test binary' }
+    catch { if ($_.Exception.Message -notlike '*failed with exit code 101*') { throw } }
 } finally {
     foreach ($key in $original.Keys) { [Environment]::SetEnvironmentVariable($key, $original[$key]) }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
