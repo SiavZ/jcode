@@ -48,7 +48,6 @@ const HARD_THRESHOLD_PENDING_POLL_MS: u64 = 50;
 struct CompactionResult {
     summary_text: String,
     openai_encrypted_content: Option<String>,
-    covers_up_to_turn: usize,
     duration_ms: u64,
     summarized_messages: usize,
 }
@@ -1000,7 +999,6 @@ impl CompactionManager {
 
         // Snapshot messages to summarize (must clone for the async task)
         let messages_to_summarize: Vec<Message> = active[..cutoff].to_vec();
-        let msg_count = messages_to_summarize.len();
         let existing_summary = self.active_summary.clone();
         let mode_label = self.mode_trigger_label().to_string();
         let estimated_tokens = self.effective_token_count_with(all_messages);
@@ -1031,14 +1029,12 @@ impl CompactionManager {
                 "Compaction ({}) finished in {:.2}s ({} messages summarized)",
                 mode_label,
                 duration_ms as f64 / 1000.0,
-                msg_count,
+                result
+                    .as_ref()
+                    .map_or(0, |result| result.summarized_messages),
             ));
             crate::bus::Bus::global().publish(crate::bus::BusEvent::CompactionFinished);
-            result.map(|mut result| {
-                result.duration_ms = duration_ms;
-                result.summarized_messages = msg_count;
-                result
-            })
+            result
         });
     }
 
@@ -1247,28 +1243,29 @@ impl CompactionManager {
                 }
 
                 let pre_tokens = self.effective_token_count_with(all_messages) as u64;
+                let active_chars = self.active_message_chars_with(all_messages);
                 let compacted_chars: usize = self
                     .active_messages(all_messages)
                     .iter()
-                    .take(self.pending_cutoff)
+                    .take(result.summarized_messages)
                     .map(message_char_count)
                     .sum();
                 let summary = Summary {
                     text: result.summary_text,
                     openai_encrypted_content: result.openai_encrypted_content.map(Into::into),
-                    covers_up_to_turn: result.covers_up_to_turn,
-                    original_turn_count: self.pending_cutoff,
+                    covers_up_to_turn: result.summarized_messages,
+                    original_turn_count: result.summarized_messages,
                 };
 
                 // Advance the compacted count — these messages are now summarized
-                self.compacted_count = self.compacted_count.saturating_add(self.pending_cutoff);
+                self.compacted_count = self
+                    .compacted_count
+                    .saturating_add(result.summarized_messages);
                 if !all_messages.is_empty() {
                     self.compacted_count = self.compacted_count.min(all_messages.len());
                 }
-                self.active_chars.set_exact(
-                    self.active_message_chars_with(all_messages)
-                        .saturating_sub(compacted_chars),
-                );
+                self.active_chars
+                    .set_exact(active_chars.saturating_sub(compacted_chars));
 
                 // Store summary
                 self.active_summary = Some(summary);

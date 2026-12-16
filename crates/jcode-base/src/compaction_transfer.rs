@@ -23,9 +23,14 @@ pub async fn build_transfer_compaction_state(
         .as_ref()
         .map(|state| state.original_turn_count.max(state.covers_up_to_turn))
         .unwrap_or(0);
-    let result =
-        generate_compaction_artifact(provider, messages.clone(), existing_summary, None).await?;
-    let total_turns = prior_turns + messages.len();
+    let active_turns = messages.len();
+    let result = generate_compaction_artifact(provider, messages, existing_summary, None).await?;
+    // Transfer children receive only the summary, so they cannot retain an omitted suffix.
+    anyhow::ensure!(
+        result.summarized_messages == active_turns,
+        "Transfer summary cannot fit all active messages. Compact the session first."
+    );
+    let total_turns = prior_turns + active_turns;
 
     Ok(Some(crate::session::StoredCompactionState {
         summary_text: result.summary_text,

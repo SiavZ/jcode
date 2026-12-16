@@ -62,7 +62,6 @@ impl CompactionManager {
         }
 
         let messages_to_summarize: Vec<Message> = active[..cutoff].to_vec();
-        let msg_count = messages_to_summarize.len();
         let existing_summary = self.active_summary.clone();
 
         self.pending_cutoff = cutoff;
@@ -81,14 +80,12 @@ impl CompactionManager {
             crate::logging::info(&format!(
                 "Compaction finished in {:.2}s ({} messages summarized)",
                 duration_ms as f64 / 1000.0,
-                msg_count,
+                result
+                    .as_ref()
+                    .map_or(0, |result| result.summarized_messages),
             ));
             crate::bus::Bus::global().publish(crate::bus::BusEvent::CompactionFinished);
-            result.map(|mut result| {
-                result.duration_ms = duration_ms;
-                result.summarized_messages = msg_count;
-                result
-            })
+            result
         });
 
         Ok(())
@@ -105,10 +102,18 @@ pub(super) async fn generate_compaction_artifact(
 ) -> Result<CompactionResult> {
     let start = Instant::now();
     let focus = focus.as_deref().map(compaction_focus_section);
+    let requires_native = existing_summary.as_ref().is_some_and(|summary| {
+        summary.openai_encrypted_content.is_some()
+            && (summary.text.trim().is_empty() || looks_like_refusal(&summary.text))
+    });
     if let Some(summary) = existing_summary.as_mut()
         && let Some(encrypted_content) = summary.openai_encrypted_content.as_ref()
         && !openai_encrypted_content_is_sendable(encrypted_content)
     {
+        anyhow::ensure!(
+            !requires_native,
+            "Cannot replay oversized encrypted history without a text summary"
+        );
         let encrypted_content_len = encrypted_content.len();
         crate::logging::warn(&format!(
             "[compaction] Existing OpenAI native compaction payload is oversized ({} chars); falling back to text summary",
@@ -116,9 +121,7 @@ pub(super) async fn generate_compaction_artifact(
         ));
         summary.openai_encrypted_content = None;
         let fallback = openai_encrypted_content_fallback_summary(encrypted_content_len);
-        if summary.text.trim().is_empty() {
-            summary.text = fallback;
-        } else if !summary
+        if !summary
             .text
             .contains("OpenAI native compaction state was discarded")
         {
@@ -127,7 +130,7 @@ pub(super) async fn generate_compaction_artifact(
         }
     }
 
-    // Only a focused request pays for a copy; covers_up_to_turn still counts `messages`.
+    // Only a focused request pays for a copy. The focus is never counted as a turn.
     let native_messages: std::borrow::Cow<[Message]> = match &focus {
         Some(focus) => {
             let mut with_focus = messages.clone();
@@ -157,31 +160,50 @@ pub(super) async fn generate_compaction_artifact(
                 usage,
             );
         }
-        if let Some(encrypted_content) = native.openai_encrypted_content.as_ref()
+        let encrypted = native
+            .openai_encrypted_content
+            .filter(|s| !s.trim().is_empty());
+        if let Some(encrypted_content) = encrypted.as_ref()
             && !openai_encrypted_content_is_sendable(encrypted_content)
         {
             crate::logging::warn(&format!(
                 "[compaction] OpenAI native compaction returned oversized encrypted_content ({} chars); falling back to text summary",
                 encrypted_content.len(),
             ));
-        } else if native.openai_encrypted_content.is_some() || native.summary_text.is_some() {
+        } else if encrypted.is_some()
+            || native
+                .summary_text
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty() && !looks_like_refusal(text))
+        {
             return Ok(CompactionResult {
                 summary_text: native.summary_text.unwrap_or_default(),
-                openai_encrypted_content: native.openai_encrypted_content,
-                covers_up_to_turn: messages.len(),
+                openai_encrypted_content: encrypted,
                 duration_ms: start.elapsed().as_millis() as u64,
                 summarized_messages: messages.len(),
             });
         }
     }
 
-    let max_prompt_chars = provider.context_window().saturating_sub(4000) * CHARS_PER_TOKEN;
-    let mut prompt =
-        build_compaction_prompt(&messages, existing_summary.as_ref(), max_prompt_chars);
-    if let Some(focus) = &focus {
-        prompt.push_str("\n\n");
-        prompt.push_str(focus);
-    }
+    anyhow::ensure!(
+        !requires_native,
+        "Text compaction cannot preserve encrypted history without a text summary"
+    );
+    let max_prompt_bytes = provider
+        .context_window()
+        .saturating_sub(4000)
+        .saturating_mul(CHARS_PER_TOKEN);
+    let (prompt, summarized_messages) =
+        jcode_compaction_core::build_compaction_prompt_with_coverage(
+            &messages,
+            existing_summary.as_ref(),
+            max_prompt_bytes,
+            focus.as_deref(),
+        );
+    anyhow::ensure!(
+        summarized_messages > 0,
+        "Compaction prompt budget cannot fit the previous summary, instructions and a complete turn"
+    );
 
     // Generate summary using simple completion
     let (summary, usage) = provider
@@ -208,9 +230,8 @@ pub(super) async fn generate_compaction_artifact(
     Ok(CompactionResult {
         summary_text: validate_compaction_summary(summary)?,
         openai_encrypted_content: None,
-        covers_up_to_turn: messages.len(),
         duration_ms: start.elapsed().as_millis() as u64,
-        summarized_messages: messages.len(),
+        summarized_messages,
     })
 }
 

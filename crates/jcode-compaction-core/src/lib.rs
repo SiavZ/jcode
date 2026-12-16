@@ -149,21 +149,45 @@ pub fn build_compaction_prompt(
     existing_summary: Option<&Summary>,
     max_prompt_chars: usize,
 ) -> String {
-    let mut conversation_text = build_compaction_conversation_text(messages, existing_summary);
-    let overhead = SUMMARY_PROMPT.len() + 50;
-    if conversation_text.len() + overhead > max_prompt_chars && max_prompt_chars > overhead {
-        let budget = max_prompt_chars - overhead;
-        conversation_text = truncate_str_boundary(&conversation_text, budget).to_string();
-        conversation_text
-            .push_str("\n\n... [earlier conversation truncated to fit context window]\n");
+    build_compaction_prompt_with_coverage(messages, existing_summary, max_prompt_chars, None).0
+}
+
+/// Return the prompt and the complete, tool-safe message prefix it represents.
+/// An empty prompt means the budget cannot accommodate a summary request.
+pub fn build_compaction_prompt_with_coverage(
+    messages: &[Message],
+    existing_summary: Option<&Summary>,
+    max_bytes: usize,
+    focus_section: Option<&str>,
+) -> (String, usize) {
+    let mut instructions = format!("\n\n---\n\n{SUMMARY_PROMPT}");
+    if let Some(focus) = focus_section {
+        instructions.push_str("\n\n");
+        instructions.push_str(focus);
     }
-    format!("{}\n\n---\n\n{}", conversation_text, SUMMARY_PROMPT)
+    let Some(budget) = max_bytes.checked_sub(instructions.len()) else {
+        return (String::new(), 0);
+    };
+    let (mut prompt, covered) = conversation_prefix(messages, existing_summary, budget);
+    if prompt.len() > budget || (covered == 0 && !messages.is_empty()) {
+        return (String::new(), 0);
+    }
+    prompt.push_str(&instructions);
+    (prompt, covered)
 }
 
 pub fn build_compaction_conversation_text(
     messages: &[Message],
     existing_summary: Option<&Summary>,
 ) -> String {
+    conversation_prefix(messages, existing_summary, usize::MAX).0
+}
+
+fn conversation_prefix(
+    messages: &[Message],
+    existing_summary: Option<&Summary>,
+    budget: usize,
+) -> (String, usize) {
     let mut conversation_text = String::new();
     if let Some(summary) = existing_summary {
         conversation_text.push_str("## Previous Summary\n\n");
@@ -171,7 +195,9 @@ pub fn build_compaction_conversation_text(
         conversation_text.push_str("\n\n## New Conversation\n\n");
     }
 
+    let mut starts = Vec::new();
     for msg in messages {
+        starts.push(conversation_text.len());
         let role_str = match msg.role {
             Role::User => "User",
             Role::Assistant => "Assistant",
@@ -234,8 +260,13 @@ pub fn build_compaction_conversation_text(
             }
         }
         conversation_text.push('\n');
+        if conversation_text.len() > budget {
+            let covered = safe_compaction_cutoff(messages, starts.len() - 1);
+            conversation_text.truncate(starts[covered]);
+            return (conversation_text, covered);
+        }
     }
-    conversation_text
+    (conversation_text, messages.len())
 }
 
 pub fn truncate_str_boundary(value: &str, max_bytes: usize) -> &str {

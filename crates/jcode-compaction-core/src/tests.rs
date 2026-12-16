@@ -279,6 +279,32 @@ fn builds_compaction_prompt_with_summary_and_truncated_tool_result() {
 }
 
 #[test]
+fn compaction_prompt_reserves_summary_and_focus_before_selecting_whole_messages() {
+    let summary = Summary {
+        text: "PRIOR 📌".into(),
+        openai_encrypted_content: None,
+        covers_up_to_turn: 1,
+        original_turn_count: 1,
+    };
+    let messages = [Message::user("FIRST 🦀"), Message::user("LAST")];
+    let build = |messages: &[Message], budget| {
+        build_compaction_prompt_with_coverage(messages, Some(&summary), budget, Some("FOCUS"))
+    };
+    let (full, covered) = build(&messages, 16_000);
+    assert_eq!(covered, 2);
+    assert!(full.contains("LAST"));
+    let (first, _) = build(&messages[..1], 16_000);
+    assert!(first.contains("PRIOR 📌"));
+    assert!(first.contains("FIRST 🦀"));
+    assert!(first.ends_with("FOCUS"));
+    for budget in [0, SUMMARY_PROMPT.len(), first.len() - 1] {
+        assert_eq!(build(&messages, budget), (String::new(), 0));
+    }
+    assert_eq!(build(&messages, first.len()), (first, 1));
+    assert_eq!(build(&messages, full.len()), (full, 2));
+}
+
+#[test]
 fn truncates_on_utf8_boundary() {
     assert_eq!(truncate_str_boundary("éabc", 1), "");
     assert_eq!(truncate_str_boundary("éabc", 2), "é");
@@ -326,6 +352,13 @@ fn safe_cutoff_keeps_tool_use_with_tool_result() {
     ];
 
     assert_eq!(safe_compaction_cutoff(&messages, 2), 1);
+    let budget = build_compaction_prompt(&messages[..2], None, 10_000).len();
+    let (prompt, covered) = build_compaction_prompt_with_coverage(&messages, None, budget, None);
+    assert_eq!(covered, 1);
+    assert_eq!(
+        prompt,
+        build_compaction_prompt(&messages[..1], None, budget)
+    );
 }
 
 #[test]
