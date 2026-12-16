@@ -1,6 +1,6 @@
 use anyhow::Result;
 use bytes::Bytes;
-use futures::Stream;
+use futures::{Stream, StreamExt};
 use jcode_message_types::StreamEvent;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -73,7 +73,8 @@ impl OpenRouterStream {
         provider_pin: Arc<Mutex<Option<ProviderPin>>>,
     ) -> Self {
         Self {
-            inner: Box::pin(stream),
+            // A final unterminated SSE frame can yield events across polls after EOF.
+            inner: Box::pin(stream.fuse()),
             buffer: String::new(),
             utf8: jcode_core::util::Utf8StreamDecoder::new(),
             partial_json: None,
@@ -443,6 +444,13 @@ impl Stream for OpenRouterStream {
                         if let Some(event) = self.parse_next_event() {
                             return Poll::Ready(Some(Ok(event)));
                         }
+                    }
+                    if self.finish_reason.is_none() {
+                        self.terminated = true;
+                        self.tool_call_accumulators = Default::default();
+                        return Poll::Ready(Some(Err(anyhow::anyhow!(
+                            "Unexpected EOF in chat completion stream before finish_reason or [DONE]"
+                        ))));
                     }
                     self.queue_message_end();
                     return Poll::Ready(self.pending.pop_front().map(Ok));

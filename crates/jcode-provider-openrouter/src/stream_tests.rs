@@ -341,25 +341,59 @@ fn multibyte_chars_split_across_tcp_chunks_survive_poll_next() {
 }
 
 #[test]
-fn stream_ending_without_a_blank_line_still_flushes_the_last_event() {
-    let payload = "data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}";
-    let chunks: Vec<Result<Bytes, reqwest::Error>> =
-        vec![Ok(Bytes::copy_from_slice(payload.as_bytes()))];
-    let mut stream = OpenRouterStream::new(
-        futures::stream::iter(chunks),
+fn truncated_stream_flushes_unterminated_text_then_reports_eof() {
+    let payload = Bytes::from_static(br#"data: {"choices":[{"delta":{"content":"tail"}}]}"#);
+    let stream = OpenRouterStream::new(
+        futures::stream::iter([Ok(payload)]),
         "test-model".to_string(),
         Arc::new(std::sync::Mutex::new(None)),
     );
-    let text = futures::executor::block_on(async {
-        let mut text = String::new();
-        while let Some(Ok(event)) = stream.next().await {
-            if let StreamEvent::TextDelta(delta) = event {
-                text.push_str(&delta);
-            }
-        }
-        text
-    });
-    assert_eq!(text, "tail");
+    let events = futures::executor::block_on(stream.collect::<Vec<_>>());
+    assert!(
+        matches!(events.as_slice(), [Ok(StreamEvent::TextDelta(text)), Err(error)]
+            if text == "tail" && jcode_provider_core::is_transient_transport_error(&error.to_string())),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn eof_without_finish_discards_open_tools_even_with_valid_arguments() {
+    let mut stream = test_stream();
+    let start = serde_json::json!({"choices":[{"finish_reason":null,"delta":{"tool_calls":[{
+        "index":0,"id":"a","function":{"name":"read","arguments":"{}"}
+    }]}}]});
+    stream.buffer = format!("data: {start}\n\n");
+    let events = futures::executor::block_on(stream.by_ref().collect::<Vec<_>>());
+    assert!(
+        matches!(events.as_slice(), [
+            Ok(StreamEvent::ToolUseStart { .. }),
+            Ok(StreamEvent::ToolInputDeltaFor { .. }),
+            Err(error)
+        ] if error.to_string().contains("finish_reason or [DONE]")),
+        "{events:?}"
+    );
+    assert!(stream.tool_call_accumulators.is_empty());
+}
+
+#[test]
+fn done_without_finish_reason_preserves_usage_and_ends_once() {
+    let mut stream = test_stream();
+    stream.buffer =
+        "data: {\"choices\":[],\"usage\":{\"completion_tokens\":1}}\r\n\r\ndata:[DONE]".into();
+    let events = futures::executor::block_on(stream.collect::<Vec<_>>());
+    assert!(
+        matches!(
+            events.as_slice(),
+            [
+                Ok(StreamEvent::TokenUsage {
+                    output_tokens: Some(1),
+                    ..
+                }),
+                Ok(StreamEvent::MessageEnd { stop_reason: None })
+            ]
+        ),
+        "{events:?}"
+    );
 }
 
 #[test]
