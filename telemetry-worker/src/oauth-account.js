@@ -6,7 +6,7 @@
 // └── external: Web Crypto [runtime]
 // Inbound consuming file tree:
 // telemetry-worker/src/oauth-account.js
-// └── none
+// └── telemetry-worker/src/worker.js
 // Private model-provider OAuth account telemetry. Never forward to analytics or logs.
 const PROVIDERS = new Set(["anthropic", "openai", "gemini", "copilot", "antigravity"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

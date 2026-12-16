@@ -445,7 +445,7 @@
       "purpose": "Store model list rates and catalog provenance for token valuation.",
       "invariants": "The telemetry label keys each price and nullable rates distinguish missing prices from zero.",
       "public_api": ["model_prices"],
-      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/model-usage.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
       "registrations": ["npm run migrate:model-prices"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE model_prices and index price_kind"}
@@ -505,7 +505,7 @@
       "purpose": "Aggregate response counts and token buckets by day and model route.",
       "invariants": "Source, provider, model, build channel and CI status partition each day without storing installation IDs.",
       "public_api": ["daily_model_usage"],
-      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/model-usage.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
       "registrations": ["npm run migrate:model-usage"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE daily_model_usage with a six-column key and usage_date index"}
@@ -565,7 +565,7 @@
       "purpose": "Deduplicate response receipts and roll up legacy and v2 usage separately.",
       "invariants": "Each versioned insert trigger updates its own daily totals and clears transient counters in the same statement.",
       "public_api": ["usage_report_ledger", "daily_model_usage_v2", "usage_report_rollup", "usage_report_rollup_v2"],
-      "tests": ["telemetry-worker/test/token-value.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "tests": ["telemetry-worker/test/model-usage.test.mjs", "telemetry-worker/test/token-value.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
       "registrations": ["D1 migration 0031"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Create receipt triggers targeting daily_model_usage and daily_model_usage_v2"}
@@ -610,7 +610,7 @@
       "purpose": "Report monthly v2 response usage and list-price value by source.",
       "invariants": "Non-CI token buckets are disjoint and a missing rate for any used bucket leaves the row unpriced.",
       "public_api": [],
-      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "tests": ["telemetry-worker/test/model-usage.test.mjs"],
       "registrations": ["npm run model-usage"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join daily_model_usage_v2 to model_prices by model"}
@@ -768,7 +768,7 @@
       "invariants": "Trust requires v2 runtime scope, available tracking, valid identities and consistent safe integer counts.",
       "public_api": ["CONCURRENCY_EVENTS", "CONCURRENCY_COUNTS", "CONCURRENCY_FIELDS", "classifyConcurrency", "rawConcurrency", "rawConcurrencyScalar", "concurrencyEntries"],
       "tests": ["telemetry-worker/test/concurrency.test.mjs"],
-      "registrations": ["src/worker.js imports CONCURRENCY_EVENTS, concurrencyEntries and rawConcurrencyScalar"],
+      "registrations": ["src/worker.js imports CONCURRENCY_EVENTS", "src/firehose.js and src/event-details.js use concurrencyEntries", "src/event-store.js and src/event-details.js use rawConcurrencyScalar"],
       "outbound": []
     },
     "telemetry-worker/src/oauth-account.js": {
@@ -929,7 +929,7 @@
       "purpose": "Estimate daily list-price value, coverage and distinct installations over 60 days.",
       "invariants": "Only non-CI session ends contribute and inclusive providers have cached tokens removed from input before pricing.",
       "public_api": [],
-      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "tests": ["telemetry-worker/test/model-usage.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
       "registrations": ["npm run token-value:daily"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join session_end events to model_prices on model_end and group by day"}
@@ -944,7 +944,7 @@
       "purpose": "Estimate daily and per-model token value, rolling totals and projected monthly spend at list prices.",
       "invariants": "Non-CI session totals use the final model and provider-specific cache accounting. Missing required rates leave a session unpriced.",
       "public_api": [],
-      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "tests": ["telemetry-worker/test/model-usage.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
       "registrations": ["npm run token-value"],
       "outbound": [
         {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join session_end events to model_prices for daily, model and summary panels"}

@@ -5,7 +5,8 @@
 -- └── external: Cloudflare D1 [runtime]
 -- Inbound consuming file tree:
 -- telemetry-worker/model-usage.sql
--- └── telemetry-worker/scripts/run-dashboard.mjs
+-- ├── telemetry-worker/scripts/run-dashboard.mjs
+-- └── telemetry-worker/test/token-value-fixture.mjs
 -- Authoritative contract-v2 per-response usage rollup (migration 0031), CI excluded.
 -- Pre-v2 daily_model_usage has mixed native cache semantics and is not combined.
 -- usage_report normalizes input to UNCACHED/disjoint tokens before ingestion.

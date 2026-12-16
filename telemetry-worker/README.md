@@ -88,7 +88,7 @@ Events are dual-written to two stores with different jobs:
    store for high-volume raw analysis (`turn_end`, `session_start`,
    `onboarding_step` volume) and the safety net: telemetry keeps recording
    even when D1 is full. Column mapping lives in `FIREHOSE_SCHEMA` in
-   `src/worker.js` and is **append-only** (never reorder or repurpose a
+   `src/firehose.js` and is **append-only** (never reorder or repurpose a
    position). Query it via the [Analytics Engine SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/):
    ```bash
    # Requires an API token with Account Analytics read. Example: auth failure
@@ -566,7 +566,7 @@ SQLite with migrations 0023, 0027 and 0031, including isolation from the legacy
 response rollup:
 
 ```bash
-node --test test/token-value.test.mjs
+node --test test/token-value.test.mjs test/model-usage.test.mjs
 ```
 
 
@@ -681,7 +681,7 @@ All require `account_id`; `tier` and `model` are attached where relevant
   `telemetry_id` to a subscription `account_id`, and is never pruned.
 
 Web + subscription events are firehosed to the separate `jcode_web_firehose`
-dataset (`FIREHOSE_WEB_SCHEMA` in `src/worker.js`, also append-only): the
+dataset (`FIREHOSE_WEB_SCHEMA` in `src/firehose.js`, also append-only): the
 main `FIREHOSE_SCHEMA` is at Analytics Engine's 20-blob/20-double capacity.
 For web events `index1` is the `visitor_id`.
 The 0018 fields were appended without reordering: `blob18=metric_name`,
@@ -836,7 +836,7 @@ wrangler d1 execute jcode-telemetry --command "WITH links AS (SELECT DISTINCT te
 - Use `meaningful_release_active` for headline product usage. It excludes local/dev/git-checkout traffic and open/close sessions with no meaningful lifecycle activity.
 - For the cleanest headline numbers, prefer the `*_noci` columns, which additionally exclude `is_ci = 1` traffic. Ephemeral CI runners mint a fresh `telemetry_id` per job, so unfiltered they look like brand-new users and installs, inflating active-user/install counts and depressing retention. The client also skips the `install` event under CI, so historical CI installs (before that ships) are the main residual source; the rollup's `last_is_ci` flag lets dashboards filter the rest. Raw events stay tagged (not dropped) so CI crash/error signal is still queryable.
 - Meaningful activity is derived from `session_end`/`session_crash` **and** `turn_end` events. A `turn_end` only fires after a real user turn completes, so counting it keeps the metric accurate for users whose `session_end` is lost (process killed, machine shutdown, dropped final flush, or a session still open at UTC midnight).
-- **Retention pruning**: D1 hard-caps databases at 10 GB on Workers Paid (500 MB on Free). When the cap is hit, every insert fails with HTTP 500 and telemetry silently stops being recorded (this happened in June 2026; ~3 days of events were lost). The worker now runs hourly bounded retention (`scheduled` handler, see `RETENTION_DAYS` in `src/worker.js`) that prunes high-volume raw rows: `turn_end`/`session_start`/`onboarding_step` after 30 days, `upgrade` after 60, `auth_success` after 180, `session_end`/`session_crash` after 365, `web_pageview`/`subscription_router_error` after 90, `web_cta_click`/`subscription_budget_exhausted` after 365, `subscription_login` after 180. `install`, `feedback`, `subscription_activated`, and `account_linked` rows are never pruned.  Because of this, **historical user/DAU queries must read `daily_active_users`, not raw `events`** - the rollup is backfilled across full history (migration 0014) and maintained at insert time.
+- **Retention pruning**: D1 hard-caps databases at 10 GB on Workers Paid (500 MB on Free). When the cap is hit, every insert fails with HTTP 500 and telemetry silently stops being recorded (this happened in June 2026; ~3 days of events were lost). The worker now runs hourly bounded retention (`scheduled` handler, see `RETENTION_DAYS` in `src/retention.js`) that prunes high-volume raw rows: `turn_end`/`session_start`/`onboarding_step` after 30 days, `upgrade` after 60, `auth_success` after 180, `session_end`/`session_crash` after 365, `web_pageview`/`subscription_router_error` after 90, `web_cta_click`/`subscription_budget_exhausted` after 365, `subscription_login` after 180. `install`, `feedback`, `subscription_activated`, and `account_linked` rows are never pruned.  Because of this, **historical user/DAU queries must read `daily_active_users`, not raw `events`** - the rollup is backfilled across full history (migration 0014) and maintained at insert time.
 - **D1 100-column cap**: production `events` has 98 columns after migration 0016 and D1 refuses `ALTER TABLE ADD COLUMN` past 100 (`too many columns`). Migration 0005's per-turn/session-cadence columns never applied to production `events`; migration 0013 moved those fields into `turn_details`/`session_details`, and migration 0016 put the web beacon fields in `web_details` for the same reason. Do not add new columns to `events`; add them to the detail tables.
 - Raw events remain the source of truth within their retention windows. The `daily_active_users` table is an ingest-time rollup for cheap dashboard queries and is the durable record beyond those windows.
 - The worker uses `INSERT OR IGNORE` keyed by `event_id`; rollups and detail rows are updated only when the canonical raw event insert succeeds, so client retries do not inflate counts.

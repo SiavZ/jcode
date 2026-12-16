@@ -5,6 +5,10 @@
 // └── none
 // Inbound consuming file tree:
 // telemetry-worker/src/concurrency.js
+// ├── telemetry-worker/src/event-details.js
+// ├── telemetry-worker/src/event-store.js
+// ├── telemetry-worker/src/firehose.js
+// ├── telemetry-worker/src/worker.js
 // └── telemetry-worker/test/concurrency.test.mjs
 // Version 2 measures live runtime Agent incarnations, not the historical
 // process-global lifecycle singleton. Never coerce, clip, or infer missing data.

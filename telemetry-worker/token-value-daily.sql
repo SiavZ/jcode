@@ -5,7 +5,8 @@
 -- └── external: Cloudflare D1 [runtime]
 -- Inbound consuming file tree:
 -- telemetry-worker/token-value-daily.sql
--- └── telemetry-worker/scripts/run-dashboard.mjs
+-- ├── telemetry-worker/scripts/run-dashboard.mjs
+-- └── telemetry-worker/test/token-value-fixture.mjs
 -- Legacy session_end list-price-equivalent estimate, not authoritative usage.
 -- Usage: npm run token-value:daily
 -- Requires migration 0023 and npm run sync:model-prices.

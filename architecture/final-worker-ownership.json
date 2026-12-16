@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "files": {
+    "telemetry-worker/schema.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "fresh database schema",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Initialize telemetry storage, reporting views and atomic usage rollups on a new D1 database.",
+      "invariants": "Event IDs deduplicate raw inserts, trusted concurrency requires validated observations and receipt triggers clear transient fields after aggregation.",
+      "public_api": ["oauth_accounts", "events", "transcript_uploads", "web_details", "install_details", "discovery_details", "todo_session_details", "session_details", "turn_details", "daily_active_users", "country_daily", "model_prices", "concurrency_details", "concurrency_event_quality", "trusted_concurrency_events", "desktop_update_details", "daily_model_usage", "daily_model_usage_v2", "daily_user_model_usage_v2", "daily_model_attribution_v1", "usage_report_ledger", "usage_report_rollup", "usage_report_rollup_v2"],
+      "tests": ["telemetry-worker/test/concurrency.test.mjs", "telemetry-worker/test/oauth-account.test.mjs", "telemetry-worker/test/retention.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["wrangler d1 execute jcode-telemetry --file=schema.sql"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Create tables, indexes, concurrency views and versioned usage_report_ledger triggers"}
+      ]
+    },
+    "telemetry-worker/src/daily-activity.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "activity aggregates",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Record installation activity and country counts and repair missing activity for the previous UTC day.",
+      "invariants": "Bulk events update the main database and repair inserts only missing daily rows.",
+      "public_api": ["repairDailyActivityYesterday", "recordDailyActivity"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for boolToInt"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Upsert daily_active_users and country_daily and repair from events"}
+      ]
+    },
+    "telemetry-worker/src/event-db.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event database access",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Route high-volume event families, discover available columns and insert bound event values.",
+      "invariants": "Bulk storage retains the main binding for rollups and each insert reports database size before returning.",
+      "public_api": ["bulkEnv", "getEventColumns", "getSessionDetailColumns", "getTurnDetailColumns", "getWebDetailColumns", "getInstallDetailColumns", "getDiscoveryDetailColumns", "getTodoSessionDetailColumns", "insertDynamic"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/retention.test.mjs", "telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/retention.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for observeDbSize"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Read PRAGMA table_info and execute INSERT OR IGNORE through the selected DB binding"}
+      ]
+    },
+    "telemetry-worker/src/event-details.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "detail persistence",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Store typed event details for sessions, turns, discovery, todo summaries, browser activity, installs and concurrency.",
+      "invariants": "Details require an event ID and a concurrency retry can repair a missing detail without replacing an earlier observation.",
+      "public_api": ["insertConcurrencyDetails", "insertTurnDetails", "insertSessionDetails", "insertDiscoveryDetails", "insertTodoSessionDetails", "insertWebDetails", "insertInstallDetails"],
+      "tests": ["telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/concurrency.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for concurrencyEntries, rawConcurrencyScalar"},
+        {"target": "telemetry-worker/src/event-db.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for insertDynamic"},
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for boolToInt"}
+      ]
+    },
+    "telemetry-worker/src/event-store.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event persistence",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Select durable fields for each accepted event family and dispatch writes to the corresponding tables.",
+      "invariants": "Only newly inserted events update activity and usage reports go directly to the receipt ledger.",
+      "public_api": ["insertEvent"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/concurrency.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/concurrency.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for rawConcurrencyScalar"},
+        {"target": "telemetry-worker/src/daily-activity.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for recordDailyActivity"},
+        {"target": "telemetry-worker/src/event-db.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for getEventColumns, getSessionDetailColumns, getTurnDetailColumns, getInstallDetailColumns, getTodoSessionDetailColumns, getDiscoveryDetailColumns, getWebDetailColumns, insertDynamic"},
+        {"target": "telemetry-worker/src/event-details.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for insertTodoSessionDetails, insertDiscoveryDetails, insertWebDetails, insertInstallDetails, insertTurnDetails, insertSessionDetails"},
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for WEB_EVENTS, SUBSCRIPTION_EVENTS, DESKTOP_EVENTS, boolToInt, desktopToken"},
+        {"target": "telemetry-worker/src/usage-report.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for recordDailyModelUsage"}
+      ]
+    },
+    "telemetry-worker/src/events.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event contract",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Define accepted event families and normalize browser, install, subscription, discovery, desktop and todo fields.",
+      "invariants": "Browser and funnel identifiers are checked before storage and todo correlations must match the ephemeral client ID.",
+      "public_api": ["WEB_EVENTS", "INSTALL_FUNNEL_EVENTS", "SUBSCRIPTION_EVENTS", "DESKTOP_EVENTS", "KNOWN_EVENTS", "normalizeCountry", "normalizeWebEvent", "normalizeInstallConversion", "normalizeInstallFunnelEvent", "normalizeSubscriptionEvent", "normalizeDiscoveryEvent", "normalizeTodoSessionEvent", "desktopToken", "boolToInt"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/web.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Web Crypto", "kind": "host-service", "usage": "runtime", "evidence": "crypto.randomUUID supplies missing browser and install event IDs"}
+      ]
+    },
+    "telemetry-worker/src/firehose.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "analytics delivery",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Map normalized events to positional Analytics Engine data points and report write success.",
+      "invariants": "Dataset positions are append-only and optional dataset failures do not prevent durable ingestion.",
+      "public_api": ["FIREHOSE_USAGE_SCHEMA", "writeFirehose"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/concurrency.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/concurrency.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for concurrencyEntries"},
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for WEB_EVENTS, INSTALL_FUNNEL_EVENTS, SUBSCRIPTION_EVENTS, boolToInt"},
+        {"target": "external: Cloudflare Analytics Engine", "kind": "host-service", "usage": "runtime", "evidence": "writeDataPoint on FIREHOSE and the geo, web, discovery, install, usage and concurrency bindings"}
+      ]
+    },
+    "telemetry-worker/src/http.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "HTTP responses",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Build JSON responses and CORS headers for public telemetry routes.",
+      "invariants": "Only listed website origins are echoed and their responses vary by Origin.",
+      "public_api": ["jsonResponse", "corsHeaders"],
+      "tests": ["telemetry-worker/test/web.test.mjs", "telemetry-worker/test/transcript.test.mjs", "telemetry-worker/test/worker.test.mjs"],
+      "registrations": [],
+      "outbound": []
+    },
+    "telemetry-worker/src/model-labels.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "model label matching",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Generate catalog candidates and canonical tokens and recognize free and local route labels.",
+      "invariants": "Version digits stay together and cloud routes do not become free on the strength of a local prefix.",
+      "public_api": ["normalizeLabel", "canonTokens", "isFreeLabel", "isLocalLabel"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "registrations": [],
+      "outbound": []
+    },
+    "telemetry-worker/src/model-pricing.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "catalog resolution and sync",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Resolve observed model labels against catalog rates and synchronize prices for nightly and manual runs.",
+      "invariants": "Router placeholders remain unpriced and guarded writes preserve stronger rates across transient catalog misses.",
+      "public_api": ["normalizeLabel", "canonTokens", "isFreeLabel", "isLocalLabel", "CATALOG_URL", "CACHE_INCLUSIVE_PROVIDERS", "buildPriceIndex", "resolvePriceRows", "PRICE_KIND_RANK_SQL", "ROUTER_LABEL_SQL", "PRICE_UPSERT_GUARD_SQL", "UPSERT_PRICE_SQL", "upsertParams", "usageLabelsSql", "observedLabelsSql", "syncModelPrices"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["Nightly syncModelPricesWithRetry", "scripts/sync-model-prices.mjs"],
+      "outbound": [
+        {"target": "telemetry-worker/src/model-labels.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for normalizeLabel, canonTokens, isFreeLabel, isLocalLabel"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Query observed labels and batch guarded model_prices upserts"},
+        {"target": "external: models.dev", "kind": "host-service", "usage": "runtime", "evidence": "fetchImpl(CATALOG_URL) reads the model catalog"}
+      ]
+    },
+    "telemetry-worker/src/retention.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "D1 retention",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Track storage pressure and prune expired event families and conversion links in bounded batches.",
+      "invariants": "Emergency cooldowns are per database and overloaded retention statements get at most one retry.",
+      "public_api": ["D1_SOFT_LIMIT_BYTES", "D1_HARD_LIMIT_BYTES", "pressureFor", "isD1Overload", "observeDbSize", "isDbFullError", "maybeScheduleEmergencyPrune", "emergencyPrune", "pruneOldEvents"],
+      "tests": ["telemetry-worker/test/retention.test.mjs", "telemetry-worker/test/concurrency.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/run-retention.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for WEB_EVENTS, INSTALL_FUNNEL_EVENTS"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Run bounded conversion updates and deletes against the current DB binding"}
+      ]
+    },
+    "telemetry-worker/src/transcript.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "private transcript handler",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Validate consented transcript uploads, redact sensitive fields and store private bodies with separate metadata.",
+      "invariants": "Consent and size checks precede storage and a failed metadata insert triggers best-effort object deletion.",
+      "public_api": ["ingestTranscript"],
+      "tests": ["telemetry-worker/test/transcript.test.mjs"],
+      "registrations": ["POST /v1/transcript"],
+      "outbound": [
+        {"target": "telemetry-worker/src/http.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for jsonResponse"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Insert transcript_uploads metadata"},
+        {"target": "external: Cloudflare R2", "kind": "host-service", "usage": "runtime", "evidence": "TRANSCRIPTS.put stores the redacted upload and TRANSCRIPTS.delete handles rollback"}
+      ]
+    },
+    "telemetry-worker/src/usage-report.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "usage receipts",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Validate versioned response usage and persist a deduplicated receipt for atomic rollup.",
+      "invariants": "Version two requires timestamped disjoint buckets and retries use the same installation and event digest.",
+      "public_api": ["normalizeUsageReportEvent", "recordDailyModelUsage"],
+      "tests": ["telemetry-worker/test/usage-report.test.mjs", "telemetry-worker/test/event-details.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for boolToInt"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Insert usage_report_ledger with ON CONFLICT(receipt_key) DO NOTHING"},
+        {"target": "external: Web Crypto", "kind": "host-service", "usage": "runtime", "evidence": "crypto.subtle.digest computes the SHA-256 receipt key"}
+      ]
+    },
+    "telemetry-worker/src/worker.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "worker entry point",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Route telemetry requests and schedule database maintenance and model pricing.",
+      "invariants": "Private routes bypass event analytics, validated events reach the firehose before D1 and usage acknowledgements require durable storage.",
+      "public_api": ["FIREHOSE_USAGE_SCHEMA", "normalizeUsageReportEvent", "default", "syncModelPricesWithRetry"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/retention.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/transcript.test.mjs", "telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/usage-report.test.mjs", "telemetry-worker/test/concurrency.test.mjs", "telemetry-worker/test/oauth-account.test.mjs", "telemetry-worker/test/run-retention.test.mjs"],
+      "registrations": ["wrangler.toml main and cron triggers"],
+      "outbound": [
+        {"target": "telemetry-worker/src/concurrency.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for CONCURRENCY_EVENTS"},
+        {"target": "telemetry-worker/src/daily-activity.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for repairDailyActivityYesterday"},
+        {"target": "telemetry-worker/src/event-db.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for bulkEnv"},
+        {"target": "telemetry-worker/src/event-details.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for insertConcurrencyDetails"},
+        {"target": "telemetry-worker/src/event-store.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for insertEvent"},
+        {"target": "telemetry-worker/src/events.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for KNOWN_EVENTS, WEB_EVENTS, SUBSCRIPTION_EVENTS, normalizeCountry, normalizeWebEvent, normalizeInstallFunnelEvent, normalizeInstallConversion, normalizeSubscriptionEvent, normalizeDiscoveryEvent, normalizeTodoSessionEvent"},
+        {"target": "telemetry-worker/src/firehose.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for writeFirehose, FIREHOSE_USAGE_SCHEMA"},
+        {"target": "telemetry-worker/src/http.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for corsHeaders, jsonResponse"},
+        {"target": "telemetry-worker/src/model-pricing.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for syncModelPrices"},
+        {"target": "telemetry-worker/src/oauth-account.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for oauthAccount"},
+        {"target": "telemetry-worker/src/retention.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for D1_SOFT_LIMIT_BYTES, D1_HARD_LIMIT_BYTES, pressureFor, observeDbSize, isDbFullError, isD1Overload, maybeScheduleEmergencyPrune, emergencyPrune, pruneOldEvents"},
+        {"target": "telemetry-worker/src/transcript.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for ingestTranscript"},
+        {"target": "telemetry-worker/src/usage-report.js", "kind": "static", "usage": "runtime", "evidence": "ES module bindings for normalizeUsageReportEvent"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Probe DB and DB_BULK and expire private accounts and usage receipts"}
+      ]
+    },
+    "telemetry-worker/test/event-details.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "typed ingestion tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise session, turn, discovery, todo, usage and desktop event persistence through the worker.",
+      "invariants": "Tests inspect bound values and firehose positions and reject invalid classifications and identifiers.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/event-details.test.mjs"],
+      "registrations": ["node --test test/event-details.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for worker"},
+        {"target": "telemetry-worker/test/worker-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for EVENT_URL, makeBody, postRequest, makeDb, makeFirehose, makeCtx, columnIndex"}
+      ]
+    },
+    "telemetry-worker/test/model-usage.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "response valuation tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Compare v2 response pricing with legacy dashboards and verify coverage and receipt accounting.",
+      "invariants": "SQLite executes the checked-in queries and missing required rates cannot contribute partial dollar values.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/model-usage.test.mjs"],
+      "registrations": ["node --test test/model-usage.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/test/token-value-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for MODEL_SQL, makeDb, insertPrice, insertSession, runDashboard, modelRows, summary, runDaily"}
+      ]
+    },
+    "telemetry-worker/test/retention.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "storage maintenance tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Check storage pressure, health, retention budgets and retries on both database bindings.",
+      "invariants": "Mocked time checks retry bounds and in-memory SQLite verifies indexed conversion redaction on the fresh schema.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/retention.test.mjs"],
+      "registrations": ["node --test test/retention.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "ES module bindings for readFileSync"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "ES module bindings for DatabaseSync"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for worker"},
+        {"target": "telemetry-worker/test/worker-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for makeBody, postRequest, makeDb, makeFirehose, makeCtx"},
+        {"target": "telemetry-worker/schema.sql", "kind": "dynamic", "usage": "test", "evidence": "Initialize the fresh SQLite database for EXPLAIN QUERY PLAN and redaction checks"}
+      ]
+    },
+    "telemetry-worker/test/token-value-fixture.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "valuation fixtures",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Load dashboard queries and build in-memory pricing and usage databases from the checked-in migrations.",
+      "invariants": "Each database starts with a minimal event table and uses bound synthetic prices and session counts.",
+      "public_api": ["MODEL_SQL", "makeDb", "insertPrice", "insertSession", "runDashboard", "modelRows", "summary", "runDaily"],
+      "tests": ["telemetry-worker/test/token-value.test.mjs", "telemetry-worker/test/model-usage.test.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "ES module bindings for readFileSync"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "ES module bindings for dirname, join"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "ES module bindings for DatabaseSync"},
+        {"target": "external: node:url", "kind": "static", "usage": "test", "evidence": "ES module bindings for fileURLToPath"},
+        {"target": "telemetry-worker/token-value.sql", "kind": "dynamic", "usage": "test", "evidence": "Load DASHBOARD_SQL for runDashboard"},
+        {"target": "telemetry-worker/token-value-daily.sql", "kind": "dynamic", "usage": "test", "evidence": "Load DAILY_SQL for runDaily"},
+        {"target": "telemetry-worker/model-usage.sql", "kind": "dynamic", "usage": "test", "evidence": "Load MODEL_SQL for v2 response valuation"},
+        {"target": "telemetry-worker/migrations/0023_model_prices.sql", "kind": "dynamic", "usage": "test", "evidence": "Execute PRICES_MIGRATION in makeDb"},
+        {"target": "telemetry-worker/migrations/0027_daily_model_usage.sql", "kind": "dynamic", "usage": "test", "evidence": "Execute USAGE_MIGRATION in makeDb"},
+        {"target": "telemetry-worker/migrations/0031_usage_report_receipts.sql", "kind": "dynamic", "usage": "test", "evidence": "Execute RECEIPTS_MIGRATION in makeDb"}
+      ]
+    },
+    "telemetry-worker/test/token-value.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "session valuation tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Check session pricing, cache accounting, rolling windows and daily totals.",
+      "invariants": "Synthetic rates and session counters exercise both inclusive and disjoint cache conventions in SQLite.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["node --test test/token-value.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/model-pricing.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for CACHE_INCLUSIVE_PROVIDERS, resolvePriceRows"},
+        {"target": "telemetry-worker/test/token-value-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for makeDb, insertPrice, insertSession, runDashboard, modelRows, summary, runDaily"}
+      ]
+    },
+    "telemetry-worker/test/transcript.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "private upload tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise consent, redaction, upload size limits and private storage failures.",
+      "invariants": "Only synthetic transcripts reach the fake bucket and assertions cover both redaction and ordinary code preservation.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/transcript.test.mjs"],
+      "registrations": ["node --test test/transcript.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for worker"},
+        {"target": "telemetry-worker/test/worker-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for postRequest, makeDb"}
+      ]
+    },
+    "telemetry-worker/test/web.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "browser analytics tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise page views, web quality, installation conversion and CORS handling.",
+      "invariants": "Assertions cover validation, bounded fields, dataset positions and allowed and fallback origins.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/web.test.mjs"],
+      "registrations": ["node --test test/web.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for worker"},
+        {"target": "telemetry-worker/test/worker-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for EVENT_URL, makeBody, postRequest, makeDb, makeFirehose, makeCtx"}
+      ]
+    },
+    "telemetry-worker/test/worker-fixture.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "worker binding fixtures",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Provide synthetic event requests and recording D1, Analytics Engine and execution context fixtures.",
+      "invariants": "Each binding records its own calls and injected database plans control size, changes and failures.",
+      "public_api": ["EVENT_URL", "makeBody", "postRequest", "makeDb", "makeFirehose", "makeCtx", "columnIndex"],
+      "tests": ["telemetry-worker/test/worker.test.mjs", "telemetry-worker/test/event-details.test.mjs", "telemetry-worker/test/web.test.mjs", "telemetry-worker/test/retention.test.mjs", "telemetry-worker/test/transcript.test.mjs"],
+      "registrations": [],
+      "outbound": []
+    },
+    "telemetry-worker/test/worker.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event routing tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Check dual writes, bulk routing, subscription links and geographic activity.",
+      "invariants": "Synthetic requests verify stored values, main database rollups and edge-only country attribution.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/worker.test.mjs"],
+      "registrations": ["node --test test/worker.test.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "ES module bindings for assert"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "ES module bindings for test"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "ES module bindings for worker"},
+        {"target": "telemetry-worker/test/worker-fixture.mjs", "kind": "static", "usage": "test", "evidence": "ES module bindings for EVENT_URL, makeBody, postRequest, makeDb, makeFirehose, makeCtx, columnIndex"}
+      ]
+    }
+  }
+}

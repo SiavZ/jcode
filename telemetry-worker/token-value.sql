@@ -5,7 +5,8 @@
 -- └── external: Cloudflare D1 [runtime]
 -- Inbound consuming file tree:
 -- telemetry-worker/token-value.sql
--- └── telemetry-worker/scripts/run-dashboard.mjs
+-- ├── telemetry-worker/scripts/run-dashboard.mjs
+-- └── telemetry-worker/test/token-value-fixture.mjs
 -- Token value dashboard: list-price dollar value of the token flow through jcode.
 --
 -- Usage:
