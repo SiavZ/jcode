@@ -1,5 +1,26 @@
 {
   "files": {
+    "scripts/test_architecture_formats.py": {
+      "owner": "phase00-architecture", "kind": "first-party", "role": "format-specific architecture tests",
+      "build_identity": "repository-scripts", "reusable": false, "public_api": [],
+      "purpose": "Check classification and header rendering against source language rules.",
+      "invariants": "Generated headers preserve legal notices and source syntax. Unknown suffixes stay unclassified.",
+      "tests": ["scripts/test_architecture_formats.py"], "registrations": ["Architecture workflow unittest step"],
+      "outbound": [
+        {"target": "external: shutil", "kind": "static", "usage": "test", "evidence": "import:shutil"},
+        {"target": "external: sqlite3", "kind": "static", "usage": "test", "evidence": "import:sqlite3"},
+        {"target": "external: subprocess", "kind": "static", "usage": "test", "evidence": "import:subprocess"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "import:tempfile"},
+        {"target": "external: unittest", "kind": "static", "usage": "test", "evidence": "import:unittest"},
+        {"target": "external: pathlib", "kind": "static", "usage": "test", "evidence": "import:pathlib"},
+        {"target": "scripts/architecture/headers.py", "kind": "static", "usage": "test", "evidence": "import:scripts.architecture.headers"},
+        {"target": "scripts/architecture/physical_lines.py", "kind": "static", "usage": "test", "evidence": "import:scripts.architecture.physical_lines"},
+        {"target": "scripts/architecture/render_headers.py", "kind": "static", "usage": "test", "evidence": "import:scripts.architecture.render_headers"},
+        {"target": "scripts/test_architecture.py", "kind": "static", "usage": "test", "evidence": "import:scripts.test_architecture"},
+        {"target": "external: node", "kind": "conditional", "usage": "test", "evidence": "node --check for the rendered JavaScript fixture"},
+        {"target": "external: rustc", "kind": "conditional", "usage": "test", "evidence": "rustc --emit=metadata for the included Rust fixture"}
+      ]
+    },
     ".github/workflows/architecture.yml": {
       "build_identity": "github-actions",
       "classification": "code",
@@ -7,36 +28,12 @@
       "kind": "first-party",
       "language": "yaml",
       "outbound": [
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "architecture/dependency-boundaries.json",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "architecture/extraction-decisions.json",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "architecture/module-ownership.json",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/architecture/check.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_architecture.py",
-          "usage": "build"
-        },
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "architecture/dependency-boundaries.json", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "architecture/extraction-decisions.json", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "architecture/module-ownership.json", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "scripts/architecture/check.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "scripts/test_architecture.py", "usage": "build"},
+        {"target": "scripts/test_architecture_formats.py", "kind": "static", "usage": "build", "evidence": "python3 -m unittest scripts.test_architecture scripts.test_architecture_formats"},
         {
           "evidence": "root reviewed CI action or tool invocation",
           "kind": "static",

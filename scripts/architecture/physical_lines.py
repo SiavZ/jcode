@@ -7,7 +7,8 @@
 # scripts/architecture/physical_lines.py
 # ├── scripts/architecture/inventory.py
 # ├── scripts/architecture/ledger.py
-# └── scripts/test_architecture.py
+# ├── scripts/test_architecture.py
+# └── scripts/test_architecture_formats.py
 from __future__ import annotations
 from pathlib import Path
 

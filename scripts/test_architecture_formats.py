@@ -1,8 +1,25 @@
-# Purpose: Keep upstream source and data formats classified without accepting unknown suffixes.
+# Purpose: Check classification and header rendering against source language rules.
+# Invariants: Generated headers preserve legal notices and source syntax. Unknown suffixes stay unclassified.
+# Outbound module/file tree:
+# scripts/test_architecture_formats.py
+# ├── external: node [test]
+# ├── external: pathlib [test]
+# ├── external: rustc [test]
+# ├── external: shutil [test]
+# ├── external: sqlite3 [test]
+# ├── external: subprocess [test]
+# ├── external: tempfile [test]
+# ├── external: unittest [test]
+# ├── scripts/architecture/headers.py
+# ├── scripts/architecture/physical_lines.py
+# ├── scripts/architecture/render_headers.py
+# └── scripts/test_architecture.py
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.architecture.headers import first_comment, verify
 from scripts.architecture.physical_lines import DATA_SUFFIXES, LANGUAGES, language
@@ -66,6 +83,17 @@ class FormatTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ambiguous'):
             render('// Purpose: manual\n// Outbound module/file tree:\n// └── note\n',
                    'cli.js', node(), [])
+
+    def test_rust_include_headers_compile(self):
+        text = render('pub fn run() {}\n', 'part.rs', node(), [])
+        self.assertEqual(verify(text, 'rust', 'part.rs', node(), []), [])
+        self.assertEqual(render(text, 'part.rs', node(), []), text)
+        if shutil.which('rustc'):
+            with tempfile.TemporaryDirectory() as work:
+                Path(work, 'part.rs').write_text(text, encoding='utf-8')
+                Path(work, 'lib.rs').write_text('include!("part.rs");\n', encoding='utf-8')
+                subprocess.run(['rustc', '--crate-type=lib', '--emit=metadata', 'lib.rs'], cwd=work, check=True)
+        self.assertTrue(text.startswith('// Purpose: '))
 
 
 if __name__ == '__main__':

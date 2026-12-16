@@ -8,7 +8,8 @@
 # └── scripts/architecture/manifest.py
 # Inbound consuming file tree:
 # scripts/architecture/render_headers.py
-# └── scripts/test_architecture.py
+# ├── scripts/test_architecture.py
+# └── scripts/test_architecture_formats.py
 import argparse
 from pathlib import Path
 
@@ -70,7 +71,8 @@ def render(text, path, node, consumers):
         before += '\n'
     lines = lines[start:]
     prefix = headers.MARKERS[language][0] + ' '
-    if language == 'rust' and lines and lines[0].startswith('// Purpose: '):
+    # Rust rejects inner doc comments in include! fragments. Preserve existing module docs.
+    if language == 'rust' and not (lines and lines[0].startswith('//!')):
         prefix = '// '
     # Repair the old renderer's hash-prefixed trees without consuming handwritten notes.
     old_prefix = '# ' if lines and lines[0].startswith('# Purpose: ') else prefix

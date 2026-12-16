@@ -27,12 +27,18 @@ def normalize(path):
 def resolve(text, path, known):
     source = PurePosixPath(path)
     parent = source.parent
-    build_script = source.name == 'build.rs' and str(parent / 'Cargo.toml') in known
-    module_dir = parent if build_script or source.name in {'lib.rs', 'main.rs', 'mod.rs'} else parent / source.stem
+    cargo_root = (
+        source.name == 'build.rs' and str(parent / 'Cargo.toml') in known
+        or parent.name in {'tests', 'examples', 'benches'} and str(parent.parent / 'Cargo.toml') in known
+        or parent.parts[-2:] == ('src', 'bin') and str(parent.parent.parent / 'Cargo.toml') in known
+    )
+    module_dir = parent if cargo_root or source.name in {'lib.rs', 'main.rs', 'mod.rs'} else parent / source.stem
     result, unresolved = [], []
     # Comment lines cannot declare modules. Multiline/block syntax stays uncertain.
     cleaned = '\n'.join(line.split('//', 1)[0] for line in text.splitlines())
-    declarations = re.finditer(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;', cleaned)
+    declarations = re.finditer(
+        r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*(?:#\[(?!path\s*=)[^\]]+\]\s*)*)?'
+        r'(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;', cleaned)
     for match in declarations:
         override, name = match.groups()
         options = [str(parent / override)] if override else [str(module_dir / (name + '.rs')), str(module_dir / name / 'mod.rs')]

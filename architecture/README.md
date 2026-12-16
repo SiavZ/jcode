@@ -5,7 +5,7 @@ Run from repository root with Python 3.9 or newer:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m scripts.architecture.check --output architecture/inventory-current.json
 PYTHONDONTWRITEBYTECODE=1 python3 -m scripts.architecture.check --only crates/example/src/lib.rs
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_architecture -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_architecture scripts.test_architecture_formats -v
 ```
 
 Exit 0 means the selected gate passed, 1 means policy findings, 2 means invalid input or operational failure. Discovery uses `git ls-files -z --cached`, including index additions. Untracked source is intentionally absent until the integrator stages it. Current worktree bytes, not index blobs, supply counts and hashes. Deleted tracked paths and symlinks fail. Paths with newlines are preserved. Reports contain no timestamps and sort paths and errors.

@@ -7,7 +7,8 @@
 # scripts/architecture/headers.py
 # ├── scripts/architecture/check.py
 # ├── scripts/architecture/render_headers.py
-# └── scripts/test_architecture.py
+# ├── scripts/test_architecture.py
+# └── scripts/test_architecture_formats.py
 import re
 
 ENCODING = re.compile(r'^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+')

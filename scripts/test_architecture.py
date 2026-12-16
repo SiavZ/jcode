@@ -233,6 +233,25 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(rust_edges.resolve('mod inputs;', 'pkg/build.rs', known), (['pkg/inputs.rs'], []))
         self.assertEqual(rust_edges.resolve('mod inputs;', 'pkg/src/build.rs', known), (['pkg/src/build/inputs.rs'], []))
 
+    def test_rust_path_survives_intervening_attributes(self):
+        known = {'pkg/src/input.rs', 'pkg/examples/probe/fixtures.rs'}
+        text = '#[path = "../src/input.rs"]\n#[allow(dead_code)] // test fixture\nmod fixtures;'
+        self.assertEqual(rust_edges.resolve(text, 'pkg/examples/probe.rs', known), (['pkg/src/input.rs'], []))
+        self.assertEqual(rust_edges.resolve(text, 'pkg/examples/probe.rs', {'pkg/examples/probe/fixtures.rs'}),
+                         ([], ['mod fixtures']))
+
+    def test_rust_cargo_targets_resolve_siblings_only_at_crate_root(self):
+        for folder in ('tests', 'examples', 'benches', 'src/bin'):
+            with self.subTest(folder=folder):
+                root = 'pkg/' + folder
+                known = {'pkg/Cargo.toml', root + '/helper/mod.rs', root + '/helper/nested/item.rs'}
+                self.assertEqual(rust_edges.resolve('mod helper;', root + '/probe.rs', known),
+                                 ([root + '/helper/mod.rs'], []))
+                self.assertEqual(rust_edges.resolve('mod item;', root + '/helper/nested.rs', known),
+                                 ([root + '/helper/nested/item.rs'], []))
+                self.assertEqual(rust_edges.resolve('mod helper;', root + '/probe.rs', known - {'pkg/Cargo.toml'}),
+                                 ([], ['mod helper']))
+
     def test_renderer_preserves_rust_inner_attribute(self):
         text = '#![cfg_attr(test, allow(dead_code))]\nfn run() {}\n'
         rendered = render_headers.render(text, 'a.rs', node(), [])

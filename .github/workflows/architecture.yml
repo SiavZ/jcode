@@ -10,7 +10,8 @@
 # ├── external: git [build]
 # ├── external: python3 [build]
 # ├── scripts/architecture/check.py
-# └── scripts/test_architecture.py
+# ├── scripts/test_architecture.py
+# └── scripts/test_architecture_formats.py
 # Inbound consuming file tree:
 # .github/workflows/architecture.yml
 # └── .github/workflows/ci.yml
@@ -33,7 +34,7 @@ jobs:
           fetch-depth: 0
 
       - name: Exercise inventory, headers, graph, and extraction rules
-        run: python3 -m unittest scripts.test_architecture -v
+        run: python3 -m unittest scripts.test_architecture scripts.test_architecture_formats -v
 
       - name: Enforce no-new-debt architecture ratchet
         if: ${{ !cancelled() }}
