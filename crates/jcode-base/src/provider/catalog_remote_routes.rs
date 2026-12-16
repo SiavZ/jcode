@@ -191,7 +191,11 @@ pub fn remote_model_routes_fallback(
                 catalog_metadata: None,
                 model: model.clone(),
                 provider: "Gemini".to_string(),
-                api_method: "code-assist-oauth".to_string(),
+                api_method: auth
+                    .gemini_credential
+                    .unwrap_or(jcode_provider_core::ResolvedCredential::Oauth)
+                    .gemini_api_method()
+                    .to_string(),
                 available: auth.gemini == AuthState::Available,
                 detail: String::new(),
                 usage: None,

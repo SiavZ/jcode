@@ -21,26 +21,6 @@
       "reason": "The retained ports moved receipts, bounded MCP controls, shared connection DTOs and reserved execution into dedicated modules. The remaining request arms share attachment, registry, capability and terminal state; a further family split needs an explicit borrowing/state interface and socket qualification. Retain the previous bound only until the existing 2026-12-16 checkpoint.",
       "rereview_trigger": "Any source byte change, state-authority/interface change, or the existing 2026-12-16 checkpoint."
     },
-    "crates/jcode-base/src/auth/mod.rs": {
-      "owner": "phase08-provider-controls",
-      "reviewer": "/root/unsafe_gate_policy_review (independent native structural review, 2026-12-12); prior: independent structural reviewer subagent (Claude Opus 5.5), sha refresh 2026-12-07; prior: /root/retained_review_a (independent native Codex reviewer), structural review 2026-12-04",
-      "reviewed": "2026-12-12",
-      "expires": "2026-12-16",
-      "disposition": "bounded-exception",
-      "max_lines": 1676,
-      "responsibilities": "Authentication module declarations and the AuthStatus snapshot, per-home caches, refresh coordination, generation counter and provider readiness labels; saved grants and source proofs remain in their owning modules.",
-      "caller_effect_paths": "TUI, CLI and daemon status and login flows call AuthStatus::check variants; account_control calls invalidate_cache after removal or a saved login.",
-      "state_authority": "Credentials stay in each provider module's store; this file owns only the in-process status caches and generation counter.",
-      "interfaces": "AuthStatus and readiness helpers used across TUI, CLI, server and provider crates.",
-      "destinations": "Move per-provider probes (about 1018 onward) to auth/status_probes.rs and the AuthStatus impl and caches (about 60-900) to auth/status.rs, each at most 500 lines, leaving declarations and re-exports here.",
-      "checks": "Independent structural review of b0076cfc2c4df08531dd38d80f24c29baec504df against a96f588d885b6a08c398b9c7b6edfd50198a82dd, with declaration/header reconciliation and unchanged test extraction verified separately. Root compiled 13 selected packages including CLI/lib/integration-test targets; current unit and hosted-CI results must conclude before merge. This structural decision is not a runtime PASS. 2026-12-07 re-review (60b3e209c): the only change keys the auth status cache by the resolved jcode_dir() instead of the raw JCODE_HOME variable (4 lines, 1452 physical lines, still under max_lines); no responsibility, interface or state authority changes. 2026-12-12: /root/unsafe_gate_policy_review independently inspected this exact source and its connected policy/auth/hook boundaries against both pinned merge parents; static PASS in the upstream catchup review packet. Bounds and expiry are unchanged; runtime and whole-merge validation remain separate.",
-      "migration": "Move probes first behind the existing AuthStatus API, then the cache, keeping public paths re-exported from auth/mod.rs.",
-      "rollback": "Remove the account_control declaration with its two files.",
-      "alternatives": "Splitting status probing inside the account-control slice would mix a large move into a credential-safety change.",
-      "reason": "Pins, selectors, CLI receipts and source diagnostics are now separate modules. AuthStatus still composes shared per-home caches, refresh coordination and cross-provider readiness probes. Split those status responsibilities behind the unchanged public API in a focused step; retain the previous bound only through the existing 2026-12-16 checkpoint.",
-      "rereview_trigger": "Any source byte change, state-authority/interface change, or the existing 2026-12-16 checkpoint.",
-      "sha256": "ec89bbd1564475dfd1185f168544c2d2497d82920306ff01dbb82316795747f8"
-    },
     "crates/jcode-app-core/src/serverless_runtime.rs": {
       "owner": "phase00-crate-jcode-app-core",
       "reviewer": "expiry-renewal agent (Claude Opus 5.5) 2026-12-02; prior: upstream-merge integrator agent",

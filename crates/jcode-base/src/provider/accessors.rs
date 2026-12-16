@@ -37,6 +37,7 @@ impl MultiProvider {
                     }
                 })
             }
+            ActiveProvider::Gemini => self.gemini_provider()?.active_resolved_credential(),
             _ => None,
         }
     }

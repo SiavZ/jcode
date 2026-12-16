@@ -534,7 +534,11 @@ impl MultiProvider {
         };
         let apply = |memo: FreshRouteMemo| match memo.spec {
             None => true,
-            Some(spec) => self.set_model(&spec).is_ok(),
+            Some(spec) => {
+                // A Gemini key can take precedence over OAuth while the choice is cached.
+                (!spec.starts_with("gemini:") || Self::is_failover_route_pool_approved(&spec))
+                    && self.set_model(&spec).is_ok()
+            }
         };
         if let Some(memo) = cached()
             && apply(memo)

@@ -182,6 +182,7 @@ pub fn route_supports_reasoning_effort(api_method: &str) -> bool {
         | Method::Copilot
         | Method::Cursor
         | Method::Bedrock
+        | Method::GeminiApiKey
         | Method::CodeAssistOAuth
         | Method::Antigravity
         | Method::RemoteCatalog

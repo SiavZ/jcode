@@ -42,8 +42,10 @@ pub struct AuthStatus {
     pub copilot_has_api_token: bool,
     /// Antigravity OAuth configured
     pub antigravity: AuthState,
-    /// Gemini CLI available
+    /// Native Gemini credential availability and selected transport.
     pub gemini: AuthState,
+    #[serde(default)]
+    pub gemini_credential: Option<jcode_provider_core::ResolvedCredential>,
     /// Cursor provider configured via Cursor Agent plus API key or CLI session
     pub cursor: AuthState,
     /// Grok Build CLI is installed. Runtime auth is delegated to its cached login.

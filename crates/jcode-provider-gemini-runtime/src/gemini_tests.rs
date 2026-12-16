@@ -1024,7 +1024,11 @@ fn post_json_retries_transient_http_responses_against_local_server() {
             .build()
             .unwrap();
         let response: Value = provider
-            .post_json("generateContent", &json!({"probe": true}))
+            .post_json(
+                &GeminiProvider::base_url(),
+                "generateContent",
+                &json!({"probe": true}),
+            )
             .await
             .unwrap();
         assert_eq!(response, json!({"ok": true}));

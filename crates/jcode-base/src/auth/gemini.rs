@@ -79,6 +79,14 @@ pub fn uses_api_key() -> bool {
     !force_oauth() && has_api_key()
 }
 
+pub fn resolved_credential() -> jcode_provider_core::ResolvedCredential {
+    if uses_api_key() {
+        jcode_provider_core::ResolvedCredential::ApiKey
+    } else {
+        jcode_provider_core::ResolvedCredential::Oauth
+    }
+}
+
 /// Persist a Gemini Developer API key to the `gemini.env` config file under the
 /// canonical `GEMINI_API_KEY` name.
 pub fn save_api_key(key: &str) -> Result<()> {

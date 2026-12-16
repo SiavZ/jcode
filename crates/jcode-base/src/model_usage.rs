@@ -351,7 +351,7 @@ pub fn serving_route(provider: &dyn Provider, selected_method: Option<&str>) -> 
         ("copilot", _) => Some("copilot"),
         ("cursor", _) => Some("cursor"),
         ("bedrock", _) => Some("bedrock"),
-        ("gemini", _) => Some("code-assist-oauth"),
+        ("gemini", credential) => credential.map(ResolvedCredential::gemini_api_method),
         ("antigravity", _) => Some("antigravity-https"),
         _ => None,
     };

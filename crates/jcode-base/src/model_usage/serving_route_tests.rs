@@ -52,7 +52,7 @@ impl Provider for Probe {
     }
 }
 
-// Frozen pre-optimization implementation. Do not simplify: this is the oracle.
+// Pre-optimization algorithm with current credential mappings. Do not simplify this oracle.
 fn old(provider: &dyn Provider, selected_method: Option<&str>) -> Option<ModelRoute> {
     let model = provider.model();
     let display = provider.display_name();
@@ -68,7 +68,8 @@ fn old(provider: &dyn Provider, selected_method: Option<&str>) -> Option<ModelRo
         ("copilot", _) => Some("copilot"),
         ("cursor", _) => Some("cursor"),
         ("bedrock", _) => Some("bedrock"),
-        ("gemini", _) => Some("code-assist-oauth"),
+        ("gemini", Some(ResolvedCredential::ApiKey)) => Some("gemini-api-key"),
+        ("gemini", Some(ResolvedCredential::Oauth)) => Some("code-assist-oauth"),
         ("antigravity", _) => Some("antigravity-https"),
         _ => None,
     };
@@ -167,6 +168,7 @@ fn exact_parity_aliases_pins_models_credentials_and_ambiguity() {
         "bedrock",
         "code-assist-oauth",
         "antigravity-https",
+        "gemini-api-key",
         "future:method",
         "",
     ];
@@ -314,5 +316,33 @@ fn antigravity_accounting_tracks_the_actual_serving_route() {
             key(&route.model, &route.provider, &route.api_method).2,
             "antigravity"
         );
+    }
+}
+
+#[test]
+fn gemini_usage_tracks_the_serving_credential_even_with_a_stale_selection() {
+    let mut p = probe();
+    p.name = "gemini".into();
+    p.display = "Gemini".into();
+    p.model = "gemini-future-2099".into();
+    p.routes = vec![
+        row(&p.model, "Gemini", "code-assist-oauth"),
+        row(&p.model, "Gemini", "gemini-api-key"),
+    ];
+    assert!(serving_route(&p, None).is_none());
+    for (credential, expected, stale) in [
+        (
+            ResolvedCredential::ApiKey,
+            "gemini-api-key",
+            "code-assist-oauth",
+        ),
+        (
+            ResolvedCredential::Oauth,
+            "code-assist-oauth",
+            "gemini-api-key",
+        ),
+    ] {
+        p.credential = Some(credential);
+        assert_eq!(serving_route(&p, Some(stale)).unwrap().api_method, expected);
     }
 }

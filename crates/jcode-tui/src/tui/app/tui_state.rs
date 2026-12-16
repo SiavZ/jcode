@@ -523,6 +523,21 @@ impl App {
                     None => AuthMethod::Unknown,
                 }
             }
+            WidgetProviderKind::Gemini => {
+                let credential = if route.is_remote {
+                    self.remote_resolved_credential
+                } else {
+                    let status = crate::auth::AuthStatus::check_fast_nonblocking();
+                    status
+                        .gemini_credential
+                        .filter(|_| status.gemini == crate::auth::AuthState::Available)
+                };
+                match credential {
+                    Some(jcode_provider_core::ResolvedCredential::ApiKey) => AuthMethod::ApiKey,
+                    Some(jcode_provider_core::ResolvedCredential::Oauth) => AuthMethod::GeminiOAuth,
+                    None => AuthMethod::Unknown,
+                }
+            }
             // Providers below have no OAuth-vs-API-key ambiguity to resolve from
             // remote credentials; remote sessions render usage via
             // `widget_usage_info`'s `is_remote` handling, so report Unknown here
@@ -545,15 +560,6 @@ impl App {
             }
             WidgetProviderKind::CostBasedApiKey => crate::tui::info_widget::AuthMethod::ApiKey,
             WidgetProviderKind::Copilot => crate::tui::info_widget::AuthMethod::CopilotOAuth,
-            WidgetProviderKind::Gemini => {
-                // Per-frame: never block the render thread on a credential probe.
-                let auth_status = crate::auth::AuthStatus::check_fast_nonblocking();
-                if auth_status.gemini == crate::auth::AuthState::Available {
-                    crate::tui::info_widget::AuthMethod::GeminiOAuth
-                } else {
-                    crate::tui::info_widget::AuthMethod::Unknown
-                }
-            }
             WidgetProviderKind::Unknown => crate::tui::info_widget::AuthMethod::Unknown,
             WidgetProviderKind::ClaudeCode => crate::tui::info_widget::AuthMethod::Unknown,
         }

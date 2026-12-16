@@ -276,6 +276,13 @@ impl MultiProvider {
         };
         let default = crate::auth::account_pool::default_member(&key, api_key);
         let pool = crate::auth::account_pool::AccountPool::load();
+        if key == "gemini" {
+            // The native runtime can switch to a metered key after the countdown starts.
+            return pool.is_member(&key, false)
+                && !auth::gemini::uses_api_key()
+                && auth::gemini::has_cached_auth()
+                && auth::AuthStatus::check_fast().gemini == auth::AuthState::Available;
+        }
         !pool.excluded.contains(&key) && pool.is_member(&key, default)
     }
 

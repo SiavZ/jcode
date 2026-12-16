@@ -240,7 +240,7 @@ pub trait Provider: Send + Sync {
 
     /// The credential the active provider will actually use for the next
     /// request, when the provider supports both OAuth and API-key auth
-    /// (currently Anthropic and OpenAI). Returns `None` for providers with no
+    /// (Anthropic, OpenAI and Gemini). Returns `None` for providers with no
     /// OAuth-vs-API-key ambiguity.
     ///
     /// This is the authoritative, server-side answer to "subscription or
@@ -1011,6 +1011,7 @@ impl RuntimeKey {
             ModelRouteApiMethod::Copilot => Self::Copilot,
             ModelRouteApiMethod::Cursor => Self::Cursor,
             ModelRouteApiMethod::Bedrock => Self::Bedrock,
+            ModelRouteApiMethod::GeminiApiKey => Self::Gemini,
             ModelRouteApiMethod::CodeAssistOAuth => Self::CodeAssistOAuth,
             ModelRouteApiMethod::Antigravity => Self::Antigravity,
             ModelRouteApiMethod::RemoteCatalog => Self::RemoteCatalog,
@@ -1138,8 +1139,8 @@ impl RouteSelection {
             RuntimeKey::Antigravity => format!("antigravity:{model}"),
             RuntimeKey::GrokBuild => grok_build_model_spec(model),
             RuntimeKey::ClaudeCode { .. } => claude_code_model_spec(model),
+            RuntimeKey::CodeAssistOAuth => format!("gemini:{model}"),
             RuntimeKey::Gemini
-            | RuntimeKey::CodeAssistOAuth
             | RuntimeKey::RemoteCatalog
             | RuntimeKey::Current
             | RuntimeKey::Other { .. } => model.to_string(),
@@ -1206,6 +1207,7 @@ pub enum ModelRouteApiMethod {
     Cursor,
     Bedrock,
     CodeAssistOAuth,
+    GeminiApiKey,
     /// Antigravity's own transport. Legacy catalogs spell it `https`; the
     /// official agy runtime reports `acp` (and older builds `cli`). The latter
     /// two are generic words, so they only resolve here through
@@ -1280,6 +1282,7 @@ impl ModelRouteApiMethod {
             "cursor" => Self::Cursor,
             "bedrock" => Self::Bedrock,
             "code-assist-oauth" => Self::CodeAssistOAuth,
+            "gemini-api-key" => Self::GeminiApiKey,
             "https" => Self::Antigravity,
             "remote-catalog" => Self::RemoteCatalog,
             "current" => Self::Current,
@@ -1374,9 +1377,10 @@ impl ModelRouteApiMethod {
         match self {
             Self::JcodeSubscription => "subscription".to_string(),
             Self::ClaudeOAuth | Self::OpenAIOAuth | Self::CodeAssistOAuth => "oauth".to_string(),
-            Self::AnthropicApiKey | Self::OpenAIApiKey | Self::OpenAiCompatible { .. } => {
-                "api key".to_string()
-            }
+            Self::AnthropicApiKey
+            | Self::OpenAIApiKey
+            | Self::GeminiApiKey
+            | Self::OpenAiCompatible { .. } => "api key".to_string(),
             Self::OpenRouter => "openrouter".to_string(),
             Self::Copilot => "copilot".to_string(),
             Self::Cursor => "cursor".to_string(),
@@ -1405,7 +1409,7 @@ pub use route_labels::{
 pub const CHEAPNESS_REFERENCE_INPUT_TOKENS: u64 = 25_000;
 pub const CHEAPNESS_REFERENCE_OUTPUT_TOKENS: u64 = 5_000;
 
-/// The credential a dual-auth provider (Anthropic / OpenAI) will actually use
+/// The credential a dual-auth provider will actually use
 /// for the next request. This is the authoritative billing identity: `Oauth`
 /// means subscription usage, `ApiKey` means cost-based usage. It is resolved
 /// once, server-side, from the provider's live credential mode and shipped to
@@ -1420,6 +1424,13 @@ pub enum ResolvedCredential {
 }
 
 impl ResolvedCredential {
+    pub fn gemini_api_method(self) -> &'static str {
+        match self {
+            Self::ApiKey => "gemini-api-key",
+            Self::Oauth => "code-assist-oauth",
+        }
+    }
+
     /// Human-readable label used by header/auth surfaces.
     pub fn auth_method_label(self) -> &'static str {
         match self {

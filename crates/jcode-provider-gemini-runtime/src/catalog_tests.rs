@@ -52,12 +52,20 @@ fn extract_gemini_model_ids_discovers_nested_models() {
 
 #[test]
 fn available_models_display_prefers_discovered_models_and_current_model() {
+    let _guard = jcode_base::storage::lock_test_env();
     let provider = GeminiProvider::new();
     provider.set_model("gemini-4-pro-preview").unwrap();
-    *provider.fetched_models.write().unwrap() = vec![
-        "gemini-3-flash-preview".to_string(),
-        "gemini-3-pro-preview".to_string(),
-    ];
+    let (scope, _) = GeminiProvider::auth_mode().catalog_endpoint();
+    provider.fetched_models.lock().unwrap().insert(
+        scope,
+        PersistedCatalog {
+            models: vec![
+                "gemini-3-flash-preview".into(),
+                "gemini-3-pro-preview".into(),
+            ],
+            ..Default::default()
+        },
+    );
 
     assert_eq!(
         provider.available_models_display(),
@@ -90,21 +98,41 @@ fn available_models_display_seeds_from_persisted_catalog() {
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
 
-    let path = GeminiProvider::persisted_catalog_path().expect("catalog path");
+    let _force = EnvVarGuard::set_value("JCODE_GEMINI_FORCE_OAUTH", "true");
+    let _endpoint = EnvVarGuard::set_value("CODE_ASSIST_ENDPOINT", "https://EXAMPLE.test:443/");
+    let _version = EnvVarGuard::set_value("CODE_ASSIST_API_VERSION", "/v9/");
+    jcode_base::config::Config::invalidate_cache();
+    let (scope, url) = GeminiProvider::auth_mode().catalog_endpoint();
+    assert_eq!(url, "https://example.test/v9");
+    let path = GeminiProvider::persisted_catalog_path(scope).expect("catalog path");
+    let future = "gemini-future-2099".to_string();
     jcode_base::storage::write_json(
         &path,
         &PersistedCatalog {
-            models: vec!["gemini-3-pro-preview".to_string()],
+            models: vec![future.clone()],
             fetched_at_rfc3339: chrono::Utc::now().to_rfc3339(),
         },
     )
     .expect("write persisted catalog");
 
     let provider = GeminiProvider::new();
+    assert!(provider.available_models_display().contains(&future));
+    for (key, value) in [
+        ("CODE_ASSIST_ENDPOINT", "https://other.invalid"),
+        ("CODE_ASSIST_API_VERSION", "v2"),
+    ] {
+        let _override = EnvVarGuard::set_value(key, value);
+        assert!(!provider.available_models_display().contains(&future));
+        assert!(
+            !GeminiProvider::new()
+                .available_models_display()
+                .contains(&future)
+        );
+    }
     assert!(
-        provider
+        GeminiProvider::new()
             .available_models_display()
-            .contains(&"gemini-3-pro-preview".to_string())
+            .contains(&future)
     );
 }
 
@@ -183,6 +211,11 @@ fn developer_catalog_paginates_and_preserves_cache_on_failure() {
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     let _endpoint = EnvVarGuard::set_value("GEMINI_API_ENDPOINT", &endpoint);
     let _version = EnvVarGuard::set_value("GEMINI_API_VERSION", "v1beta");
+    let _key = EnvVarGuard::set_value("GEMINI_API_KEY", "local-key");
+    let _force = EnvVarGuard::set_value("JCODE_GEMINI_FORCE_OAUTH", "false");
+    let _code_endpoint = EnvVarGuard::set_value("CODE_ASSIST_ENDPOINT", &endpoint);
+    let _code_version = EnvVarGuard::set_value("CODE_ASSIST_API_VERSION", "v1beta");
+    jcode_base::config::Config::invalidate_cache();
     let server = std::thread::spawn(move || {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         let responses = [
@@ -200,6 +233,10 @@ fn developer_catalog_paginates_and_preserves_cache_on_failure() {
                 r#"{"models":[{"name":"models/gemini-partial"}],"nextPageToken":"repeat"}"#,
             ),
             ("200 OK", r#"{"models":[],"nextPageToken":"repeat"}"#),
+            (
+                "200 OK",
+                r#"{"models":[{"name":"models/gemini-partial"}],"nextPageToken":42}"#,
+            ),
         ];
         for (index, (status, body)) in responses.into_iter().enumerate() {
             let mut stream = loop {
@@ -266,27 +303,51 @@ fn developer_catalog_paginates_and_preserves_cache_on_failure() {
             .timeout(Duration::from_secs(2))
             .build()
             .unwrap();
-        let models = provider
-            .refresh_available_models_api_key("local-key")
-            .await
-            .unwrap();
+        provider.prefetch_models().await.unwrap();
+        let models = provider.available_models_for_switching();
         assert!(models.contains(&"gemini-new-pro".to_string()));
         assert!(models.contains(&"gemini-new-flash".to_string()));
         assert!(!models.contains(&"gemini-embedding-only".to_string()));
         assert!(
             provider
-                .refresh_available_models_api_key("local-key")
-                .await
-                .is_err()
+                .model_routes()
+                .iter()
+                .any(|r| r.model == "gemini-new-pro" && r.api_method == "gemini-api-key")
         );
-        assert_eq!(*provider.fetched_models.read().unwrap(), models);
-        assert!(
-            provider
-                .refresh_available_models_api_key("local-key")
-                .await
-                .is_err()
-        );
-        assert_eq!(*provider.fetched_models.read().unwrap(), models);
+
+        // Cached prefetch must leave the fixture's 401 and malformed pagination
+        // for explicit refreshes. Neither may replace the last complete catalog.
+        provider.prefetch_models().await.unwrap();
+        for error in ["401", "repeated a token", "must be a string"] {
+            let failure = provider.refresh_model_catalog().await.unwrap_err();
+            assert!(format!("{failure:#}").contains(error), "{failure:#}");
+            assert_eq!(provider.available_models_display(), models);
+            assert_eq!(GeminiProvider::new().available_models_display(), models);
+        }
+
+        for (key, value) in [
+            ("GEMINI_API_ENDPOINT", "https://other.invalid"),
+            ("GEMINI_API_VERSION", "v2"),
+            ("JCODE_GEMINI_FORCE_OAUTH", "true"),
+        ] {
+            {
+                let _override = EnvVarGuard::set_value(key, value);
+                jcode_base::config::Config::invalidate_cache();
+                for other in [provider.fork(), Arc::new(GeminiProvider::new())] {
+                    assert!(
+                        !other
+                            .available_models_display()
+                            .contains(&"gemini-new-pro".to_string()),
+                        "{key}"
+                    );
+                }
+            }
+            jcode_base::config::Config::invalidate_cache();
+            assert_eq!(GeminiProvider::new().available_models_display(), models);
+        }
+        let _slashes = EnvVarGuard::set_value("GEMINI_API_ENDPOINT", &format!("{endpoint}/"));
+        let _version = EnvVarGuard::set_value("GEMINI_API_VERSION", "/v1beta/");
+        assert_eq!(GeminiProvider::new().available_models_display(), models);
     });
     server.join().unwrap();
 }
@@ -501,4 +562,105 @@ fn developer_api_retries_without_thinking_config_when_rejected() {
             assert_eq!(texts, vec!["Fallback ok"]);
             server.await.unwrap();
         });
+}
+
+#[test]
+fn native_routes_follow_the_serving_credential_in_picker_usage_and_fallback() {
+    use jcode_provider_core::{ResolvedCredential, pick_next_fallback_route};
+    let _lock = jcode_base::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", home.path());
+    let _key = EnvVarGuard::set_value("GEMINI_API_KEY", "local-key");
+    let provider = GeminiProvider::new();
+    let model = "gemini-future-2099";
+    provider.set_model(model).unwrap();
+    let mut candidates = Vec::new();
+    for (force, credential, method, label) in [
+        (
+            "false",
+            ResolvedCredential::ApiKey,
+            "gemini-api-key",
+            "api key",
+        ),
+        (
+            "true",
+            ResolvedCredential::Oauth,
+            "code-assist-oauth",
+            "oauth",
+        ),
+    ] {
+        let _force = EnvVarGuard::set_value("JCODE_GEMINI_FORCE_OAUTH", force);
+        jcode_base::config::Config::invalidate_cache();
+        jcode_base::auth::AuthStatus::invalidate_cache();
+        assert_eq!(provider.active_resolved_credential(), Some(credential));
+        let routes = provider.model_routes();
+        let usage = jcode_base::model_usage::serving_route(&provider, None).unwrap();
+        assert_eq!(usage.api_method, method);
+        for rows in [
+            routes,
+            jcode_base::provider::simplified_model_routes_for_picker(
+                "Gemini",
+                model,
+                vec![model.into()],
+            ),
+            jcode_base::provider::remote_model_routes_fallback(Some("Gemini"), &[model.into()]),
+        ] {
+            let route = rows
+                .iter()
+                .find(|r| r.model == model && r.provider == "Gemini")
+                .unwrap();
+            assert_eq!(route.api_method, method);
+            assert_eq!(route.api_method_kind().display_label(), label);
+        }
+        candidates.push(usage);
+    }
+    assert_eq!(
+        pick_next_fallback_route(&candidates, "other", "Other", "other"),
+        Some(1)
+    );
+    jcode_base::auth::AuthStatus::invalidate_cache();
+    jcode_base::config::Config::invalidate_cache();
+}
+
+#[test]
+fn automatic_gemini_fallback_requires_explicit_oauth_approval_and_rechecks_mode() {
+    use jcode_base::auth::account_pool::AccountPool;
+    use jcode_base::provider::MultiProvider;
+    use jcode_provider_core::RouteSelection;
+    let _lock = jcode_base::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", home.path());
+    let _google = EnvVarGuard::unset("GOOGLE_API_KEY");
+    let _key = EnvVarGuard::unset("GEMINI_API_KEY");
+    let _force = EnvVarGuard::set_value("JCODE_GEMINI_FORCE_OAUTH", "false");
+    jcode_base::config::Config::invalidate_cache();
+    gemini_auth::save_tokens(&gemini_auth::GeminiTokens {
+        access_token: "fixture".into(),
+        refresh_token: "fixture".into(),
+        expires_at: i64::MAX,
+        email: None,
+    })
+    .unwrap();
+    jcode_base::auth::AuthStatus::invalidate_cache();
+    let provider = GeminiProvider::new();
+    provider.set_model("gemini-2.5-pro").unwrap();
+    let spec = || RouteSelection::from_model_route(&provider.model_routes()[0]).routed_model_spec();
+    let oauth = spec();
+    assert_eq!(oauth, "gemini:gemini-2.5-pro");
+    let approved = MultiProvider::is_failover_route_pool_approved;
+    assert!(!approved(&oauth));
+    let mut pool = AccountPool::default();
+    pool.members.push("gemini".into());
+    pool.save().unwrap();
+    assert!(approved(&oauth));
+    {
+        let _key = EnvVarGuard::set_value("GEMINI_API_KEY", "local-key");
+        assert!(!approved(&oauth));
+        assert!(!approved(&spec()));
+    }
+    pool.excluded.push("gemini".into());
+    pool.save().unwrap();
+    assert!(!approved(&oauth));
+    jcode_base::auth::AuthStatus::invalidate_cache();
+    jcode_base::config::Config::invalidate_cache();
 }

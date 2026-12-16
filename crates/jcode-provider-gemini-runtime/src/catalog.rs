@@ -8,75 +8,97 @@ struct PersistedCatalogRef<'a> {
     fetched_at_rfc3339: String,
 }
 
+impl GeminiAuthMode {
+    // Capture the exact request endpoint before any await. Never put credentials in the cache key.
+    pub(super) fn catalog_endpoint(&self) -> (u64, String) {
+        let (mode, url) = match self {
+            Self::ApiKey(_) => ("developer", GeminiProvider::developer_api_base_url()),
+            Self::Oauth => ("code-assist", GeminiProvider::base_url()),
+        };
+        (jcode_provider_core::stable_hash_json(&(mode, &url)), url)
+    }
+}
+
 impl GeminiProvider {
-    pub(super) fn persisted_catalog_path() -> Result<std::path::PathBuf> {
-        Ok(jcode_base::storage::app_config_dir()?.join("gemini_models_cache.json"))
+    pub(super) fn persisted_catalog_path(scope: u64) -> Result<std::path::PathBuf> {
+        Ok(jcode_base::storage::app_config_dir()?
+            .join(format!("gemini_models_cache_{scope:016x}.json")))
     }
 
-    pub(super) fn load_persisted_catalog() -> Option<PersistedCatalog> {
-        // The persisted catalog is an optional warm-start hint. Missing or
-        // unreadable configuration/cache data must leave live discovery usable.
-        let path = match Self::persisted_catalog_path() {
-            Ok(path) => path,
-            Err(error) => {
-                jcode_base::logging::debug(&format!(
-                    "Model catalog cache path unavailable: {error}"
-                ));
-                return None;
-            }
-        };
-        match jcode_base::storage::read_json(&path) {
-            Ok(catalog) => {
-                Some(catalog).filter(|catalog: &PersistedCatalog| !catalog.models.is_empty())
-            }
-            Err(error) => {
-                jcode_base::logging::debug(&format!(
-                    "Model catalog cache {} unavailable: {error}",
-                    path.display()
-                ));
-                None
-            }
+    fn load_persisted_catalog(scope: u64) -> Result<PersistedCatalog> {
+        let path = Self::persisted_catalog_path(scope)?;
+        let catalog: PersistedCatalog = jcode_base::storage::read_json(&path)?;
+        anyhow::ensure!(!catalog.models.is_empty(), "empty Gemini model catalog");
+        Ok(catalog)
+    }
+
+    pub(super) fn cached_catalog(&self, scope: u64) -> PersistedCatalog {
+        self.fetched_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(scope)
+            .or_insert_with(|| {
+                Self::load_persisted_catalog(scope).unwrap_or_else(|error| {
+                    jcode_base::logging::debug(&format!(
+                        "Gemini model catalog {scope:016x} unavailable: {error}"
+                    ));
+                    PersistedCatalog::default()
+                })
+            })
+            .clone()
+    }
+
+    pub(super) async fn refresh_available_models(&self, force: bool) -> Result<()> {
+        let mode = Self::auth_mode();
+        let (scope, base_url) = mode.catalog_endpoint();
+        if !force
+            && let Ok(timestamp) =
+                chrono::DateTime::parse_from_rfc3339(&self.cached_catalog(scope).fetched_at_rfc3339)
+            && (0..15 * 60).contains(&(Utc::now().timestamp() - timestamp.timestamp()))
+        {
+            return Ok(());
         }
-    }
-
-    pub(super) fn persist_catalog(models: &[String]) {
+        let models = match mode {
+            GeminiAuthMode::ApiKey(api_key) => {
+                self.fetch_developer_models(&base_url, &api_key).await?
+            }
+            GeminiAuthMode::Oauth => self.fetch_code_assist_models(&base_url).await?,
+        };
         if models.is_empty() {
-            return;
+            return Ok(());
         }
-        let Ok(path) = Self::persisted_catalog_path() else {
-            return;
-        };
+        jcode_base::logging::info(&format!("Discovered Gemini models: {}", models.join(", ")));
         let payload = PersistedCatalogRef {
-            models,
+            models: &models,
             fetched_at_rfc3339: Utc::now().to_rfc3339(),
         };
-        if let Err(error) = jcode_base::storage::write_json(&path, &payload) {
+        if let Err(error) = Self::persisted_catalog_path(scope)
+            .and_then(|path| jcode_base::storage::write_json(&path, &payload))
+        {
             jcode_base::logging::warn(&format!(
-                "Failed to persist Gemini model catalog {}: {}",
-                path.display(),
-                error
+                "Failed to persist Gemini model catalog {scope:016x}: {error}"
             ));
         }
+        self.fetched_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                scope,
+                PersistedCatalog {
+                    fetched_at_rfc3339: payload.fetched_at_rfc3339,
+                    models,
+                },
+            );
+        Ok(())
     }
 
-    pub(super) fn seed_cached_catalog(&self) {
-        if let Some(catalog) = Self::load_persisted_catalog()
-            && let Ok(mut models) = self.fetched_models.write()
-        {
-            *models = catalog.models;
-        }
-    }
-
-    pub(super) async fn refresh_available_models(&self) -> Result<Vec<String>> {
-        if let GeminiAuthMode::ApiKey(api_key) = Self::auth_mode() {
-            return self.refresh_available_models_api_key(&api_key).await;
-        }
+    async fn fetch_code_assist_models(&self, base_url: &str) -> Result<Vec<String>> {
         let project_id_env = gemini_auth::cloud_project();
         let load_req = load_code_assist_request(
             project_id_env.clone(),
             client_metadata(project_id_env.clone()),
         );
-        let response: Value = match self.post_json("loadCodeAssist", &load_req).await {
+        let response: Value = match self.post_json(base_url, "loadCodeAssist", &load_req).await {
             Ok(response) => response,
             Err(err) if is_vpc_sc_error(&err) => Value::Null,
             Err(err) => {
@@ -84,28 +106,14 @@ impl GeminiProvider {
             }
         };
 
-        let models = extract_gemini_model_ids(&response);
-        if !models.is_empty() {
-            jcode_base::logging::info(&format!(
-                "Discovered Gemini Code Assist models: {}",
-                models.join(", ")
-            ));
-            if let Ok(mut guard) = self.fetched_models.write() {
-                *guard = models.clone();
-            }
-            Self::persist_catalog(&models);
-        }
-        Ok(models)
+        Ok(extract_gemini_model_ids(&response))
     }
 
     /// Discover models via the official Developer API `ListModels` endpoint.
     /// Returned names look like `models/gemini-2.5-pro`, so strip the prefix
     /// before normalizing through the shared catalog merge.
-    pub(super) async fn refresh_available_models_api_key(
-        &self,
-        api_key: &str,
-    ) -> Result<Vec<String>> {
-        let catalog_url = format!("{}/models", Self::developer_api_base_url());
+    async fn fetch_developer_models(&self, base_url: &str, api_key: &str) -> Result<Vec<String>> {
+        let catalog_url = format!("{base_url}/models");
         let mut url = reqwest::Url::parse(&catalog_url)?;
         let mut raw = Vec::new();
         let mut seen_tokens = std::collections::HashSet::new();
@@ -135,13 +143,15 @@ impl GeminiProvider {
                     .and_then(Value::as_str)
                     .map(|name| name.trim_start_matches("models/").to_string())
             }));
-            let Some(token) = response
-                .get("nextPageToken")
-                .and_then(Value::as_str)
-                .filter(|token| !token.is_empty())
-            else {
+            let Some(token) = response.get("nextPageToken") else {
                 break;
             };
+            let token = token
+                .as_str()
+                .context("Gemini ListModels nextPageToken must be a string")?;
+            if token.is_empty() {
+                break;
+            }
             anyhow::ensure!(
                 seen_tokens.insert(token.to_string()) && seen_tokens.len() <= 100,
                 "Gemini ListModels pagination repeated a token or exceeded 100 pages"
@@ -151,18 +161,7 @@ impl GeminiProvider {
             url.query_pairs_mut().append_pair("pageToken", token);
         }
 
-        let models = merge_gemini_model_lists(raw);
-        if !models.is_empty() {
-            jcode_base::logging::info(&format!(
-                "Discovered Gemini Developer API models: {}",
-                models.join(", ")
-            ));
-            if let Ok(mut guard) = self.fetched_models.write() {
-                *guard = models.clone();
-            }
-            Self::persist_catalog(&models);
-        }
-        Ok(models)
+        Ok(merge_gemini_model_lists(raw))
     }
 }
 

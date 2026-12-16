@@ -74,7 +74,9 @@ impl App {
             (Some(ActiveProvider::Copilot), _) => Some("copilot".to_string()),
             (Some(ActiveProvider::Cursor), _) => Some("cursor".to_string()),
             (Some(ActiveProvider::Bedrock), _) => Some("bedrock".to_string()),
-            (Some(ActiveProvider::Gemini), _) => Some("code-assist-oauth".to_string()),
+            (Some(ActiveProvider::Gemini), Some(credential)) => {
+                Some(credential.gemini_api_method().to_string())
+            }
             _ => self.session.route_api_method.clone(),
         }
     }

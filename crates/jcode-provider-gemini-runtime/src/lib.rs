@@ -44,7 +44,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Deserialize, serde::Serialize)]
 struct PersistedCatalog {
     models: Vec<String>,
     fetched_at_rfc3339: String,
@@ -54,7 +54,7 @@ pub struct GeminiProvider {
     client: reqwest::Client,
     model: Arc<RwLock<String>>,
     state: Arc<Mutex<Option<CachedGeminiState>>>,
-    fetched_models: Arc<RwLock<Vec<String>>>,
+    fetched_models: Arc<std::sync::Mutex<std::collections::HashMap<u64, PersistedCatalog>>>,
 }
 
 /// How the Gemini provider authenticates to Google.
@@ -83,14 +83,12 @@ struct CachedGeminiState {
 impl GeminiProvider {
     pub fn new() -> Self {
         let model = jcode_env::var("JCODE_GEMINI_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
-        let provider = Self {
+        Self {
             client: gemini_http_client(),
             model: Arc::new(RwLock::new(model)),
             state: Arc::new(Mutex::new(None)),
-            fetched_models: Arc::new(RwLock::new(Vec::new())),
-        };
-        provider.seed_cached_catalog();
-        provider
+            fetched_models: Default::default(),
+        }
     }
 
     fn base_url() -> String {
@@ -98,7 +96,7 @@ impl GeminiProvider {
             .unwrap_or_else(|_| CODE_ASSIST_ENDPOINT.to_string());
         let version = jcode_env::var("CODE_ASSIST_API_VERSION")
             .unwrap_or_else(|_| CODE_ASSIST_API_VERSION.to_string());
-        format!("{endpoint}/{version}")
+        Self::versioned_url(&endpoint, &version)
     }
 
     /// Base URL for the official Gemini Developer API (Google AI Studio).
@@ -107,11 +105,16 @@ impl GeminiProvider {
             .unwrap_or_else(|_| GEMINI_API_ENDPOINT.to_string());
         let version =
             jcode_env::var("GEMINI_API_VERSION").unwrap_or_else(|_| GEMINI_API_VERSION.to_string());
-        format!(
+        Self::versioned_url(&endpoint, &version)
+    }
+
+    fn versioned_url(endpoint: &str, version: &str) -> String {
+        let raw = format!(
             "{}/{}",
-            endpoint.trim_end_matches('/'),
-            version.trim_matches('/')
-        )
+            endpoint.trim().trim_end_matches('/'),
+            version.trim().trim_matches('/')
+        );
+        reqwest::Url::parse(&raw).map(String::from).unwrap_or(raw)
     }
 
     /// Resolve the active authentication mode.
@@ -171,25 +174,26 @@ impl GeminiProvider {
         let project_id_env = gemini_auth::cloud_project();
         let metadata = client_metadata(project_id_env.clone());
         let load_req = load_code_assist_request(project_id_env.clone(), metadata.clone());
-        let load_res: LoadCodeAssistResponse =
-            match self.post_json("loadCodeAssist", &load_req).await {
-                Ok(response) => response,
-                Err(err) if is_vpc_sc_error(&err) => LoadCodeAssistResponse {
-                    current_tier: Some(GeminiUserTier {
-                        id: Some("standard-tier".to_string()),
-                        name: None,
-                        is_default: None,
-                    }),
-                    allowed_tiers: None,
-                    ineligible_tiers: None,
-                    cloudaicompanion_project: None,
-                    paid_tier: None,
-                },
-                Err(err) => {
-                    return Err(err)
-                        .context("Gemini Code Assist setup failed during loadCodeAssist");
-                }
-            };
+        let load_res: LoadCodeAssistResponse = match self
+            .post_json(&Self::base_url(), "loadCodeAssist", &load_req)
+            .await
+        {
+            Ok(response) => response,
+            Err(err) if is_vpc_sc_error(&err) => LoadCodeAssistResponse {
+                current_tier: Some(GeminiUserTier {
+                    id: Some("standard-tier".to_string()),
+                    name: None,
+                    is_default: None,
+                }),
+                allowed_tiers: None,
+                ineligible_tiers: None,
+                cloudaicompanion_project: None,
+                paid_tier: None,
+            },
+            Err(err) => {
+                return Err(err).context("Gemini Code Assist setup failed during loadCodeAssist");
+            }
+        };
 
         validate_load_code_assist_response(&load_res)?;
         if let Some(err) = retired_individual_tier_error(&load_res, project_id_env.is_some()) {
@@ -225,7 +229,7 @@ impl GeminiProvider {
                 }
             };
             let mut lro: LongRunningOperationResponse = self
-                .post_json("onboardUser", &onboard_req)
+                .post_json(&Self::base_url(), "onboardUser", &onboard_req)
                 .await
                 .context("Gemini Code Assist onboarding failed")?;
             while !lro.done.unwrap_or(false) {
@@ -289,11 +293,12 @@ impl GeminiProvider {
 
     async fn post_json<T: DeserializeOwned>(
         &self,
+        base_url: &str,
         method: &str,
         body: &impl Serialize,
     ) -> Result<T> {
         let tokens = gemini_auth::load_or_refresh_tokens().await?;
-        let url = format!("{}:{method}", Self::base_url());
+        let url = format!("{base_url}:{method}");
         let body_bytes = replayable_json_body(body)?;
         // Code Assist enforces a short-window burst limiter that returns 429
         // RESOURCE_EXHAUSTED with "quota will reset after 0s" even when the

@@ -542,6 +542,7 @@ impl MultiProvider {
                 ModelRouteApiMethod::Bedrock => return format!("bedrock:{model}"),
                 ModelRouteApiMethod::Antigravity => return format!("antigravity:{model}"),
                 ModelRouteApiMethod::OpenAiCompatible { profile_id: None }
+                | ModelRouteApiMethod::GeminiApiKey
                 | ModelRouteApiMethod::CodeAssistOAuth
                 | ModelRouteApiMethod::RemoteCatalog
                 | ModelRouteApiMethod::Current

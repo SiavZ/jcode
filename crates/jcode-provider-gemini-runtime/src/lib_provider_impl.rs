@@ -388,6 +388,10 @@ impl Provider for GeminiProvider {
             .clone()
     }
 
+    fn active_resolved_credential(&self) -> Option<jcode_provider_core::ResolvedCredential> {
+        Some(gemini_auth::resolved_credential())
+    }
+
     fn supports_image_input(&self) -> bool {
         true
     }
@@ -415,11 +419,8 @@ impl Provider for GeminiProvider {
     }
 
     fn available_models_display(&self) -> Vec<String> {
-        let discovered = self
-            .fetched_models
-            .read()
-            .map(|guard| guard.clone())
-            .unwrap_or_default();
+        let (scope, _) = Self::auth_mode().catalog_endpoint();
+        let discovered = self.cached_catalog(scope).models;
         if discovered.is_empty() {
             return vec![self.model()];
         }
@@ -437,13 +438,14 @@ impl Provider for GeminiProvider {
     }
 
     fn model_routes(&self) -> Vec<jcode_provider_core::ModelRoute> {
+        let api_method = gemini_auth::resolved_credential().gemini_api_method();
         self.available_models_display()
             .into_iter()
             .map(|model| jcode_provider_core::ModelRoute {
                 catalog_metadata: None,
                 model,
                 provider: "Gemini".to_string(),
-                api_method: "code-assist-oauth".to_string(),
+                api_method: api_method.to_string(),
                 available: true,
                 detail: String::new(),
                 usage: None,
@@ -453,8 +455,21 @@ impl Provider for GeminiProvider {
     }
 
     async fn prefetch_models(&self) -> Result<()> {
-        let _ = self.refresh_available_models().await?;
-        Ok(())
+        self.refresh_available_models(false).await
+    }
+
+    async fn refresh_model_catalog(
+        &self,
+    ) -> Result<jcode_provider_core::ModelCatalogRefreshSummary> {
+        let before_models = self.available_models_display();
+        let before_routes = self.model_routes();
+        self.refresh_available_models(true).await?;
+        Ok(jcode_provider_core::summarize_model_catalog_refresh(
+            before_models,
+            self.available_models_display(),
+            before_routes,
+            self.model_routes(),
+        ))
     }
 
     fn supports_compaction(&self) -> bool {

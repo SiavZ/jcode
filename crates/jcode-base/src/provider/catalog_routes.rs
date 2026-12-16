@@ -42,6 +42,10 @@ pub fn simplified_model_routes_for_picker(
     display_models: impl IntoIterator<Item = String>,
 ) -> Vec<ModelRoute> {
     let auth = AuthStatus::check_fast();
+    let gemini_method = auth
+        .gemini_credential
+        .unwrap_or(jcode_provider_core::ResolvedCredential::Oauth)
+        .gemini_api_method();
     let mut routes = Vec::new();
 
     for model in display_models {
@@ -135,7 +139,7 @@ pub fn simplified_model_routes_for_picker(
                     Some("openai") => unreachable!("OpenAI models are handled above"),
                     Some("gemini") => (
                         "Gemini".to_string(),
-                        "code-assist-oauth".to_string(),
+                        gemini_method.to_string(),
                         auth.gemini != AuthState::NotConfigured,
                         String::new(),
                     ),
@@ -858,12 +862,15 @@ fn append_copilot_routes(provider: &MultiProvider, routes: &mut Vec<ModelRoute>)
 
 fn append_gemini_routes(provider: &MultiProvider, routes: &mut Vec<ModelRoute>) {
     if let Some(gemini) = provider.gemini_provider() {
+        let credential = gemini
+            .active_resolved_credential()
+            .unwrap_or_else(crate::auth::gemini::resolved_credential);
         for model in gemini.available_models_display() {
             routes.push(ModelRoute {
                 catalog_metadata: None,
                 model,
                 provider: "Gemini".to_string(),
-                api_method: "code-assist-oauth".to_string(),
+                api_method: credential.gemini_api_method().to_string(),
                 available: true,
                 detail: String::new(),
                 usage: None,
