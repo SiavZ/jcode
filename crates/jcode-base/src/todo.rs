@@ -29,6 +29,24 @@ pub fn load_todos(session_id: &str) -> Result<Vec<TodoItem>> {
     storage::read_json(&path).or_else(|_| Ok(Vec::new()))
 }
 
+/// A damaged list must not replace the phone's last good copy with an empty list.
+pub(crate) fn load_for_mobile_sync(session_id: &str) -> Result<(Vec<TodoItem>, Option<String>)> {
+    let path = todo_path(session_id)?;
+    let todos: Vec<TodoItem> = if path.try_exists()? {
+        storage::read_json(&path)?
+    } else {
+        Vec::new()
+    };
+    let path = plan_path(session_id)?;
+    let plan = if path.try_exists()? {
+        storage::read_json(&path)?
+    } else {
+        TodoPlan::default()
+    };
+    let title = derive_session_title(&todos, &plan);
+    Ok((todos, title))
+}
+
 pub fn todos_exist(session_id: &str) -> Result<bool> {
     Ok(todo_path(session_id)?.exists())
 }
@@ -50,6 +68,7 @@ fn write_todos(session_id: &str, todos: &[TodoItem]) -> Result<()> {
     let path = todo_path(session_id)?;
     storage::write_json_fast(&path, todos)?;
     publish_stored(session_id);
+    crate::mobile_sync::notify_session_persisted(session_id);
     if let Err(error) = crate::recent_session_index::refresh_todo_title(session_id) {
         crate::logging::warn(&format!(
             "Failed to refresh indexed todo title for {session_id}: {error}"
@@ -58,7 +77,7 @@ fn write_todos(session_id: &str, todos: &[TodoItem]) -> Result<()> {
     Ok(())
 }
 
-fn todo_path(session_id: &str) -> Result<PathBuf> {
+pub(crate) fn todo_path(session_id: &str) -> Result<PathBuf> {
     todo_state_path(session_id, TodoFile::Todos)
 }
 
@@ -196,6 +215,7 @@ pub fn save_plan(session_id: &str, plan: &TodoPlan) -> Result<()> {
     let path = plan_path(session_id)?;
     storage::write_json_fast(&path, plan)?;
     publish_stored(session_id);
+    crate::mobile_sync::notify_session_persisted(session_id);
     if let Err(error) = crate::recent_session_index::refresh_todo_title(session_id) {
         crate::logging::warn(&format!(
             "Failed to refresh indexed todo title for {session_id}: {error}"
@@ -204,7 +224,7 @@ pub fn save_plan(session_id: &str, plan: &TodoPlan) -> Result<()> {
     Ok(())
 }
 
-fn plan_path(session_id: &str) -> Result<PathBuf> {
+pub(crate) fn plan_path(session_id: &str) -> Result<PathBuf> {
     todo_state_path(session_id, TodoFile::Plan)
 }
 

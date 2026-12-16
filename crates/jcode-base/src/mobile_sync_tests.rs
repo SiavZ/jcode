@@ -355,6 +355,7 @@ fn benchmark_exact_state_reuse() {
                     uploaded: 200,
                     mtime_ms: 123456789,
                     revision: Some([123456789, 10000, 123456790, 1000]),
+                    todo_revision: None,
                     fingerprint: Some(123456789),
                 },
             );
@@ -681,7 +682,7 @@ fn structured_wire_epoch_invalidates_image_only_progress_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("snapshot.json");
     std::fs::write(&path, b"{}").unwrap();
-    let current = session_revision(&path);
+    let current = session_revision(&path).unwrap().transcript;
     let mut image_only = current;
     image_only[1] ^= 1_u64 << 62;
     assert_ne!(
@@ -690,59 +691,18 @@ fn structured_wire_epoch_invalidates_image_only_progress_once() {
     );
     assert_eq!(current[1], 2 ^ (3_u64 << 62));
     assert_eq!(
-        session_revision(&path),
+        session_revision(&path).unwrap().transcript,
         current,
         "new epoch is stable after upload"
     );
 }
 
-#[tokio::test]
-async fn structured_wire_version_replays_unchanged_snapshots_once() {
+async fn sync_and_capture(
+    client: &reqwest::Client,
+    listener: &tokio::net::TcpListener,
+) -> (SyncReport, serde_json::Value) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let _lock = storage::lock_test_env();
-    let home = tempfile::tempdir().unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let _env = TestEnv::set(&[
-        ("JCODE_HOME", home.path().as_os_str()),
-        ("JCODE_API_KEY", std::ffi::OsStr::new("test-key")),
-        ("JCODE_API_BASE", std::ffi::OsStr::new(&base)),
-    ]);
-    let mut session = Session::create_with_id("schema-replay".into(), None, None);
-    session.is_debug = false; // Model an ordinary user record inside this private fixture.
-    session.messages = vec![msg(
-        Role::Assistant,
-        vec![ContentBlock::ToolUse {
-            id: "call-read".into(),
-            name: "read".into(),
-            input: serde_json::json!({"path":"README.md"}),
-            thought_signature: None,
-        }],
-    )];
-    session.save().unwrap();
-    DIRTY_SESSIONS.lock().unwrap().clear();
-    let path = home.path().join("sessions/schema-replay.json");
-    let revision = session_revision(&path);
-    // Even an identical fingerprint must not suppress a schema upgrade replay.
-    let fingerprint = wire_fingerprint(&wire_messages(&session, 0), 1);
-    let progress: SessionProgress = serde_json::from_value(serde_json::json!({
-        "uploaded": 1, "mtime_ms": session_mtime_ms(&path),
-        "revision": revision, "fingerprint": fingerprint,
-    }))
-    .unwrap();
-    assert_eq!(progress.wire_version, 0);
-    save_state(&MobileSyncState {
-        enabled: true,
-        ..Default::default()
-    })
-    .unwrap();
-    commit_progress(
-        load_state().generation,
-        &BTreeMap::from([(session.id.clone(), progress)]),
-    )
-    .unwrap();
-    assert_eq!(load_state().sessions[&session.id].revision, Some(revision));
-    let server = tokio::spawn(async move {
+    let receive = async {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut bytes = Vec::new();
         let mut buffer = [0; 4096];
@@ -769,29 +729,79 @@ async fn structured_wire_version_replays_unchanged_snapshots_once() {
                 }
             }
         };
-        assert_eq!(body["messages"][0]["seq"], 0);
-        assert_eq!(
-            body["messages"][0]["tool_calls"][0]["input"]["path"],
-            "README.md"
-        );
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
             .await
             .unwrap();
-        listener
-    });
+        body
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (report, body) = tokio::join!(sync_once(client), receive);
+        (report.unwrap(), body)
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn structured_wire_version_replays_unchanged_snapshots_once() {
+    let _lock = storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let _env = TestEnv::set(&[
+        ("JCODE_HOME", home.path().as_os_str()),
+        ("JCODE_API_KEY", std::ffi::OsStr::new("test-key")),
+        ("JCODE_API_BASE", std::ffi::OsStr::new(&base)),
+    ]);
+    let mut session = Session::create_with_id("schema-replay".into(), None, None);
+    session.is_debug = false; // Model an ordinary user record inside this private fixture.
+    session.messages = vec![msg(
+        Role::Assistant,
+        vec![ContentBlock::ToolUse {
+            id: "call-read".into(),
+            name: "read".into(),
+            input: serde_json::json!({"path":"README.md"}),
+            thought_signature: None,
+        }],
+    )];
+    session.save().unwrap();
+    DIRTY_SESSIONS.lock().unwrap().clear();
+    let path = home.path().join("sessions/schema-replay.json");
+    let revision = session_revision(&path).unwrap().transcript;
+    // Even an identical fingerprint must not suppress a schema upgrade replay.
+    let fingerprint = wire_fingerprint(&wire_messages(&session, 0), 1);
+    let progress: SessionProgress = serde_json::from_value(serde_json::json!({
+        "uploaded": 1, "mtime_ms": session_revision(&path).unwrap().mtime_ms(),
+        "revision": revision, "fingerprint": fingerprint,
+    }))
+    .unwrap();
+    assert_eq!(progress.wire_version, 0);
+    save_state(&MobileSyncState {
+        enabled: true,
+        ..Default::default()
+    })
+    .unwrap();
+    sync_pass(&reqwest::Client::new(), false).await.unwrap();
+    commit_progress(
+        load_state().generation,
+        &BTreeMap::from([(session.id.clone(), progress)]),
+    )
+    .unwrap();
+    assert_eq!(load_state().sessions[&session.id].revision, Some(revision));
     let client = reqwest::Client::new();
-    let report = tokio::time::timeout(Duration::from_secs(5), sync_once(&client))
-        .await
-        .unwrap()
-        .unwrap();
+    let (report, body) = sync_and_capture(&client, &listener).await;
+    assert_eq!(body["messages"][0]["seq"], 0);
+    assert_eq!(
+        body["messages"][0]["tool_calls"][0]["input"]["path"],
+        "README.md"
+    );
     assert_eq!(report.messages_uploaded, 1);
     assert_eq!(report.sessions_uploaded, 1);
-    let listener = server.await.unwrap();
     let state = load_state();
     assert_eq!(state.sessions[&session.id].wire_version, WIRE_VERSION);
     assert_eq!(state.sessions[&session.id].revision, Some(revision));
-    assert_eq!(session_revision(&path), revision);
+    assert_eq!(session_revision(&path).unwrap().transcript, revision);
     assert_eq!(sync_once(&client).await.unwrap(), SyncReport::default());
     assert!(
         tokio::time::timeout(Duration::from_millis(50), listener.accept())

@@ -24,6 +24,8 @@ pub(super) struct ProgressCommit<'a> {
     generation: u64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     phone_messages_off: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination: Option<&'a str>,
     sessions: MergedSessions<'a>,
 }
 
@@ -45,6 +47,7 @@ impl<'a> ProgressCommit<'a> {
             enabled: state.enabled,
             generation: state.generation,
             phone_messages_off: state.phone_messages_off,
+            destination: state.destination.as_deref(),
             sessions: MergedSessions {
                 current: &state.sessions,
                 updates,

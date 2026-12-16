@@ -1,6 +1,95 @@
 use super::*;
 
 #[tokio::test]
+async fn destination_changes_replay_history_and_todo_edits_refresh_metadata() {
+    use std::ffi::OsStr;
+    let _lock = storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let first = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let second = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", first.local_addr().unwrap());
+    let _env = TestEnv::set(&[
+        ("JCODE_HOME", home.path().as_os_str()),
+        ("JCODE_API_KEY", OsStr::new("synthetic-key-one")),
+        ("JCODE_API_BASE", OsStr::new(&base)),
+    ]);
+    DIRTY_SESSIONS.lock().unwrap().clear();
+    save_state(&MobileSyncState {
+        enabled: true,
+        ..Default::default()
+    })
+    .unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut session = Session::create_with_id("destination".into(), None, None);
+    session.is_debug = false;
+    session.add_message(Role::User, vec![text_block("first".into())]);
+    session.save().unwrap();
+    let broken = home.path().join("sessions/broken.json");
+    std::fs::write(&broken, b"invalid").unwrap();
+    let (report, original) = sync_and_capture(&client, &first).await;
+    assert_eq!(
+        report,
+        SyncReport {
+            sessions_uploaded: 1,
+            messages_uploaded: 1,
+            errors: 1
+        }
+    );
+    assert!(!load_state().sessions.contains_key("broken"));
+    assert_eq!(sync_once(&client).await.unwrap().errors, 1);
+    std::fs::remove_file(broken).unwrap();
+    let state = std::fs::read_to_string(state_path().unwrap()).unwrap();
+    assert!(!state.contains("synthetic-key") && !state.contains(&base));
+
+    let endpoint = format!("http://{}", second.local_addr().unwrap());
+    let _endpoint = TestEnv::set(&[("JCODE_API_BASE", OsStr::new(&endpoint))]);
+    let (_, unchanged) = sync_and_capture(&client, &second).await;
+    assert_eq!(unchanged["messages"], original["messages"]);
+
+    let todo = crate::todo::TodoItem {
+        id: "one".into(),
+        content: "standalone edit".into(),
+        status: "pending".into(),
+        priority: "high".into(),
+        ..Default::default()
+    };
+    crate::todo::save_todos(&session.id, &[todo]).unwrap();
+    // Simulate a different process by removing the local write hint.
+    assert!(DIRTY_SESSIONS.lock().unwrap().remove(&session.id));
+    let (_, edited) = sync_and_capture(&client, &second).await;
+    assert_eq!(edited["messages"], serde_json::json!([]));
+    assert_eq!(edited["todos"][0]["content"], "standalone edit");
+    assert_eq!(sync_once(&client).await.unwrap(), SyncReport::default());
+
+    let plan = crate::todo::TodoPlan {
+        title: Some("plan title".into()),
+        ..Default::default()
+    };
+    crate::todo::save_plan(&session.id, &plan).unwrap();
+    assert!(DIRTY_SESSIONS.lock().unwrap().remove(&session.id));
+    let (_, renamed) = sync_and_capture(&client, &second).await;
+    assert_eq!(renamed["title"], "plan title");
+    assert_eq!(renamed["messages"], serde_json::json!([]));
+
+    let todo_path = crate::todo::todo_path(&session.id).unwrap();
+    let saved = std::fs::read(&todo_path).unwrap();
+    std::fs::write(&todo_path, b"invalid").unwrap();
+    let progress = load_state();
+    assert_eq!(sync_once(&client).await.unwrap().errors, 1);
+    assert_eq!(load_state(), progress);
+    std::fs::write(&todo_path, saved).unwrap();
+
+    let _account = TestEnv::set(&[("JCODE_API_KEY", OsStr::new("synthetic-key-two"))]);
+    session.add_message(Role::Assistant, vec![text_block("second".into())]);
+    session.save().unwrap();
+    let (_, appended) = sync_and_capture(&client, &second).await;
+    assert_eq!(appended["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(appended["messages"][0]["seq"], 0);
+    assert_eq!(appended["todos"], edited["todos"]);
+    assert_eq!(appended["title"], renamed["title"]);
+}
+
+#[tokio::test]
 async fn rewind_persistence_publishes_only_durable_replacements() {
     let _lock = storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
@@ -104,15 +193,19 @@ async fn benchmark_unchanged_reconciliation() {
             SessionProgress {
                 wire_version: WIRE_VERSION,
                 uploaded: 100,
-                mtime_ms: session_mtime_ms(&path),
-                revision: Some(session_revision(&path)),
+                mtime_ms: session_revision(&path).unwrap().mtime_ms(),
+                revision: Some(session_revision(&path).unwrap().transcript),
+                todo_revision: None,
                 fingerprint: Some(42),
             },
         );
     }
     save_state(&state).unwrap();
     // Enabling increments the fence, so seed progress in the current generation.
-    state.generation = load_state().generation;
+    sync_pass(&reqwest::Client::new(), false).await.unwrap();
+    let bound = load_state();
+    state.generation = bound.generation;
+    state.destination = bound.destination;
     save_state(&state).unwrap();
     let client = reqwest::Client::new();
     let mut elapsed = Vec::new();
@@ -192,12 +285,13 @@ async fn unchanged_pass_and_identical_commit_do_not_rewrite_state() {
         ..Default::default()
     })
     .unwrap();
+    sync_pass(&reqwest::Client::new(), false).await.unwrap();
     let generation = load_state().generation;
     let updates = BTreeMap::from([(
         "unchanged".into(),
         SessionProgress {
             wire_version: WIRE_VERSION,
-            revision: Some(session_revision(&path)),
+            revision: Some(session_revision(&path).unwrap().transcript),
             ..Default::default()
         },
     )]);
@@ -207,10 +301,10 @@ async fn unchanged_pass_and_identical_commit_do_not_rewrite_state() {
         .unwrap()
         .set_times(std::fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(100)))
         .unwrap();
-    let before = session_revision(&state);
+    let before = session_revision(&state).unwrap();
     commit_progress(generation, &updates).unwrap();
     assert_eq!(
-        session_revision(&state),
+        session_revision(&state).unwrap(),
         before,
         "identical merge must not write"
     );
@@ -221,7 +315,7 @@ async fn unchanged_pass_and_identical_commit_do_not_rewrite_state() {
             SyncReport::default()
         );
         assert_eq!(
-            session_revision(&state),
+            session_revision(&state).unwrap(),
             before,
             "no-op pass must not write"
         );
@@ -644,22 +738,27 @@ fn reconciliation_does_not_starve_old_candidates_or_miss_same_millisecond_writes
     for index in 0..205 {
         std::fs::write(sessions.join(format!("session-{index}.json")), b"{}").unwrap();
     }
-    assert_eq!(candidate_sessions(0).unwrap().len(), 205);
+    assert_eq!(
+        candidate_sessions(0, &mut BTreeSet::new(), &mut SyncReport::default())
+            .unwrap()
+            .len(),
+        205
+    );
     let path = sessions.join("session-0.json");
     let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
     let original = file.metadata().unwrap().modified().unwrap();
-    let before = session_revision(&path);
-    let before_ms = session_mtime_ms(&path);
+    let before = session_revision(&path).unwrap();
+    let before_ms = session_revision(&path).unwrap().mtime_ms();
     std::fs::write(&path, b"{\"changed\":true}").unwrap();
     file.set_times(std::fs::FileTimes::new().set_modified(original))
         .unwrap();
-    assert_eq!(session_mtime_ms(&path), before_ms);
-    assert_ne!(session_revision(&path), before);
+    assert_eq!(session_revision(&path).unwrap().mtime_ms(), before_ms);
+    assert_ne!(session_revision(&path).unwrap(), before);
     let journal = crate::session::session_journal_path_from_snapshot(&path);
     std::fs::write(&journal, b"journal update\n").unwrap();
-    let with_journal = session_revision(&path);
+    let with_journal = session_revision(&path).unwrap();
     std::fs::remove_file(journal).unwrap();
-    assert_ne!(session_revision(&path), with_journal);
+    assert_ne!(session_revision(&path).unwrap(), with_journal);
     assert_eq!(SYNC_INTERVAL, Duration::from_secs(20));
 }
 

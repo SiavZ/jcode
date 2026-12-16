@@ -7,6 +7,7 @@ fn progress(revision: Option<[u64; 4]>, uploaded: usize, mtime_ms: u64) -> Sessi
         uploaded,
         mtime_ms,
         revision,
+        todo_revision: None,
         fingerprint: Some(42),
     }
 }
@@ -29,6 +30,7 @@ fn borrowed_commit_matches_materialized_merge_bytes() {
                     generation: 7,
                     phone_messages_off,
                     opted_out: false,
+                    destination: Some("example".into()),
                     sessions: ["b", "d", "f"]
                         .map(|id| (id.to_string(), old.clone()))
                         .into(),

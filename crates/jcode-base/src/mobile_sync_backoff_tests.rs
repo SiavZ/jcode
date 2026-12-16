@@ -32,10 +32,13 @@ impl Drop for TestEnv {
 fn retry_deadlines_are_per_session_exponential_bounded_and_change_aware() {
     let mut cache = FailureBackoff::default();
     let start = Instant::now();
-    let revision = [1, 2, 3, 4];
+    let revision = SessionRevision {
+        transcript: [1, 2, 3, 4],
+        todos: None,
+    };
     let mut now = start;
     for seconds in [20, 40, 80, 160, 300, 300] {
-        cache.failed("bad", revision, now);
+        cache.failed("bad", revision, now, false);
         assert!(cache.deferred(
             "bad",
             revision,
@@ -46,15 +49,23 @@ fn retry_deadlines_are_per_session_exponential_bounded_and_change_aware() {
         assert!(!cache.deferred("bad", revision, false, now));
         assert!(!cache.deferred("good", revision, false, now));
     }
-    cache.failed("bad", revision, now);
-    assert!(!cache.deferred("bad", [2, 2, 3, 4], false, now));
+    cache.failed("bad", revision, now, false);
+    assert!(!cache.deferred(
+        "bad",
+        SessionRevision {
+            todos: Some([2, 2, 3, 4]),
+            ..revision
+        },
+        false,
+        now
+    ));
     assert!(!cache.sessions.contains_key("bad"));
-    cache.failed("bad", revision, now);
+    cache.failed("bad", revision, now, false);
     assert!(!cache.deferred("bad", revision, true, now));
-    cache.failed("bad", revision, now);
+    cache.failed("bad", revision, now, false);
     assert_eq!(cache.sessions["bad"].attempts, 1);
     for i in 0..MAX_DIRTY_SESSIONS + 10 {
-        cache.failed(&format!("session-{i}"), revision, now);
+        cache.failed(&format!("session-{i}"), revision, now, false);
     }
     assert_eq!(cache.sessions.len(), MAX_DIRTY_SESSIONS);
 }

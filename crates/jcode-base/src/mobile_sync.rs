@@ -4,7 +4,7 @@
 //! session transcripts to the Jcode account API so the iOS app can show them.
 //! Local sessions and sessions running on Jcode Cloud machines both upload with
 //! the account API key. Uploads are incremental: per-session high-water marks
-//! (message count + snapshot/journal revisions) live in `~/.jcode/mobile_sync.json`.
+//! (message count + transcript and todo revisions) live in `~/.jcode/mobile_sync.json`.
 //! Successful session persistence wakes a debounced incremental pass. A 20s
 //! reconciliation also catches saves made by other processes and retries.
 //!
@@ -71,6 +71,8 @@ const MAX_STRUCTURED_BYTES: usize = 240 * 1024;
 // Bump when existing cloud rows need replaying, even if snapshot bytes and
 // visible-message fingerprints are unchanged. Missing versions deserialize as 0.
 const WIRE_VERSION: u32 = 2;
+// The two high bits in the stored snapshot length mark image and tool schema upgrades.
+const SNAPSHOT_EPOCH: u64 = 3_u64 << 62;
 /// Only sessions touched within this window are synced on enable.
 const BACKFILL_WINDOW: Duration = Duration::from_secs(14 * 24 * 3600);
 const SYNC_DEBOUNCE: Duration = Duration::from_millis(150);
@@ -86,18 +88,19 @@ static FAILURE_BACKOFF: Mutex<Option<FailureBackoff>> = Mutex::new(None);
 // sync starts fresh. Failed uploads never advance durable successful progress.
 #[derive(Default)]
 struct FailureBackoff {
-    scope: (PathBuf, u64, String, u64),
+    scope: (PathBuf, u64),
     sessions: BTreeMap<String, FailedSession>,
 }
 
 struct FailedSession {
-    revision: [u64; 4],
+    revision: SessionRevision,
     attempts: u32,
     retry_at: Instant,
+    read_error: bool,
 }
 
 impl FailureBackoff {
-    fn deferred(&mut self, id: &str, revision: [u64; 4], fresh: bool, now: Instant) -> bool {
+    fn deferred(&mut self, id: &str, revision: SessionRevision, fresh: bool, now: Instant) -> bool {
         if fresh
             || self
                 .sessions
@@ -111,7 +114,7 @@ impl FailureBackoff {
             .is_some_and(|failure| now < failure.retry_at)
     }
 
-    fn failed(&mut self, id: &str, revision: [u64; 4], now: Instant) {
+    fn failed(&mut self, id: &str, revision: SessionRevision, now: Instant, read_error: bool) {
         let attempts = self
             .sessions
             .get(id)
@@ -128,6 +131,7 @@ impl FailureBackoff {
                 revision,
                 attempts,
                 retry_at: now + Duration::from_secs(seconds),
+                read_error,
             },
         );
     }
@@ -181,6 +185,9 @@ pub struct MobileSyncState {
     /// re-enables sync automatically after this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub opted_out: bool,
+    /// Digest of the endpoint and account credential, never the credential itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
     /// session id -> progress
     #[serde(default)]
     pub sessions: BTreeMap<String, SessionProgress>,
@@ -194,12 +201,15 @@ pub struct SessionProgress {
     pub wire_version: u32,
     /// Number of transcript entries already uploaded.
     pub uploaded: usize,
-    /// Snapshot+journal mtime (unix ms) at the last successful pass.
+    /// Latest transcript or todo mtime (unix ms) at the last successful pass.
     pub mtime_ms: u64,
     /// Snapshot and journal (nanosecond mtime, byte length). Older state files
     /// omit this and receive one full reconciliation on upgrade.
     #[serde(default)]
     pub revision: Option<[u64; 4]>,
+    /// Todo list and plan (nanosecond mtime, byte length), when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todo_revision: Option<[u64; 4]>,
     /// Hash of previously uploaded visible entries. Rewrites below the count
     /// high-water mark must be replayed, not mistaken for metadata-only saves.
     #[serde(default)]
@@ -443,10 +453,11 @@ pub fn save_state(state: &MobileSyncState) -> Result<()> {
     next.enabled = state.enabled;
     next.opted_out = state.opted_out && !state.enabled;
     if state.enabled {
-        if next.generation == state.generation {
+        if next.generation == state.generation && next.destination == state.destination {
             merge_progress(&mut next, &state.sessions);
         }
     } else {
+        next.destination = None;
         next.sessions.clear();
     }
     storage::write_json_secret(&state_path()?, &next)
@@ -751,65 +762,58 @@ fn incremental_messages(session: &Session, progress: &SessionProgress) -> (Vec<W
     incremental_cache::messages(session, progress)
 }
 
-fn mtime_ms(path: &Path) -> u64 {
-    match std::fs::metadata(path).and_then(|metadata| metadata.modified()) {
-        Ok(modified) => match modified.duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_millis() as u64,
-            Err(error) => {
-                crate::logging::debug(&format!("Mobile snapshot predates epoch: {error}"));
-                0
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => {
-            crate::logging::debug(&format!("Mobile snapshot mtime unavailable: {error}"));
-            0
-        }
-    }
-}
-
-fn session_mtime_ms(snapshot: &Path) -> u64 {
-    mtime_ms(snapshot).max(mtime_ms(
-        &crate::session::session_journal_path_from_snapshot(snapshot),
-    ))
-}
-
-fn session_revision(snapshot: &Path) -> [u64; 4] {
-    fn stamp(path: &Path) -> (u64, u64) {
-        let Ok(meta) = std::fs::metadata(path) else {
-            return (0, 0);
+fn session_revision(snapshot: &Path) -> Result<SessionRevision> {
+    fn stamp(path: &Path, optional: bool) -> std::io::Result<(u64, u64)> {
+        let meta = match std::fs::metadata(path) {
+            Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => return Ok((0, 0)),
+            result => result?,
         };
         let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_nanos().min(u64::MAX as u128) as u64)
-            .unwrap_or(0);
-        (modified, meta.len())
+            .modified()?
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos().min(u64::MAX as u128) as u64);
+        Ok((modified, meta.len()))
     }
-    let (snapshot_time, snapshot_len) = stamp(snapshot);
-    let (journal_time, journal_len) = stamp(&crate::session::session_journal_path_from_snapshot(
-        snapshot,
-    ));
-    // Version the visible wire representation without changing mtime ordering.
-    // Epoch 1 (bit 63) added generated images. Epoch 2 (bits 63+62) also
-    // reconciles unchanged stored sessions with structured tool metadata.
-    [
-        snapshot_time,
-        snapshot_len ^ (3_u64 << 62),
-        journal_time,
-        journal_len,
-    ]
+    let id = snapshot
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .context("invalid session path")?;
+    let (snapshot_time, snapshot_len) = stamp(snapshot, false)?;
+    let (journal_time, journal_len) = stamp(
+        &crate::session::session_journal_path_from_snapshot(snapshot),
+        true,
+    )?;
+    let (todo_time, todo_len) = stamp(&crate::todo::todo_path(id)?, true)?;
+    let (plan_time, plan_len) = stamp(&crate::todo::plan_path(id)?, true)?;
+    let todos = [todo_time, todo_len, plan_time, plan_len];
+    Ok(SessionRevision {
+        transcript: [
+            snapshot_time,
+            snapshot_len ^ SNAPSHOT_EPOCH,
+            journal_time,
+            journal_len,
+        ],
+        todos: (todos != [0; 4]).then_some(todos),
+    })
 }
 
-/// Candidate sessions: real (non-debug) snapshots modified since the window.
-fn candidate_sessions(since_ms: u64) -> Result<Vec<(String, PathBuf, u64)>> {
+/// Keep unreadable entries visible in the report alongside successful uploads.
+fn candidate_sessions(
+    since_ms: u64,
+    pending: &mut BTreeSet<String>,
+    report: &mut SyncReport,
+) -> Result<Vec<(String, PathBuf, SessionRevision)>> {
     let dir = storage::jcode_dir()?.join("sessions");
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Ok(out);
+    let entries = match std::fs::read_dir(&dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        result => result?,
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let Ok(entry) = entry else {
+            report.errors += 1;
+            continue;
+        };
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
@@ -817,16 +821,20 @@ fn candidate_sessions(since_ms: u64) -> Result<Vec<(String, PathBuf, u64)>> {
         let Some(id) = path
             .file_stem()
             .and_then(|s| s.to_str())
-            .map(str::to_string)
+            .filter(|id| valid_session_id(id))
         else {
             continue;
         };
-        let mtime = session_mtime_ms(&path);
-        if mtime >= since_ms {
-            out.push((id, path, mtime));
+        let requested = pending.remove(id);
+        match session_revision(&path) {
+            Ok(revision) if requested || revision.mtime_ms() >= since_ms => {
+                out.push((id.to_owned(), path, revision))
+            }
+            Ok(_) => {}
+            Err(_) => report.errors += 1,
         }
     }
-    out.sort_by(|a, b| b.2.cmp(&a.2));
+    out.sort_by_key(|(_, _, revision)| std::cmp::Reverse(revision.mtime_ms()));
     Ok(out)
 }
 
