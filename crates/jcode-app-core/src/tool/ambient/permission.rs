@@ -231,7 +231,7 @@ impl Tool for RequestPermissionTool {
             context: Some(request_context),
         };
         let system = get_safety_system();
-        let result = system.request_permission(request);
+        let result = system.request_permission(request)?;
         let output = match result {
             PermissionResult::Approved { ref message } => format!(
                 "Permission approved: {}",

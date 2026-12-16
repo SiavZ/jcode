@@ -53,7 +53,7 @@ fn test_safety_permission_flow() {
         context: None,
     };
 
-    let result = safety.request_permission(req);
+    let result = safety.request_permission(req).unwrap();
     assert!(matches!(result, PermissionResult::Queued { .. }));
 
     // Verify our request was added

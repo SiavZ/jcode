@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
@@ -148,27 +148,12 @@ const AUTO_ALLOWED: &[&str] = &[
 // ---------------------------------------------------------------------------
 
 pub struct SafetySystem {
-    queue: Mutex<Vec<PermissionRequest>>,
-    history: Mutex<Vec<Decision>>,
     actions: Mutex<Vec<ActionLog>>,
 }
 
 impl SafetySystem {
-    /// Create a new SafetySystem, loading persisted queue/history from disk.
     pub fn new() -> Self {
-        let queue: Vec<PermissionRequest> = queue_path()
-            .ok()
-            .and_then(|p| storage::read_json(&p).ok())
-            .unwrap_or_default();
-
-        let history: Vec<Decision> = history_path()
-            .ok()
-            .and_then(|p| storage::read_json(&p).ok())
-            .unwrap_or_default();
-
         SafetySystem {
-            queue: Mutex::new(queue),
-            history: Mutex::new(history),
             actions: Mutex::new(Vec::new()),
         }
     }
@@ -184,59 +169,25 @@ impl SafetySystem {
     }
 
     /// Submit a permission request. Returns `Queued` with the request id.
-    pub fn request_permission(&self, request: PermissionRequest) -> PermissionResult {
+    pub fn request_permission(&self, request: PermissionRequest) -> Result<PermissionResult> {
         let request_id = request.id.clone();
         let action = request.action.clone();
         let description = request.description.clone();
-        if let Ok(mut q) = self.queue.lock() {
-            q.push(request);
-            let _ = persist_queue(&q);
+        {
+            let (_lock, mut queue) = locked_queue()?;
+            queue.push(request);
+            persist_queue(&queue)?;
         }
         // Send high-priority notification for permission request via the
         // registered dispatcher (inverts the safety -> notifications edge).
         dispatch_permission_notification(&action, &description, &request_id);
-        PermissionResult::Queued { request_id }
+        Ok(PermissionResult::Queued { request_id })
     }
 
     /// Expire pending permission requests that can no longer be serviced
     /// because their originating session is no longer active.
     pub fn expire_dead_session_requests(&self, via: &str) -> Result<Vec<String>> {
-        let mut expired: Vec<(String, String)> = Vec::new();
-
-        if let Ok(mut q) = self.queue.lock() {
-            let mut retained: Vec<PermissionRequest> = Vec::with_capacity(q.len());
-            for req in q.drain(..) {
-                if let Some(reason) = stale_request_reason(&req) {
-                    expired.push((req.id.clone(), reason));
-                } else {
-                    retained.push(req);
-                }
-            }
-            *q = retained;
-            let _ = persist_queue(&q);
-        }
-
-        if expired.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        if let Ok(mut h) = self.history.lock() {
-            for (request_id, reason) in &expired {
-                h.push(Decision {
-                    request_id: request_id.clone(),
-                    approved: false,
-                    decided_at: Utc::now(),
-                    decided_via: via.to_string(),
-                    message: Some(format!(
-                        "Expired automatically: {}. Original agent is no longer active.",
-                        reason
-                    )),
-                });
-            }
-            let _ = persist_history(&h);
-        }
-
-        Ok(expired.into_iter().map(|(id, _)| id).collect())
+        expire_stale_permissions_via_file(via)
     }
 
     /// Record a user decision (approve / deny) for a pending request.
@@ -247,31 +198,17 @@ impl SafetySystem {
         via: &str,
         message: Option<String>,
     ) -> Result<()> {
-        // Remove from queue
-        if let Ok(mut q) = self.queue.lock() {
-            q.retain(|r| r.id != request_id);
-            let _ = persist_queue(&q);
-        }
-
-        let decision = Decision {
-            request_id: request_id.to_string(),
-            approved,
-            decided_at: Utc::now(),
-            decided_via: via.to_string(),
-            message,
-        };
-
-        if let Ok(mut h) = self.history.lock() {
-            h.push(decision);
-            let _ = persist_history(&h);
-        }
-
-        Ok(())
+        record_permission_via_file(request_id, approved, via, message)
     }
 
     /// Return all pending permission requests.
     pub fn pending_requests(&self) -> Vec<PermissionRequest> {
-        self.queue.lock().map(|q| q.clone()).unwrap_or_default()
+        queue_path()
+            .and_then(|path| read_entries(&path))
+            .unwrap_or_else(|error| {
+                crate::logging::warn(&format!("Failed to read pending permissions: {error:#}"));
+                Vec::new()
+            })
     }
 
     /// Append an action to the in-memory log.
@@ -360,19 +297,43 @@ fn history_path() -> Result<std::path::PathBuf> {
     Ok(storage::jcode_dir()?.join("safety").join("history.json"))
 }
 
+// All writers (including other processes) must read the latest queue under the same lock.
+fn locked_queue() -> Result<(std::fs::File, Vec<PermissionRequest>)> {
+    let path = queue_path()?;
+    if let Some(parent) = path.parent() {
+        storage::ensure_dir(parent)?;
+    }
+    let lock = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))?;
+    lock.lock()?;
+    Ok((lock, read_entries(&path)?))
+}
+
 fn persist_queue(queue: &[PermissionRequest]) -> Result<()> {
     let path = queue_path()?;
     storage::write_json(&path, queue)
 }
 
-fn persist_history(history: &[Decision]) -> Result<()> {
-    let path = history_path()?;
-    storage::write_json(&path, history)
+// A stale backup must not replace a malformed queue or history during a mutation.
+fn read_entries<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>> {
+    match std::fs::read(path) {
+        Ok(data) => {
+            serde_json::from_slice(&data).with_context(|| format!("Reading {}", path.display()))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e).with_context(|| format!("Reading {}", path.display())),
+    }
 }
 
-// ---------------------------------------------------------------------------
-// File-based permission decision (for IMAP poller / external callers)
-// ---------------------------------------------------------------------------
+// Commit history first. A retry after a failed queue write only needs to finish removal.
+fn persist_decisions(queue: &[PermissionRequest], history: &[Decision]) -> Result<()> {
+    storage::write_json(&history_path()?, history)?;
+    persist_queue(queue)
+}
 
 /// Record a permission decision by directly manipulating the queue/history JSON files.
 /// Used by the IMAP reply poller which doesn't have access to the live SafetySystem instance.
@@ -382,27 +343,16 @@ pub fn record_permission_via_file(
     via: &str,
     message: Option<String>,
 ) -> Result<()> {
-    let qp = queue_path()?;
-    if let Some(parent) = qp.parent() {
-        storage::ensure_dir(parent)?;
-    }
-    let mut queue: Vec<PermissionRequest> = if qp.exists() {
-        storage::read_json(&qp).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let (_lock, mut queue) = locked_queue()?;
     queue.retain(|r| r.id != request_id);
-    persist_queue(&queue)?;
-
-    let hp = history_path()?;
-    if let Some(parent) = hp.parent() {
-        storage::ensure_dir(parent)?;
+    let mut history: Vec<Decision> = read_entries(&history_path()?)?;
+    if let Some(previous) = history.iter().find(|d| d.request_id == request_id) {
+        anyhow::ensure!(
+            previous.approved == approved,
+            "Conflicting decision for {request_id}"
+        );
+        return persist_queue(&queue);
     }
-    let mut history: Vec<Decision> = if hp.exists() {
-        storage::read_json(&hp).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
     history.push(Decision {
         request_id: request_id.to_string(),
         approved,
@@ -410,24 +360,13 @@ pub fn record_permission_via_file(
         decided_via: via.to_string(),
         message,
     });
-    persist_history(&history)?;
-
-    Ok(())
+    persist_decisions(&queue, &history)
 }
 
 /// Expire stale permission requests directly via queue/history files.
 /// Used by processes that don't hold the live SafetySystem instance.
 pub fn expire_stale_permissions_via_file(via: &str) -> Result<Vec<String>> {
-    let qp = queue_path()?;
-    if let Some(parent) = qp.parent() {
-        storage::ensure_dir(parent)?;
-    }
-    let mut queue: Vec<PermissionRequest> = if qp.exists() {
-        storage::read_json(&qp).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-
+    let (_lock, mut queue) = locked_queue()?;
     let mut expired: Vec<(String, String)> = Vec::new();
     queue.retain(|req| {
         if let Some(reason) = stale_request_reason(req) {
@@ -437,22 +376,15 @@ pub fn expire_stale_permissions_via_file(via: &str) -> Result<Vec<String>> {
             true
         }
     });
-    persist_queue(&queue)?;
-
     if expired.is_empty() {
         return Ok(Vec::new());
     }
 
-    let hp = history_path()?;
-    if let Some(parent) = hp.parent() {
-        storage::ensure_dir(parent)?;
-    }
-    let mut history: Vec<Decision> = if hp.exists() {
-        storage::read_json(&hp).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let mut history: Vec<Decision> = read_entries(&history_path()?)?;
     for (request_id, reason) in &expired {
+        if history.iter().any(|d| &d.request_id == request_id) {
+            continue;
+        }
         history.push(Decision {
             request_id: request_id.clone(),
             approved: false,
@@ -464,7 +396,7 @@ pub fn expire_stale_permissions_via_file(via: &str) -> Result<Vec<String>> {
             )),
         });
     }
-    persist_history(&history)?;
+    persist_decisions(&queue, &history)?;
 
     Ok(expired.into_iter().map(|(id, _)| id).collect())
 }
@@ -607,7 +539,7 @@ mod tests {
                 context: None,
             };
 
-            let result = sys.request_permission(req);
+            let result = sys.request_permission(req).unwrap();
             match result {
                 PermissionResult::Queued { request_id } => {
                     assert_eq!(request_id, "req_test_1");
@@ -635,7 +567,7 @@ mod tests {
                 context: None,
             };
 
-            sys.request_permission(req);
+            sys.request_permission(req).unwrap();
             assert_eq!(sys.pending_requests().len(), baseline + 1);
 
             sys.record_decision("req_test_2", true, "tui", Some("looks good".to_string()))
@@ -688,35 +620,72 @@ mod tests {
         });
     }
 
+    fn pending(id: &str) -> PermissionRequest {
+        PermissionRequest {
+            id: id.into(),
+            action: "push".into(),
+            description: "Push to origin".into(),
+            rationale: "Ready for review".into(),
+            urgency: Urgency::Low,
+            wait: false,
+            created_at: Utc::now(),
+            context: None,
+        }
+    }
+
+    #[test]
+    fn permission_errors_leave_pending_and_malformed_files_intact() {
+        with_temp_home(|| {
+            let sys = SafetySystem::new();
+            sys.request_permission(pending("keep")).unwrap();
+            let hp = history_path().unwrap();
+            let qp = queue_path().unwrap();
+            let queued = std::fs::read(&qp).unwrap();
+            std::fs::create_dir(&hp).unwrap();
+            // Block both the final rename and Windows' backup rename after a successful read.
+            std::fs::create_dir(hp.with_extension("bak")).unwrap();
+            assert!(persist_decisions(&[], &[]).is_err());
+            assert_eq!(std::fs::read(&qp).unwrap(), queued);
+            assert!(sys.record_decision("keep", true, "tui", None).is_err());
+            assert_eq!(SafetySystem::new().pending_requests()[0].id, "keep");
+            std::fs::remove_dir(&hp).unwrap();
+            std::fs::remove_dir(hp.with_extension("bak")).unwrap();
+            std::fs::write(&hp, b"[").unwrap();
+            assert!(record_permission_via_file("keep", true, "email", None).is_err());
+            assert_eq!(std::fs::read(&qp).unwrap(), queued);
+            assert_eq!(std::fs::read(&hp).unwrap(), b"[");
+            std::fs::remove_file(&hp).unwrap();
+            std::fs::write(&qp, b"[").unwrap();
+            assert!(record_permission_via_file("keep", true, "email", None).is_err());
+            assert!(expire_stale_permissions_via_file("gc").is_err());
+            assert!(sys.request_permission(pending("new")).is_err());
+            assert_eq!(std::fs::read(&qp).unwrap(), b"[");
+            assert!(!hp.exists());
+        });
+    }
+
     #[test]
     fn test_record_permission_via_file() {
         with_temp_home(|| {
             let sys = SafetySystem::new();
-            let baseline = sys.pending_requests().len();
-            let req = PermissionRequest {
-                id: "req_file_test".to_string(),
-                action: "push".to_string(),
-                description: "Push to origin".to_string(),
-                rationale: "Ready for review".to_string(),
-                urgency: Urgency::Low,
-                wait: false,
-                created_at: Utc::now(),
-                context: None,
-            };
-            sys.request_permission(req);
-            assert_eq!(sys.pending_requests().len(), baseline + 1);
-
-            record_permission_via_file("req_file_test", true, "email_reply", None).unwrap();
-
-            let sys2 = SafetySystem::new();
-            let still_pending = sys2
-                .pending_requests()
-                .iter()
-                .any(|r| r.id == "req_file_test");
-            assert!(
-                !still_pending,
-                "request should have been removed from queue"
-            );
+            sys.request_permission(pending("decide")).unwrap();
+            sys.request_permission(pending("keep")).unwrap();
+            let qp = queue_path().unwrap();
+            let hp = history_path().unwrap();
+            let queued = std::fs::read(&qp).unwrap();
+            record_permission_via_file("decide", true, "email_reply", None).unwrap();
+            let history = std::fs::read(&hp).unwrap();
+            assert_eq!(read_entries::<Decision>(&hp).unwrap().len(), 1);
+            // Recreate the state after history committed but queue replacement failed.
+            std::fs::write(&qp, queued).unwrap();
+            let reopened = SafetySystem::new();
+            reopened
+                .record_decision("decide", true, "retry", None)
+                .unwrap();
+            assert_eq!(std::fs::read(&hp).unwrap(), history);
+            let remaining = reopened.pending_requests();
+            assert_eq!(remaining.len(), 1);
+            assert_eq!(remaining[0].id, "keep");
         });
     }
 }
