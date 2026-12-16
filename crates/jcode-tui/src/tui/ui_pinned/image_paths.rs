@@ -1,3 +1,18 @@
+// Purpose: Convert local Markdown image lines into placeholders and wrap prose for display.
+// Invariants: Tables and placeholders stay on one row. Remote URLs, data URIs and failed image registrations preserve the original line.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui_box.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_table.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// └── crates/jcode-tui/src/tui/ui_pinned/render.rs
 use super::*;
 
 pub(super) fn wrap_side_panel_markdown_lines(

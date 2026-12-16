@@ -1,3 +1,14 @@
+// Purpose: Highlight the visible part of a copy selection in the side pane.
+// Invariants: Both endpoints must belong to the side pane. Reverse selections are normalized before clipping to visible rows.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_pinned_selection.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui/selection_highlight.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_pinned_selection.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// └── crates/jcode-tui/src/tui/ui_pinned/draw.rs
 use super::*;
 
 use super::selection_highlight::highlight_line_selection;

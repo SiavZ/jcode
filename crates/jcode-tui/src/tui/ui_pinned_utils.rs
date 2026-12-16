@@ -1,3 +1,15 @@
+// Purpose: Compute page signatures, refresh LRU order and estimate prewarm dimensions.
+// Invariants: Page identity, source, timestamp and content affect the signature. Estimates reserve minimum chat and panel widths.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_pinned_utils.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_pinned_utils.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs
+// └── crates/jcode-tui/src/tui/ui_pinned/render.rs
 use super::*;
 use std::collections::VecDeque;
 

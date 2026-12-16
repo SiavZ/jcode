@@ -1,3 +1,18 @@
+// Purpose: Describe fitted and visible side panel images and probe a fresh Mermaid render.
+// Invariants: The probe evicts cached widths for its source before measuring. Zero-sized axes report zero utilization.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_layout.rs
+// ├── external: anyhow [runtime]
+// ├── external: ratatui [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs
+// └── crates/jcode-tui/src/tui/ui_pinned_tests.rs
 use super::*;
 use serde::Serialize;
 

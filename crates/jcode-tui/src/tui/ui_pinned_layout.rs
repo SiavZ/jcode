@@ -1,3 +1,18 @@
+// Purpose: Choose image rows, zoom, panning and clipped viewports in terminal cells.
+// Invariants: Fitting respects available geometry and leaves room for following text. Fully hidden fitted images have no draw plan.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_pinned_layout.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_pinned_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs
+// └── crates/jcode-tui/src/tui/ui_pinned_tests.rs
 use super::{
     FitImageRenderPlan, SIDE_PANEL_INLINE_IMAGE_MIN_ROWS, SIDE_PANEL_INLINE_IMAGE_MIN_ZOOM_PERCENT,
     SidePanelImageLayout, SidePanelImageRenderMode,

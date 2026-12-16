@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-tui/src/tui/ui_pinned.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pinned side pane state and module boundary",
+      "build_identity": "jcode-tui",
+      "purpose": "Keep pinned page geometry, render caches and live diagnostics together.",
+      "invariants": "Markdown and layout caches use distinct keys. Tests isolate both caches and diagnostics per thread.",
+      "reusable": true,
+      "public_api": ["draw_side_panel_markdown", "prewarm_focused_side_panel", "clear_side_panel_render_caches", "side_panel_debug_stats", "side_panel_debug_json", "clear_side_panel_debug_snapshot", "reset_side_panel_debug_stats", "debug_memory_profile", "SidePanelDebugStats", "SidePanelLiveDebugSnapshot", "SidePanelMermaidProbe", "SidePanelMermaidProbeRect", "SidePanelVisibleMermaidDebug", "debug_probe_side_panel_mermaid"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["ui.rs mod pinned_ui"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "runtime", "evidence": "WrappedLineMap and TUI render imports via super"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "runtime", "evidence": "SidePanelPage content for aspect selection"},
+        {"target": "crates/jcode-tui/src/tui/ui_diagram_pane.rs", "kind": "static", "usage": "runtime", "evidence": "content_area_preferred_aspect_ratio"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "is_mermaid_lang for fenced blocks"},
+        {"target": "crates/jcode-tui/src/tui/ui_theme.rs", "kind": "static", "usage": "runtime", "evidence": "tool_color and dim_color for borders"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect, Block and Line geometry"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Mutex, OnceLock, RefCell, Arc, HashMap and VecDeque"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Serialize cache stats and live_snapshot in side_panel_debug_json"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/cache_memory.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod cache_memory;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/draw.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod panel_draw;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod panel_render;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_table.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod ui_pinned_table;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_layout.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod layout_support;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_utils.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod util_support;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_selection.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod selection_support;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod mermaid_debug_support;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/image_paths.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod image_paths;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod tests;"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/cache_memory.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "cache size diagnostics",
+      "build_identity": "jcode-tui",
+      "purpose": "Estimate the memory held by pinned Markdown and layout caches.",
+      "invariants": "Read-only sampling counts stored keys and queue keys separately without changing eviction order.",
+      "reusable": true,
+      "public_api": ["debug_memory_profile"],
+      "tests": [],
+      "registrations": ["pinned_ui::cache_memory"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "runtime", "evidence": "Read both cache states and their rendered entry types"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "runtime", "evidence": "WrappedLineMap snapshot entries"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and Span capacities"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "size_of and Arc vector capacity estimates"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Return both estimates and total_estimate_bytes"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "linked page and cache regression tests",
+      "build_identity": "jcode-tui",
+      "purpose": "Check linked page refresh, cache invalidation and warm rendering.",
+      "invariants": "A managed page retains its snapshot. A linked page updates from disk when available and preserves content when missing.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs"],
+      "registrations": ["pinned_ui::tests::cache_tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_tests.rs", "kind": "static", "usage": "test", "evidence": "clear_side_panel_render_caches test wrapper"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "test", "evidence": "side_panel_content_area and cached line state"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render.rs", "kind": "static", "usage": "test", "evidence": "Cache reuse across redraws and prewarm_focused_side_panel"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_utils.rs", "kind": "static", "usage": "test", "evidence": "estimate_side_panel_pane_area for the first draw"},
+        {"target": "crates/jcode-tui/src/tui/markdown.rs", "kind": "static", "usage": "test", "evidence": "thread_render_count tracks Markdown reuse"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "test", "evidence": "Linked and managed snapshots and refresh_linked_page_content"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Write temporary linked page content"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "Isolate page fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Rect for height and width scenarios"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/draw.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pinned pane frame drawing",
+      "build_identity": "jcode-tui",
+      "purpose": "Paint pinned page chrome, the visible selection, inline images and the native scrollbar.",
+      "invariants": "Scroll is clamped before snapshot capture. Image painting follows the same clipped viewport as the text.",
+      "reusable": true,
+      "public_api": ["draw_side_panel_markdown"],
+      "tests": ["crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs"],
+      "registrations": ["pinned_ui::panel_draw"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "runtime", "evidence": "Shared geometry, image plans and live diagnostic state"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render.rs", "kind": "static", "usage": "runtime", "evidence": "Render measured and scrollbar-adjusted page layouts"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_selection.rs", "kind": "static", "usage": "runtime", "evidence": "apply_side_selection_highlight for visible lines"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs", "kind": "static", "usage": "runtime", "evidence": "probe_rect and build_side_panel_mermaid_probe_from_image"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_layout.rs", "kind": "static", "usage": "runtime", "evidence": "plan_fit_image_render and side_panel_viewport_scroll_x"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "runtime", "evidence": "Record snapshot coordinates, total rows and scroll limits"},
+        {"target": "crates/jcode-tui/src/tui/mod.rs", "kind": "static", "usage": "runtime", "evidence": "TuiState side panel preferences"},
+        {"target": "crates/jcode-tui/src/tui/ui_layout.rs", "kind": "static", "usage": "runtime", "evidence": "draw_right_rail_chrome and clear_area"},
+        {"target": "crates/jcode-tui/src/tui/ui_theme.rs", "kind": "static", "usage": "runtime", "evidence": "tool_color, dim_color and accent_color"},
+        {"target": "crates/jcode-tui/src/tui/color_support.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for the title"},
+        {"target": "crates/jcode-tui/src/tui/keybind.rs", "kind": "static", "usage": "runtime", "evidence": "side_panel_toggle_key_label"},
+        {"target": "crates/jcode-tui/src/tui/ui/native_scrollbar.rs", "kind": "static", "usage": "runtime", "evidence": "Measure, split and paint the scrollbar"},
+        {"target": "crates/jcode-tui/src/tui/ui_panel_image_preview.rs", "kind": "static", "usage": "runtime", "evidence": "record_image at the painted bounds"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "protocol_type and image widget rendering"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "runtime", "evidence": "Focused page and page count from SidePanelSnapshot"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Rect, Paragraph, text and styles"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/image_paths.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "local Markdown image handling",
+      "build_identity": "jcode-tui",
+      "purpose": "Convert local Markdown image lines into placeholders and wrap prose for display.",
+      "invariants": "Tables and placeholders stay on one row. Remote URLs, data URIs and failed image registrations preserve the original line.",
+      "reusable": true,
+      "public_api": ["wrap_side_panel_markdown_lines", "markdown_image_line_to_placeholder", "parse_rendered_markdown_image_path", "resolve_side_panel_image_path"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::image_paths"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_table.rs", "kind": "static", "usage": "runtime", "evidence": "is_rendered_table_line before wrapping"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "Register images and parse widget and inline placeholders"},
+        {"target": "crates/jcode-tui/src/tui/markdown.rs", "kind": "static", "usage": "runtime", "evidence": "wrap_line for prose"},
+        {"target": "crates/jcode-tui/src/tui/ui_box.rs", "kind": "static", "usage": "runtime", "evidence": "line_plain_text for image recognition"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "runtime", "evidence": "SidePanelPage.file_path anchors relative images"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line, Span, Style and Color for markers"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path and PathBuf for file resolution"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/render.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pinned Markdown layout and caching",
+      "build_identity": "jcode-tui",
+      "purpose": "Prepare styled text, image placements and copy coordinates for a focused page.",
+      "invariants": "Text wrapping is independent of viewport height. Final layout keys include height and zoom, and each cache retains at most twelve entries.",
+      "reusable": true,
+      "public_api": ["prewarm_focused_side_panel", "render_side_panel_markdown_cached", "render_side_panel_markdown_cached_with_zoom", "render_side_panel_markdown_cached_with_zoom_and_profile_area"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::panel_render"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "runtime", "evidence": "Cache accessors, keys, debug counters and side panel geometry"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/image_paths.rs", "kind": "static", "usage": "runtime", "evidence": "markdown_image_line_to_placeholder and wrap_side_panel_markdown_lines"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_layout.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_side_panel_image_layout and scaled_image_rows"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_utils.rs", "kind": "static", "usage": "runtime", "evidence": "side_panel_content_signature, lru_touch and estimate_side_panel_pane_area"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "runtime", "evidence": "WrappedLineMap and line_left_margins_for_area"},
+        {"target": "crates/jcode-tui/src/tui/ui_box.rs", "kind": "static", "usage": "runtime", "evidence": "line_plain_text"},
+        {"target": "crates/jcode-tui/src/tui/ui_layout.rs", "kind": "static", "usage": "runtime", "evidence": "align_if_unset"},
+        {"target": "crates/jcode-tui/src/tui/ui_theme.rs", "kind": "static", "usage": "runtime", "evidence": "dim_color for the empty page"},
+        {"target": "crates/jcode-tui/src/tui/ui_diagram_pane.rs", "kind": "static", "usage": "runtime", "evidence": "div_ceil_u32 for image heights"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "Deferred render epoch, placeholders, image dimensions and preferred aspect ratio"},
+        {"target": "crates/jcode-tui/src/tui/markdown.rs", "kind": "static", "usage": "runtime", "evidence": "Scoped diagram mode, rendering, alignment and centering"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "runtime", "evidence": "SidePanelSnapshot and focused SidePanelPage"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config display.show_link_urls and DiagramDisplayMode"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc-backed snapshot vectors"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect, Alignment, Line, Span and Style"},
+        {"target": "external: unicode_width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr::width for copy columns"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pinned Markdown rendering regressions",
+      "build_identity": "jcode-tui",
+      "purpose": "Exercise diagram placement alongside wrapped Markdown prose and tables.",
+      "invariants": "Diagram ordering and following text survive inline placement. Disabling native image support preserves source text.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::tests::render_tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_tests.rs", "kind": "static", "usage": "test", "evidence": "sample_mermaid_page and serialized Mermaid helpers"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render.rs", "kind": "static", "usage": "test", "evidence": "render_side_panel_markdown_cached output lines and placements"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "test", "evidence": "with_image_protocol_override for the text fallback"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "test", "evidence": "Managed Markdown page fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line and Rect for row geometry"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_layout.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "image fit and scroll planning",
+      "build_identity": "jcode-tui",
+      "purpose": "Choose image rows, zoom, panning and clipped viewports in terminal cells.",
+      "invariants": "Fitting respects available geometry and leaves room for following text. Fully hidden fitted images have no draw plan.",
+      "reusable": true,
+      "public_api": ["estimate_side_panel_image_layout", "estimate_side_panel_image_layout_with_font", "scaled_image_rows", "estimate_side_panel_image_rows_with_font", "side_panel_viewport_scroll_x", "plan_fit_image_render", "fit_side_panel_image_area", "fit_image_area_with_font", "clamp_side_panel_image_rows"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::layout_support"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "runtime", "evidence": "FitImageRenderPlan, SidePanelImageLayout, render modes and minimums"},
+        {"target": "crates/jcode-tui/src/tui/ui_diagram_pane.rs", "kind": "static", "usage": "runtime", "evidence": "div_ceil_u32 for pixel-to-cell conversion"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "get_cached_png and get_font_size"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect for viewport geometry"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "Mermaid geometry diagnostics",
+      "build_identity": "jcode-tui",
+      "purpose": "Describe fitted and visible side panel images and probe a fresh Mermaid render.",
+      "invariants": "The probe evicts cached widths for its source before measuring. Zero-sized axes report zero utilization.",
+      "reusable": true,
+      "public_api": ["SidePanelDebugStats", "SidePanelVisibleMermaidDebug", "SidePanelLiveDebugSnapshot", "SidePanelMermaidProbeRect", "SidePanelMermaidProbe", "probe_rect", "build_side_panel_mermaid_probe_from_image", "debug_probe_side_panel_mermaid"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs"],
+      "registrations": ["pinned_ui::mermaid_debug_support"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "runtime", "evidence": "SidePanelImageLayout and SidePanelImageRenderMode"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_layout.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_side_panel_image_layout_with_font and fit_image_area_with_font"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "Evict cached source and render Mermaid without tracking"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect for layout and widget footprints"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize debug snapshots and probe output"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Return Mermaid rendering failures"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_selection.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "side-pane selection mapping",
+      "build_identity": "jcode-tui",
+      "purpose": "Highlight the visible part of a copy selection in the side pane.",
+      "invariants": "Both endpoints must belong to the side pane. Reverse selections are normalized before clipping to visible rows.",
+      "reusable": true,
+      "public_api": ["apply_side_selection_highlight"],
+      "tests": [],
+      "registrations": ["pinned_ui::selection_support"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/mod.rs", "kind": "static", "usage": "runtime", "evidence": "TuiState and CopySelectionPane"},
+        {"target": "crates/jcode-tui/src/tui/ui/selection_highlight.rs", "kind": "static", "usage": "runtime", "evidence": "highlight_line_selection on clipped column ranges"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line width and span styling"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_table.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "rendered table row detection",
+      "build_identity": "jcode-tui",
+      "purpose": "Identify rendered Markdown table rows that must bypass prose wrapping.",
+      "invariants": "Recognition spans styled segments and accepts both cell separators and header rules.",
+      "reusable": true,
+      "public_api": ["is_rendered_table_line"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::ui_pinned_table"],
+      "outbound": [
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Join Line span content before matching table separators"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pinned image and layout regression tests",
+      "build_identity": "jcode-tui",
+      "purpose": "Exercise image sizing, panning, raster placement, clipping and Mermaid probes.",
+      "invariants": "Tests serialize changes to Mermaid rendering state and restore video export mode after placeholder rendering.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs", "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs"],
+      "registrations": ["pinned_ui::tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_pinned.rs", "kind": "static", "usage": "test", "evidence": "Panel geometry, render plans and cache reset"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render.rs", "kind": "static", "usage": "test", "evidence": "Cached page rendering with default and explicit zoom"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_layout.rs", "kind": "static", "usage": "test", "evidence": "Layout estimates, clipping and viewport arithmetic"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs", "kind": "static", "usage": "test", "evidence": "Probe layout and widget utilization"},
+        {"target": "crates/jcode-tui/src/tui/ui_diagram_pane.rs", "kind": "static", "usage": "test", "evidence": "content_area_preferred_aspect_ratio"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "test", "evidence": "Create managed Markdown pages"},
+        {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "test", "evidence": "Video export mode and cached raster images"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Rect for viewport fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Temporary image paths, hashes and serialized test state"},
+        {"target": "external: image", "kind": "static", "usage": "test", "evidence": "Generate and inspect PNG files"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "Isolated SVG fixture directory"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod cache_tests;"},
+        {"target": "crates/jcode-tui/src/tui/ui_pinned/render_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod render_tests;"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/ui_pinned_utils.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "pane sizing and cache helpers",
+      "build_identity": "jcode-tui",
+      "purpose": "Compute page signatures, refresh LRU order and estimate prewarm dimensions.",
+      "invariants": "Page identity, source, timestamp and content affect the signature. Estimates reserve minimum chat and panel widths.",
+      "reusable": true,
+      "public_api": ["lru_touch", "side_panel_content_signature", "estimate_side_panel_pane_area"],
+      "tests": ["crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs"],
+      "registrations": ["pinned_ui::util_support"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "runtime", "evidence": "Hash SidePanelPage source and content"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "VecDeque, DefaultHasher, Hash and Hasher"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect for the predicted panel area"}
+      ]
+    }
+  }
+}
