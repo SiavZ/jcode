@@ -875,7 +875,7 @@ fn parse_apply_patch(input: &str) -> Result<Vec<PatchHunk>> {
             .rev()
             .map(|line| line.trim())
             .find(|line| !line.is_empty())
-            .unwrap_or_default();
+            .ok_or_else(|| anyhow::anyhow!("Unexpected content after *** End Patch"))?;
         let heredoc = wrapper
             .rsplit_once("<<")
             .map(|(_, delimiter)| delimiter.trim().trim_matches(['\'', '"']));

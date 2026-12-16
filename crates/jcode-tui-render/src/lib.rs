@@ -112,7 +112,7 @@ pub fn truncate_line_with_ellipsis_to_width(line: &Line<'static>, width: usize) 
     }
 
     let mut truncated = truncate_line_to_width(line, width - 1);
-    let style = truncated.spans.last().map(|s| s.style).unwrap_or_default();
+    let style = truncated.spans.last().map_or(line.style, |span| span.style);
     truncated.spans.push(Span::styled("…", style));
     truncated
 }
@@ -161,6 +161,9 @@ pub fn line_plain_text(line: &Line<'_>) -> String {
 
 #[test]
 fn compact_rows_clip_whole_graphemes_at_every_width() {
+    let styled = Line::from("東京").style(Style::new().fg(ratatui::style::Color::Red));
+    let clipped = truncate_line_with_ellipsis_to_width(&styled, 1);
+    assert_eq!(clipped.spans[0].style, styled.style);
     for cluster in ["❤️", "👨‍👩‍👧‍👦", "東", "é"] {
         let line = Line::from(format!("{cluster}abc"));
         for width in 0..=line.width() {
