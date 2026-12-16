@@ -268,6 +268,33 @@ fn collect_recent_files_returns_empty_for_zero_limit() {
 }
 
 #[test]
+fn recent_files_break_ties_by_descending_path_at_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("sub")).unwrap();
+    for (name, seconds) in [
+        ("a.jsonl", 30),
+        ("b.jsonl", 20),
+        ("sub/c.JSONL", 20),
+        ("z.jsonl", 10),
+        ("ignore.json", 40),
+    ] {
+        File::create(root.join(name))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    }
+    assert_eq!(
+        collect_recent_files_recursive(root, "jsonl", 2),
+        [root.join("a.jsonl"), root.join("sub/c.JSONL")]
+    );
+    assert_eq!(
+        collect_files_recursive(root, "jsonl"),
+        ["a.jsonl", "b.jsonl", "sub/c.JSONL", "z.jsonl"].map(|name| root.join(name))
+    );
+}
+
+#[test]
 fn extract_external_text_respects_include_tools() {
     let value = serde_json::json!([
         {"type": "text", "text": " hello "},

@@ -1,3 +1,4 @@
+use crate::collect_recent_files_recursive;
 use crate::id::{extract_session_name, session_icon};
 #[path = "loading_opencode.rs"]
 mod opencode;
@@ -799,55 +800,24 @@ fn collect_files_recursive(root: &Path, extension: &str) -> Vec<PathBuf> {
     files
 }
 
-fn collect_recent_files_recursive(root: &Path, extension: &str, limit: usize) -> Vec<PathBuf> {
-    fn modified_sort_key(path: &Path) -> u64 {
-        path.metadata()
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0)
-    }
+#[test]
+fn bounded_discovery_breaks_second_ties_by_path_but_full_scan_keeps_precision() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let newer = root.join("a.jsonl");
+    let older = root.join("z.jsonl");
+    let time = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    File::create(&older).unwrap().set_modified(time).unwrap();
+    File::create(&newer)
+        .unwrap()
+        .set_modified(time + Duration::from_millis(500))
+        .unwrap();
 
-    fn walk(
-        dir: &Path,
-        extension: &str,
-        limit: usize,
-        out: &mut BinaryHeap<Reverse<(u64, PathBuf)>>,
-    ) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, extension, limit, out);
-            } else if path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| ext.eq_ignore_ascii_case(extension))
-                .unwrap_or(false)
-            {
-                let key = (modified_sort_key(&path), path);
-                if out.len() < limit {
-                    out.push(Reverse(key));
-                } else if out.peek().map(|smallest| key > smallest.0).unwrap_or(true) {
-                    out.pop();
-                    out.push(Reverse(key));
-                }
-            }
-        }
-    }
-
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    let mut heap: BinaryHeap<Reverse<(u64, PathBuf)>> = BinaryHeap::new();
-    walk(root, extension, limit, &mut heap);
-    let mut files: Vec<(u64, PathBuf)> = heap.into_iter().map(|entry| entry.0).collect();
-    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    files.into_iter().map(|(_, path)| path).collect()
+    assert_eq!(
+        collect_recent_files_recursive(root, "jsonl", 1),
+        [older.clone()]
+    );
+    assert_eq!(collect_files_recursive(root, "jsonl"), [newer, older]);
 }
 
 /// Maximum number of bytes we read from the *tail* of an external transcript

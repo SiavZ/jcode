@@ -153,6 +153,7 @@ pub mod env;
 pub mod extension_ports;
 pub mod extension_runtime;
 pub use jcode_core::sys;
+pub use jcode_import_core::collect_recent_files_recursive;
 pub mod external_auth;
 pub mod file_history;
 pub mod gateway;

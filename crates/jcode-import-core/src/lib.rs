@@ -402,6 +402,7 @@ pub fn collect_files_recursive(root: &Path, extension: &str) -> Vec<PathBuf> {
     files
 }
 
+/// Newest first by whole-second mtime, then descending path, including ties at the limit.
 pub fn collect_recent_files_recursive(root: &Path, extension: &str, limit: usize) -> Vec<PathBuf> {
     fn modified_sort_key(path: &Path) -> u64 {
         path.metadata()
