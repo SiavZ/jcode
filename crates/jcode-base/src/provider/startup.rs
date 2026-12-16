@@ -119,7 +119,7 @@ impl MultiProvider {
             pins.contains_key("openai") || auth::codex::load_credentials().is_ok();
         let has_copilot_api = provider_state.auth_status().copilot_has_api_token;
         let has_antigravity_creds = auth::antigravity::official_cli_available();
-        let has_gemini_creds = auth::gemini::load_tokens().is_ok() || auth::gemini::has_api_key();
+        let has_gemini_creds = provider_state.auth_status().gemini == auth::AuthState::Available;
         let has_cursor_creds = provider_state
             .auth_status()
             .assessment_for_provider(crate::provider_catalog::CURSOR_LOGIN_PROVIDER)

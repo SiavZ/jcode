@@ -1139,11 +1139,10 @@ impl RouteSelection {
             RuntimeKey::Antigravity => format!("antigravity:{model}"),
             RuntimeKey::GrokBuild => grok_build_model_spec(model),
             RuntimeKey::ClaudeCode { .. } => claude_code_model_spec(model),
-            RuntimeKey::CodeAssistOAuth => format!("gemini:{model}"),
-            RuntimeKey::Gemini
-            | RuntimeKey::RemoteCatalog
-            | RuntimeKey::Current
-            | RuntimeKey::Other { .. } => model.to_string(),
+            RuntimeKey::Gemini | RuntimeKey::CodeAssistOAuth => format!("gemini:{model}"),
+            RuntimeKey::RemoteCatalog | RuntimeKey::Current | RuntimeKey::Other { .. } => {
+                model.to_string()
+            }
         }
     }
 }

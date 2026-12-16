@@ -1300,9 +1300,8 @@ impl MultiProvider {
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(antigravity);
         }
 
-        let already_has_gemini = self.gemini_provider().is_some();
-        if !already_has_gemini
-            && crate::auth::gemini::load_tokens().is_ok()
+        if self.gemini_provider().is_none()
+            && auth::AuthStatus::check_fast().gemini == auth::AuthState::Available
             && let Some(gemini) =
                 external::instantiate_expected_external_provider(external::GEMINI_RUNTIME)
         {

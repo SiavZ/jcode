@@ -706,77 +706,79 @@ fn test_summarize_model_catalog_refresh_still_counts_meaningful_detail_changes()
     assert_eq!(summary.routes_changed, 1);
 }
 
-#[test]
-fn test_on_auth_changed_hot_initializes_gemini_and_marks_routes_available() {
+fn with_gemini_hot_init(f: impl FnOnce(MultiProvider)) {
     with_clean_provider_test_env(|| {
         let runtime = enter_test_runtime();
         let _enter = runtime.enter();
-
-        // The concrete Gemini runtime lives downstream in
-        // jcode-provider-gemini-runtime, so base tests register a stub through
-        // the same composition-root registry the binary uses. This also
-        // exercises the external-provider hot-init path end to end.
-        struct StubGeminiRuntime;
-        #[async_trait::async_trait]
-        impl Provider for StubGeminiRuntime {
-            async fn complete(
-                &self,
-                _messages: &[Message],
-                _tools: &[ToolDefinition],
-                _system: &str,
-                _resume_session_id: Option<&str>,
-            ) -> anyhow::Result<EventStream> {
-                anyhow::bail!("stub gemini runtime does not stream")
-            }
-            fn name(&self) -> &'static str {
-                "gemini"
-            }
-            fn model(&self) -> String {
-                "gemini-2.5-pro".to_string()
-            }
-            fn available_models_display(&self) -> Vec<String> {
-                vec!["gemini-2.5-pro".to_string()]
-            }
-            fn fork(&self) -> std::sync::Arc<dyn Provider> {
-                std::sync::Arc::new(StubGeminiRuntime)
-            }
-        }
+        let _google = OrEnvVarGuard::remove("GOOGLE_API_KEY");
+        let _key = OrEnvVarGuard::remove("GEMINI_API_KEY");
+        let _force = OrEnvVarGuard::remove("JCODE_GEMINI_FORCE_OAUTH");
         external::register_external_provider(external::GEMINI_RUNTIME, || {
-            std::sync::Arc::new(StubGeminiRuntime)
+            Arc::new(StubExternalRuntime::new(
+                "gemini",
+                "Gemini",
+                auth::gemini::resolved_credential().gemini_api_method(),
+                &["gemini-2.5-pro", "gemini-future"],
+            ))
         });
 
-        crate::auth::gemini::save_tokens(&crate::auth::gemini::GeminiTokens {
+        crate::env::set_var("OPENROUTER_API_KEY", "test-openrouter-key");
+        crate::env::set_var("JCODE_OPENROUTER_PROVIDER_FEATURES", "0");
+        crate::env::set_var(
+            "JCODE_OPENROUTER_API_BASE",
+            "https://compat.example.test/v1",
+        );
+        f(test_multi_provider_with_openrouter(
+            test_openrouter_runtime().unwrap(),
+        ));
+    });
+}
+
+#[test]
+fn test_on_auth_changed_hot_initializes_gemini_key_and_applies_picker_selection() {
+    with_gemini_hot_init(|provider| {
+        auth::gemini::save_api_key("test-gemini-key").unwrap();
+        for policy in [
+            r#"hidden_providers = ["gemini"]"#,
+            "gemini_force_oauth = true",
+        ] {
+            write_provider_config(policy);
+            provider.on_auth_changed();
+            assert!(provider.gemini_provider().is_none());
+            assert!(MultiProvider::new_fast().gemini_provider().is_none());
+        }
+
+        write_provider_config("");
+        provider.on_auth_changed_preserve_current_provider();
+        let route = provider
+            .model_routes()
+            .into_iter()
+            .find(|route| {
+                route.provider == "Gemini" && route.model == "gemini-future" && route.available
+            })
+            .expect("hot-initialized Gemini key route");
+        assert_eq!(route.api_method, "gemini-api-key");
+        let selection = RouteSelection::from_model_route(&route);
+        assert_eq!(selection.routed_model_spec(), "gemini:gemini-future");
+        provider.set_model(&route.model).unwrap();
+        assert_eq!(provider.active_provider(), ActiveProvider::OpenRouter);
+        provider.set_route_selection(&selection).unwrap();
+        assert_eq!(provider.active_provider(), ActiveProvider::Gemini);
+        assert_eq!(provider.model(), "gemini-future");
+    });
+}
+
+#[test]
+fn test_on_auth_changed_hot_initializes_gemini_oauth() {
+    with_gemini_hot_init(|provider| {
+        auth::gemini::save_tokens(&auth::gemini::GeminiTokens {
             access_token: "test-access-token".to_string(),
             refresh_token: "test-refresh-token".to_string(),
             expires_at: i64::MAX,
             email: None,
         })
         .expect("save test Gemini auth");
-
-        let provider = MultiProvider {
-            anthropic: RwLock::new(None),
-            openai: RwLock::new(None),
-            copilot_api: RwLock::new(None),
-            antigravity: RwLock::new(None),
-            gemini: RwLock::new(None),
-            cursor: RwLock::new(None),
-            claude_code: RwLock::new(None),
-            bedrock: RwLock::new(None),
-            openrouter: RwLock::new(None),
-            openai_compatible_profiles: RwLock::new(std::collections::HashMap::new()),
-            active_openai_compatible_profile: RwLock::new(None),
-            session_id: RwLock::new(None),
-            active: RwLock::new(ActiveProvider::Gemini),
-            startup_notices: RwLock::new(Vec::new()),
-            initial_provider: Some(ActiveProvider::Gemini),
-            catalog_scope: next_catalog_scope(),
-            routes_memo: std::sync::Mutex::new(None),
-            post_auth_refreshes_pending: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            account_failover: Default::default(),
-        };
-
         provider.on_auth_changed();
-
         assert!(provider.gemini_provider().is_some());
         assert!(provider.model_routes().iter().any(|route| {
             route.provider == "Gemini" && route.api_method == "code-assist-oauth" && route.available
