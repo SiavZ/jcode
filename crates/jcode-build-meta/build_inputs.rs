@@ -1,3 +1,12 @@
+//! Purpose: Share version parsing and metadata input rules between the build script and the library.
+//! Invariants: Validate numeric components and accept tag distances only for the requested base version.
+//! Outbound module/file tree:
+//! crates/jcode-build-meta/build_inputs.rs
+//! └── none
+//! Inbound consuming file tree:
+//! crates/jcode-build-meta/build_inputs.rs
+//! ├── crates/jcode-build-meta/build.rs
+//! └── crates/jcode-build-meta/src/lib.rs
 use std::ffi::OsStr;
 use std::path::Path;
 

@@ -1,3 +1,13 @@
+//! Purpose: Expose embedded build metadata and the release identity of a wrapped binary.
+//! Invariants: Validate runtime release versions before overriding the embedded identity.
+//! Outbound module/file tree:
+//! crates/jcode-build-meta/src/lib.rs
+//! ├── crates/jcode-build-meta/build.rs
+//! ├── crates/jcode-build-meta/build_inputs.rs
+//! └── crates/jcode-env/src/lib.rs
+//! Inbound consuming file tree:
+//! crates/jcode-build-meta/src/lib.rs
+//! └── crates/jcode-serverless/src/gateway/tests.rs
 //! Build and runtime version metadata for jcode.
 //!
 //! The build script (`build.rs`) computes git- and version-derived values and

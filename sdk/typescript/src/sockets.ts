@@ -1,3 +1,13 @@
+// Purpose: Resolve harness and daemon socket paths and map Windows endpoints to named pipes.
+// Invariants: Explicit socket overrides win. Unix paths pass through and Windows names use a sanitized stem and normalized path hash.
+// Outbound module/file tree:
+// sdk/typescript/src/sockets.ts
+// ├── external: node:crypto [runtime]
+// ├── external: node:os [runtime]
+// └── external: node:path [runtime]
+// Inbound consuming file tree:
+// sdk/typescript/src/sockets.ts
+// └── none
 /**
  * Socket path resolution, mirroring `jcode-harness-api::sockets`.
  *

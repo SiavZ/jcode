@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "files": {
+    ".github/scripts/generate_downloads_badge.py": {
+      "owner": "phase00-ci", "kind": "first-party", "role": "release download badge",
+      "build_identity": "github-actions", "reusable": false,
+      "purpose": "Write the README download badge from GitHub release asset counts.",
+      "invariants": "Sum every asset on every page before formatting the total for Shields.",
+      "public_api": ["human"],
+      "tests": [],
+      "registrations": [".github/workflows/update-downloads-badge.yml"],
+      "outbound": [
+        {"target": "external: json", "kind": "static", "usage": "runtime", "evidence": "import:json"},
+        {"target": "external: os", "kind": "static", "usage": "runtime", "evidence": "import:os"},
+        {"target": "external: urllib.request", "kind": "static", "usage": "runtime", "evidence": "import:urllib.request"},
+        {"target": "external: GitHub Releases API", "kind": "host-service", "usage": "runtime", "evidence": "GET releases with per_page=100"},
+        {"target": "docs/badges/downloads.json", "kind": "static", "usage": "runtime", "evidence": "json.dump writes the Shields endpoint file"}
+      ]
+    },
+    ".github/scripts/generate_star_history.py": {
+      "owner": "phase00-ci", "kind": "first-party", "role": "README star chart",
+      "build_identity": "github-actions", "reusable": false,
+      "purpose": "Render weekly GitHub star totals for the last 26 weeks as an SVG.",
+      "invariants": "Follow pagination links and reject an empty history before writing the chart.",
+      "public_api": ["fetch_stars", "week_start", "render_svg", "main"],
+      "tests": [],
+      "registrations": [".github/workflows/update-star-history.yml"],
+      "outbound": [
+        {"target": "external: argparse", "kind": "static", "usage": "runtime", "evidence": "import:argparse"},
+        {"target": "external: datetime", "kind": "static", "usage": "runtime", "evidence": "import:datetime"},
+        {"target": "external: json", "kind": "static", "usage": "runtime", "evidence": "import:json"},
+        {"target": "external: math", "kind": "static", "usage": "runtime", "evidence": "import:math"},
+        {"target": "external: os", "kind": "static", "usage": "runtime", "evidence": "import:os"},
+        {"target": "external: pathlib", "kind": "static", "usage": "runtime", "evidence": "import:pathlib"},
+        {"target": "external: urllib.request", "kind": "static", "usage": "runtime", "evidence": "import:urllib.request"},
+        {"target": "external: GitHub Stargazers API", "kind": "host-service", "usage": "runtime", "evidence": "fetch_stars requests timestamps and follows the next link"},
+        {"target": "docs/images/star-history.svg", "kind": "static", "usage": "runtime", "evidence": "Default SVG output path"}
+      ]
+    },
+    ".github/scripts/run_with_timeout.py": {
+      "owner": "phase00-ci", "kind": "first-party", "role": "Unix CI command deadline",
+      "build_identity": "github-actions", "reusable": true,
+      "purpose": "Bound the runtime of CI commands and report timeouts to GitHub Actions.",
+      "invariants": "Start a separate process group, preserve normal exit codes and return 124 on timeout.",
+      "public_api": ["main"],
+      "tests": [],
+      "registrations": [".github/scripts/ci_unix.sh", ".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: os", "kind": "static", "usage": "runtime", "evidence": "import:os"},
+        {"target": "external: signal", "kind": "static", "usage": "runtime", "evidence": "import:signal"},
+        {"target": "external: subprocess", "kind": "static", "usage": "runtime", "evidence": "import:subprocess"},
+        {"target": "external: sys", "kind": "static", "usage": "runtime", "evidence": "import:sys"},
+        {"target": "external: typing", "kind": "static", "usage": "runtime", "evidence": "import:typing"},
+        {"target": "external: POSIX process group", "kind": "host-service", "usage": "runtime", "evidence": "Popen with start_new_session and os.killpg"}
+      ]
+    },
+    ".github/scripts/verify_windows_install.ps1": {
+      "owner": "phase00-ci", "kind": "first-party", "role": "Windows artifact acceptance",
+      "build_identity": "github-actions", "reusable": true,
+      "purpose": "Check Windows installation and reinstallation from a local release executable.",
+      "invariants": "Verify channel payloads and opt-in hotkeys in isolation and restore the caller environment.",
+      "public_api": ["-ArtifactExePath", "-Version"],
+      "tests": [".github/scripts/verify_windows_install.ps1"],
+      "registrations": [".github/scripts/ci_windows.ps1", ".github/workflows/windows-smoke.yml", ".github/workflows/release.yml"],
+      "outbound": [
+        {"target": "scripts/install.ps1", "kind": "dynamic", "usage": "test", "evidence": "Run the checked-out installer with a local artifact"},
+        {"target": "external: Windows release executable", "kind": "dynamic", "usage": "test", "evidence": "ArtifactExePath supplies the binary and expected hash"},
+        {"target": "external: WScript.Shell", "kind": "host-service", "usage": "test", "evidence": "Inspect the installed shortcut through COM"}
+      ]
+    },
+    ".github/scripts/windows_first_command.ps1": {
+      "owner": "phase00-ci", "kind": "first-party", "role": "Windows first command smoke test",
+      "build_identity": "github-actions", "reusable": false,
+      "purpose": "Check command resolution immediately after the PowerShell installer runs.",
+      "invariants": "Require the installed launcher to win lookup, handle version and help, and persist its directory in PATH.",
+      "public_api": [],
+      "tests": [".github/scripts/windows_first_command.ps1"],
+      "registrations": [".github/workflows/windows-onboarding.yml"],
+      "outbound": [
+        {"target": "scripts/install.ps1", "kind": "dynamic", "usage": "test", "evidence": "Read installer text and invoke the script block"},
+        {"target": "external: installed jcode.exe", "kind": "dynamic", "usage": "test", "evidence": "Get-Command and the version and help smoke checks"}
+      ]
+    },
+    "crates/jcode-build-meta/build.rs": {
+      "owner": "phase00-crate-jcode-build-meta", "kind": "first-party", "role": "Cargo build metadata",
+      "build_identity": "jcode-build-meta", "reusable": false,
+      "purpose": "Derive the Jcode version, revision and changelog for Cargo to embed.",
+      "invariants": "Read the root package version and track explicit revision overrides without watching Git HEAD.",
+      "public_api": [],
+      "tests": ["crates/jcode-build-meta/build_inputs.rs", "crates/jcode-build-meta/src/lib.rs"],
+      "registrations": ["Cargo build script for jcode-build-meta"],
+      "outbound": [
+        {"target": "crates/jcode-build-meta/build_inputs.rs", "kind": "declaration", "usage": "build", "evidence": "mod build_inputs", "relation": "module-declaration"},
+        {"target": "Cargo.toml", "kind": "static", "usage": "build", "evidence": "root_package_version reads the repository package version"},
+        {"target": "external: Git", "kind": "host-service", "usage": "build", "evidence": "git_output queries revision and tag information"},
+        {"target": "external: JCODE_BUILD_METADATA_FILE", "kind": "conditional", "usage": "build", "evidence": "metadata_value reads optional hosted build inputs"}
+      ]
+    },
+    "crates/jcode-build-meta/build_inputs.rs": {
+      "owner": "phase00-crate-jcode-build-meta", "kind": "first-party", "role": "build identity parsing",
+      "build_identity": "jcode-build-meta", "reusable": true,
+      "purpose": "Share version parsing and metadata input rules between the build script and the library.",
+      "invariants": "Validate numeric components and accept tag distances only for the requested base version.",
+      "public_api": ["base_tag_offset", "release_semver", "semver_core", "metadata_rerun_inputs"],
+      "tests": ["crates/jcode-build-meta/build_inputs.rs"],
+      "registrations": ["build.rs mod build_inputs", "src/lib.rs path override for build_inputs"],
+      "outbound": []
+    },
+    "crates/jcode-build-meta/src/lib.rs": {
+      "owner": "phase00-crate-jcode-build-meta", "kind": "first-party", "role": "version and provenance accessors",
+      "build_identity": "jcode-build-meta", "reusable": true,
+      "purpose": "Expose embedded build metadata and the release identity of a wrapped binary.",
+      "invariants": "Validate runtime release versions before overriding the embedded identity.",
+      "public_api": ["VERSION", "GIT_HASH", "GIT_DATE", "GIT_DIRTY", "GIT_ON_MAIN", "GIT_TAG", "SEMVER", "BASE_SEMVER", "UPDATE_SEMVER", "CHANGELOG", "PKG_VERSION", "runtime_release_semver", "version", "git_hash", "git_date", "git_tag", "semver", "base_semver", "update_semver", "pkg_version", "is_release_build", "provenance", "semver_with_provenance", "semver_with_provenance_flags"],
+      "tests": ["crates/jcode-build-meta/src/lib.rs", "crates/jcode-build-meta/build_inputs.rs"],
+      "registrations": ["Cargo library jcode_build_meta"],
+      "outbound": [
+        {"target": "crates/jcode-build-meta/build_inputs.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod build_inputs via ../build_inputs.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-build-meta/build.rs", "kind": "static", "usage": "build", "evidence": "env! reads JCODE values emitted through cargo:rustc-env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var reads runtime identity overrides"}
+      ]
+    },
+    "crates/jcode-terminal-prompt/src/lib.rs": {
+      "owner": "phase00-crate-jcode-terminal-prompt", "kind": "first-party", "role": "terminal login presentation",
+      "build_identity": "jcode-terminal-prompt", "reusable": true,
+      "purpose": "Expose terminal input and QR presentation helpers to login clients.",
+      "invariants": "Keep terminal interaction in the client and re-export the indented CLI QR presenter.",
+      "public_api": ["qr", "secret", "read_secret_line", "qr_indented_section"],
+      "tests": ["crates/jcode-terminal-prompt/src/qr.rs", "crates/jcode-terminal-prompt/src/secret_pty_tests.rs"],
+      "registrations": ["Cargo library jcode_terminal_prompt"],
+      "outbound": [
+        {"target": "crates/jcode-terminal-prompt/src/qr.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod qr", "relation": "module-declaration"},
+        {"target": "crates/jcode-terminal-prompt/src/secret.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod secret", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-terminal-prompt/src/qr.rs": {
+      "owner": "phase00-crate-jcode-terminal-prompt", "kind": "first-party", "role": "login QR rendering",
+      "build_identity": "jcode-terminal-prompt", "reusable": true,
+      "purpose": "Encode login URLs as Unicode half-block QR codes for CLI and TUI prompts.",
+      "invariants": "Keep a two-module quiet zone and use separate preferences for CLI and TUI output.",
+      "public_api": ["render_unicode_qr", "markdown_section", "markdown_section_for_tui", "indented_section"],
+      "tests": ["crates/jcode-terminal-prompt/src/qr.rs"],
+      "registrations": ["lib.rs pub mod qr"],
+      "outbound": [
+        {"target": "external: qrcode", "kind": "static", "usage": "runtime", "evidence": "QrCode::new encodes the login data"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var reads the QR display flags"}
+      ]
+    },
+    "crates/jcode-terminal-prompt/src/secret.rs": {
+      "owner": "phase00-crate-jcode-terminal-prompt", "kind": "first-party", "role": "masked terminal input",
+      "build_identity": "jcode-terminal-prompt", "reusable": true,
+      "purpose": "Read a trimmed secret from standard input with masking in raw terminal mode.",
+      "invariants": "Mask accepted characters, erase one mask on backspace and restore raw mode only when enabled here.",
+      "public_api": ["read_secret_line"],
+      "tests": ["crates/jcode-terminal-prompt/src/secret_pty_tests.rs"],
+      "registrations": ["lib.rs pub mod secret"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context and Result carry input errors"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "Terminal raw mode and key events"},
+        {"target": "crates/jcode-terminal-prompt/src/secret_pty_tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix test module pty_tests via secret_pty_tests.rs", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-terminal-prompt/src/secret_pty_tests.rs": {
+      "owner": "phase00-crate-jcode-terminal-prompt", "kind": "first-party", "role": "Unix input regressions",
+      "build_identity": "jcode-terminal-prompt", "reusable": false,
+      "purpose": "Exercise the masked input reader on a Unix pseudoterminal.",
+      "invariants": "Inspect terminal echo separately from the returned string and check backspace handling.",
+      "public_api": [],
+      "tests": ["crates/jcode-terminal-prompt/src/secret_pty_tests.rs"],
+      "registrations": ["secret.rs mod pty_tests on Unix"],
+      "outbound": [
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "openpty and fork provide the terminal fixture"},
+        {"target": "crates/jcode-terminal-prompt/src/secret.rs", "kind": "static", "usage": "test", "evidence": "Child calls super::read_secret_line"}
+      ]
+    },
+    "crates/jcode-tui-workspace/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-workspace", "kind": "first-party", "role": "workspace map exports",
+      "build_identity": "jcode-tui-workspace", "reusable": true,
+      "purpose": "Expose workspace navigation and rendering with the shared TUI color helpers.",
+      "invariants": "Keep the color_support module path backed by jcode_tui_style.",
+      "public_api": ["color_support", "workspace_map", "workspace_map_widget"],
+      "tests": ["crates/jcode-tui-workspace/src/workspace_map.rs", "crates/jcode-tui-workspace/src/workspace_map_widget.rs"],
+      "registrations": ["Cargo library jcode_tui_workspace"],
+      "outbound": [
+        {"target": "crates/jcode-tui-workspace/src/workspace_map.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod workspace_map", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-workspace/src/workspace_map_widget.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod workspace_map_widget", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "Re-export jcode_tui_style::color as color_support"}
+      ]
+    },
+    "crates/jcode-tui-workspace/src/workspace_map.rs": {
+      "owner": "phase00-crate-jcode-tui-workspace", "kind": "first-party", "role": "workspace navigation model",
+      "build_identity": "jcode-tui-workspace", "reusable": true,
+      "purpose": "Track workspace rows, session order and the focused tile in each row.",
+      "invariants": "Remember focus across row changes and show populated rows plus the current workspace in descending order.",
+      "public_api": ["WorkspaceSessionVisualState", "WorkspaceSessionTile", "WorkspaceRow", "WorkspaceMapModel", "VisibleWorkspaceRow"],
+      "tests": ["crates/jcode-tui-workspace/src/workspace_map.rs"],
+      "registrations": ["lib.rs pub mod workspace_map"],
+      "outbound": []
+    },
+    "crates/jcode-tui-workspace/src/workspace_map_widget.rs": {
+      "owner": "phase00-crate-jcode-tui-workspace", "kind": "first-party", "role": "workspace map rendering",
+      "build_identity": "jcode-tui-workspace", "reusable": true,
+      "purpose": "Lay out and draw workspace session tiles in a terminal buffer.",
+      "invariants": "Use single-cell tiles with gaps and clip placements to the supplied rectangle.",
+      "public_api": ["preferred_size", "WorkspaceTilePlacement", "compute_workspace_tile_placements", "render_workspace_map"],
+      "tests": ["crates/jcode-tui-workspace/src/workspace_map_widget.rs"],
+      "registrations": ["lib.rs pub mod workspace_map_widget"],
+      "outbound": [
+        {"target": "crates/jcode-tui-workspace/src/workspace_map.rs", "kind": "static", "usage": "runtime", "evidence": "VisibleWorkspaceRow and WorkspaceSessionVisualState describe the tiles"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "crate::color_support::rgb through the library re-export"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Buffer, Rect, Color, Modifier and Style"}
+      ]
+    }
+  }
+}

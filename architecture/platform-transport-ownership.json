@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-transport/src/lib.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "local IPC facade",
+      "build_identity": "jcode-transport", "reusable": true,
+      "purpose": "Expose the native IPC transport and derive its companion debug endpoint.",
+      "invariants": "Only a final .sock changes suffix placement. Path bytes survive without UTF-8 conversion.",
+      "public_api": ["debug_socket_path", "Listener", "Stream", "SyncStream", "ReadHalf", "WriteHalf", "is_socket_path", "remove_socket", "stream_pair", "PipeAddr (Windows)", "SplitReadRef (Windows)", "SplitWriteRef (Windows)"],
+      "tests": ["crates/jcode-transport/src/lib.rs", "crates/jcode-transport/src/unix.rs", "crates/jcode-transport/src/windows/tests.rs", "crates/jcode-transport/tests/windows_sync_duplex.rs", "crates/jcode-transport/tests/windows_sync_recovery.rs"],
+      "registrations": ["jcode-transport library root"],
+      "outbound": [
+        {"target": "crates/jcode-transport/src/unix.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "#[cfg(unix)] mod unix and pub use unix::*"},
+        {"target": "crates/jcode-transport/src/windows.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "#[cfg(windows)] mod windows and pub use windows::*"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path and PathBuf in debug_socket_path"}
+      ]
+    },
+    "crates/jcode-transport/src/unix.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "Unix socket adapter",
+      "build_identity": "jcode-transport", "reusable": true,
+      "purpose": "Expose Unix socket types, path probes, cleanup and connected pairs.",
+      "invariants": "Probes check path existence and cleanup tolerates an absent socket.",
+      "public_api": ["Listener", "Stream", "SyncStream", "ReadHalf", "WriteHalf", "is_socket_path", "remove_socket", "stream_pair"],
+      "tests": ["crates/jcode-transport/src/unix.rs"],
+      "registrations": ["lib.rs cfg(unix) re-export"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "os::unix::net::UnixStream, Path::exists and fs::remove_file"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "UnixListener, UnixStream::pair and owned stream halves"}
+      ]
+    },
+    "crates/jcode-transport/src/windows.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "Windows named pipe adapter",
+      "build_identity": "jcode-transport", "reusable": true,
+      "purpose": "Map socket paths to Windows named pipes for async and blocking clients.",
+      "invariants": "Busy pipes count as live. Probes need no reactor and blocking clones share shutdown without locking completion waits.",
+      "public_api": ["Listener", "PipeAddr", "Stream", "ReadHalf", "WriteHalf", "SplitReadRef", "SplitWriteRef", "SyncStream", "is_socket_path", "remove_socket", "stream_pair"],
+      "tests": ["crates/jcode-transport/src/windows/tests.rs", "crates/jcode-transport/tests/windows_sync_duplex.rs", "crates/jcode-transport/tests/windows_sync_recovery.rs", "sdk/typescript/test/pipe-name.test.ts"],
+      "registrations": ["lib.rs cfg(windows) re-export"],
+      "outbound": [
+        {"target": "crates/jcode-sys/src/windows.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::windows::overlapped flags, transfer gate and cancel_all"},
+        {"target": "crates/jcode-transport/src/windows/tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests"},
+        {"target": "external: hex", "kind": "static", "usage": "runtime", "evidence": "hex::encode for the pipe name suffix"},
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256::digest of the normalized path"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OpenOptionsExt, Read, Write and shared Arc and Mutex state"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "named_pipe server and client options, async I/O and busy retry timer"},
+        {"target": "external: windows-sys", "kind": "static", "usage": "runtime", "evidence": "Win32::Foundation access, busy and disconnected pipe errors"}
+      ]
+    },
+    "crates/jcode-transport/src/windows/tests.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "Windows transport unit tests",
+      "build_identity": "jcode-transport", "reusable": false,
+      "purpose": "Check pipe naming, readiness probes, listener recovery and duplex async streams.",
+      "invariants": "Use the SDK's literal pipe names and probe live instances from threads without a Tokio runtime.",
+      "public_api": [], "tests": ["crates/jcode-transport/src/windows/tests.rs"],
+      "registrations": ["windows::tests under cfg(windows) and cfg(test)", ".github/scripts/ci_windows.ps1 targeted filters"],
+      "outbound": [
+        {"target": "crates/jcode-transport/src/windows.rs", "kind": "static", "usage": "test", "evidence": "super::* imports path_to_pipe_name, Listener, Stream, stream_pair and probes"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Path, atomic pipe counter and plain probe threads"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, join!, async stream extensions and timeouts"}
+      ]
+    },
+    "crates/jcode-transport/tests/windows_sync_duplex.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "blocking duplex startup regression",
+      "build_identity": "jcode-transport", "reusable": false,
+      "purpose": "Verify that a pending Windows pipe read lets a cloned writer send the first request.",
+      "invariants": "The reader starts first. A watchdog releases a stalled exchange and fails the test.",
+      "public_api": [], "tests": ["crates/jcode-transport/tests/windows_sync_duplex.rs"],
+      "registrations": ["Cargo integration test windows_sync_duplex under cfg(windows)"],
+      "outbound": [
+        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_transport::Listener and SyncStream::try_clone"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "blocking Read and Write on threads coordinated by mpsc deadlines"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "single-thread server runtime, timed reads and watchdog response"}
+      ]
+    },
+    "crates/jcode-transport/tests/windows_sync_recovery.rs": {
+      "owner": "phase00-crate-jcode-transport", "kind": "first-party", "role": "blocking pipe recovery regressions",
+      "build_identity": "jcode-transport", "reusable": false,
+      "purpose": "Exercise Windows pipe read timeouts, shared shutdown and EOF after partial reads.",
+      "invariants": "Canceled reads leave later bytes available. Shutdown interrupts pending reads across clones.",
+      "public_api": [], "tests": ["crates/jcode-transport/tests/windows_sync_recovery.rs"],
+      "registrations": ["Cargo integration test windows_sync_recovery under cfg(windows)"],
+      "outbound": [
+        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_transport::{Listener, Stream, SyncStream} for Peer and bounded_client"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Shutdown::Both, ErrorKind assertions and bounded thread coordination"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "Peer::start runs a timed async server script with stream extensions"}
+      ]
+    },
+    "scripts/invoke_cargo_with_timeout.ps1": {
+      "owner": "phase00-scripts-powershell", "kind": "first-party", "role": "Windows CI Cargo runner",
+      "build_identity": "repository-scripts", "reusable": true,
+      "purpose": "Run Cargo with a deadline and reject test filters with no passing tests.",
+      "invariants": "Timeouts and nonzero exits fail the step. One passing summary suffices across multiple test binaries.",
+      "public_api": ["Name", "CargoArgs", "TimeoutSeconds"],
+      "tests": ["scripts/test_windows_offline_install.ps1", "tests/test_ci_workflow_guards.py"],
+      "registrations": [".github/scripts/ci_windows.ps1", ".github/workflows/windows-smoke.yml"],
+      "outbound": [
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "Start-Process with CargoArgs and redirected stdout"},
+        {"target": "external: taskkill.exe", "kind": "conditional", "usage": "build", "evidence": "Stop-ProcessTree uses taskkill /T /F when available and falls back to Stop-Process"}
+      ]
+    },
+    "sdk/typescript/src/sockets.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "SDK endpoint resolution",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Resolve harness and daemon socket paths and map Windows endpoints to named pipes.",
+      "invariants": "Explicit socket overrides win. Unix paths pass through and Windows names use a sanitized stem and normalized path hash.",
+      "public_api": ["runtimeDir", "transportEndpoint", "apiSocketPath", "legacySocketPath"],
+      "tests": ["sdk/typescript/test/pipe-name.test.ts", "crates/jcode-transport/src/windows/tests.rs"],
+      "registrations": ["sdk/typescript/src/index.ts re-exports ./sockets.js", "sdk/typescript/src/client.ts imports apiSocketPath and transportEndpoint"],
+      "outbound": [
+        {"target": "external: node:crypto", "kind": "static", "usage": "runtime", "evidence": "createHash computes the SHA-256 pipe suffix"},
+        {"target": "external: node:os", "kind": "static", "usage": "runtime", "evidence": "os.tmpdir fallback for runtimeDir"},
+        {"target": "external: node:path", "kind": "static", "usage": "runtime", "evidence": "path.join for socket paths and path.win32.parse for the pipe stem"}
+      ]
+    },
+    "sdk/typescript/test/pipe-name.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "cross-language pipe name regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check the SDK's Windows endpoint derivation against the Rust transport's pipe names.",
+      "invariants": "Exercise win32 semantics on every host and restore the original process platform after the tests.",
+      "public_api": [], "tests": ["sdk/typescript/test/pipe-name.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "assert.equal and assert.match on pipe names"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test.before and test.after bracket the platform override"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "import transportEndpoint from the compiled ../dist/index.js re-export"}
+      ]
+    },
+    "tests/fixtures/installer_binary.rs": {
+      "owner": "phase00-crate-jcode", "kind": "first-party", "role": "standalone Windows installer fixture",
+      "build_identity": "jcode", "reusable": true,
+      "purpose": "Simulate version reporting and stable build publication in isolated Windows installer tests.",
+      "invariants": "Reject a changed payload for an installed version before updating channel copies and the launcher.",
+      "public_api": ["--version", "--no-update publish-build --source --version --channel --launcher"],
+      "tests": ["scripts/test_windows_offline_install.ps1", "scripts/test_windows_setup_evaluation.ps1"],
+      "registrations": ["rustc --edition=2021 with optional --cfg fixture_v2 in both installer scripts"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "env::args, JCODE_HOME or LOCALAPPDATA, PathBuf and fs payload comparisons and copies"}
+      ]
+    }
+  }
+}

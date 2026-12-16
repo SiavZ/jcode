@@ -1,3 +1,10 @@
+// Purpose: Verify that a pending Windows pipe read lets a cloned writer send the first request.
+// Invariants: The reader starts first. A watchdog releases a stalled exchange and fails the test.
+// Outbound module/file tree:
+// crates/jcode-transport/tests/windows_sync_duplex.rs
+// ├── crates/jcode-transport/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Native Windows regression for the SDK's reader-before-hello startup order.
 #![cfg(windows)]
 

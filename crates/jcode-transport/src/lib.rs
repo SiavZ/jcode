@@ -1,3 +1,15 @@
+// Purpose: Expose the native IPC transport and derive its companion debug endpoint.
+// Invariants: Only a final .sock changes suffix placement. Path bytes survive without UTF-8 conversion.
+// Outbound module/file tree:
+// crates/jcode-transport/src/lib.rs
+// ├── crates/jcode-transport/src/unix.rs
+// ├── crates/jcode-transport/src/windows.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-transport/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-transport/tests/windows_sync_duplex.rs
+// └── crates/jcode-transport/tests/windows_sync_recovery.rs
 #![deny(unsafe_code)]
 //! Local IPC transport, one API across platforms.
 //!

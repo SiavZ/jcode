@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Purpose: Render weekly GitHub star totals for the last 26 weeks as an SVG.
+# Invariants: Follow pagination links and reject an empty history before writing the chart.
+# Outbound module/file tree:
+# .github/scripts/generate_star_history.py
+# ├── docs/images/star-history.svg
+# ├── external: GitHub Stargazers API [runtime]
+# ├── external: argparse [runtime]
+# ├── external: datetime [runtime]
+# ├── external: json [runtime]
+# ├── external: math [runtime]
+# ├── external: os [runtime]
+# ├── external: pathlib [runtime]
+# └── external: urllib.request [runtime]
 """Generate a self-hosted cumulative GitHub stars chart for the README."""
 
 from __future__ import annotations

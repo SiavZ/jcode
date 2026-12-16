@@ -1,3 +1,12 @@
+//! Purpose: Expose terminal input and QR presentation helpers to login clients.
+//! Invariants: Keep terminal interaction in the client and re-export the indented CLI QR presenter.
+//! Outbound module/file tree:
+//! crates/jcode-terminal-prompt/src/lib.rs
+//! ├── crates/jcode-terminal-prompt/src/qr.rs
+//! └── crates/jcode-terminal-prompt/src/secret.rs
+//! Inbound consuming file tree:
+//! crates/jcode-terminal-prompt/src/lib.rs
+//! └── none
 #![cfg_attr(not(test), deny(unsafe_code))]
 //! Terminal login presentation for jcode clients.
 //!

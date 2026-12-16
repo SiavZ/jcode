@@ -1,3 +1,11 @@
+// Purpose: Simulate version reporting and stable build publication in isolated Windows installer tests.
+// Invariants: Reject a changed payload for an installed version before updating channel copies and the launcher.
+// Outbound module/file tree:
+// tests/fixtures/installer_binary.rs
+// └── external: std [test]
+// Inbound consuming file tree:
+// tests/fixtures/installer_binary.rs
+// └── none
 //! Executable publication contract used by the isolated Windows installer tests.
 //! No network, user PATH writes, daemon control, or production locking is simulated.
 use std::{env, fs, path::PathBuf};

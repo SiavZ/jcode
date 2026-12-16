@@ -1,4 +1,9 @@
-# Purpose: Implement windows first command behavior for Jcode.
+# Purpose: Check command resolution immediately after the PowerShell installer runs.
+# Invariants: Require the installed launcher to win lookup, handle version and help, and persist its directory in PATH.
+# Outbound module/file tree:
+# .github/scripts/windows_first_command.ps1
+# ├── external: installed jcode.exe [test]
+# └── scripts/install.ps1
 $ErrorActionPreference = 'Stop'
 $progressPreference = 'SilentlyContinue'
 # Exercise the same script-text invocation as the documented one-liner,

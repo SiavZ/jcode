@@ -1,3 +1,13 @@
+# Purpose: Check Windows installation and reinstallation from a local release executable.
+# Invariants: Verify channel payloads and opt-in hotkeys in isolation and restore the caller environment.
+# Outbound module/file tree:
+# .github/scripts/verify_windows_install.ps1
+# ├── external: WScript.Shell [test]
+# ├── external: Windows release executable [test]
+# └── scripts/install.ps1
+# Inbound consuming file tree:
+# .github/scripts/verify_windows_install.ps1
+# └── .github/scripts/ci_windows.ps1
 param(
     [Parameter(Mandatory = $true)][string]$ArtifactExePath,
     [string]$Version

@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+# Purpose: Write the README download badge from GitHub release asset counts.
+# Invariants: Sum every asset on every page before formatting the total for Shields.
+# Outbound module/file tree:
+# .github/scripts/generate_downloads_badge.py
+# ├── docs/badges/downloads.json
+# ├── external: GitHub Releases API [runtime]
+# ├── external: json [runtime]
+# ├── external: os [runtime]
+# └── external: urllib.request [runtime]
 """Sum download counts across every GitHub release (all pages) and write a shields.io endpoint JSON."""
 import json, os, urllib.request
 

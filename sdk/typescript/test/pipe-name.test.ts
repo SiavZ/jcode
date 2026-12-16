@@ -1,3 +1,10 @@
+// Purpose: Check the SDK's Windows endpoint derivation against the Rust transport's pipe names.
+// Invariants: Exercise win32 semantics on every host and restore the original process platform after the tests.
+// Outbound module/file tree:
+// sdk/typescript/test/pipe-name.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// └── sdk/typescript/src/index.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { transportEndpoint } from "../dist/index.js";

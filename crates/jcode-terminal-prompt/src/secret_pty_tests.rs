@@ -1,3 +1,9 @@
+//! Purpose: Exercise the masked input reader on a Unix pseudoterminal.
+//! Invariants: Inspect terminal echo separately from the returned string and check backspace handling.
+//! Outbound module/file tree:
+//! crates/jcode-terminal-prompt/src/secret_pty_tests.rs
+//! ├── crates/jcode-terminal-prompt/src/secret.rs
+//! └── external: libc [test]
 //! PTY-level checks for secret input.
 //!
 //! The masking in [`super::read_secret_line`] only runs on the raw-mode TTY

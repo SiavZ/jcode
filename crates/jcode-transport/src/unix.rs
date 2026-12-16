@@ -1,3 +1,12 @@
+// Purpose: Expose Unix socket types, path probes, cleanup and connected pairs.
+// Invariants: Probes check path existence and cleanup tolerates an absent socket.
+// Outbound module/file tree:
+// crates/jcode-transport/src/unix.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-transport/src/unix.rs
+// └── crates/jcode-transport/src/lib.rs
 pub use tokio::net::UnixListener as Listener;
 pub use tokio::net::UnixStream as Stream;
 pub use tokio::net::unix::OwnedReadHalf as ReadHalf;

@@ -1,3 +1,14 @@
+//! Purpose: Read a trimmed secret from standard input with masking in raw terminal mode.
+//! Invariants: Mask accepted characters, erase one mask on backspace and restore raw mode only when enabled here.
+//! Outbound module/file tree:
+//! crates/jcode-terminal-prompt/src/secret.rs
+//! ├── crates/jcode-terminal-prompt/src/secret_pty_tests.rs
+//! ├── external: anyhow [runtime]
+//! └── external: crossterm [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-terminal-prompt/src/secret.rs
+//! ├── crates/jcode-terminal-prompt/src/lib.rs
+//! └── crates/jcode-terminal-prompt/src/secret_pty_tests.rs
 //! Low-level secret/credential input helpers.
 //!
 //! Reading an API key or verification code from the terminal is a client

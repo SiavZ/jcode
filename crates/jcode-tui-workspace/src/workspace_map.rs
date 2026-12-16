@@ -1,3 +1,12 @@
+//! Purpose: Track workspace rows, session order and the focused tile in each row.
+//! Invariants: Remember focus across row changes and show populated rows plus the current workspace in descending order.
+//! Outbound module/file tree:
+//! crates/jcode-tui-workspace/src/workspace_map.rs
+//! └── none
+//! Inbound consuming file tree:
+//! crates/jcode-tui-workspace/src/workspace_map.rs
+//! ├── crates/jcode-tui-workspace/src/lib.rs
+//! └── crates/jcode-tui-workspace/src/workspace_map_widget.rs
 use std::collections::BTreeMap;
 
 /// Visual state for a session rectangle in the workspace map.

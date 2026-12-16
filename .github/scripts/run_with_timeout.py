@@ -1,4 +1,18 @@
 #!/usr/bin/env python3
+# Purpose: Bound the runtime of CI commands and report timeouts to GitHub Actions.
+# Invariants: Start a separate process group, preserve normal exit codes and return 124 on timeout.
+# Outbound module/file tree:
+# .github/scripts/run_with_timeout.py
+# ├── external: POSIX process group [runtime]
+# ├── external: os [runtime]
+# ├── external: signal [runtime]
+# ├── external: subprocess [runtime]
+# ├── external: sys [runtime]
+# └── external: typing [runtime]
+# Inbound consuming file tree:
+# .github/scripts/run_with_timeout.py
+# ├── .github/scripts/ci_unix.sh
+# └── .github/workflows/ci.yml
 
 """Run a command with a hard timeout and readable diagnostics."""
 

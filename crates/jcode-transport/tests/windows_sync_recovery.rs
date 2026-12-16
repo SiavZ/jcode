@@ -1,3 +1,10 @@
+// Purpose: Exercise Windows pipe read timeouts, shared shutdown and EOF after partial reads.
+// Invariants: Canceled reads leave later bytes available. Shutdown interrupts pending reads across clones.
+// Outbound module/file tree:
+// crates/jcode-transport/tests/windows_sync_recovery.rs
+// ├── crates/jcode-transport/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Native coverage for cancellation and recovery of blocking named-pipe clients.
 #![cfg(windows)]
 

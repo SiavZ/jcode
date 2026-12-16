@@ -1,3 +1,13 @@
+//! Purpose: Lay out and draw workspace session tiles in a terminal buffer.
+//! Invariants: Use single-cell tiles with gaps and clip placements to the supplied rectangle.
+//! Outbound module/file tree:
+//! crates/jcode-tui-workspace/src/workspace_map_widget.rs
+//! ├── crates/jcode-tui-style/src/color.rs
+//! ├── crates/jcode-tui-workspace/src/workspace_map.rs
+//! └── external: ratatui [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-tui-workspace/src/workspace_map_widget.rs
+//! └── crates/jcode-tui-workspace/src/lib.rs
 use crate::color_support::rgb;
 use crate::workspace_map::{VisibleWorkspaceRow, WorkspaceSessionVisualState};
 use ratatui::{

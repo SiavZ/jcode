@@ -1,3 +1,12 @@
+//! Purpose: Encode login URLs as Unicode half-block QR codes for CLI and TUI prompts.
+//! Invariants: Keep a two-module quiet zone and use separate preferences for CLI and TUI output.
+//! Outbound module/file tree:
+//! crates/jcode-terminal-prompt/src/qr.rs
+//! ├── crates/jcode-env/src/lib.rs
+//! └── external: qrcode [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-terminal-prompt/src/qr.rs
+//! └── crates/jcode-terminal-prompt/src/lib.rs
 //! Unicode QR codes for terminal login prompts (half-block glyphs, no ANSI).
 
 use qrcode::{Color, QrCode, types::QrError};

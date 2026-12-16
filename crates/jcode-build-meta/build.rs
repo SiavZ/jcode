@@ -1,3 +1,11 @@
+//! Purpose: Derive the Jcode version, revision and changelog for Cargo to embed.
+//! Invariants: Read the root package version and track explicit revision overrides without watching Git HEAD.
+//! Outbound module/file tree:
+//! crates/jcode-build-meta/build.rs
+//! ├── Cargo.toml
+//! ├── crates/jcode-build-meta/build_inputs.rs
+//! ├── external: Git [build]
+//! └── external: JCODE_BUILD_METADATA_FILE [build]
 // Build scripts read cargo-provided env directly; the jcode_env overlay is a
 // runtime concept and is not a dependency here.
 #![allow(clippy::disallowed_methods)]
