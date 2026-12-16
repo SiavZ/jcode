@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Check budget comparisons and error propagation using synthetic compiler output.
+# Invariants: The fixture reads the current baseline and overrides Cargo for each case.
+# Outbound module/file tree:
+# scripts/test_check_warning_budget.sh
+# ├── scripts/check_warning_budget.sh
+# └── scripts/warning_budget.txt
 # Contract tests for scripts/check_warning_budget.sh using a fake cargo.
 # Runs without compiling anything. Usage: scripts/test_check_warning_budget.sh
 set -euo pipefail

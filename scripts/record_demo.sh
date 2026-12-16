@@ -1,4 +1,14 @@
 #!/bin/bash
+# Purpose: Record a prompted Jcode session in a new Kitty window.
+# Invariants: The demo name selects the working directory, window title and MP4 destination.
+# Outbound module/file tree:
+# scripts/record_demo.sh
+# ├── external: awk [runtime]
+# ├── external: jcode [runtime]
+# ├── external: kitten [runtime]
+# ├── external: niri [runtime]
+# ├── external: python3 [runtime]
+# └── external: wf-recorder [runtime]
 # jcode demo recording orchestrator
 # Usage: ./scripts/record_demo.sh <demo_name> <prompt>
 #

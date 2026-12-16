@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Synchronize a checkout, run Cargo over SSH and optionally retrieve the selected artifact.
+# Invariants: SSH preflight precedes transfer and the upload excludes Git and Jcode state.
+# Outbound module/file tree:
+# scripts/remote_build.sh
+# ├── external: cargo [build]
+# ├── external: git [build]
+# ├── external: rsync [build]
+# ├── external: ssh [build]
+# └── scripts/remote_config.sh
+# Inbound consuming file tree:
+# scripts/remote_build.sh
+# └── none
 # Remote cargo runner (build/test/check/clippy) via SSH + rsync.
 #
 # Defaults:

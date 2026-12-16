@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Compare tool responses under different JSON Schema stripping options.
+# Invariants: Each case sets JCODE_SCHEMA_STRIP for a single timed request to the selected model.
+# Outbound module/file tree:
+# scripts/antigravity_schema_probe.sh
+# ├── external: jcode [test]
+# └── external: timeout [test]
 # Isolate which JSON-Schema construct the Antigravity Cloud Code backend's
 # Gemini->Anthropic translation rejects for Claude models.
 #

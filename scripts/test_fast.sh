@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Run library and primary binary tests with an optional startup budget check.
+# Invariants: The feature profile defaults to minimal and startup timing requires a release executable.
+# Outbound module/file tree:
+# scripts/test_fast.sh
+# ├── scripts/cargo_exec.sh
+# └── scripts/check_startup_budget.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

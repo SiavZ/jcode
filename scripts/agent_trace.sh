@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Trace a provider turn with a supplied prompt or the default tool exercise.
+# Invariants: The release build runs only when missing and the temporary Jcode home is removed on exit.
+# Outbound module/file tree:
+# scripts/agent_trace.sh
+# ├── external: jcode [test]
+# └── scripts/cargo_exec.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

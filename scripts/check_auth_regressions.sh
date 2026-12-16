@@ -1,5 +1,23 @@
 #!/usr/bin/env bash
 # Purpose: refuse to deploy a build that breaks Claude Code auth, account failover or ACP session open.
+# Invariants: Unless explicitly bypassed, empty test filters fail and real auth fingerprints are compared around the run.
+# Outbound module/file tree:
+# scripts/check_auth_regressions.sh
+# ├── external: awk [test]
+# ├── external: cargo [test]
+# ├── external: diff [test]
+# ├── external: python3 [test]
+# ├── external: sha256sum [test]
+# ├── external: shasum [test]
+# └── scripts/dev_cargo.sh
+# Inbound consuming file tree:
+# scripts/check_auth_regressions.sh
+# ├── .github/workflows/ci.yml
+# ├── scripts/check_guardrails.sh
+# ├── scripts/install_ghe.sh
+# ├── scripts/install_release.sh
+# ├── scripts/test_check_auth_regressions.sh
+# └── scripts/test_install_conversion.sh
 # Auth/session regression gate. Every deploy path runs this before it repoints
 # ~/.jcode/builds/current or shared-server, so a build that breaks Claude Code
 # account routing, failover, or ACP session open never becomes the running

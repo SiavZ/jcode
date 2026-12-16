@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Refresh SHA256SUMS for uploaded binaries and release provenance.
+# Invariants: A changed asset name list triggers another pass and failure to converge is fatal.
+# Outbound module/file tree:
+# scripts/release_refresh_checksums.sh
+# ├── external: cmp [build]
+# ├── external: gh [build]
+# └── external: sha256sum [build]
+# Inbound consuming file tree:
+# scripts/release_refresh_checksums.sh
+# └── none
 # Regenerate SHA256SUMS for a release from the assets currently attached to it.
 #
 # Releases publish asynchronously: the fast platforms go public first and slow

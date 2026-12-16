@@ -1,4 +1,13 @@
 #!/bin/bash
+# Purpose: Assemble and ad hoc sign the Jcode notification helper app.
+# Invariants: The generated bundle uses the notifier identifier and registration depends on lsregister availability.
+# Outbound module/file tree:
+# scripts/build_macos_notifier.sh
+# ├── assets/app-icons/Jcode.icns
+# ├── assets/macos-notifier/main.swift
+# ├── external: codesign [build]
+# ├── external: lsregister [build]
+# └── external: swiftc [build]
 # Build the Jcode macOS notification helper app bundle.
 #
 # The bundle is required because notifications posted by bare `osascript` are

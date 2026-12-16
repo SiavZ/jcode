@@ -1,4 +1,10 @@
 #!/bin/bash
+# Purpose: Capture the main UI, command palette and help view in a Niri window.
+# Invariants: Input is cleared between scenes and captures use the selected window.
+# Outbound module/file tree:
+# scripts/capture_demo.sh
+# ├── external: niri [runtime]
+# └── external: wtype [runtime]
 # Full autonomous demo capture for jcode
 # Captures screenshots of various UI states using niri + wtype
 #

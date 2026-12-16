@@ -1,0 +1,1827 @@
+{
+  "version": 1,
+  "files": {
+    "scripts/agent_trace.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "agent trace driver",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Trace a provider turn with a supplied prompt or the default tool exercise.",
+      "invariants": "The release build runs only when missing and the temporary Jcode home is removed on exit.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "run --no-update --trace --provider"},
+        {"target": "scripts/cargo_exec.sh", "kind": "conditional", "usage": "test", "evidence": "build --release when target/release/jcode is absent"}
+      ]
+    },
+    "scripts/antigravity_live_coverage.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Antigravity smoke matrix",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Report chat and two-call tool results for each Antigravity model.",
+      "invariants": "Chat and tool calls have separate deadlines and a failed model does not stop the matrix.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/antigravity_live_coverage.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "target/selfdev/jcode run --provider antigravity"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "CHAT_TIMEOUT and TOOL_TIMEOUT"}
+      ]
+    },
+    "scripts/antigravity_multiturn_coverage.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Antigravity session test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check memory and tool history across four Antigravity turns per model.",
+      "invariants": "Later turns resume the first session and the final status counts incomplete sequences as failures.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/antigravity_multiturn_coverage.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "run_turn with --json and --resume"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "parse session_id and text"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "TURN_TIMEOUT per invocation"}
+      ]
+    },
+    "scripts/antigravity_schema_probe.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Antigravity schema probe",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare tool responses under different JSON Schema stripping options.",
+      "invariants": "Each case sets JCODE_SCHEMA_STRIP for a single timed request to the selected model.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/antigravity_schema_probe.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "run --provider antigravity with MODEL"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "TIMEOUT per schema case"}
+      ]
+    },
+    "scripts/auth_fixture.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "sandbox fixture manager",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Save, load and run named onboarding authentication fixtures.",
+      "invariants": "Fixture names reject slashes, double dots and characters outside the local name alphabet.",
+      "reusable": true,
+      "public_api": ["list, path, save, load, reset-sandbox, delete, env, run"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "runtime", "evidence": "run --bin jcode when the debug binary is unavailable"},
+        {"target": "external: find", "kind": "static", "usage": "runtime", "evidence": "list_fixtures enumerates direct child directories"},
+        {"target": "external: jcode", "kind": "conditional", "usage": "runtime", "evidence": "run_jcode sets sandbox home and runtime directories"}
+      ]
+    },
+    "scripts/auth_regression_matrix.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "provider authentication matrix",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run auth-test for selected providers and summarize per-provider reports.",
+      "invariants": "Configured mode separates missing configuration and account blocks from test failures.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/auth_regression_matrix.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "test", "evidence": "default run --quiet --bin jcode"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "auth-test discovery and per-provider JSON reports"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "per_command_timeout in run_jcode"}
+      ]
+    },
+    "scripts/auto_screenshot.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "window screenshot helper",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Save a named screenshot of a Niri window for documentation.",
+      "invariants": "An optional setup command prompts for manual input before capture.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: niri", "kind": "host-service", "usage": "runtime", "evidence": "focus-window and screenshot-window"}
+      ]
+    },
+    "scripts/bench_compile.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "compile benchmark",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Time repeated checks and builds with optional clean, touch or edit steps.",
+      "invariants": "An exit trap restores the backed-up edit target and JSON mode reports run timings.",
+      "reusable": true,
+      "public_api": ["check, build, release-jcode, selfdev-jcode with --json"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "test", "evidence": "check, build or cold clean"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "edit generation, nanosecond timing and statistics"},
+        {"target": "scripts/dev_cargo.sh", "kind": "conditional", "usage": "test", "evidence": "release-jcode and selfdev-jcode builds"}
+      ]
+    },
+    "scripts/bench_selfdev_build.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "incremental build benchmark",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare warm selfdev builds after source edits and a simulated commit.",
+      "invariants": "Each edit uses a trailing marker and the simulated hash applies to one build.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "core_file marker"},
+        {"target": "crates/jcode-tui/src/lib.rs", "kind": "static", "usage": "test", "evidence": "tui_file marker"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "elapsed time"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "rev-parse --short HEAD"},
+        {"target": "external: nproc", "kind": "static", "usage": "test", "evidence": "benchmark CPU count"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "revert_file strips a matching suffix"},
+        {"target": "scripts/dev_cargo.sh", "kind": "static", "usage": "test", "evidence": "build --profile selfdev"},
+        {"target": "src/main.rs", "kind": "static", "usage": "test", "evidence": "leaf_file marker"}
+      ]
+    },
+    "scripts/bench_selfdev_checkpoints.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "selfdev benchmark report",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Collect cold and warm edit checkpoints for checks and selfdev builds.",
+      "invariants": "Skipped cold runs and failed commands have distinct entries in the summary.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "assemble checkpoint payloads and failed_checkpoints"},
+        {"target": "scripts/bench_compile.sh", "kind": "static", "usage": "test", "evidence": "run_bench requests JSON for each checkpoint"}
+      ]
+    },
+    "scripts/benchmark_tools.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "tool latency benchmark",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Measure tool calls over the debug socket and write CSV timing samples.",
+      "invariants": "Requests use the debug session identifier and scratch files for write and edit exercises.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "static", "usage": "test", "evidence": "version workload"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "log workload"},
+        {"target": "external: jcode debug socket", "kind": "host-service", "usage": "test", "evidence": "DEBUG_SOCK session and tool requests"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "session parsing and fixture generation"},
+        {"target": "external: socat", "kind": "static", "usage": "test", "evidence": "UNIX-CONNECT transport"},
+        {"target": "src/main.rs", "kind": "static", "usage": "test", "evidence": "read and line-count workload"}
+      ]
+    },
+    "scripts/build_linux_compat.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "portable Linux builder",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Build and package a Linux x86_64 binary and launcher in a compatibility container.",
+      "invariants": "Required artifacts are checked after Docker exits and known host revisions are checked against the binary.",
+      "reusable": true,
+      "public_api": ["optional output directory and JCODE_COMPAT_* build settings"],
+      "tests": ["tests/test_public_release_builds.py"],
+      "registrations": [".github/workflows/ci.yml", "scripts/apply_release_recovery.py", "scripts/quick-release.sh", "scripts/run_terminal_bench_campaign.py"],
+      "outbound": [
+        {"target": "external: Rust environment", "kind": "include", "usage": "build", "evidence": "source /root/.cargo/env in the container"},
+        {"target": "external: apt-get", "kind": "conditional", "usage": "build", "evidence": "install build prerequisites on Debian images"},
+        {"target": "external: cargo", "kind": "conditional", "usage": "build", "evidence": "default build command"},
+        {"target": "external: curl", "kind": "conditional", "usage": "build", "evidence": "bootstrap Rust when missing"},
+        {"target": "external: docker", "kind": "host-service", "usage": "build", "evidence": "run the compatibility image"},
+        {"target": "external: git", "kind": "conditional", "usage": "build", "evidence": "host build metadata"},
+        {"target": "external: jcode", "kind": "static", "usage": "build", "evidence": "version and cloud subcommand smoke checks"},
+        {"target": "external: justrust", "kind": "conditional", "usage": "build", "evidence": "CI build --local"},
+        {"target": "external: ldd", "kind": "static", "usage": "build", "evidence": "collect shared libraries"},
+        {"target": "external: objdump", "kind": "static", "usage": "build", "evidence": "check GLIBC symbol versions"},
+        {"target": "external: perl", "kind": "static", "usage": "build", "evidence": "check IPC::Cmd and Time::Piece before building"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "archive launcher, binary and libraries"},
+        {"target": "external: yum", "kind": "conditional", "usage": "build", "evidence": "install prerequisites on RPM images"},
+        {"target": "scripts/install_justrust_ci.sh", "kind": "conditional", "usage": "build", "evidence": "install client inside CI container"}
+      ]
+    },
+    "scripts/build_macos_notifier.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "macOS notifier builder",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Assemble and ad hoc sign the Jcode notification helper app.",
+      "invariants": "The generated bundle uses the notifier identifier and registration depends on lsregister availability.",
+      "reusable": false,
+      "public_api": ["JCODE_NOTIFIER_APP_DIR"],
+      "tests": ["scripts/validate_macos_notification_click.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "assets/app-icons/Jcode.icns", "kind": "conditional", "usage": "build", "evidence": "optional bundle icon"},
+        {"target": "assets/macos-notifier/main.swift", "kind": "static", "usage": "build", "evidence": "Swift compiler input"},
+        {"target": "external: codesign", "kind": "static", "usage": "build", "evidence": "sign the app with an ad hoc identity"},
+        {"target": "external: lsregister", "kind": "conditional", "usage": "build", "evidence": "register the app with LaunchServices"},
+        {"target": "external: swiftc", "kind": "static", "usage": "build", "evidence": "compile for the host macOS architecture"}
+      ]
+    },
+    "scripts/build_preview_linux_hosted.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "hosted Linux compiler",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compile a portable Linux preview on hosted justrust and inspect its ELF metadata.",
+      "invariants": "The selected target determines the build path and only the expected release artifact is inspected.",
+      "reusable": true,
+      "public_api": ["Linux target argument"],
+      "tests": ["tests/test_preview_linux_hosted.py", "tests/test_public_release_builds.py"],
+      "registrations": [".github/workflows/preview.yml", ".github/workflows/release.yml", ".github/workflows/selfdev-linux.yml", ".github/workflows/selfdev-snapshot.yml"],
+      "outbound": [
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "snapshot build metadata before mirroring"},
+        {"target": "external: justrust", "kind": "host-service", "usage": "build", "evidence": "remote use hosted and target-specific build"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "validate environment and ELF layout"},
+        {"target": "external: readelf", "kind": "static", "usage": "build", "evidence": "program headers, versions, dynamic tags and symbols"},
+        {"target": "external: rustup", "kind": "conditional", "usage": "build", "evidence": "install ARM metadata toolchain"}
+      ]
+    },
+    "scripts/capture_demo.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "demo state capture",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Capture the main UI, command palette and help view in a Niri window.",
+      "invariants": "Input is cleared between scenes and captures use the selected window.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: niri", "kind": "host-service", "usage": "runtime", "evidence": "focused-window, focus-window and screenshot-window"},
+        {"target": "external: wtype", "kind": "static", "usage": "runtime", "evidence": "send keys and clear input"}
+      ]
+    },
+    "scripts/capture_onboarding.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "onboarding image generator",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Render onboarding import snapshots and optionally convert SVG files to PNG.",
+      "invariants": "The ignored golden test receives an absolute output directory.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs", "kind": "static", "usage": "test", "evidence": "onboarding_import_happy_path_images"},
+        {"target": "external: cargo", "kind": "static", "usage": "test", "evidence": "test -p jcode-tui --lib with --ignored"},
+        {"target": "external: rsvg-convert", "kind": "conditional", "usage": "test", "evidence": "convert each SVG when installed"}
+      ]
+    },
+    "scripts/capture_screenshot.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "region screenshot helper",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Save a manually selected Wayland region as a documentation screenshot.",
+      "invariants": "Capture requires a nonempty selection and image inspection is optional.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: file", "kind": "conditional", "usage": "runtime", "evidence": "describe saved image"},
+        {"target": "external: grim", "kind": "static", "usage": "runtime", "evidence": "capture geometry to PNG"},
+        {"target": "external: slurp", "kind": "static", "usage": "runtime", "evidence": "select geometry"}
+      ]
+    },
+    "scripts/cargo_exec.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Cargo command adapter",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Route script build and test commands through the development Cargo wrapper.",
+      "invariants": "Exec forwards the original argument list and replaces the caller process.",
+      "reusable": true,
+      "public_api": ["Cargo subcommand and arguments"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "scripts/dev_cargo.sh", "kind": "static", "usage": "build", "evidence": "exec with all positional arguments"}
+      ]
+    },
+    "scripts/check_auth_regressions.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "auth publication gate",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "refuse to deploy a build that breaks Claude Code auth, account failover or ACP session open.",
+      "invariants": "Unless explicitly bypassed, empty test filters fail and real auth fingerprints are compared around the run.",
+      "reusable": true,
+      "public_api": ["JCODE_AUTH_GATE_CARGO, JCODE_AUTH_GATE_CARGO_ARGS and gate exit status"],
+      "tests": ["scripts/test_check_auth_regressions.sh"],
+      "registrations": [".github/workflows/ci.yml", "crates/jcode-build-support/src/lib.rs", "scripts/install.ps1", "scripts/install.sh"],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "count passed tests"},
+        {"target": "external: cargo", "kind": "dynamic", "usage": "test", "evidence": "configurable test command for package filters"},
+        {"target": "external: diff", "kind": "static", "usage": "test", "evidence": "compare changed fingerprints"},
+        {"target": "external: python3", "kind": "conditional", "usage": "test", "evidence": "auth_fingerprint parses account files"},
+        {"target": "external: sha256sum", "kind": "conditional", "usage": "test", "evidence": "auth_fingerprint fallback when Python is missing"},
+        {"target": "external: shasum", "kind": "conditional", "usage": "test", "evidence": "auth_fingerprint fallback when Python is missing"},
+        {"target": "scripts/dev_cargo.sh", "kind": "conditional", "usage": "test", "evidence": "default JCODE_AUTH_GATE_CARGO"}
+      ]
+    },
+    "scripts/check_cargo_wrapper_portability.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Cargo wrapper policy check",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check that shared Cargo configuration leaves compiler wrapper selection to callers.",
+      "invariants": "Only source inspection and shell syntax checks run.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/check_cargo_wrapper_portability.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": ".cargo/config.toml", "kind": "static", "usage": "test", "evidence": "inspect wrapper keys"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "scan configuration"},
+        {"target": "external: bash", "kind": "static", "usage": "test", "evidence": "syntax check development wrapper"},
+        {"target": "scripts/dev_cargo.sh", "kind": "static", "usage": "test", "evidence": "check opt-in configuration and Bash syntax"},
+        {"target": "scripts/rustc-parallel-frontend", "kind": "static", "usage": "test", "evidence": "sh -n syntax check"}
+      ]
+    },
+    "scripts/check_guardrails.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "local quality gates",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run formatting, workspace, budget and regression checks locally.",
+      "invariants": "Gate failures accumulate for the final status and --skip-slow omits the auth gate.",
+      "reusable": false,
+      "public_api": ["--fix and --skip-slow"],
+      "tests": ["scripts/check_guardrails.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "Cargo.lock", "kind": "static", "usage": "test", "evidence": "metadata --locked"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_graph.rs", "kind": "static", "usage": "test", "evidence": "onboarding_graph test filter"},
+        {"target": "external: cargo", "kind": "static", "usage": "test", "evidence": "fmt, check, clippy, locked metadata and onboarding tests"},
+        {"target": "external: cargo-machete", "kind": "conditional", "usage": "test", "evidence": "optional unused dependency check"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "run source and budget checks"},
+        {"target": "external: rustup", "kind": "conditional", "usage": "test", "evidence": "report stable compiler version"},
+        {"target": "scripts/check_auth_regressions.sh", "kind": "conditional", "usage": "test", "evidence": "auth gate unless --skip-slow"},
+        {"target": "scripts/check_code_size_budget.py", "kind": "static", "usage": "test", "evidence": "oversized file ratchet"},
+        {"target": "scripts/check_dependency_boundaries.py", "kind": "static", "usage": "test", "evidence": "crate boundary gate"},
+        {"target": "scripts/check_module_files.py", "kind": "static", "usage": "test", "evidence": "module resolution gate"},
+        {"target": "scripts/check_panic_budget.py", "kind": "static", "usage": "test", "evidence": "panic usage ratchet"},
+        {"target": "scripts/check_swallowed_error_budget.py", "kind": "static", "usage": "test", "evidence": "swallowed errors ratchet"},
+        {"target": "scripts/check_test_size_budget.py", "kind": "static", "usage": "test", "evidence": "oversized test ratchet"},
+        {"target": "scripts/check_unsafe_budget.py", "kind": "static", "usage": "test", "evidence": "unsafe usage ratchet"},
+        {"target": "scripts/check_warning_budget.sh", "kind": "static", "usage": "test", "evidence": "warning budget"},
+        {"target": "scripts/check_wildcard_reexport_budget.py", "kind": "static", "usage": "test", "evidence": "wildcard re-export ratchet"}
+      ]
+    },
+    "scripts/check_lid_inhibit.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "lid inhibitor monitor",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Poll logind for gaps in the Jcode lid-switch inhibitor.",
+      "invariants": "A lock never seen and a lock lost after acquisition have distinct exit codes.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/check_lid_inhibit.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "match Jcode blocking handle-lid-switch"},
+        {"target": "external: busctl", "kind": "host-service", "usage": "test", "evidence": "query logind HandleLidSwitch"},
+        {"target": "external: systemd-inhibit", "kind": "host-service", "usage": "test", "evidence": "list active inhibitors"}
+      ]
+    },
+    "scripts/check_signing_helper_macos.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "macOS signing helper validation",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise a pinned justrust signing helper against a native fixture.",
+      "invariants": "Validation checks commit identity, refusal cases and the signed executable before recording results.",
+      "reusable": true,
+      "public_api": ["prepare and sign"],
+      "tests": ["scripts/test_signing_helper_validation.py"],
+      "registrations": [".github/workflows/signing-helper-validation.yml"],
+      "outbound": [
+        {"target": "external: base64", "kind": "conditional", "usage": "test", "evidence": "decode certificate input"},
+        {"target": "external: clang", "kind": "static", "usage": "test", "evidence": "build arm64 fixture"},
+        {"target": "external: codesign", "kind": "conditional", "usage": "test", "evidence": "verify signed fixture"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "verify both checkouts"},
+        {"target": "external: justrust signing helper", "kind": "static", "usage": "test", "evidence": "signing-helper-source/scripts/sign-release.py"},
+        {"target": "external: openssl", "kind": "conditional", "usage": "test", "evidence": "random keychain password"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "invoke helper and validate reports"},
+        {"target": "external: security", "kind": "conditional", "usage": "test", "evidence": "temporary signing keychain"},
+        {"target": "external: shasum", "kind": "static", "usage": "test", "evidence": "SHA-256 fixture digests"}
+      ]
+    },
+    "scripts/check_startup_budget.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "startup timing gate",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Apply the startup benchmark budget to a selected executable.",
+      "invariants": "A missing executable fails before the three-run budget check.",
+      "reusable": true,
+      "public_api": ["optional binary argument"],
+      "tests": ["scripts/check_startup_budget.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "exec benchmark driver"},
+        {"target": "scripts/bench_startup.py", "kind": "static", "usage": "test", "evidence": "--check --runs 3"}
+      ]
+    },
+    "scripts/check_warning_budget.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "compiler warning gate",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare Cargo warning lines against the tracked warning budget.",
+      "invariants": "A failed compiler invocation cannot update the baseline and only --update rewrites it.",
+      "reusable": true,
+      "public_api": ["--update or check by default"],
+      "tests": ["scripts/test_check_warning_budget.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: cargo", "kind": "dynamic", "usage": "test", "evidence": "CARGO override or cargo check -q"},
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "count lines beginning with warning"},
+        {"target": "scripts/warning_budget.txt", "kind": "static", "usage": "test", "evidence": "read or update baseline"}
+      ]
+    },
+    "scripts/compile_time_probe.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Cargo timings analyzer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Summarize compilation units and the Jcode crate stack from Cargo timing HTML.",
+      "invariants": "The optional build and the timing report parser can run separately.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: find", "kind": "conditional", "usage": "test", "evidence": "locate the latest timing HTML"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "measure elapsed time and parse timing data"},
+        {"target": "scripts/dev_cargo.sh", "kind": "conditional", "usage": "test", "evidence": "build with --timings unless --skip-build"}
+      ]
+    },
+    "scripts/debug_socket_test.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "debug event capture",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Capture, inspect or summarize events from the local debug socket.",
+      "invariants": "Snapshot reads the first event and analysis reads the saved capture.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode debug socket", "kind": "host-service", "usage": "test", "evidence": "XDG_RUNTIME_DIR or /tmp event stream"},
+        {"target": "external: jq", "kind": "static", "usage": "test", "evidence": "format events and group types"},
+        {"target": "external: nc", "kind": "conditional", "usage": "test", "evidence": "Unix socket connection"},
+        {"target": "external: timeout", "kind": "conditional", "usage": "test", "evidence": "bound snapshot connection"}
+      ]
+    },
+    "scripts/generate_release_notes.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "release notes generator",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Render Markdown release notes from a version changelog or commit subjects.",
+      "invariants": "The requested tag selects the changelog and the previous tag controls the comparison link.",
+      "reusable": true,
+      "public_api": ["tag and optional previous tag, Markdown on stdout"],
+      "tests": ["scripts/test_generate_release_notes.py", "tests/test_generate_release_notes.py"],
+      "registrations": [".github/workflows/ci.yml", ".github/workflows/release.yml", "scripts/quick-release.sh"],
+      "outbound": [
+        {"target": "changelog/index.json", "kind": "conditional", "usage": "build", "evidence": "local release discovery fallback"},
+        {"target": "external: GitHub Releases API", "kind": "host-service", "usage": "build", "evidence": "previous release lookup"},
+        {"target": "external: gh", "kind": "conditional", "usage": "build", "evidence": "release list when available"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "resolve tags and collect commit subjects"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "select previous release and render sections"}
+      ]
+    },
+    "scripts/install_ghe.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "GHE channel installer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check, install or roll back a prebuilt GHE binary while preserving stable.",
+      "invariants": "Installation requires disabled updates and a receipt matching the binary and gate hashes.",
+      "reusable": true,
+      "public_api": ["--check, optional binary, --rollback backup directory"],
+      "tests": ["scripts/test_install_ghe.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "build", "evidence": "check_updates configuration guard"},
+        {"target": "external: flock", "kind": "conditional", "usage": "build", "evidence": "installer and store locking"},
+        {"target": "external: jcode", "kind": "conditional", "usage": "build", "evidence": "server reload --force"},
+        {"target": "external: perl", "kind": "conditional", "usage": "build", "evidence": "store lock fallback"},
+        {"target": "external: sha256sum", "kind": "conditional", "usage": "build", "evidence": "preferred payload and gate digests"},
+        {"target": "external: shasum", "kind": "conditional", "usage": "build", "evidence": "fallback SHA-256"},
+        {"target": "scripts/check_auth_regressions.sh", "kind": "conditional", "usage": "build", "evidence": "hash gate and execute under --check"}
+      ]
+    },
+    "scripts/install_justrust_ci.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "pinned justrust installer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Install the pinned justrust release for the CI host.",
+      "invariants": "The selected archive must match the published digest and its binary must pass the version probe before replacement.",
+      "reusable": true,
+      "public_api": ["JUSTRUST_INSTALL_DIR"],
+      "tests": ["tests/test_install_justrust_ci.py"],
+      "registrations": [".github/workflows/ci.yml", ".github/workflows/cloud-acceptance.yml", ".github/workflows/native-handoff.yml", ".github/workflows/preview.yml", ".github/workflows/release.yml", ".github/workflows/selfdev-snapshot.yml", ".github/workflows/windows-companion.yml", ".github/workflows/windows-transport.yml", "scripts/apply_release_recovery.py"],
+      "outbound": [
+        {"target": "external: GitHub Releases", "kind": "host-service", "usage": "build", "evidence": "versioned justrust archive and digest"},
+        {"target": "external: awk", "kind": "static", "usage": "build", "evidence": "read single checksum record"},
+        {"target": "external: curl", "kind": "static", "usage": "build", "evidence": "fetch both release assets"},
+        {"target": "external: cygpath", "kind": "conditional", "usage": "build", "evidence": "Windows GITHUB_PATH entry"},
+        {"target": "external: justrust", "kind": "static", "usage": "build", "evidence": "stage version probe"},
+        {"target": "external: sha256sum", "kind": "conditional", "usage": "build", "evidence": "preferred digest tool"},
+        {"target": "external: shasum", "kind": "conditional", "usage": "build", "evidence": "fallback digest tool"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "extract selected member"}
+      ]
+    },
+    "scripts/install_justrust_hosted_ci.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "hosted client installer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Prepare the latest Linux justrust client for hosted CI builds.",
+      "invariants": "Checksum verification precedes extraction and GITHUB_PATH is updated only after the version check.",
+      "reusable": true,
+      "public_api": ["GITHUB_PATH directory output"],
+      "tests": ["tests/test_install_justrust_hosted_ci.py"],
+      "registrations": [".github/workflows/ci.yml", ".github/workflows/preview.yml", ".github/workflows/release.yml", ".github/workflows/selfdev-linux.yml", ".github/workflows/selfdev-snapshot.yml"],
+      "outbound": [
+        {"target": "external: GitHub Releases", "kind": "host-service", "usage": "build", "evidence": "latest justrust Linux archive and digest"},
+        {"target": "external: curl", "kind": "static", "usage": "build", "evidence": "download client and checksum"},
+        {"target": "external: justrust", "kind": "static", "usage": "build", "evidence": "installed client version probe"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "build", "evidence": "--check archive manifest"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "extract target client"}
+      ]
+    },
+    "scripts/install_release.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "local release installer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Build a local Jcode binary and publish it to the current channel.",
+      "invariants": "The auth gate precedes publication and the version identity incorporates the payload digest.",
+      "reusable": true,
+      "public_api": ["--fast, JCODE_HOME and JCODE_INSTALL_DIR"],
+      "tests": ["crates/jcode-build-support/src/publication/tests.rs", "scripts/test_install_release_metadata.sh", "tests/test_build_store_cli.py", "tests/test_installer_cleanup.py"],
+      "registrations": [],
+      "outbound": [
+        {"target": "Cargo.toml", "kind": "static", "usage": "build", "evidence": "explicit build manifest"},
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "build selected profile"},
+        {"target": "external: git", "kind": "conditional", "usage": "build", "evidence": "source metadata"},
+        {"target": "external: jcode", "kind": "static", "usage": "build", "evidence": "publish-build, launcher setup, reload and pruning"},
+        {"target": "external: sha256sum", "kind": "conditional", "usage": "build", "evidence": "preferred payload hash"},
+        {"target": "external: shasum", "kind": "conditional", "usage": "build", "evidence": "fallback payload hash"},
+        {"target": "scripts/check_auth_regressions.sh", "kind": "static", "usage": "build", "evidence": "pre-install regression gate"},
+        {"target": "scripts/clean_target.sh", "kind": "conditional", "usage": "build", "evidence": "post-install artifact sweep"},
+        {"target": "scripts/lib/configure_path.sh", "kind": "include", "usage": "build", "evidence": "source jcode_configure_path"}
+      ]
+    },
+    "scripts/justrust_ci_run.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "CI Cargo dispatcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run a Cargo command through hosted justrust in CI, falling back to local cargo.",
+      "invariants": "Hosted runs request an isolated mirror and only target arguments before the separator affect host selection.",
+      "reusable": true,
+      "public_api": ["Cargo subcommand and arguments"],
+      "tests": ["tests/test_justrust_ci_run.py"],
+      "registrations": [".github/scripts/ci_unix.sh", ".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "build", "evidence": "local exec fallback"},
+        {"target": "external: justrust", "kind": "conditional", "usage": "build", "evidence": "exec subcommand --remote when enabled and available"}
+      ]
+    },
+    "scripts/lib/configure_path.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "shell startup configuration",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Add the installer directory to Bash, Zsh and Fish startup files.",
+      "invariants": "Sourcing defines the helper without editing files and matching directory text suppresses duplicate entries.",
+      "reusable": true,
+      "public_api": ["jcode_configure_path install-dir [report-fn]"],
+      "tests": ["tests/test_installer_cleanup.py"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: grep", "kind": "static", "usage": "runtime", "evidence": "fixed-string directory checks in both rc writers"}
+      ]
+    },
+    "scripts/lib/test_publish_build.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "fixture publisher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Simulate build publication for installer tests using version directories and symlinks.",
+      "invariants": "Source, version, channel and launcher are mandatory and shared-server replacement depends on prior state.",
+      "reusable": true,
+      "public_api": ["publish-build --source --version --channel --launcher"],
+      "tests": ["scripts/setup_friction_eval.sh", "scripts/test_install_conversion.sh", "scripts/test_install_release_metadata.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "recognize replaceable shared-server versions"},
+        {"target": "external: ln", "kind": "static", "usage": "test", "evidence": "link fixture channels and launcher"}
+      ]
+    },
+    "scripts/memory_probe.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "TUI memory sampler",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Emit per-phase process and client memory measurements for a resumed tester session.",
+      "invariants": "Phase records go to stdout and --skip-trim omits the debugger step.",
+      "reusable": true,
+      "public_api": ["--session, --idle-secs and --skip-trim, JSON lines"],
+      "tests": ["scripts/memory_regression_gate.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "status and smaps_rollup counters"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "proc_kb field lookup"},
+        {"target": "external: gdb", "kind": "conditional", "usage": "test", "evidence": "force_trim allocator call"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "tester spawn, list, debug channel and cleanup"},
+        {"target": "external: jq", "kind": "static", "usage": "test", "evidence": "normalize memory profiles and phase records"},
+        {"target": "external: sudo", "kind": "conditional", "usage": "test", "evidence": "optional noninteractive debugger invocation"},
+        {"target": "external: timeout", "kind": "conditional", "usage": "test", "evidence": "bound debugger attempts"}
+      ]
+    },
+    "scripts/memory_regression_gate.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "client memory gate",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare idle anonymous RSS and live heap samples with configured limits.",
+      "invariants": "A missing session returns skip status and a failed probe returns measurement failure.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/memory_regression_gate.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "server status"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "convert VmRSS to bytes"},
+        {"target": "external: jq", "kind": "static", "usage": "test", "evidence": "select idle phase and produce result"},
+        {"target": "external: pgrep", "kind": "static", "usage": "test", "evidence": "find shared server"},
+        {"target": "scripts/memory_probe.sh", "kind": "static", "usage": "test", "evidence": "probe selected session without trimming"}
+      ]
+    },
+    "scripts/miri_jcode_sys.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Miri test selection",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run the jcode-sys tests that Miri can actually interpret.",
+      "invariants": "Both test invocations use exact filters on the selected toolchain.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/miri_jcode_sys.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-sys/src/linux.rs", "kind": "static", "usage": "test", "evidence": "events_round_trip_through_a_pipe"},
+        {"target": "crates/jcode-sys/src/unix_io.rs", "kind": "static", "usage": "test", "evidence": "pipe_poll_read"},
+        {"target": "external: cargo-miri", "kind": "static", "usage": "test", "evidence": "cargo miri test -p jcode-sys"},
+        {"target": "external: rustup", "kind": "static", "usage": "test", "evidence": "run MIRI_TOOLCHAIN"}
+      ]
+    },
+    "scripts/onboarding_sandbox.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "onboarding sandbox controller",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Manage isolated onboarding runs, optional login imports and named fixtures.",
+      "invariants": "Reset rejects unsafe roots and unmarked custom sandbox paths.",
+      "reusable": false,
+      "public_api": ["fresh, login, auth-status, fixture-* and reset commands"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "runtime", "evidence": "run --bin jcode fallback"},
+        {"target": "external: find", "kind": "conditional", "usage": "runtime", "evidence": "status lists sandbox state"},
+        {"target": "external: jcode", "kind": "conditional", "usage": "runtime", "evidence": "run_jcode uses local debug binary"},
+        {"target": "scripts/auth_fixture.sh", "kind": "conditional", "usage": "runtime", "evidence": "run_auth_fixture forwards sandbox settings"}
+      ]
+    },
+    "scripts/package_cloud_runtime.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud runtime packager",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Package a supplied Linux x86_64 runtime and print its archive digest.",
+      "invariants": "ELF, shared library and glibc requirements are inspected without executing the input.",
+      "reusable": true,
+      "public_api": ["binary and output.tar.gz arguments"],
+      "tests": [],
+      "registrations": ["src/cli/cloud_runtime.rs"],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "build", "evidence": "parse dependencies and enforce glibc ceiling"},
+        {"target": "external: readelf", "kind": "static", "usage": "build", "evidence": "header, NEEDED and version metadata"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "build", "evidence": "output digest"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "single runtime archive"}
+      ]
+    },
+    "scripts/package_preview_linux_hosted.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "portable preview packager",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise a hosted x86_64 build in a baseline container and package its launcher and binary.",
+      "invariants": "The runtime checks use a read-only mount and disabled networking before staging artifacts.",
+      "reusable": true,
+      "public_api": ["target/x86_64-unknown-linux-gnu/release/jcode input"],
+      "tests": ["tests/test_package_preview_linux_hosted.py"],
+      "registrations": [".github/workflows/preview.yml", ".github/workflows/release.yml", ".github/workflows/selfdev-linux.yml", ".github/workflows/selfdev-snapshot.yml"],
+      "outbound": [
+        {"target": "external: docker", "kind": "host-service", "usage": "build", "evidence": "run baseline image with --network none"},
+        {"target": "external: jcode", "kind": "static", "usage": "build", "evidence": "version and cloud command help probes"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "archive wrapper and binary"}
+      ]
+    },
+    "scripts/phone-server/idle-autostop.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "phone server idle timer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Request poweroff after thirty minutes of observed server inactivity.",
+      "invariants": "Client connections or outbound HTTPS activity attributed to the selected server clear the idle timestamp.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": ["scripts/phone-server/units/idle-autostop.service"],
+      "outbound": [
+        {"target": "external: logger", "kind": "static", "usage": "runtime", "evidence": "log idle duration"},
+        {"target": "external: pgrep", "kind": "static", "usage": "runtime", "evidence": "select first matching server"},
+        {"target": "external: ss", "kind": "static", "usage": "runtime", "evidence": "established sockets on monitored ports"},
+        {"target": "external: systemctl", "kind": "host-service", "usage": "runtime", "evidence": "poweroff request"}
+      ]
+    },
+    "scripts/prepare_sdk_runtime_packages.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "npm runtime staging",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Populate six platform packages from release archives.",
+      "invariants": "Each package gets a fresh bin directory and a platform-specific executable name.",
+      "reusable": false,
+      "public_api": ["release assets directory"],
+      "tests": [],
+      "registrations": [".github/workflows/publish-typescript-sdk.yml"],
+      "outbound": [
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "extract each release asset into its package"}
+      ]
+    },
+    "scripts/probe_event_query.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "event query benchmark",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare event query implementations in an isolated hosted release test.",
+      "invariants": "The generated crate freezes event age and runs both ordinary and count-enabled tests.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/probe_event_query.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server/debug_events.rs", "kind": "include", "usage": "test", "evidence": "extract pretty_events and event_payload"},
+        {"target": "crates/jcode-app-core/src/server/state.rs", "kind": "include", "usage": "test", "evidence": "extract event types"},
+        {"target": "external: justrust", "kind": "host-service", "usage": "test", "evidence": "test --remote --release --lib"},
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "generated crate dependency"},
+        {"target": "external: sed", "kind": "static", "usage": "test", "evidence": "select source ranges and fix elapsed seconds"},
+        {"target": "external: serde", "kind": "static", "usage": "test", "evidence": "generated crate derive dependency"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "generated crate pinned JSON dependency"},
+        {"target": "scripts/probes/event_query.rs", "kind": "include", "usage": "test", "evidence": "append Rust benchmark source"}
+      ]
+    },
+    "scripts/probe_swarm_event_bytes.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "swarm event size benchmark",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compile and measure the production swarm event size estimator in isolation.",
+      "invariants": "Both measurement modes use the extracted event definitions and estimator.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/probe_swarm_event_bytes.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server/debug_server_state.rs", "kind": "include", "usage": "test", "evidence": "extract estimate_swarm_event_bytes"},
+        {"target": "crates/jcode-app-core/src/server/state.rs", "kind": "include", "usage": "test", "evidence": "extract SwarmEventType and SwarmEvent"},
+        {"target": "external: rustc", "kind": "static", "usage": "test", "evidence": "compile optimized probe with and without measure_alloc"},
+        {"target": "external: sed", "kind": "static", "usage": "test", "evidence": "select type and function bodies"}
+      ]
+    },
+    "scripts/publish_linux_release_direct.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Linux draft release staging",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Stage portable Linux archives and coordinate optional macOS assets for a draft release.",
+      "invariants": "Eligibility checks bind master to the requested commit and final publication stays with release CI.",
+      "reusable": false,
+      "public_api": ["commit SHA and optional release notes"],
+      "tests": ["tests/test_publish_linux_release_direct.py"],
+      "registrations": [],
+      "outbound": [
+        {"target": "Cargo.toml", "kind": "conditional", "usage": "build", "evidence": "read package version from the requested commit"},
+        {"target": "external: docker", "kind": "conditional", "usage": "build", "evidence": "optional baseline execution"},
+        {"target": "external: flock", "kind": "static", "usage": "build", "evidence": "serialize Linux release jobs"},
+        {"target": "external: gh", "kind": "host-service", "usage": "build", "evidence": "check remote master and manage draft release assets"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "verify checkout, inspect tags and read version"},
+        {"target": "external: jcode", "kind": "static", "usage": "build", "evidence": "verify version and commit"},
+        {"target": "external: jq", "kind": "static", "usage": "build", "evidence": "inspect releases and write status"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "parse version and inspect ARM ELF"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "build", "evidence": "generate and verify asset digests"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "assemble architecture archives"},
+        {"target": "scripts/build_preview_linux_hosted.sh", "kind": "static", "usage": "build", "evidence": "hosted Linux builds"},
+        {"target": "scripts/publish_macos_release_direct.sh", "kind": "conditional", "usage": "build", "evidence": "stage optional macOS archive"},
+        {"target": "scripts/selfdev_release_highlights.py", "kind": "conditional", "usage": "build", "evidence": "generate missing highlights"}
+      ]
+    },
+    "scripts/publish_macos_release_direct.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "macOS draft release staging",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Build and stage a macOS arm64 release binary in a draft release through the hosted justrust macOS worker.",
+      "invariants": "The upload requires a matching non-prerelease draft and a validated arm64 Mach-O image.",
+      "reusable": true,
+      "public_api": ["commit SHA and optional tag"],
+      "tests": ["tests/test_publish_macos_release_direct.py"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: flock", "kind": "static", "usage": "build", "evidence": "serialize macOS release jobs"},
+        {"target": "external: gh", "kind": "host-service", "usage": "build", "evidence": "query and upload draft assets"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "resolve revision metadata and tags"},
+        {"target": "external: jq", "kind": "static", "usage": "build", "evidence": "release and status JSON"},
+        {"target": "external: justrust", "kind": "host-service", "usage": "build", "evidence": "hosted macOS release build"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "inspect Mach-O header"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "build", "evidence": "write and verify platform checksums"},
+        {"target": "external: tar", "kind": "static", "usage": "build", "evidence": "archive arm64 binary"}
+      ]
+    },
+    "scripts/real_provider_smoke.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "live provider smoke test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise the network tool harness and a traced provider turn.",
+      "invariants": "The direct API smoke is Claude-specific and the final trace checks its status and configured marker.",
+      "reusable": true,
+      "public_api": ["optional prompt and JCODE_PROVIDER"],
+      "tests": ["scripts/real_provider_smoke.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "test", "evidence": "local run --bin invocations"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "provider trace with temporary JCODE_HOME"},
+        {"target": "scripts/cargo_exec.sh", "kind": "conditional", "usage": "test", "evidence": "remote builds or missing release binary"},
+        {"target": "src/bin/harness.rs", "kind": "static", "usage": "test", "evidence": "jcode-harness --include-network"},
+        {"target": "src/bin/test_api.rs", "kind": "conditional", "usage": "test", "evidence": "optional test_api target"}
+      ]
+    },
+    "scripts/record_demo.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Wayland demo recorder",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Record a prompted Jcode session in a new Kitty window.",
+      "invariants": "The demo name selects the working directory, window title and MP4 destination.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "runtime", "evidence": "extract window identifier"},
+        {"target": "external: jcode", "kind": "static", "usage": "runtime", "evidence": "launch release client"},
+        {"target": "external: kitten", "kind": "host-service", "usage": "runtime", "evidence": "Kitty socket launch, list and send-text"},
+        {"target": "external: niri", "kind": "host-service", "usage": "runtime", "evidence": "find and focus demo window"},
+        {"target": "external: python3", "kind": "static", "usage": "runtime", "evidence": "parse Kitty window state"},
+        {"target": "external: wf-recorder", "kind": "static", "usage": "runtime", "evidence": "record MP4"}
+      ]
+    },
+    "scripts/refactor_phase1_verify.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "refactor verification suite",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run shadow checks, workspace tests and quality gates for the first refactor phase.",
+      "invariants": "Shadow check and build precede the workspace checks and command failures stop the suite.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/refactor_phase1_verify.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "run size checker"},
+        {"target": "scripts/cargo_exec.sh", "kind": "static", "usage": "test", "evidence": "run_cargo delegates check, test and clippy"},
+        {"target": "scripts/check_code_size_budget.py", "kind": "static", "usage": "test", "evidence": "source size gate"},
+        {"target": "scripts/check_warning_budget.sh", "kind": "static", "usage": "test", "evidence": "warning budget"},
+        {"target": "scripts/refactor_shadow.sh", "kind": "static", "usage": "test", "evidence": "check and build shadow profile"},
+        {"target": "scripts/security_preflight.sh", "kind": "static", "usage": "test", "evidence": "security preflight"},
+        {"target": "tests/e2e/main.rs", "kind": "static", "usage": "test", "evidence": "test --test e2e"}
+      ]
+    },
+    "scripts/refactor_shadow.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "shadow environment launcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Build or run Jcode with a dedicated refactor home and socket.",
+      "invariants": "Path checks require absolute paths and reject the configured production home string.",
+      "reusable": true,
+      "public_api": ["env, build, serve, run, connect and check"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "conditional", "usage": "test", "evidence": "run_isolated executes ref_bin for serve, run or connect"},
+        {"target": "scripts/dev_cargo.sh", "kind": "conditional", "usage": "test", "evidence": "cmd_build profile selection"}
+      ]
+    },
+    "scripts/release_refresh_checksums.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "release checksum reconciliation",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Refresh SHA256SUMS for uploaded binaries and release provenance.",
+      "invariants": "A changed asset name list triggers another pass and failure to converge is fatal.",
+      "reusable": true,
+      "public_api": ["release tag"],
+      "tests": [],
+      "registrations": [".github/workflows/release.yml"],
+      "outbound": [
+        {"target": "external: cmp", "kind": "static", "usage": "build", "evidence": "compare asset lists before and after upload"},
+        {"target": "external: gh", "kind": "host-service", "usage": "build", "evidence": "enumerate releases, download assets and replace SHA256SUMS"},
+        {"target": "external: sha256sum", "kind": "conditional", "usage": "build", "evidence": "hash downloads when release digests are absent"}
+      ]
+    },
+    "scripts/remote_build.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "remote Cargo runner",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Synchronize a checkout, run Cargo over SSH and optionally retrieve the selected artifact.",
+      "invariants": "SSH preflight precedes transfer and the upload excludes Git and Jcode state.",
+      "reusable": true,
+      "public_api": ["Cargo subcommand, --remote-dir and sync options"],
+      "tests": [],
+      "registrations": ["scripts/dev_cargo.sh"],
+      "outbound": [
+        {"target": "external: cargo", "kind": "host-service", "usage": "build", "evidence": "remote CARGO_CMD"},
+        {"target": "external: git", "kind": "conditional", "usage": "build", "evidence": "collect local source revision metadata"},
+        {"target": "external: rsync", "kind": "conditional", "usage": "build", "evidence": "checkout upload and artifact retrieval"},
+        {"target": "external: ssh", "kind": "host-service", "usage": "build", "evidence": "remote_ssh preflight and command transport"},
+        {"target": "scripts/remote_config.sh", "kind": "include", "usage": "build", "evidence": "source remote configuration helpers"}
+      ]
+    },
+    "scripts/remote_config.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "remote build configuration",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Resolve and source user defaults for remote builds.",
+      "invariants": "Previously set Cargo, host, directory and transport overrides are restored after sourcing.",
+      "reusable": true,
+      "public_api": ["jcode_remote_config_path, jcode_load_remote_config"],
+      "tests": ["scripts/test_build_portability.py"],
+      "registrations": ["scripts/dev_cargo.sh"],
+      "outbound": [
+        {"target": "external: remote-build.env", "kind": "dynamic", "usage": "build", "evidence": "source the shell fragment selected by jcode_remote_config_path"}
+      ]
+    },
+    "scripts/render_release_screenshots.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "release image renderer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Render one PNG per release \"Visual & UI\" bullet from real TUI frames.",
+      "invariants": "Only RELEASE_SHOT records reach the compositor and the optional prefix applies to PNG names.",
+      "reusable": false,
+      "public_api": ["output directory and optional version prefix"],
+      "tests": ["crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs", "kind": "static", "usage": "build", "evidence": "frame producer"},
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "run ignored release_screenshots tests"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "invoke compositor"},
+        {"target": "scripts/compose_before_after.py", "kind": "static", "usage": "build", "evidence": "render captured cells"}
+      ]
+    },
+    "scripts/replay_recording.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "recording replay",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Replay timestamped input events in a terminal and record the screen as video.",
+      "invariants": "The recording file supplies event offsets and the default output name follows the input.",
+      "reusable": false,
+      "public_api": ["recording JSON and optional output path"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "static", "usage": "runtime", "evidence": "launch client in Kitty"},
+        {"target": "external: kitty", "kind": "static", "usage": "runtime", "evidence": "start replay terminal"},
+        {"target": "external: niri", "kind": "host-service", "usage": "runtime", "evidence": "read geometry and focus replay window"},
+        {"target": "external: python3", "kind": "static", "usage": "runtime", "evidence": "translate recording JSON to typed keys"},
+        {"target": "external: wf-recorder", "kind": "static", "usage": "runtime", "evidence": "capture output video"},
+        {"target": "external: wtype", "kind": "static", "usage": "runtime", "evidence": "play generated key commands"}
+      ]
+    },
+    "scripts/run_tb21_publishable.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Terminal-Bench campaign",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Record run settings and launch the Claude Terminal-Bench 2.1 campaign.",
+      "invariants": "The manifest is written before launch and the timeout multiplier applies to the agent.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/run_tb21_publishable.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "record revision and describe output"},
+        {"target": "external: harbor", "kind": "static", "usage": "test", "evidence": "version probe"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "compatibility binary version probe"},
+        {"target": "scripts/run_terminal_bench_claude.sh", "kind": "static", "usage": "test", "evidence": "exec campaign runner with explicit dataset and model"}
+      ]
+    },
+    "scripts/run_terminal_bench_claude.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Claude Harbor adapter launcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run Harbor with Jcode and default Claude adapter settings.",
+      "invariants": "Explicit task source, adapter and model options take precedence over defaults.",
+      "reusable": true,
+      "public_api": ["Harbor run arguments"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: harbor", "kind": "dynamic", "usage": "test", "evidence": "JCODE_HARBOR_BIN run"},
+        {"target": "scripts/build_linux_compat.sh", "kind": "conditional", "usage": "test", "evidence": "prepare missing compatibility binary"},
+        {"target": "scripts/jcode_harbor_claude_agent.py", "kind": "conditional", "usage": "test", "evidence": "default JcodeClaudeHarborAgent import"}
+      ]
+    },
+    "scripts/run_terminal_bench_harbor.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "OpenAI Harbor adapter launcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Prepare a local Jcode runtime and OpenAI auth path for Harbor.",
+      "invariants": "The auth file must exist and explicit task source, agent and model options suppress their defaults.",
+      "reusable": true,
+      "public_api": ["Harbor run arguments"],
+      "tests": [],
+      "registrations": ["scripts/run_terminal_bench_campaign.py"],
+      "outbound": [
+        {"target": "external: harbor", "kind": "dynamic", "usage": "test", "evidence": "configurable run command"},
+        {"target": "external: uvx", "kind": "conditional", "usage": "test", "evidence": "offline Harbor fallback"},
+        {"target": "scripts/build_linux_compat.sh", "kind": "conditional", "usage": "test", "evidence": "prepare missing compatibility runtime"},
+        {"target": "scripts/jcode_harbor_agent.py", "kind": "conditional", "usage": "test", "evidence": "default JcodeHarborAgent import"}
+      ]
+    },
+    "scripts/screenshot_watcher.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "screenshot signal watcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Capture a documentation screenshot for each observed UI readiness signal.",
+      "invariants": "Signal basenames determine PNG names and polling substitutes for missing inotifywait.",
+      "reusable": false,
+      "public_api": ["*.ready files and optional window ID"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: inotifywait", "kind": "conditional", "usage": "runtime", "evidence": "monitor creation and modification events"},
+        {"target": "external: jq", "kind": "conditional", "usage": "runtime", "evidence": "display optional signal metadata"},
+        {"target": "external: niri", "kind": "host-service", "usage": "runtime", "evidence": "focus and capture selected window"}
+      ]
+    },
+    "scripts/sdk_publish_preflight.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "TypeScript SDK preflight",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check SDK packaging, registry visibility and npm login before publication.",
+      "invariants": "Blockers accumulate and the script never invokes npm publish.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/sdk_publish_preflight.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: node", "kind": "static", "usage": "build", "evidence": "read package metadata"},
+        {"target": "external: npm", "kind": "static", "usage": "build", "evidence": "check, pack dry run, whoami and view"},
+        {"target": "scripts/test_sdk_package.sh", "kind": "static", "usage": "build", "evidence": "verify packed SDK"},
+        {"target": "sdk/typescript/package.json", "kind": "static", "usage": "build", "evidence": "package name and version"}
+      ]
+    },
+    "scripts/security_preflight.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "repository security preflight",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check tracked files for secret patterns, script permissions and dependency advisories.",
+      "invariants": "Strict mode fails when the advisory scanner is unavailable.",
+      "reusable": true,
+      "public_api": ["--strict"],
+      "tests": ["scripts/security_preflight.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: cargo", "kind": "conditional", "usage": "test", "evidence": "probe and run audit"},
+        {"target": "external: cargo-audit", "kind": "conditional", "usage": "test", "evidence": "dependency advisory scan"},
+        {"target": "external: find", "kind": "static", "usage": "test", "evidence": "world-writable scripts"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "ls-files input list"},
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "fallback pattern scan and file mode check"},
+        {"target": "external: rg", "kind": "conditional", "usage": "test", "evidence": "preferred pattern scan"}
+      ]
+    },
+    "scripts/selfdev_snapshot_state.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "selfdev snapshot state query",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Read-only. Called from the reviewed workflow checkout, never from the build tree.",
+      "invariants": "The query reports missing, draft or complete. Completion requires the matching tag target and three expected assets.",
+      "reusable": true,
+      "public_api": ["SHA input and snapshot state on stdout"],
+      "tests": ["tests/test_selfdev_snapshot_workflow.py"],
+      "registrations": [".github/workflows/selfdev-snapshot.yml"],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "build", "evidence": "select annotated or lightweight tag target"},
+        {"target": "external: gh", "kind": "host-service", "usage": "build", "evidence": "release view for the SHA tag"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "ls-remote with peeled tag"},
+        {"target": "external: jq", "kind": "static", "usage": "build", "evidence": "validate prerelease identity and assets"}
+      ]
+    },
+    "scripts/setup_friction_eval.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "setup friction evaluation",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check first install, shell discovery, upgrade and removal in disposable homes.",
+      "invariants": "Network and archive commands use fixtures and unavailable optional shell probes are reported as skipped.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/setup_friction_eval.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: awk", "kind": "conditional", "usage": "test", "evidence": "extract embedded PowerShell"},
+        {"target": "external: fish", "kind": "conditional", "usage": "test", "evidence": "PATH discovery probe"},
+        {"target": "external: pwsh", "kind": "conditional", "usage": "test", "evidence": "parse extracted broadcast block"},
+        {"target": "external: sh", "kind": "conditional", "usage": "test", "evidence": "login shell probe"},
+        {"target": "external: zsh", "kind": "conditional", "usage": "test", "evidence": "login shell probe"},
+        {"target": "scripts/install.ps1", "kind": "static", "usage": "test", "evidence": "inspect persistence and broadcast logic"},
+        {"target": "scripts/install.sh", "kind": "static", "usage": "test", "evidence": "run_install and Windows PATH checks"},
+        {"target": "scripts/lib/test_publish_build.sh", "kind": "static", "usage": "test", "evidence": "JCODE_TEST_PUBLISH_HELPER for fixture binaries"},
+        {"target": "scripts/uninstall.sh", "kind": "static", "usage": "test", "evidence": "exercise default removal"}
+      ]
+    },
+    "scripts/sign_native_handoff_macos.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "macOS handoff signing",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Sign and notarize the native handoff and record its transformation.",
+      "invariants": "The signed copy is verified and smoke tested before submission and the unsigned provenance is retained.",
+      "reusable": true,
+      "public_api": [],
+      "tests": ["scripts/test_native_handoff.py", "scripts/test_native_handoff_signing.py"],
+      "registrations": [".github/workflows/native-handoff.yml"],
+      "outbound": [
+        {"target": "external: base64", "kind": "static", "usage": "build", "evidence": "decode signing inputs"},
+        {"target": "external: codesign", "kind": "static", "usage": "build", "evidence": "sign and verify team requirement"},
+        {"target": "external: ditto", "kind": "static", "usage": "build", "evidence": "stage ZIP"},
+        {"target": "external: jcode", "kind": "static", "usage": "build", "evidence": "smoke test signed copy"},
+        {"target": "external: openssl", "kind": "static", "usage": "build", "evidence": "random keychain password"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "identity selection, smoke and provenance checks"},
+        {"target": "external: security", "kind": "static", "usage": "build", "evidence": "manage temporary keychain"},
+        {"target": "external: xcrun", "kind": "host-service", "usage": "build", "evidence": "notarytool submit and wait"}
+      ]
+    },
+    "scripts/stale_server_upgrade_sandbox.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "stale server upgrade sandbox",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Reproduce reload from a stale shared server into a newer local channel.",
+      "invariants": "An unrepaired channel fails while an inconclusive server probe can report partial success.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/stale_server_upgrade_sandbox.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: curl", "kind": "conditional", "usage": "test", "evidence": "fetch old release when absent"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "serve, reload and debug server:info in the sandbox"},
+        {"target": "external: pkill", "kind": "static", "usage": "test", "evidence": "cleanup version-specific processes"},
+        {"target": "external: tar", "kind": "conditional", "usage": "test", "evidence": "unpack old runtime"}
+      ]
+    },
+    "scripts/startup_acceptance.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "startup UI assertions",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check the startup header, Overview widget, branch and model picker from terminal frames.",
+      "invariants": "The picker probe types the command without committing a model switch.",
+      "reusable": true,
+      "public_api": ["client command, output directory, columns, cwd and environment"],
+      "tests": ["scripts/startup_acceptance.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "determine expected branch"},
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "check frame content and catalog rows"},
+        {"target": "external: jcode", "kind": "dynamic", "usage": "test", "evidence": "caller-supplied TUI command"},
+        {"target": "external: tmux", "kind": "static", "usage": "test", "evidence": "launch client, capture panes and exercise picker"}
+      ]
+    },
+    "scripts/startup_acceptance_matrix.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "startup scenario matrix",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run startup assertions across terminal widths, hint states and server launch modes.",
+      "invariants": "Scenarios count failures and server timings are read from the Jcode log.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/startup_acceptance_matrix.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "filter recent server timings"},
+        {"target": "external: fuser", "kind": "static", "usage": "test", "evidence": "locate runtime lock owners"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "serve on the selected socket and launch clients"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "edit hints and select resume candidate"},
+        {"target": "external: setsid", "kind": "static", "usage": "test", "evidence": "background server session"},
+        {"target": "external: stat", "kind": "static", "usage": "test", "evidence": "read server log timestamp"},
+        {"target": "scripts/startup_acceptance.sh", "kind": "static", "usage": "test", "evidence": "prime and run each frame scenario"}
+      ]
+    },
+    "scripts/startup_frames.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "startup frame capture",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Record successive distinct terminal frames during startup.",
+      "invariants": "Only changed panes produce timestamped files and comparisons use the previous frame.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: diff", "kind": "static", "usage": "test", "evidence": "frame change summary"},
+        {"target": "external: jcode", "kind": "dynamic", "usage": "test", "evidence": "default startup command"},
+        {"target": "external: tmux", "kind": "static", "usage": "test", "evidence": "manage ovs session and capture panes"}
+      ]
+    },
+    "scripts/stress_test_40.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "concurrent TUI stress harness",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Launch a client burst and report socket health and process resource use.",
+      "invariants": "The first argument selects the client count and measurements share a timestamped log directory.",
+      "reusable": false,
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "process, descriptor and load samples"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "extract counters and summarize timeseries"},
+        {"target": "external: bc", "kind": "static", "usage": "test", "evidence": "baseline memory total"},
+        {"target": "external: free", "kind": "static", "usage": "test", "evidence": "memory snapshots"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "client launches and socket probes"},
+        {"target": "external: lsof", "kind": "static", "usage": "test", "evidence": "identify socket owner"},
+        {"target": "external: pgrep", "kind": "static", "usage": "test", "evidence": "enumerate clients"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "socket probes and session response parsing"},
+        {"target": "external: script", "kind": "static", "usage": "test", "evidence": "allocate client pseudoterminals"}
+      ]
+    },
+    "scripts/test_auth_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "auth CLI acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise auth-test with an explicit provider or all configured providers.",
+      "invariants": "Login, JSON and smoke suppression are separately selected by environment flags.",
+      "reusable": true,
+      "public_api": ["JCODE_PROVIDER and JCODE_AUTH_TEST_* switches"],
+      "tests": ["scripts/test_auth_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cargo", "kind": "static", "usage": "test", "evidence": "run --bin jcode with auth-test arguments"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "execute provider auth-test"}
+      ]
+    },
+    "scripts/test_check_auth_regressions.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "auth isolation regression test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "prove the auth gate and dev_cargo test runs never use the real ~/.jcode, and the gate fails on a real-auth clobber but not on a token refresh.",
+      "invariants": "Fake Cargo commands and synthetic accounts exercise both the gate and development wrapper.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_check_auth_regressions.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "check gate diagnostics and token absence"},
+        {"target": "scripts/check_auth_regressions.sh", "kind": "static", "usage": "test", "evidence": "run_gate with fake Cargo"},
+        {"target": "scripts/dev_cargo.sh", "kind": "static", "usage": "test", "evidence": "test and check home comparisons"}
+      ]
+    },
+    "scripts/test_check_warning_budget.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "warning budget contract test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check budget comparisons and error propagation using synthetic compiler output.",
+      "invariants": "The fixture reads the current baseline and overrides Cargo for each case.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_check_warning_budget.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "scripts/check_warning_budget.sh", "kind": "static", "usage": "test", "evidence": "invoke gate with fake compiler and failing grep"},
+        {"target": "scripts/warning_budget.txt", "kind": "static", "usage": "test", "evidence": "derive boundary cases"}
+      ]
+    },
+    "scripts/test_cloud_environment_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud environment acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Test environment transfer, lease callbacks and rejection of disallowed resources.",
+      "invariants": "Synthetic data stays in fixture homes and sentinel values must be absent from status output.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_cloud_environment_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: bwrap", "kind": "static", "usage": "test", "evidence": "isolated receiving host"},
+        {"target": "external: cmp", "kind": "static", "usage": "test", "evidence": "verify transferred bytes"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "cloud env commands"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "status and metadata assertions"},
+        {"target": "external: rg", "kind": "static", "usage": "test", "evidence": "check for leaked sentinels"}
+      ]
+    },
+    "scripts/test_cloud_git_tui_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "SSH Git widget acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check simultaneous local and remote Git state in the SSH terminal UI.",
+      "invariants": "The fixture uses independent checkouts and checks both labels and changes in the same captured frame.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_cloud_git_tui_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "initialize separate source repositories"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "SSH client and daemon cleanup"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "run model stub"},
+        {"target": "external: ssh", "kind": "static", "usage": "test", "evidence": "fixture transport"},
+        {"target": "external: ssh-keygen", "kind": "static", "usage": "test", "evidence": "fixture host and client keys"},
+        {"target": "external: sshd", "kind": "host-service", "usage": "test", "evidence": "isolated SSH server"},
+        {"target": "external: tmux", "kind": "static", "usage": "test", "evidence": "drive and capture Git widget"},
+        {"target": "scripts/fake_openai_server.py", "kind": "static", "usage": "test", "evidence": "synthetic model server"}
+      ]
+    },
+    "scripts/test_cloud_group_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud group migration test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check group transfer, recovery from lost activation replies and refusal of partial return.",
+      "invariants": "The test keeps local and remote daemons separate and verifies migrated group and lease state.",
+      "reusable": true,
+      "public_api": ["JCODE_BIN and isolated test workspace"],
+      "tests": ["scripts/test_cloud_group_e2e.sh"],
+      "registrations": ["scripts/test_cloud_acceptance.py"],
+      "outbound": [
+        {"target": "external: bwrap", "kind": "static", "usage": "test", "evidence": "remote filesystem transport"},
+        {"target": "external: cmp", "kind": "static", "usage": "test", "evidence": "compare project files"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "prepare project state"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "serve, move and return commands"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "generate swarm and assert migrated state"},
+        {"target": "external: rg", "kind": "static", "usage": "test", "evidence": "check for exposed resource values"},
+        {"target": "external: setsid", "kind": "static", "usage": "test", "evidence": "launch separate daemons"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "bound move commands"}
+      ]
+    },
+    "scripts/test_cloud_move_agent_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "agent migration acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Verify resumed agent context before, during and after a cloud move.",
+      "invariants": "A local resume must be refused while the session is away and later turns must retain context.",
+      "reusable": true,
+      "public_api": ["JCODE_BIN for the agent layer"],
+      "tests": ["scripts/test_cloud_move_agent_e2e.sh"],
+      "registrations": ["scripts/test_cloud_acceptance.py"],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "identify processes by workspace marker"},
+        {"target": "external: bwrap", "kind": "static", "usage": "test", "evidence": "cloud transport"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "initialize project"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "run --resume, move and return"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "host fake provider and inspect turn history"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "bound turns and cleanup"},
+        {"target": "scripts/fake_openai_server.py", "kind": "static", "usage": "test", "evidence": "load model stub on an allocated port"}
+      ]
+    },
+    "scripts/test_cloud_move_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud CLI migration test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise cloud move and return with dirty Git state, session history and conflicts.",
+      "invariants": "The fixture checks the local index after migration and verifies local file bytes on conflict.",
+      "reusable": true,
+      "public_api": ["JCODE_BIN and optional RETURN_JCODE_BIN"],
+      "tests": ["scripts/test_cloud_move_e2e.sh"],
+      "registrations": ["scripts/test_cloud_acceptance.py"],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "workspace-scoped process cleanup"},
+        {"target": "external: bwrap", "kind": "static", "usage": "test", "evidence": "cloud filesystem transport"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "project history, staged changes and identity"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "J and JR command wrappers"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "session fixtures and transcript assertions"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "test", "evidence": "conflicting file comparison"},
+        {"target": "external: timeout", "kind": "static", "usage": "test", "evidence": "bound migration and cleanup"}
+      ]
+    },
+    "scripts/test_cloud_move_tui_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud TUI compatibility launcher",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Forward the legacy TUI test entry point to cloud acceptance.",
+      "invariants": "JCODE_BIN is mandatory and extra arguments follow the TUI layer selection.",
+      "reusable": false,
+      "public_api": ["JCODE_BIN and forwarded acceptance arguments"],
+      "tests": ["scripts/test_cloud_move_tui_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "exec maintained test driver"},
+        {"target": "scripts/test_cloud_acceptance.py", "kind": "static", "usage": "test", "evidence": "--binary and --layers tui"}
+      ]
+    },
+    "scripts/test_cloud_replace_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "cloud replacement acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Verify project replacement, backups and refusal of unsafe cloud targets.",
+      "invariants": "The original local Git index must retain its checksum through the replacement cases.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_cloud_replace_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: bwrap", "kind": "static", "usage": "test", "evidence": "isolated fake host"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "create local and cloud revisions"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "cloud replace invocation"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "validate backup report"},
+        {"target": "external: rg", "kind": "static", "usage": "test", "evidence": "assert refusal diagnostics"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "test", "evidence": "local index equality"}
+      ]
+    },
+    "scripts/test_dev_cargo_changelog.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "build metadata test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Compare development changelog and tag exports with Git history.",
+      "invariants": "Only the metadata function is loaded and explicit caller values including empty strings are tested.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_dev_cargo_changelog.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "Cargo.toml", "kind": "static", "usage": "test", "evidence": "read base version"},
+        {"target": "external: awk", "kind": "static", "usage": "test", "evidence": "extract function and package version"},
+        {"target": "external: git", "kind": "static", "usage": "test", "evidence": "log, describe and count tag distance"},
+        {"target": "scripts/dev_cargo.sh", "kind": "include", "usage": "test", "evidence": "extract export_git_build_metadata"}
+      ]
+    },
+    "scripts/test_dev_cargo_jobs.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "adaptive build job test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Verify Darwin memory-based job selection and environment override precedence.",
+      "invariants": "Synthetic system probes drive --print-setup and invalid memory data must leave jobs unset.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_dev_cargo_jobs.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "assert complete setup lines"},
+        {"target": "scripts/dev_cargo.sh", "kind": "static", "usage": "test", "evidence": "run_setup invokes --print-setup"}
+      ]
+    },
+    "scripts/test_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "workspace acceptance runner",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check the installed CLI and run workspace, protocol, UI and integration tests.",
+      "invariants": "Live provider and authentication checks require their respective opt-in variables.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "installed version check"},
+        {"target": "scripts/cargo_exec.sh", "kind": "static", "usage": "test", "evidence": "run_cargo test commands"},
+        {"target": "scripts/real_provider_smoke.sh", "kind": "conditional", "usage": "test", "evidence": "JCODE_REAL_PROVIDER smoke"},
+        {"target": "scripts/test_auth_e2e.sh", "kind": "conditional", "usage": "test", "evidence": "JCODE_REAL_AUTH_TEST validation"},
+        {"target": "tests/e2e/main.rs", "kind": "static", "usage": "test", "evidence": "test --test e2e"}
+      ]
+    },
+    "scripts/test_fast.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "fast developer test loop",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Run library and primary binary tests with an optional startup budget check.",
+      "invariants": "The feature profile defaults to minimal and startup timing requires a release executable.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_fast.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "scripts/cargo_exec.sh", "kind": "static", "usage": "test", "evidence": "test --lib --bin jcode"},
+        {"target": "scripts/check_startup_budget.sh", "kind": "conditional", "usage": "test", "evidence": "check the existing release binary"}
+      ]
+    },
+    "scripts/test_install_conversion.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "installer conversion regression test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check installer outcomes, platform selection, update channels and source fallback.",
+      "invariants": "Disposable installer fixtures substitute release downloads and exercise missing and failing gates.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_install_conversion.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "scripts/check_auth_regressions.sh", "kind": "static", "usage": "test", "evidence": "copy real gate into source fallback fixture"},
+        {"target": "scripts/install.sh", "kind": "static", "usage": "test", "evidence": "run installer against fake releases"},
+        {"target": "scripts/lib/test_publish_build.sh", "kind": "static", "usage": "test", "evidence": "JCODE_TEST_PUBLISH_HELPER for synthetic binaries"}
+      ]
+    },
+    "scripts/test_install_ghe.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "GHE installer regression suite",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Check immutable channel publication, locking, rollback and path refusals.",
+      "invariants": "The suite copies the installer into a fixture and verifies stock payload and configuration preservation.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_install_ghe.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: perl", "kind": "static", "usage": "test", "evidence": "probe lock availability during server reload"},
+        {"target": "external: readlink", "kind": "static", "usage": "test", "evidence": "inspect published channel links"},
+        {"target": "external: shasum", "kind": "static", "usage": "test", "evidence": "fixture payload checksums"},
+        {"target": "external: stat", "kind": "static", "usage": "test", "evidence": "platform-specific inode comparison"},
+        {"target": "scripts/install_ghe.sh", "kind": "static", "usage": "test", "evidence": "copy installer for check, install and rollback"}
+      ]
+    },
+    "scripts/test_install_release_metadata.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "release metadata regression test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Verify Git identity, payload-specific version names and publication gate failure handling.",
+      "invariants": "The copied installer runs with fixture commands and a rejected gate must prevent publication.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_install_release_metadata.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "scripts/install_release.sh", "kind": "static", "usage": "test", "evidence": "copy and run installer under fixture root"},
+        {"target": "scripts/lib/test_publish_build.sh", "kind": "static", "usage": "test", "evidence": "publish-build fixture command"}
+      ]
+    },
+    "scripts/test_sdk_e2e.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "live TypeScript SDK suite",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Exercise SDK turns, control operations and private launches against built Jcode binaries.",
+      "invariants": "Bridge checks wait for the socket and launch tests receive the full selfdev binary.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_sdk_e2e.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-harness-api-server/src/bin/bridge.rs", "kind": "static", "usage": "test", "evidence": "jcode-harness-api-bridge target"},
+        {"target": "external: cargo", "kind": "static", "usage": "test", "evidence": "build CLI and standalone bridge"},
+        {"target": "external: node", "kind": "static", "usage": "test", "evidence": "execute SDK test modules"},
+        {"target": "external: npm", "kind": "static", "usage": "test", "evidence": "install and build SDK"},
+        {"target": "sdk/typescript/package.json", "kind": "static", "usage": "test", "evidence": "SDK install and build scripts"},
+        {"target": "sdk/typescript/test/live-capabilities.mjs", "kind": "static", "usage": "test", "evidence": "model and session capabilities"},
+        {"target": "sdk/typescript/test/live-control.mjs", "kind": "static", "usage": "test", "evidence": "control surface"},
+        {"target": "sdk/typescript/test/live-isolation.mjs", "kind": "static", "usage": "test", "evidence": "instance isolation"},
+        {"target": "sdk/typescript/test/live-launch.mjs", "kind": "static", "usage": "test", "evidence": "private launch"},
+        {"target": "sdk/typescript/test/live-options.mjs", "kind": "static", "usage": "test", "evidence": "launch options"},
+        {"target": "sdk/typescript/test/live-soft-interrupt-ids.mjs", "kind": "static", "usage": "test", "evidence": "interrupt and cancellation IDs"},
+        {"target": "sdk/typescript/test/live-turn.mjs", "kind": "static", "usage": "test", "evidence": "real turn"}
+      ]
+    },
+    "scripts/test_sdk_package.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "packed SDK consumer test",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Install the SDK tarball in a fresh consumer and check imports, types and optional runtime launch.",
+      "invariants": "ESM, CommonJS and TypeScript checks use installed packages and the runtime fixture depends on host support.",
+      "reusable": true,
+      "public_api": [],
+      "tests": ["scripts/test_sdk_package.sh"],
+      "registrations": [".github/workflows/ci.yml"],
+      "outbound": [
+        {"target": "external: jcode", "kind": "conditional", "usage": "test", "evidence": "stage local runtime"},
+        {"target": "external: node", "kind": "static", "usage": "test", "evidence": "exercise consumer imports and launch"},
+        {"target": "external: npm", "kind": "static", "usage": "test", "evidence": "pack and install tarballs"},
+        {"target": "external: npx", "kind": "static", "usage": "test", "evidence": "run local tsc"},
+        {"target": "external: pgrep", "kind": "conditional", "usage": "test", "evidence": "compare daemon counts"},
+        {"target": "external: typescript", "kind": "static", "usage": "test", "evidence": "check consumer and event narrowing"},
+        {"target": "sdk/npm/linux-arm64/README.md", "kind": "conditional", "usage": "test", "evidence": "runtime package documentation on aarch64"},
+        {"target": "sdk/npm/linux-arm64/package.json", "kind": "conditional", "usage": "test", "evidence": "runtime staging on aarch64"},
+        {"target": "sdk/npm/linux-x64/README.md", "kind": "conditional", "usage": "test", "evidence": "runtime package documentation on x86_64"},
+        {"target": "sdk/npm/linux-x64/package.json", "kind": "conditional", "usage": "test", "evidence": "runtime staging on x86_64"},
+        {"target": "sdk/typescript/package.json", "kind": "static", "usage": "test", "evidence": "npm pack SDK metadata"}
+      ]
+    },
+    "scripts/test_ssh_slash_workflows.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "SSH slash command acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Drive remote slash commands, navigation and session controls through the native SSH TUI.",
+      "invariants": "The fixture uses a synthetic model and checks that remote changes leave local configuration intact.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/test_ssh_slash_workflows.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Linux procfs", "kind": "host-service", "usage": "test", "evidence": "check CLI resume arguments after re-exec"},
+        {"target": "external: cmp", "kind": "static", "usage": "test", "evidence": "assert local configuration unchanged"},
+        {"target": "external: jcode", "kind": "static", "usage": "test", "evidence": "SSH client and remote server commands"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "allocate ports and validate remote state"},
+        {"target": "external: ssh", "kind": "static", "usage": "test", "evidence": "fixture transport"},
+        {"target": "external: ssh-keygen", "kind": "static", "usage": "test", "evidence": "temporary key pairs"},
+        {"target": "external: sshd", "kind": "host-service", "usage": "test", "evidence": "local SSH fixture"},
+        {"target": "external: tmux", "kind": "static", "usage": "test", "evidence": "drive commands and capture frames"},
+        {"target": "scripts/fake_openai_server.py", "kind": "static", "usage": "test", "evidence": "fixture model responses"}
+      ]
+    },
+    "scripts/uninstall.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "CLI uninstaller",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Remove installed CLI launchers and builds with optional user data removal.",
+      "invariants": "User data removal requires --purge and dry runs stop before deletion.",
+      "reusable": true,
+      "public_api": ["--purge, --dry-run and --yes"],
+      "tests": ["scripts/setup_friction_eval.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: cygpath", "kind": "conditional", "usage": "runtime", "evidence": "Windows path conversion"},
+        {"target": "external: pkill", "kind": "conditional", "usage": "runtime", "evidence": "best effort server shutdown"},
+        {"target": "external: powershell.exe", "kind": "conditional", "usage": "runtime", "evidence": "read and update Windows user PATH"}
+      ]
+    },
+    "scripts/update_packages.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "package repository updater",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Refresh the Homebrew formula and AUR package for a release tag.",
+      "invariants": "Release archives supply the digests and AUR metadata is regenerated before its commit.",
+      "reusable": false,
+      "public_api": ["version tag"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: AUR", "kind": "host-service", "usage": "build", "evidence": "jcode-bin repository"},
+        {"target": "external: GitHub Homebrew tap", "kind": "host-service", "usage": "build", "evidence": "homebrew-jcode repository"},
+        {"target": "external: GitHub Releases", "kind": "host-service", "usage": "build", "evidence": "versioned runtime downloads"},
+        {"target": "external: curl", "kind": "static", "usage": "build", "evidence": "download platform releases"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "clone, commit and push package repositories"},
+        {"target": "external: makepkg", "kind": "static", "usage": "build", "evidence": "generate .SRCINFO"},
+        {"target": "external: sha256sum", "kind": "static", "usage": "build", "evidence": "compute archive digests"}
+      ]
+    },
+    "scripts/update_serverless_dashboard.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "dashboard installer",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Update the dashboard in place. Running reload-capable windows detect the rename.",
+      "invariants": "The binary is staged in the destination directory before rename and the onboarding link uses a relative target.",
+      "reusable": false,
+      "public_api": ["JCODE_DASHBOARD_BIN_DIR"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-serverless-tui/Cargo.toml", "kind": "static", "usage": "build", "evidence": "dashboard package selection"},
+        {"target": "external: install", "kind": "static", "usage": "build", "evidence": "stage executable with mode 755"},
+        {"target": "external: justrust", "kind": "static", "usage": "build", "evidence": "build --profile selfdev -p jcode-serverless-tui"}
+      ]
+    },
+    "scripts/validate_macos_notification_click.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "macOS notification acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Validate terminal focus after an automated notification banner click.",
+      "invariants": "A decoy application takes focus before posting and the final check observes the frontmost application.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/validate_macos_notification_click.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: Jcode macOS notifier", "kind": "host-service", "usage": "test", "evidence": "installed helper posts the test notification"},
+        {"target": "external: open", "kind": "static", "usage": "test", "evidence": "launch notifier bundle"},
+        {"target": "external: osascript", "kind": "host-service", "usage": "test", "evidence": "inspect focus and click via Accessibility"},
+        {"target": "external: pkill", "kind": "static", "usage": "test", "evidence": "stop helper processes"}
+      ]
+    },
+    "scripts/verify_alt_shift_e_reaches_terminal.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Wayland shortcut acceptance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Verify that Alt+Shift+E reaches the focused terminal through Niri.",
+      "invariants": "The capture window must have focus before injection and received bytes determine success.",
+      "reusable": false,
+      "public_api": [],
+      "tests": ["scripts/verify_alt_shift_e_reaches_terminal.sh"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: kitty", "kind": "host-service", "usage": "test", "evidence": "launch and close capture window"},
+        {"target": "external: niri", "kind": "host-service", "usage": "test", "evidence": "focus and query window IDs"},
+        {"target": "external: python3", "kind": "static", "usage": "test", "evidence": "read raw terminal input and parse compositor JSON"},
+        {"target": "external: wtype", "kind": "static", "usage": "test", "evidence": "send modifier chord"}
+      ]
+    },
+    "scripts/watch_release_run.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "release workflow monitor",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Poll a GitHub Actions run and list failed jobs on an unsuccessful conclusion.",
+      "invariants": "Success, unsuccessful completion and polling exhaustion have distinct exit statuses.",
+      "reusable": true,
+      "public_api": ["run ID, optional poll limit and interval"],
+      "tests": ["tests/test_watch_release_run.py"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: gh", "kind": "host-service", "usage": "build", "evidence": "run view for status, conclusion and jobs"}
+      ]
+    },
+    "scripts/webfetch_corpus.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "webfetch corpus collector",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Save response bodies, headers and source URLs for extraction tests.",
+      "invariants": "Each named corpus entry has separate files and a status, content type and size report.",
+      "reusable": false,
+      "public_api": ["optional corpus output directory"],
+      "tests": ["crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: curl", "kind": "static", "usage": "test", "evidence": "follow redirects with a per-page time limit"},
+        {"target": "external: grep", "kind": "static", "usage": "test", "evidence": "extract final content type"}
+      ]
+    }
+  }
+}

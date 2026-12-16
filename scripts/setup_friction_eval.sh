@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# Purpose: Check first install, shell discovery, upgrade and removal in disposable homes.
+# Invariants: Network and archive commands use fixtures and unavailable optional shell probes are reported as skipped.
+# Outbound module/file tree:
+# scripts/setup_friction_eval.sh
+# ├── external: awk [test]
+# ├── external: fish [test]
+# ├── external: pwsh [test]
+# ├── external: sh [test]
+# ├── external: zsh [test]
+# ├── scripts/install.ps1
+# ├── scripts/install.sh
+# ├── scripts/lib/test_publish_build.sh
+# └── scripts/uninstall.sh
 # setup_friction_eval.sh - deterministic install / setup / retention friction
 # scorecard.
 #

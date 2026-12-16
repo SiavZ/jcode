@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Record successive distinct terminal frames during startup.
+# Invariants: Only changed panes produce timestamped files and comparisons use the previous frame.
+# Outbound module/file tree:
+# scripts/startup_frames.sh
+# ├── external: diff [test]
+# ├── external: jcode [test]
+# └── external: tmux [test]
 # Capture every distinct full-screen frame of a jcode TUI startup in tmux.
 # Usage: startup_frames.sh <outdir> [command]
 # Set STARTUP_FRAMES_ENV="VAR=value ..." to run the client with extra env

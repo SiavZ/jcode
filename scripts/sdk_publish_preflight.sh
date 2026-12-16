@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Check SDK packaging, registry visibility and npm login before publication.
+# Invariants: Blockers accumulate and the script never invokes npm publish.
+# Outbound module/file tree:
+# scripts/sdk_publish_preflight.sh
+# ├── external: node [build]
+# ├── external: npm [build]
+# ├── scripts/test_sdk_package.sh
+# └── sdk/typescript/package.json
 # Everything that must be true before `npm publish`, checked in one place.
 #
 # The point is that publishing should be a decision, not an investigation. This

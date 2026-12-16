@@ -1,4 +1,14 @@
 #!/bin/bash
+# Purpose: Measure tool calls over the debug socket and write CSV timing samples.
+# Invariants: Requests use the debug session identifier and scratch files for write and edit exercises.
+# Outbound module/file tree:
+# scripts/benchmark_tools.sh
+# ├── external: cargo [test]
+# ├── external: git [test]
+# ├── external: jcode debug socket [test]
+# ├── external: python3 [test]
+# ├── external: socat [test]
+# └── src/main.rs
 # Tool call benchmarking script
 # Measures execution time for each tool with representative inputs
 # Run from the jcode repo root

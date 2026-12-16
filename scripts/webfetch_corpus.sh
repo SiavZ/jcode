@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Save response bodies, headers and source URLs for extraction tests.
+# Invariants: Each named corpus entry has separate files and a status, content type and size report.
+# Outbound module/file tree:
+# scripts/webfetch_corpus.sh
+# ├── external: curl [test]
+# └── external: grep [test]
 # Fetch a diverse corpus of real pages for webfetch extraction testing.
 #
 # The corpus intentionally spans different generators and page shapes so that

@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Save, load and run named onboarding authentication fixtures.
+# Invariants: Fixture names reject slashes, double dots and characters outside the local name alphabet.
+# Outbound module/file tree:
+# scripts/auth_fixture.sh
+# ├── external: cargo [runtime]
+# ├── external: find [runtime]
+# └── external: jcode [runtime]
+# Inbound consuming file tree:
+# scripts/auth_fixture.sh
+# └── scripts/onboarding_sandbox.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

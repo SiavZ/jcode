@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Manage isolated onboarding runs, optional login imports and named fixtures.
+# Invariants: Reset rejects unsafe roots and unmarked custom sandbox paths.
+# Outbound module/file tree:
+# scripts/onboarding_sandbox.sh
+# ├── external: cargo [runtime]
+# ├── external: find [runtime]
+# ├── external: jcode [runtime]
+# └── scripts/auth_fixture.sh
 set -euo pipefail
 umask 077
 

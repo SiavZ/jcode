@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Time repeated checks and builds with optional clean, touch or edit steps.
+# Invariants: An exit trap restores the backed-up edit target and JSON mode reports run timings.
+# Outbound module/file tree:
+# scripts/bench_compile.sh
+# ├── external: cargo [test]
+# ├── external: python3 [test]
+# └── scripts/dev_cargo.sh
+# Inbound consuming file tree:
+# scripts/bench_compile.sh
+# └── scripts/bench_selfdev_checkpoints.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Render onboarding import snapshots and optionally convert SVG files to PNG.
+# Invariants: The ignored golden test receives an absolute output directory.
+# Outbound module/file tree:
+# scripts/capture_onboarding.sh
+# ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
+# ├── external: cargo [test]
+# └── external: rsvg-convert [test]
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Check installer outcomes, platform selection, update channels and source fallback.
+# Invariants: Disposable installer fixtures substitute release downloads and exercise missing and failing gates.
+# Outbound module/file tree:
+# scripts/test_install_conversion.sh
+# ├── scripts/check_auth_regressions.sh
+# ├── scripts/install.sh
+# └── scripts/lib/test_publish_build.sh
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

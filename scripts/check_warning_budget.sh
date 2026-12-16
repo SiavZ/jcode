@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# Purpose: Compare Cargo warning lines against the tracked warning budget.
+# Invariants: A failed compiler invocation cannot update the baseline and only --update rewrites it.
+# Outbound module/file tree:
+# scripts/check_warning_budget.sh
+# ├── external: cargo [test]
+# ├── external: grep [test]
+# └── scripts/warning_budget.txt
+# Inbound consuming file tree:
+# scripts/check_warning_budget.sh
+# ├── .github/workflows/ci.yml
+# ├── scripts/check_guardrails.sh
+# ├── scripts/refactor_phase1_verify.sh
+# └── scripts/test_check_warning_budget.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

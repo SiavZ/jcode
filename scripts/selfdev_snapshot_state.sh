@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 # Purpose: Read-only. Called from the reviewed workflow checkout, never from the build tree.
+# Invariants: The query reports missing, draft or complete. Completion requires the matching tag target and three expected assets.
+# Outbound module/file tree:
+# scripts/selfdev_snapshot_state.sh
+# ├── external: awk [build]
+# ├── external: gh [build]
+# ├── external: git [build]
+# └── external: jq [build]
+# Inbound consuming file tree:
+# scripts/selfdev_snapshot_state.sh
+# └── none
 set -euo pipefail
 [[ $SHA =~ ^[0-9a-f]{40}$ ]]
 tag=selfdev-$SHA

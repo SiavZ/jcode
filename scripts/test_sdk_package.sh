@@ -1,4 +1,23 @@
 #!/usr/bin/env bash
+# Purpose: Install the SDK tarball in a fresh consumer and check imports, types and optional runtime launch.
+# Invariants: ESM, CommonJS and TypeScript checks use installed packages and the runtime fixture depends on host support.
+# Outbound module/file tree:
+# scripts/test_sdk_package.sh
+# ├── external: jcode [test]
+# ├── external: node [test]
+# ├── external: npm [test]
+# ├── external: npx [test]
+# ├── external: pgrep [test]
+# ├── external: typescript [test]
+# ├── sdk/npm/linux-arm64/README.md
+# ├── sdk/npm/linux-arm64/package.json
+# ├── sdk/npm/linux-x64/README.md
+# ├── sdk/npm/linux-x64/package.json
+# └── sdk/typescript/package.json
+# Inbound consuming file tree:
+# scripts/test_sdk_package.sh
+# ├── .github/workflows/ci.yml
+# └── scripts/sdk_publish_preflight.sh
 # Verify the *published* @1jehuang/jcode-sdk tarball, not just its source.
 #
 # `npm run check` compiles src/ and runs tests against it. A consumer never

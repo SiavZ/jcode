@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# Purpose: Build a local Jcode binary and publish it to the current channel.
+# Invariants: The auth gate precedes publication and the version identity incorporates the payload digest.
+# Outbound module/file tree:
+# scripts/install_release.sh
+# ├── Cargo.toml
+# ├── external: cargo [build]
+# ├── external: git [build]
+# ├── external: jcode [build]
+# ├── external: sha256sum [build]
+# ├── external: shasum [build]
+# ├── scripts/check_auth_regressions.sh
+# ├── scripts/clean_target.sh
+# └── scripts/lib/configure_path.sh
+# Inbound consuming file tree:
+# scripts/install_release.sh
+# └── scripts/test_install_release_metadata.sh
 # Install the current release binary into the immutable version store,
 # update the stable + current channel symlinks, and point the launcher at current.
 #

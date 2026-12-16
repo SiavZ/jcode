@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Run auth-test for selected providers and summarize per-provider reports.
+# Invariants: Configured mode separates missing configuration and account blocks from test failures.
+# Outbound module/file tree:
+# scripts/auth_regression_matrix.sh
+# ├── external: cargo [test]
+# ├── external: jcode [test]
+# └── external: timeout [test]
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

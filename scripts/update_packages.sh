@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Refresh the Homebrew formula and AUR package for a release tag.
+# Invariants: Release archives supply the digests and AUR metadata is regenerated before its commit.
+# Outbound module/file tree:
+# scripts/update_packages.sh
+# ├── external: AUR [build]
+# ├── external: GitHub Homebrew tap [build]
+# ├── external: GitHub Releases [build]
+# ├── external: curl [build]
+# ├── external: git [build]
+# ├── external: makepkg [build]
+# └── external: sha256sum [build]
 # Update Homebrew tap and AUR package for a new release.
 # Usage: scripts/update_packages.sh v0.1.3
 set -euo pipefail

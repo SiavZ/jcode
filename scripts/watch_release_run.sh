@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Poll a GitHub Actions run and list failed jobs on an unsuccessful conclusion.
+# Invariants: Success, unsuccessful completion and polling exhaustion have distinct exit statuses.
+# Outbound module/file tree:
+# scripts/watch_release_run.sh
+# └── external: gh [build]
+# Inbound consuming file tree:
+# scripts/watch_release_run.sh
+# └── none
 # Watch a GitHub Actions run to completion and report the outcome.
 #
 # Used to own a release end to end: tagging is not "released", so this polls the

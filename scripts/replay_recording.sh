@@ -1,4 +1,14 @@
 #!/bin/bash
+# Purpose: Replay timestamped input events in a terminal and record the screen as video.
+# Invariants: The recording file supplies event offsets and the default output name follows the input.
+# Outbound module/file tree:
+# scripts/replay_recording.sh
+# ├── external: jcode [runtime]
+# ├── external: kitty [runtime]
+# ├── external: niri [runtime]
+# ├── external: python3 [runtime]
+# ├── external: wf-recorder [runtime]
+# └── external: wtype [runtime]
 # Replay a jcode recording as video
 #
 # This script:

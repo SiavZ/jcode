@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Route script build and test commands through the development Cargo wrapper.
+# Invariants: Exec forwards the original argument list and replaces the caller process.
+# Outbound module/file tree:
+# scripts/cargo_exec.sh
+# └── scripts/dev_cargo.sh
+# Inbound consuming file tree:
+# scripts/cargo_exec.sh
+# ├── scripts/agent_trace.sh
+# ├── scripts/real_provider_smoke.sh
+# ├── scripts/refactor_phase1_verify.sh
+# ├── scripts/test_e2e.sh
+# └── scripts/test_fast.sh
 set -euo pipefail
 
 # Thin wrapper used by the test/refactor helper scripts (test_fast.sh,

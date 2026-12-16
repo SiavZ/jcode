@@ -28,6 +28,15 @@
 #
 # Emits one machine-parseable line: `JCODE_MEMGATE_RESULT {json}`.
 
+# Purpose: Compare idle anonymous RSS and live heap samples with configured limits.
+# Invariants: A missing session returns skip status and a failed probe returns measurement failure.
+# Outbound module/file tree:
+# scripts/memory_regression_gate.sh
+# ├── external: Linux procfs [test]
+# ├── external: awk [test]
+# ├── external: jq [test]
+# ├── external: pgrep [test]
+# └── scripts/memory_probe.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

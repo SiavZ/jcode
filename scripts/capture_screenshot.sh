@@ -1,4 +1,11 @@
 #!/bin/bash
+# Purpose: Save a manually selected Wayland region as a documentation screenshot.
+# Invariants: Capture requires a nonempty selection and image inspection is optional.
+# Outbound module/file tree:
+# scripts/capture_screenshot.sh
+# ├── external: file [runtime]
+# ├── external: grim [runtime]
+# └── external: slurp [runtime]
 # Capture jcode screenshots with your actual terminal theme
 # Usage: ./capture_screenshot.sh [output_name]
 

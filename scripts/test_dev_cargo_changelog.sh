@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Compare development changelog and tag exports with Git history.
+# Invariants: Only the metadata function is loaded and explicit caller values including empty strings are tested.
+# Outbound module/file tree:
+# scripts/test_dev_cargo_changelog.sh
+# ├── Cargo.toml
+# ├── external: awk [test]
+# ├── external: git [test]
+# └── scripts/dev_cargo.sh
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Load only the function under test, without starting a build.

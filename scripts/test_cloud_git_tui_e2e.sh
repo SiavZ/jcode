@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Check simultaneous local and remote Git state in the SSH terminal UI.
+# Invariants: The fixture uses independent checkouts and checks both labels and changes in the same captured frame.
+# Outbound module/file tree:
+# scripts/test_cloud_git_tui_e2e.sh
+# ├── external: git [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: ssh [test]
+# ├── external: ssh-keygen [test]
+# ├── external: sshd [test]
+# ├── external: tmux [test]
+# └── scripts/fake_openai_server.py
 # Exercise the real SSH TUI with independent local and remote Git checkouts.
 # Everything, including SSH keys/configuration and both daemons, is isolated.
 set -euo pipefail

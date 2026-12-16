@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Compare warm selfdev builds after source edits and a simulated commit.
+# Invariants: Each edit uses a trailing marker and the simulated hash applies to one build.
+# Outbound module/file tree:
+# scripts/bench_selfdev_build.sh
+# ├── crates/jcode-app-core/src/lib.rs
+# ├── crates/jcode-tui/src/lib.rs
+# ├── external: awk [test]
+# ├── external: git [test]
+# ├── external: nproc [test]
+# ├── external: python3 [test]
+# ├── scripts/dev_cargo.sh
+# └── src/main.rs
 # Repeatable self-dev build benchmark (issue #392, part C).
 #
 # Measures the wall-clock cost of the selfdev build paths that matter day to

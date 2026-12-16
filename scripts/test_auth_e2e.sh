@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# Purpose: Exercise auth-test with an explicit provider or all configured providers.
+# Invariants: Login, JSON and smoke suppression are separately selected by environment flags.
+# Outbound module/file tree:
+# scripts/test_auth_e2e.sh
+# ├── external: cargo [test]
+# └── external: jcode [test]
+# Inbound consuming file tree:
+# scripts/test_auth_e2e.sh
+# └── scripts/test_e2e.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

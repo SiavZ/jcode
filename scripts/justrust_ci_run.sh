@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 # Purpose: Run a Cargo command through hosted justrust in CI, falling back to local cargo.
+# Invariants: Hosted runs request an isolated mirror and only target arguments before the separator affect host selection.
+# Outbound module/file tree:
+# scripts/justrust_ci_run.sh
+# ├── external: cargo [build]
+# └── external: justrust [build]
+# Inbound consuming file tree:
+# scripts/justrust_ci_run.sh
+# ├── .github/scripts/ci_unix.sh
+# └── .github/workflows/ci.yml
 # Run a Cargo command via hosted justrust in CI when JCODE_API_KEY is available,
 # falling back to local cargo on fork PRs or when hosted justrust is disabled.
 set -euo pipefail

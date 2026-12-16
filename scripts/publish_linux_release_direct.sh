@@ -1,4 +1,21 @@
 #!/usr/bin/env bash
+# Purpose: Stage portable Linux archives and coordinate optional macOS assets for a draft release.
+# Invariants: Eligibility checks bind master to the requested commit and final publication stays with release CI.
+# Outbound module/file tree:
+# scripts/publish_linux_release_direct.sh
+# ├── Cargo.toml
+# ├── external: docker [build]
+# ├── external: flock [build]
+# ├── external: gh [build]
+# ├── external: git [build]
+# ├── external: jcode [build]
+# ├── external: jq [build]
+# ├── external: python3 [build]
+# ├── external: sha256sum [build]
+# ├── external: tar [build]
+# ├── scripts/build_preview_linux_hosted.sh
+# ├── scripts/publish_macos_release_direct.sh
+# └── scripts/selfdev_release_highlights.py
 # Build and stage portable Linux semver release artifacts using hosted justrust.
 # Only the full release workflow may publish or announce the completed release.
 set -euo pipefail

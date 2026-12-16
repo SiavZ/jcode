@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# Purpose: Check immutable channel publication, locking, rollback and path refusals.
+# Invariants: The suite copies the installer into a fixture and verifies stock payload and configuration preservation.
+# Outbound module/file tree:
+# scripts/test_install_ghe.sh
+# ├── external: perl [test]
+# ├── external: readlink [test]
+# ├── external: shasum [test]
+# ├── external: stat [test]
+# └── scripts/install_ghe.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

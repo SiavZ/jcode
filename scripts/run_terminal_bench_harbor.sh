@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Prepare a local Jcode runtime and OpenAI auth path for Harbor.
+# Invariants: The auth file must exist and explicit task source, agent and model options suppress their defaults.
+# Outbound module/file tree:
+# scripts/run_terminal_bench_harbor.sh
+# ├── external: harbor [test]
+# ├── external: uvx [test]
+# ├── scripts/build_linux_compat.sh
+# └── scripts/jcode_harbor_agent.py
+# Inbound consuming file tree:
+# scripts/run_terminal_bench_harbor.sh
+# └── none
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

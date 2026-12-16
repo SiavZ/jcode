@@ -1,4 +1,11 @@
 #!/bin/bash
+# Purpose: Capture a documentation screenshot for each observed UI readiness signal.
+# Invariants: Signal basenames determine PNG names and polling substitutes for missing inotifywait.
+# Outbound module/file tree:
+# scripts/screenshot_watcher.sh
+# ├── external: inotifywait [runtime]
+# ├── external: jq [runtime]
+# └── external: niri [runtime]
 # Screenshot Watcher - monitors for jcode screenshot signals
 #
 # This script watches the signal directory and captures screenshots

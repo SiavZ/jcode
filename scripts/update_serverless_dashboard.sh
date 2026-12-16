@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Purpose: Update the dashboard in place. Running reload-capable windows detect the rename.
+# Invariants: The binary is staged in the destination directory before rename and the onboarding link uses a relative target.
+# Outbound module/file tree:
+# scripts/update_serverless_dashboard.sh
+# ├── crates/jcode-serverless-tui/Cargo.toml
+# ├── external: install [build]
+# └── external: justrust [build]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 justrust build --profile selfdev -p jcode-serverless-tui

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Verify Git identity, payload-specific version names and publication gate failure handling.
+# Invariants: The copied installer runs with fixture commands and a rejected gate must prevent publication.
+# Outbound module/file tree:
+# scripts/test_install_release_metadata.sh
+# ├── scripts/install_release.sh
+# └── scripts/lib/test_publish_build.sh
 set -euo pipefail
 # The harness may export a Cargo wrapper function. This test must invoke only
 # its fake executable, never host build/remote-build policy or logging hooks.

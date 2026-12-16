@@ -1,4 +1,9 @@
 #!/bin/bash
+# Purpose: Save a named screenshot of a Niri window for documentation.
+# Invariants: An optional setup command prompts for manual input before capture.
+# Outbound module/file tree:
+# scripts/auto_screenshot.sh
+# └── external: niri [runtime]
 # Autonomous screenshot capture for jcode documentation
 # Uses niri window management + screenshot capabilities
 #

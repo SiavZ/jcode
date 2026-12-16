@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Exercise the network tool harness and a traced provider turn.
+# Invariants: The direct API smoke is Claude-specific and the final trace checks its status and configured marker.
+# Outbound module/file tree:
+# scripts/real_provider_smoke.sh
+# ├── external: cargo [test]
+# ├── external: jcode [test]
+# ├── scripts/cargo_exec.sh
+# ├── src/bin/harness.rs
+# └── src/bin/test_api.rs
+# Inbound consuming file tree:
+# scripts/real_provider_smoke.sh
+# └── scripts/test_e2e.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

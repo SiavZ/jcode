@@ -1,4 +1,13 @@
 #!/bin/sh
+# Purpose: Check that shared Cargo configuration leaves compiler wrapper selection to callers.
+# Invariants: Only source inspection and shell syntax checks run.
+# Outbound module/file tree:
+# scripts/check_cargo_wrapper_portability.sh
+# ├── .cargo/config.toml
+# ├── external: awk [test]
+# ├── external: bash [test]
+# ├── scripts/dev_cargo.sh
+# └── scripts/rustc-parallel-frontend
 # Offline source-policy check only: never invokes Cargo, rustc, or a build.
 set -eu
 

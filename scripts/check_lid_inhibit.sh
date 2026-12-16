@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Poll logind for gaps in the Jcode lid-switch inhibitor.
+# Invariants: A lock never seen and a lock lost after acquisition have distinct exit codes.
+# Outbound module/file tree:
+# scripts/check_lid_inhibit.sh
+# ├── external: awk [test]
+# ├── external: busctl [test]
+# └── external: systemd-inhibit [test]
 # Watch logind and report whether jcode is holding the lid-switch lock.
 #
 # Usage: scripts/check_lid_inhibit.sh [seconds] [interval]

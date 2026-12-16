@@ -1,4 +1,13 @@
 #!/bin/bash
+# Purpose: Check the installed CLI and run workspace, protocol, UI and integration tests.
+# Invariants: Live provider and authentication checks require their respective opt-in variables.
+# Outbound module/file tree:
+# scripts/test_e2e.sh
+# ├── external: jcode [test]
+# ├── scripts/cargo_exec.sh
+# ├── scripts/real_provider_smoke.sh
+# ├── scripts/test_auth_e2e.sh
+# └── tests/e2e/main.rs
 # End-to-end test script for jcode
 
 set -e

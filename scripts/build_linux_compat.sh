@@ -1,4 +1,27 @@
 #!/usr/bin/env bash
+# Purpose: Build and package a Linux x86_64 binary and launcher in a compatibility container.
+# Invariants: Required artifacts are checked after Docker exits and known host revisions are checked against the binary.
+# Outbound module/file tree:
+# scripts/build_linux_compat.sh
+# ├── external: Rust environment [build]
+# ├── external: apt-get [build]
+# ├── external: cargo [build]
+# ├── external: curl [build]
+# ├── external: docker [build]
+# ├── external: git [build]
+# ├── external: jcode [build]
+# ├── external: justrust [build]
+# ├── external: ldd [build]
+# ├── external: objdump [build]
+# ├── external: perl [build]
+# ├── external: tar [build]
+# ├── external: yum [build]
+# └── scripts/install_justrust_ci.sh
+# Inbound consuming file tree:
+# scripts/build_linux_compat.sh
+# ├── .github/workflows/ci.yml
+# ├── scripts/run_terminal_bench_claude.sh
+# └── scripts/run_terminal_bench_harbor.sh
 set -euo pipefail
 
 # Build a Linux x86_64 release artifact against the CentOS 7 / manylinux2014

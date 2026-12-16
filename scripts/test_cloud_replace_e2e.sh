@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Verify project replacement, backups and refusal of unsafe cloud targets.
+# Invariants: The original local Git index must retain its checksum through the replacement cases.
+# Outbound module/file tree:
+# scripts/test_cloud_replace_e2e.sh
+# ├── external: bwrap [test]
+# ├── external: git [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: rg [test]
+# └── external: sha256sum [test]
 # Exercise the real cloud replace CLI against an isolated fake SSH machine.
 set -euo pipefail
 if [[ ${1:-} != --isolated ]]; then

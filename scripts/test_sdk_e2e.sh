@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# Purpose: Exercise SDK turns, control operations and private launches against built Jcode binaries.
+# Invariants: Bridge checks wait for the socket and launch tests receive the full selfdev binary.
+# Outbound module/file tree:
+# scripts/test_sdk_e2e.sh
+# ├── crates/jcode-harness-api-server/src/bin/bridge.rs
+# ├── external: cargo [test]
+# ├── external: node [test]
+# ├── external: npm [test]
+# ├── sdk/typescript/package.json
+# ├── sdk/typescript/test/live-capabilities.mjs
+# ├── sdk/typescript/test/live-control.mjs
+# ├── sdk/typescript/test/live-isolation.mjs
+# ├── sdk/typescript/test/live-launch.mjs
+# ├── sdk/typescript/test/live-options.mjs
+# ├── sdk/typescript/test/live-soft-interrupt-ids.mjs
+# └── sdk/typescript/test/live-turn.mjs
 # End-to-end check for the TypeScript SDK against a real harness bridge.
 #
 # Unit tests use a mock server, which cannot catch translation mismatches (the

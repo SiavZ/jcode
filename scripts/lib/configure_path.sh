@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Add the installer directory to Bash, Zsh and Fish startup files.
+# Invariants: Sourcing defines the helper without editing files and matching directory text suppresses duplicate entries.
+# Outbound module/file tree:
+# scripts/lib/configure_path.sh
+# └── external: grep [runtime]
+# Inbound consuming file tree:
+# scripts/lib/configure_path.sh
+# └── scripts/install_release.sh
 # Shared helper that ensures a directory is on PATH for bash, zsh, and fish.
 #
 # Usage:

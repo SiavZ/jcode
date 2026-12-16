@@ -1,5 +1,19 @@
 #!/usr/bin/env bash
 # Purpose: Build and stage a macOS arm64 release binary in a draft release through the hosted justrust macOS worker.
+# Invariants: The upload requires a matching non-prerelease draft and a validated arm64 Mach-O image.
+# Outbound module/file tree:
+# scripts/publish_macos_release_direct.sh
+# ├── external: flock [build]
+# ├── external: gh [build]
+# ├── external: git [build]
+# ├── external: jq [build]
+# ├── external: justrust [build]
+# ├── external: python3 [build]
+# ├── external: sha256sum [build]
+# └── external: tar [build]
+# Inbound consuming file tree:
+# scripts/publish_macos_release_direct.sh
+# └── scripts/publish_linux_release_direct.sh
 # Build and stage a macOS arm64 (aarch64-apple-darwin) release binary in a draft
 # using the hosted justrust macOS worker, bypassing GitHub Actions runners.
 # Usage: publish_macos_release_direct.sh <40-char-sha> [tag]

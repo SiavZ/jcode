@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Simulate build publication for installer tests using version directories and symlinks.
+# Invariants: Source, version, channel and launcher are mandatory and shared-server replacement depends on prior state.
+# Outbound module/file tree:
+# scripts/lib/test_publish_build.sh
+# ├── external: grep [test]
+# └── external: ln [test]
+# Inbound consuming file tree:
+# scripts/lib/test_publish_build.sh
+# ├── scripts/setup_friction_eval.sh
+# ├── scripts/test_install_conversion.sh
+# └── scripts/test_install_release_metadata.sh
 # Publication contract for deterministic installer fixtures, not a production lock.
 set -euo pipefail
 source_dir='' version='' channel='' launcher=''

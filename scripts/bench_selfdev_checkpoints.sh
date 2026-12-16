@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Collect cold and warm edit checkpoints for checks and selfdev builds.
+# Invariants: Skipped cold runs and failed commands have distinct entries in the summary.
+# Outbound module/file tree:
+# scripts/bench_selfdev_checkpoints.sh
+# ├── external: python3 [test]
+# └── scripts/bench_compile.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

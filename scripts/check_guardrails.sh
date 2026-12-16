@@ -15,6 +15,26 @@
 # can pass here and fail in CI on a newly added lint, so this warns when the two
 # are likely to disagree. Run `rustup update stable` to align them.
 
+# Purpose: Run formatting, workspace, budget and regression checks locally.
+# Invariants: Gate failures accumulate for the final status and --skip-slow omits the auth gate.
+# Outbound module/file tree:
+# scripts/check_guardrails.sh
+# ├── Cargo.lock
+# ├── crates/jcode-tui/src/tui/app/onboarding_graph.rs
+# ├── external: cargo [test]
+# ├── external: cargo-machete [test]
+# ├── external: python3 [test]
+# ├── external: rustup [test]
+# ├── scripts/check_auth_regressions.sh
+# ├── scripts/check_code_size_budget.py
+# ├── scripts/check_dependency_boundaries.py
+# ├── scripts/check_module_files.py
+# ├── scripts/check_panic_budget.py
+# ├── scripts/check_swallowed_error_budget.py
+# ├── scripts/check_test_size_budget.py
+# ├── scripts/check_unsafe_budget.py
+# ├── scripts/check_warning_budget.sh
+# └── scripts/check_wildcard_reexport_budget.py
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

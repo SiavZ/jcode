@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# Purpose: Exercise cloud move and return with dirty Git state, session history and conflicts.
+# Invariants: The fixture checks the local index after migration and verifies local file bytes on conflict.
+# Outbound module/file tree:
+# scripts/test_cloud_move_e2e.sh
+# ├── external: Linux procfs [test]
+# ├── external: bwrap [test]
+# ├── external: git [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: sha256sum [test]
+# └── external: timeout [test]
+# Inbound consuming file tree:
+# scripts/test_cloud_move_e2e.sh
+# └── none
 # End-to-end test for `jcode cloud move` / `jcode cloud return`.
 #
 # Two fully isolated "machines" on one box, neither touching the user's

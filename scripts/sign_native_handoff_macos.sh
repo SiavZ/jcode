@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# Purpose: Sign and notarize the native handoff and record its transformation.
+# Invariants: The signed copy is verified and smoke tested before submission and the unsigned provenance is retained.
+# Outbound module/file tree:
+# scripts/sign_native_handoff_macos.sh
+# ├── external: base64 [build]
+# ├── external: codesign [build]
+# ├── external: ditto [build]
+# ├── external: jcode [build]
+# ├── external: openssl [build]
+# ├── external: python3 [build]
+# ├── external: security [build]
+# └── external: xcrun [build]
+# Inbound consuming file tree:
+# scripts/sign_native_handoff_macos.sh
+# └── none
 # Only called after same-run provenance and native smoke verification.
 set -euo pipefail
 for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \

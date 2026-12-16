@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Run shadow checks, workspace tests and quality gates for the first refactor phase.
+# Invariants: Shadow check and build precede the workspace checks and command failures stop the suite.
+# Outbound module/file tree:
+# scripts/refactor_phase1_verify.sh
+# ├── external: python3 [test]
+# ├── scripts/cargo_exec.sh
+# ├── scripts/check_code_size_budget.py
+# ├── scripts/check_warning_budget.sh
+# ├── scripts/refactor_shadow.sh
+# ├── scripts/security_preflight.sh
+# └── tests/e2e/main.rs
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

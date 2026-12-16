@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # Purpose: Run the jcode-sys tests that Miri can actually interpret.
+# Invariants: Both test invocations use exact filters on the selected toolchain.
+# Outbound module/file tree:
+# scripts/miri_jcode_sys.sh
+# ├── crates/jcode-sys/src/linux.rs
+# ├── crates/jcode-sys/src/unix_io.rs
+# ├── external: cargo-miri [test]
+# └── external: rustup [test]
 #
 # Most of jcode-sys calls foreign functions (inotify, openpty, mkdirat, ...)
 # that Miri cannot emulate, so those are covered by the normal test suite.

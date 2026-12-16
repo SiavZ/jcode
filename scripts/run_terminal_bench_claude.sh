@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Run Harbor with Jcode and default Claude adapter settings.
+# Invariants: Explicit task source, adapter and model options take precedence over defaults.
+# Outbound module/file tree:
+# scripts/run_terminal_bench_claude.sh
+# ├── external: harbor [test]
+# ├── scripts/build_linux_compat.sh
+# └── scripts/jcode_harbor_claude_agent.py
+# Inbound consuming file tree:
+# scripts/run_terminal_bench_claude.sh
+# └── scripts/run_tb21_publishable.sh
 set -euo pipefail
 
 # Run Terminal-Bench through Harbor with jcode using Opus 4.8.

@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Resolve and source user defaults for remote builds.
+# Invariants: Previously set Cargo, host, directory and transport overrides are restored after sourcing.
+# Outbound module/file tree:
+# scripts/remote_config.sh
+# └── external: remote-build.env [build]
+# Inbound consuming file tree:
+# scripts/remote_config.sh
+# └── scripts/remote_build.sh
 # Shared loader for Jcode remote build defaults.
 #
 # The config file is intentionally a shell fragment so users can write either:

@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# Purpose: Launch a client burst and report socket health and process resource use.
+# Invariants: The first argument selects the client count and measurements share a timestamped log directory.
+# Outbound module/file tree:
+# scripts/stress_test_40.sh
+# ├── external: Linux procfs [test]
+# ├── external: awk [test]
+# ├── external: bc [test]
+# ├── external: free [test]
+# ├── external: jcode [test]
+# ├── external: lsof [test]
+# ├── external: pgrep [test]
+# ├── external: python3 [test]
+# └── external: script [test]
 #
 # Stress test: spawn 40 jcode TUI client instances rapidly
 # Measures startup time, memory usage, CPU, fd count, socket health

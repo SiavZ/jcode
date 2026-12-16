@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Compile and measure the production swarm event size estimator in isolation.
+# Invariants: Both measurement modes use the extracted event definitions and estimator.
+# Outbound module/file tree:
+# scripts/probe_swarm_event_bytes.sh
+# ├── crates/jcode-app-core/src/server/debug_server_state.rs
+# ├── crates/jcode-app-core/src/server/state.rs
+# ├── external: rustc [test]
+# └── external: sed [test]
 # Compile the production Debug derives and estimator in isolation, without a server build.
 set -euo pipefail
 cd "$(dirname "$0")/.."

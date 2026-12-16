@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# Purpose: Check tracked files for secret patterns, script permissions and dependency advisories.
+# Invariants: Strict mode fails when the advisory scanner is unavailable.
+# Outbound module/file tree:
+# scripts/security_preflight.sh
+# ├── external: cargo [test]
+# ├── external: cargo-audit [test]
+# ├── external: find [test]
+# ├── external: git [test]
+# ├── external: grep [test]
+# └── external: rg [test]
+# Inbound consuming file tree:
+# scripts/security_preflight.sh
+# ├── .github/workflows/ci.yml
+# └── scripts/refactor_phase1_verify.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

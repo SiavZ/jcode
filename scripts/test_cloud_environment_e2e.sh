@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# Purpose: Test environment transfer, lease callbacks and rejection of disallowed resources.
+# Invariants: Synthetic data stays in fixture homes and sentinel values must be absent from status output.
+# Outbound module/file tree:
+# scripts/test_cloud_environment_e2e.sh
+# ├── external: bwrap [test]
+# ├── external: cmp [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# └── external: rg [test]
 # Real CLI acceptance with isolated local/cloud homes and synthetic credentials.
 set -euo pipefail
 if [[ ${1:-} != --isolated ]]; then

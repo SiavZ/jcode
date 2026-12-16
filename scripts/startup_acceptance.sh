@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Check the startup header, Overview widget, branch and model picker from terminal frames.
+# Invariants: The picker probe types the command without committing a model switch.
+# Outbound module/file tree:
+# scripts/startup_acceptance.sh
+# ├── external: git [test]
+# ├── external: grep [test]
+# ├── external: jcode [test]
+# └── external: tmux [test]
+# Inbound consuming file tree:
+# scripts/startup_acceptance.sh
+# └── scripts/startup_acceptance_matrix.sh
 # Startup-frame acceptance checks for the jcode TUI.
 #
 # Launches the real client in tmux against a real server and asserts, for

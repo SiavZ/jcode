@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# Purpose: Check group transfer, recovery from lost activation replies and refusal of partial return.
+# Invariants: The test keeps local and remote daemons separate and verifies migrated group and lease state.
+# Outbound module/file tree:
+# scripts/test_cloud_group_e2e.sh
+# ├── external: bwrap [test]
+# ├── external: cmp [test]
+# ├── external: git [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: rg [test]
+# ├── external: setsid [test]
+# └── external: timeout [test]
+# Inbound consuming file tree:
+# scripts/test_cloud_group_e2e.sh
+# └── none
 # Actual CLI/daemon group transfer on two isolated homes and repository disks.
 set -euo pipefail
 if [[ ${1:-} != --isolated ]]; then

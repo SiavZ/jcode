@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Render Markdown release notes from a version changelog or commit subjects.
+# Invariants: The requested tag selects the changelog and the previous tag controls the comparison link.
+# Outbound module/file tree:
+# scripts/generate_release_notes.sh
+# ├── changelog/index.json
+# ├── external: GitHub Releases API [build]
+# ├── external: gh [build]
+# ├── external: git [build]
+# └── external: python3 [build]
+# Inbound consuming file tree:
+# scripts/generate_release_notes.sh
+# └── .github/workflows/ci.yml
 set -euo pipefail
 
 # Generate a human-readable release notes body for a jcode release (issue #435).

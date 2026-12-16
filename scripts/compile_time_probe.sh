@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Summarize compilation units and the Jcode crate stack from Cargo timing HTML.
+# Invariants: The optional build and the timing report parser can run separately.
+# Outbound module/file tree:
+# scripts/compile_time_probe.sh
+# ├── external: find [test]
+# ├── external: python3 [test]
+# └── scripts/dev_cargo.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

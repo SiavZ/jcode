@@ -1,4 +1,12 @@
 #!/bin/bash
+# Purpose: Capture, inspect or summarize events from the local debug socket.
+# Invariants: Snapshot reads the first event and analysis reads the saved capture.
+# Outbound module/file tree:
+# scripts/debug_socket_test.sh
+# ├── external: jcode debug socket [test]
+# ├── external: jq [test]
+# ├── external: nc [test]
+# └── external: timeout [test]
 # Test script to capture and analyze debug socket events
 # Usage: ./scripts/debug_socket_test.sh [capture|compare]
 

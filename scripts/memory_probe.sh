@@ -33,6 +33,20 @@
 # and (for the trim phase) gdb. Trim prefers `sudo -n gdb` because
 # kernel.yama.ptrace_scope=1 blocks same-uid attach to non-children.
 
+# Purpose: Emit per-phase process and client memory measurements for a resumed tester session.
+# Invariants: Phase records go to stdout and --skip-trim omits the debugger step.
+# Outbound module/file tree:
+# scripts/memory_probe.sh
+# ├── external: Linux procfs [test]
+# ├── external: awk [test]
+# ├── external: gdb [test]
+# ├── external: jcode [test]
+# ├── external: jq [test]
+# ├── external: sudo [test]
+# └── external: timeout [test]
+# Inbound consuming file tree:
+# scripts/memory_probe.sh
+# └── scripts/memory_regression_gate.sh
 set -euo pipefail
 
 SESSION_ID="session_hog_1783086065415_4ad4ae66cd43dd5b"

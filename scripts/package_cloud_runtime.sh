@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Package a supplied Linux x86_64 runtime and print its archive digest.
+# Invariants: ELF, shared library and glibc requirements are inspected without executing the input.
+# Outbound module/file tree:
+# scripts/package_cloud_runtime.sh
+# ├── external: awk [build]
+# ├── external: readelf [build]
+# ├── external: sha256sum [build]
+# └── external: tar [build]
+# Inbound consuming file tree:
+# scripts/package_cloud_runtime.sh
+# └── none
 # Package an explicitly built portable runtime for `jcode cloud runtime push`.
 # Never builds, uploads source, or changes a running cloud daemon.
 set -euo pipefail

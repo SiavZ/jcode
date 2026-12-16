@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# Purpose: Build or run Jcode with a dedicated refactor home and socket.
+# Invariants: Path checks require absolute paths and reject the configured production home string.
+# Outbound module/file tree:
+# scripts/refactor_shadow.sh
+# ├── external: jcode [test]
+# └── scripts/dev_cargo.sh
+# Inbound consuming file tree:
+# scripts/refactor_shadow.sh
+# └── scripts/refactor_phase1_verify.sh
 set -euo pipefail
 
 # Keep files created by this helper private by default.

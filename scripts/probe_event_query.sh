@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Compare event query implementations in an isolated hosted release test.
+# Invariants: The generated crate freezes event age and runs both ordinary and count-enabled tests.
+# Outbound module/file tree:
+# scripts/probe_event_query.sh
+# ├── crates/jcode-app-core/src/server/debug_events.rs
+# ├── crates/jcode-app-core/src/server/state.rs
+# ├── external: justrust [test]
+# ├── external: libc [test]
+# ├── external: sed [test]
+# ├── external: serde [test]
+# ├── external: serde_json [test]
+# └── scripts/probes/event_query.rs
 # Isolated hosted release comparison with a frozen age for exact byte parity.
 set -euo pipefail
 cd "$(dirname "$0")/.."

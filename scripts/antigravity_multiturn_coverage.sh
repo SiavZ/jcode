@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# Purpose: Check memory and tool history across four Antigravity turns per model.
+# Invariants: Later turns resume the first session and the final status counts incomplete sequences as failures.
+# Outbound module/file tree:
+# scripts/antigravity_multiturn_coverage.sh
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# └── external: timeout [test]
 # Live multi-turn coverage for Antigravity models.
 #
 # The single-shot smokes in antigravity_multiturn's sibling script

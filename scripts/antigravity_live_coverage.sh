@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Report chat and two-call tool results for each Antigravity model.
+# Invariants: Chat and tool calls have separate deadlines and a failed model does not stop the matrix.
+# Outbound module/file tree:
+# scripts/antigravity_live_coverage.sh
+# ├── external: jcode [test]
+# └── external: timeout [test]
 # Live provider test coverage for Antigravity models.
 # For each model: (1) chat smoke -> expect token, (2) multi-turn tool smoke
 # (two bash calls, exercises thought_signature replay) -> expect both outputs.

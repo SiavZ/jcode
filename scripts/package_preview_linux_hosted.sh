@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Purpose: Exercise a hosted x86_64 build in a baseline container and package its launcher and binary.
+# Invariants: The runtime checks use a read-only mount and disabled networking before staging artifacts.
+# Outbound module/file tree:
+# scripts/package_preview_linux_hosted.sh
+# ├── external: docker [build]
+# ├── external: jcode [build]
+# └── external: tar [build]
+# Inbound consuming file tree:
+# scripts/package_preview_linux_hosted.sh
+# └── none
 # Package a hosted portable build only after execution in the glibc 2.17 baseline.
 set -euo pipefail
 [[ $# == 0 ]] || { echo 'usage: package_preview_linux_hosted.sh' >&2; exit 1; }

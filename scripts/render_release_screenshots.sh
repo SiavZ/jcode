@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # Purpose: Render one PNG per release "Visual & UI" bullet from real TUI frames.
+# Invariants: Only RELEASE_SHOT records reach the compositor and the optional prefix applies to PNG names.
+# Outbound module/file tree:
+# scripts/render_release_screenshots.sh
+# ├── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
+# ├── external: cargo [build]
+# ├── external: python3 [build]
+# └── scripts/compose_before_after.py
 # Usage: scripts/render_release_screenshots.sh <out-dir> [version-prefix]
 set -euo pipefail
 out="${1:?out dir}"; prefix="${2:-}"

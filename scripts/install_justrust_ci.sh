@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# Purpose: Install the pinned justrust release for the CI host.
+# Invariants: The selected archive must match the published digest and its binary must pass the version probe before replacement.
+# Outbound module/file tree:
+# scripts/install_justrust_ci.sh
+# ├── external: GitHub Releases [build]
+# ├── external: awk [build]
+# ├── external: curl [build]
+# ├── external: cygpath [build]
+# ├── external: justrust [build]
+# ├── external: sha256sum [build]
+# ├── external: shasum [build]
+# └── external: tar [build]
+# Inbound consuming file tree:
+# scripts/install_justrust_ci.sh
+# ├── .github/workflows/ci.yml
+# └── scripts/build_linux_compat.sh
 # Noninteractive CI install. Update this literal only after inspecting published assets.
 set -euo pipefail
 readonly version='v0.1.0-alpha.17'

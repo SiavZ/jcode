@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Record run settings and launch the Claude Terminal-Bench 2.1 campaign.
+# Invariants: The manifest is written before launch and the timeout multiplier applies to the agent.
+# Outbound module/file tree:
+# scripts/run_tb21_publishable.sh
+# ├── external: git [test]
+# ├── external: harbor [test]
+# ├── external: jcode [test]
+# └── scripts/run_terminal_bench_claude.sh
 set -euo pipefail
 
 # Publishable Terminal-Bench 2.1 campaign for jcode + Opus 4.8 (native Anthropic

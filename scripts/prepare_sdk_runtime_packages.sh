@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Purpose: Populate six platform packages from release archives.
+# Invariants: Each package gets a fresh bin directory and a platform-specific executable name.
+# Outbound module/file tree:
+# scripts/prepare_sdk_runtime_packages.sh
+# └── external: tar [build]
 # Populate the platform npm packages from jcode release tarballs.
 set -euo pipefail
 

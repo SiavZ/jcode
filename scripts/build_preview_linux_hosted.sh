@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Purpose: Compile a portable Linux preview on hosted justrust and inspect its ELF metadata.
+# Invariants: The selected target determines the build path and only the expected release artifact is inspected.
+# Outbound module/file tree:
+# scripts/build_preview_linux_hosted.sh
+# ├── external: git [build]
+# ├── external: justrust [build]
+# ├── external: python3 [build]
+# ├── external: readelf [build]
+# └── external: rustup [build]
+# Inbound consuming file tree:
+# scripts/build_preview_linux_hosted.sh
+# └── scripts/publish_linux_release_direct.sh
 # Hosted compilation only. Packaging and native/baseline runtime acceptance belong
 # to the caller. Requires a reviewed client with managed glibc217/ARM64 support.
 # Published alpha.19 predates that support, despite sharing the version label

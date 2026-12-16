@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Verify that Alt+Shift+E reaches the focused terminal through Niri.
+# Invariants: The capture window must have focus before injection and received bytes determine success.
+# Outbound module/file tree:
+# scripts/verify_alt_shift_e_reaches_terminal.sh
+# ├── external: kitty [test]
+# ├── external: niri [test]
+# ├── external: python3 [test]
+# └── external: wtype [test]
 # Compositor-level verification that Alt+Shift+E is NO LONGER grabbed by niri
 # and is delivered to the focused terminal.
 #

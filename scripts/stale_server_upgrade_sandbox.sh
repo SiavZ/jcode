@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Purpose: Reproduce reload from a stale shared server into a newer local channel.
+# Invariants: An unrepaired channel fails while an inconclusive server probe can report partial success.
+# Outbound module/file tree:
+# scripts/stale_server_upgrade_sandbox.sh
+# ├── external: curl [test]
+# ├── external: jcode [test]
+# ├── external: pkill [test]
+# └── external: tar [test]
 # Live end-to-end sandbox for the "current client, stale older server" fix.
 #
 #   Server: the REAL released v0.14.6 binary (downloaded from GitHub).

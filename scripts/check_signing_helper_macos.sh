@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# Purpose: Exercise a pinned justrust signing helper against a native fixture.
+# Invariants: Validation checks commit identity, refusal cases and the signed executable before recording results.
+# Outbound module/file tree:
+# scripts/check_signing_helper_macos.sh
+# ├── external: base64 [test]
+# ├── external: clang [test]
+# ├── external: codesign [test]
+# ├── external: git [test]
+# ├── external: justrust signing helper [test]
+# ├── external: openssl [test]
+# ├── external: python3 [test]
+# ├── external: security [test]
+# └── external: shasum [test]
+# Inbound consuming file tree:
+# scripts/check_signing_helper_macos.sh
+# └── none
 # Validation only. The standalone helper, not this script, performs signing.
 set -euo pipefail
 [[ "${GITHUB_REPOSITORY:-}" == 1jehuang/jcode && "${GITHUB_REF:-}" == refs/heads/master &&

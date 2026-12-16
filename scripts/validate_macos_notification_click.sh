@@ -1,4 +1,12 @@
 #!/bin/bash
+# Purpose: Validate terminal focus after an automated notification banner click.
+# Invariants: A decoy application takes focus before posting and the final check observes the frontmost application.
+# Outbound module/file tree:
+# scripts/validate_macos_notification_click.sh
+# ├── external: Jcode macOS notifier [test]
+# ├── external: open [test]
+# ├── external: osascript [test]
+# └── external: pkill [test]
 # Prove that clicking a jcode notification focuses the terminal, not Script Editor.
 #
 # This exists because manual checks are unreliable: banners auto-dismiss, and

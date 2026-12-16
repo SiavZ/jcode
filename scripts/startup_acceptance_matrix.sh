@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Purpose: Run startup assertions across terminal widths, hint states and server launch modes.
+# Invariants: Scenarios count failures and server timings are read from the Jcode log.
+# Outbound module/file tree:
+# scripts/startup_acceptance_matrix.sh
+# ├── external: awk [test]
+# ├── external: fuser [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: setsid [test]
+# ├── external: stat [test]
+# └── scripts/startup_acceptance.sh
 # Run startup_acceptance.sh across a scenario matrix for one jcode build, each
 # against its own server (same build) on an isolated runtime dir.
 # Usage: startup_acceptance_matrix.sh <binary> <label>

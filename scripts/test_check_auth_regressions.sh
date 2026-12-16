@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Purpose: prove the auth gate and dev_cargo test runs never use the real ~/.jcode, and the gate fails on a real-auth clobber but not on a token refresh.
+# Invariants: Fake Cargo commands and synthetic accounts exercise both the gate and development wrapper.
+# Outbound module/file tree:
+# scripts/test_check_auth_regressions.sh
+# ├── external: grep [test]
+# ├── scripts/check_auth_regressions.sh
+# └── scripts/dev_cargo.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

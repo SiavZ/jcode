@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# Purpose: Drive remote slash commands, navigation and session controls through the native SSH TUI.
+# Invariants: The fixture uses a synthetic model and checks that remote changes leave local configuration intact.
+# Outbound module/file tree:
+# scripts/test_ssh_slash_workflows.sh
+# ├── external: Linux procfs [test]
+# ├── external: cmp [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: ssh [test]
+# ├── external: ssh-keygen [test]
+# ├── external: sshd [test]
+# ├── external: tmux [test]
+# └── scripts/fake_openai_server.py
 # Real native SSH + TUI + daemon acceptance. Only model responses are synthetic.
 # Never reads the operator's auth/config or mutates their daemon/workspace.
 set -euo pipefail

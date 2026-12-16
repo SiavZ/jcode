@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Purpose: Verify Darwin memory-based job selection and environment override precedence.
+# Invariants: Synthetic system probes drive --print-setup and invalid memory data must leave jobs unset.
+# Outbound module/file tree:
+# scripts/test_dev_cargo_jobs.sh
+# ├── external: grep [test]
+# └── scripts/dev_cargo.sh
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

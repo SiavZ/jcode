@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# Purpose: Verify resumed agent context before, during and after a cloud move.
+# Invariants: A local resume must be refused while the session is away and later turns must retain context.
+# Outbound module/file tree:
+# scripts/test_cloud_move_agent_e2e.sh
+# ├── external: Linux procfs [test]
+# ├── external: bwrap [test]
+# ├── external: git [test]
+# ├── external: jcode [test]
+# ├── external: python3 [test]
+# ├── external: timeout [test]
+# └── scripts/fake_openai_server.py
+# Inbound consuming file tree:
+# scripts/test_cloud_move_agent_e2e.sh
+# └── none
 # Agent-level e2e: a real `jcode run --resume` turn locally, `cloud move`,
 # a real turn on the (sandboxed) cloud host, proof the local copy refuses to
 # run, `cloud return`, and a real local turn afterward. The model is a fake

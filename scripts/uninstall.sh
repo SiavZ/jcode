@@ -13,6 +13,16 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/1jehuang/jcode/master/scripts/uninstall.sh | bash
 #   bash scripts/uninstall.sh --purge
+# Purpose: Remove installed CLI launchers and builds with optional user data removal.
+# Invariants: User data removal requires --purge and dry runs stop before deletion.
+# Outbound module/file tree:
+# scripts/uninstall.sh
+# ├── external: cygpath [runtime]
+# ├── external: pkill [runtime]
+# └── external: powershell.exe [runtime]
+# Inbound consuming file tree:
+# scripts/uninstall.sh
+# └── scripts/setup_friction_eval.sh
 set -euo pipefail
 
 info() { printf '\033[1;34m%s\033[0m\n' "$*"; }

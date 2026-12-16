@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# Purpose: Check, install or roll back a prebuilt GHE binary while preserving stable.
+# Invariants: Installation requires disabled updates and a receipt matching the binary and gate hashes.
+# Outbound module/file tree:
+# scripts/install_ghe.sh
+# ├── external: awk [build]
+# ├── external: flock [build]
+# ├── external: jcode [build]
+# ├── external: perl [build]
+# ├── external: sha256sum [build]
+# ├── external: shasum [build]
+# └── scripts/check_auth_regressions.sh
+# Inbound consuming file tree:
+# scripts/install_ghe.sh
+# └── scripts/test_install_ghe.sh
 # Install an already-built GHE binary without changing the stock stable channel.
 # Requires [features] check_updates = false in $JCODE_HOME/config.toml
 # (default ~/.jcode), the same home the reloaded daemon uses.
