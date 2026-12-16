@@ -273,9 +273,14 @@ mod macos {
             return StdinState::NotReading;
         }
 
-        // Check thread states - if any thread is in WAITING state,
-        // the process might be blocked on I/O
-        if is_thread_waiting(pid as i32) {
+        // Idle workers also wait on locks. Only infer blocked input when the
+        // process has stopped running across all observed threads.
+        let threads = jcode_sys::proc_list_threads(pid as i32, 64);
+        if !threads.is_empty()
+            && threads.into_iter().all(|thread_id| {
+                jcode_sys::proc_thread_run_state(pid as i32, thread_id) == Some(TH_STATE_WAITING)
+            })
+        {
             return StdinState::Reading;
         }
 
@@ -289,14 +294,6 @@ mod macos {
             .into_iter()
             .find(|(fd, _)| *fd == 0)
             .is_some_and(|(_, kind)| kind == 1 || kind == 6)
-    }
-
-    fn is_thread_waiting(pid: i32) -> bool {
-        jcode_sys::proc_list_threads(pid, 64)
-            .into_iter()
-            .any(|thread_id| {
-                jcode_sys::proc_thread_run_state(pid, thread_id) == Some(TH_STATE_WAITING)
-            })
     }
 }
 

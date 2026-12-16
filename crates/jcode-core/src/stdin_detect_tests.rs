@@ -1,5 +1,5 @@
 use super::*;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Stdio;
 
 #[test]
@@ -15,7 +15,7 @@ fn test_nonexistent_pid() {
     assert_ne!(state, StdinState::Reading);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn test_blocked_process_detected() {
     let mut child = jcode_env::command("cat")
@@ -27,7 +27,10 @@ fn test_blocked_process_detected() {
     let pid = child.id();
     std::thread::sleep(std::time::Duration::from_millis(200));
 
+    #[cfg(target_os = "linux")]
     let state = linux::check_process_tree(pid);
+    #[cfg(target_os = "macos")]
+    let state = is_waiting_for_stdin(pid);
 
     child.kill().ok();
     child.wait().ok();
