@@ -13,6 +13,18 @@ mod turn_loop_policy;
 #[path = "turn_network_recovery_blocking.rs"]
 mod turn_network_recovery_blocking;
 
+// Prefer cancellation even when the provider has another event ready.
+pub(super) async fn wait_for_provider<T>(
+    cancel: &InterruptSignal,
+    future: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        _ = cancel.notified() => None,
+        result = future => Some(result),
+    }
+}
+
 impl Agent {
     /// Run turns until no more tool calls.
     pub(super) async fn run_turn(&mut self, print_output: bool) -> Result<String> {
@@ -219,16 +231,20 @@ impl Agent {
             self.provider.set_session_id(&self.session.id);
             self.provider
                 .set_soft_interrupt_queue(self.soft_interrupt_queue());
-            let completion = self
-                .provider
-                .complete_split(
+            let Some(completion) = wait_for_provider(
+                &self.graceful_shutdown,
+                self.provider.complete_split(
                     send_messages,
                     &tools,
                     &split_prompt.static_part,
                     &split_prompt.dynamic_part,
                     self.provider_session_id.as_deref(),
-                )
-                .await;
+                ),
+            )
+            .await
+            else {
+                break;
+            };
             self.sync_bound_account_route();
             let mut stream = match completion {
                 Ok(stream) => stream,
@@ -333,7 +349,13 @@ impl Agent {
             let mut retry_after_compaction = false;
             let mut retry_after_network_recovery = false;
             let mut executed_native_tool = false;
-            while let Some(event) = stream.next().await {
+            loop {
+                let Some(next) = wait_for_provider(&self.graceful_shutdown, stream.next()).await
+                else {
+                    usage_recorder.finish();
+                    break 'turn_loop;
+                };
+                let Some(event) = next else { break };
                 let event = match event {
                     Ok(event) => event,
                     Err(e) if self.provider.owns_agent_loop() => return Err(e),

@@ -115,3 +115,77 @@ fn plan_limit_reminder_relays_upgrade_link_without_purchasing() {
     assert!(reminder.contains("https://jcode.sh/pricing"));
     assert!(reminder.contains("Do not open checkout"));
 }
+
+#[derive(Clone)]
+struct StalledProvider {
+    during_open: bool,
+    waiting: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait::async_trait]
+impl Provider for StalledProvider {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<crate::provider::EventStream> {
+        if self.during_open {
+            self.waiting.notify_one();
+            return std::future::pending().await;
+        }
+        let waiting = self.waiting.clone();
+        let events = futures::stream::iter([
+            Ok(StreamEvent::TextDelta("incomplete".into())),
+            Ok(StreamEvent::ToolUseStart {
+                id: "pending".into(),
+                name: "must-not-run".into(),
+            }),
+            Ok(StreamEvent::ToolInputDelta("{}".into())),
+            Ok(StreamEvent::ToolUseEnd),
+        ]);
+        Ok(Box::pin(events.chain(futures::stream::once(async move {
+            waiting.notify_one();
+            std::future::pending().await
+        }))))
+    }
+
+    fn name(&self) -> &str {
+        "stalled-provider"
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(self.clone())
+    }
+}
+
+#[tokio::test]
+async fn cancel_stalled_provider_during_open_or_after_delta() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for during_open in [true, false] {
+        let waiting = Arc::new(tokio::sync::Notify::new());
+        let provider = StalledProvider {
+            during_open,
+            waiting: waiting.clone(),
+        };
+        let mut agent = Agent::new(Arc::new(provider), Registry::empty());
+        agent.add_message(Role::User, user_text("test").content);
+        let signal = agent.graceful_shutdown_signal();
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(agent.run_turn(false), async {
+                waiting.notified().await;
+                signal.fire();
+            })
+        })
+        .await
+        .expect("stalled provider held the turn after cancellation");
+        assert!(result.unwrap().is_empty());
+        assert!(!agent.session.messages.iter().any(|message| {
+            message
+                .content
+                .iter()
+                .any(|block| matches!(block, ContentBlock::ToolResult { .. }))
+        }));
+    }
+}

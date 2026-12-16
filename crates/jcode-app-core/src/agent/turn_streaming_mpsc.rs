@@ -1,4 +1,5 @@
 use super::response_recovery::MalformedToolCallInfo;
+use super::turn_loops::wait_for_provider;
 use super::*;
 
 use super::streaming::StreamUsageRecorder;
@@ -211,7 +212,7 @@ impl Agent {
             let mut stream = {
                 provider.set_session_id(&self.session.id);
                 provider.set_soft_interrupt_queue(self.soft_interrupt_queue());
-                let mut complete_future = std::pin::pin!(provider.complete_split(
+                let mut request = std::pin::pin!(provider.complete_split(
                     send_messages,
                     &tools,
                     &split_prompt.static_part,
@@ -223,13 +224,13 @@ impl Agent {
                         _ = keepalive.tick() => {
                             send_stream_keepalive_mpsc(event_tx.raw());
                         }
-                        _ = self.graceful_shutdown.notified() => {
-                            logging::info(
-                                "Graceful shutdown/cancel before API stream opened - stopping turn",
-                            );
-                            return Ok(());
-                        }
-                        result = &mut complete_future => {
+                        result = wait_for_provider(&self.graceful_shutdown, &mut request) => {
+                            let Some(result) = result else {
+                                logging::info(
+                                    "Graceful shutdown/cancel before API stream opened - stopping turn",
+                                );
+                                return Ok(());
+                            };
                             self.sync_bound_account_route();
                             match result {
                                 Ok(stream) => break stream,
@@ -379,8 +380,7 @@ impl Agent {
             let mut retry_after_compaction = false;
             let mut keepalive = stream_keepalive_ticker();
             loop {
-                let next_event = std::pin::pin!(stream.next());
-                let event = tokio::select! {
+                let Some(event) = (tokio::select! {
                     _ = keepalive.tick() => {
                         send_stream_keepalive_mpsc(event_tx.raw());
                         continue;
@@ -394,23 +394,22 @@ impl Agent {
                         event_tx.flush();
                         continue;
                     }
-                    _ = self.graceful_shutdown.notified() => {
-                        log_agent_provider_stream_lifecycle(
-                            logging::LogLevel::Warn,
-                            self,
-                            "stream_cancelled",
-                            api_start,
-                            vec![
-                                ("mode", "mpsc".to_string()),
-                                ("reason", "graceful_shutdown".to_string()),
-                            ],
-                        );
-                        logging::info(
-                            "Graceful shutdown/cancel while waiting for API stream event - stopping stream",
-                        );
-                        break;
-                    }
-                    event = next_event => event,
+                    event = wait_for_provider(&self.graceful_shutdown, stream.next()) => event,
+                }) else {
+                    log_agent_provider_stream_lifecycle(
+                        logging::LogLevel::Warn,
+                        self,
+                        "stream_cancelled",
+                        api_start,
+                        vec![
+                            ("mode", "mpsc".to_string()),
+                            ("reason", "graceful_shutdown".to_string()),
+                        ],
+                    );
+                    logging::info(
+                        "Graceful shutdown/cancel while waiting for API stream event - stopping stream",
+                    );
+                    break;
                 };
 
                 if activity_mark_last.elapsed() >= std::time::Duration::from_secs(2) {
