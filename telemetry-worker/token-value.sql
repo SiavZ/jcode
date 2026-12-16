@@ -13,7 +13,7 @@
 --    counters but no model label, and session_end's counters are session
 --    totals, so summing both would double count.
 --
--- 2. `input_includes_cache_read` handles the provider split. OpenAI-compatible
+-- 2. Each session’s provider determines cache accounting. OpenAI-compatible
 --    APIs report cached tokens as a SUBSET of prompt tokens, Anthropic reports
 --    them as a disjoint bucket. Without this correction, cached prompt
 --    tokens can be counted and valued twice in legacy estimates.
@@ -28,26 +28,20 @@
 
 -- Legacy session_end estimate only. Never add to authoritative model-usage.sql.
 -- Mixed-model sessions are attributed to the final model label.
-WITH priced AS (
+WITH normalized AS (
     SELECT
         substr(e.created_at, 1, 10) AS day,
         e.created_at,
         e.model_end AS model,
         e.provider_end AS provider,
-        CASE WHEN p.price_kind IN ('catalog', 'free')
-          AND (CASE WHEN COALESCE(p.input_includes_cache_read, 0) = 1
-              THEN MAX(e.input_tokens - e.cache_read_input_tokens, 0)
-              ELSE e.input_tokens END = 0 OR p.input_usd_per_mtok IS NOT NULL)
-          AND (e.output_tokens = 0 OR p.output_usd_per_mtok IS NOT NULL)
-          AND (e.cache_read_input_tokens = 0 OR p.cache_read_usd_per_mtok IS NOT NULL)
-          AND (e.cache_creation_input_tokens = 0 OR p.cache_write_usd_per_mtok IS NOT NULL)
-          THEN p.price_kind ELSE 'unpriced' END AS price_kind,
-        -- Correct the input bucket so cached tokens are never priced twice.
-        CASE
-            WHEN COALESCE(p.input_includes_cache_read, 0) = 1
-                THEN MAX(e.input_tokens - e.cache_read_input_tokens, 0)
-            ELSE e.input_tokens
-        END AS billable_input_tokens,
+        p.price_kind,
+        CASE WHEN lower(substr(trim(e.provider_end), 1, instr(trim(e.provider_end) || ':', ':') - 1)) IN (
+                'openai', 'openai-api', 'codex', 'azure-openai', 'openrouter',
+                'copilot', 'gemini', 'antigravity', 'google',
+                'xai', 'groq', 'cerebras', 'deepseek', 'moonshot', 'zai', 'minimax',
+                'mistral', 'ollama', 'openai-compatible'
+            ) THEN MAX(e.input_tokens - e.cache_read_input_tokens - e.cache_creation_input_tokens, 0)
+            ELSE e.input_tokens END AS billable_input_tokens,
         e.cache_read_input_tokens AS cache_read_tokens,
         e.cache_creation_input_tokens AS cache_write_tokens,
         e.output_tokens,
@@ -61,6 +55,17 @@ WITH priced AS (
       AND e.created_at >= date('now', '-30 days')
       AND datetime(e.created_at) >= datetime('now', '-30 days')
       AND e.is_ci = 0
+), priced AS (
+    SELECT day, created_at, model, provider,
+        CASE WHEN price_kind IN ('catalog', 'free')
+          AND (billable_input_tokens = 0 OR input_usd_per_mtok IS NOT NULL)
+          AND (output_tokens = 0 OR output_usd_per_mtok IS NOT NULL)
+          AND (cache_read_tokens = 0 OR cache_read_usd_per_mtok IS NOT NULL)
+          AND (cache_write_tokens = 0 OR cache_write_usd_per_mtok IS NOT NULL)
+          THEN price_kind ELSE 'unpriced' END AS price_kind,
+        billable_input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+        input_usd_per_mtok, output_usd_per_mtok, cache_read_usd_per_mtok, cache_write_usd_per_mtok
+    FROM normalized
 ), valued AS (
     SELECT
         day,

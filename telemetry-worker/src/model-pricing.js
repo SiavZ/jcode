@@ -12,17 +12,21 @@
 
 export const CATALOG_URL = "https://models.dev/api.json";
 
-// Providers whose reported input token count already includes cache reads.
+// Providers whose reported input already includes cache reads and writes.
 // OpenAI-compatible APIs report `prompt_tokens_details.cached_tokens` as a
 // subset of `prompt_tokens`, so pricing input and cache-read separately would
 // bill the cached portion twice. Anthropic's Messages API reports
 // `input_tokens` and `cache_read_input_tokens` as disjoint buckets.
-// Keep in sync with jcode-compaction-core's estimate_compaction_tokens note.
+// The two legacy token-value queries apply this rule per session.
 export const CACHE_INCLUSIVE_PROVIDERS = new Set([
   "openai",
+  "openai-api",
+  "codex",
+  "azure-openai",
   "openrouter",
   "copilot",
   "gemini",
+  "antigravity",
   "google",
   "xai",
   "groq",
@@ -301,9 +305,14 @@ export function resolvePriceRows(observed, index) {
   const rows = new Map();
   for (const row of observed) {
     const label = row.model;
-    if (label == null || rows.has(label)) continue;
-    const providerKey = String(row.provider ?? "").toLowerCase();
+    if (label == null) continue;
+    const providerKey = String(row.provider ?? "").trim().toLowerCase().split(":", 1)[0];
     const cacheInclusive = CACHE_INCLUSIVE_PROVIDERS.has(providerKey) ? 1 : 0;
+    // Keep the legacy price hint only when all routes agree on inclusive input.
+    if (rows.has(label)) {
+      if (!cacheInclusive) rows.get(label).cacheInclusive = 0;
+      continue;
+    }
     const base = { model: label, cacheInclusive };
 
     if (isFreeLabel(label)) {

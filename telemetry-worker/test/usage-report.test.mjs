@@ -68,6 +68,16 @@ test("distinct receipts aggregate while aliases and contract versions remain sep
   assert.equal(db.prepare("SELECT responses FROM daily_model_usage").get().responses, 1);
 });
 
+test("v2 accepts bounded requested IDs and the producer fallback without resolution", async () => {
+  for (const model of ["a".repeat(120), "界".repeat(40), "unknown"]) {
+    const db = database();
+    const value = body({ model, requested_model: model === "unknown" ? undefined : model,
+      usage_contract_version: 2, occurred_at: new Date().toISOString() });
+    assert.equal((await ingest(db, value)).durable, true);
+    assert.equal(db.prepare("SELECT model FROM daily_model_usage_v2").get().model, model);
+  }
+});
+
 test("attribution names are bounded and normalization uses effective response ID", async () => {
   for (const field of ["requested_model", "resolved_model"]) {
     for (const value of [42, {}, [], "", "  ", "a".repeat(121), "界".repeat(41), "bad\nmodel", "bad\u001bmodel"]) {

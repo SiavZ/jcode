@@ -438,7 +438,7 @@ The existing `/v1/event` endpoint remains compatible with legacy reports. Its mo
 keep `agent`, `compaction`, and `sidecar` sources separate. These are distinct
 response categories, not alternative copies of session totals. Input is already
 normalized to **uncached, disjoint tokens** before ingestion, so total tokens are
-input + output + cache read + cache creation. Do not subtract cache reads again,
+input + output + cache read + cache creation. Do not subtract either cache bucket again,
 regardless of `model_prices.input_includes_cache_read`. Exact `tokens` and
 `unpriced_tokens` accompany rounded billion-token display columns. CI is excluded.
 The old `daily_model_usage` rollup contains provider-native, mixed cache
@@ -535,11 +535,10 @@ There are two distinct fixes for unmatched labels:
 Three things to know before quoting the number:
 
 - **Legacy cache accounting is provider-specific.** The session-end dashboards
-  subtract cache reads from input, clamped to zero, only when
-  `model_prices.input_includes_cache_read = 1`. They use the same corrected token
-  denominator for totals and coverage. Unknown model mappings cannot establish
-  cache semantics, so legacy totals for those labels remain estimates. The
-  response rollup is already disjoint and must not use this correction.
+  use each event’s `provider_end` to decide whether to subtract cache reads
+  and writes from input, clamped to zero. This applies even without a price row.
+  Unknown providers keep their reported input. Both dashboards use the same
+  corrected totals for coverage. The v2 response rollup is already disjoint.
 - **It is list-price equivalent, not spend.** It is neither revenue, an actual
   bill nor COGS. Prices are current model-label mappings, not historical,
   provider-route, service-tier or context-tier billing records.

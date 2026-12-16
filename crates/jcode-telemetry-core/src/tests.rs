@@ -675,6 +675,40 @@ fn usage_report_preserves_requested_alias_and_observed_resolution() {
 }
 
 #[test]
+fn usage_report_bounds_requested_and_effective_model_by_utf8_bytes() {
+    let _guard = lock_telemetry_test_state();
+    TEST_EMITTED_PAYLOADS.lock().unwrap().clear();
+    for requested in [
+        "a".repeat(120),
+        "界".repeat(40),
+        "a".repeat(121),
+        "界".repeat(41),
+        " ".into(),
+    ] {
+        record_provider_usage(
+            Some("attribution-session"),
+            "OpenRouter",
+            &requested,
+            UsageSource::Agent,
+            ProviderUsage {
+                input_tokens: 1,
+                ..Default::default()
+            },
+        );
+        let report = TEST_EMITTED_PAYLOADS.lock().unwrap().pop().unwrap();
+        assert_eq!(report["usage_contract_version"], 2);
+        if requested.len() == 120 {
+            assert_eq!(report["model"], requested);
+            assert_eq!(report["requested_model"], requested);
+        } else {
+            assert_eq!(report["model"], "unknown");
+            assert!(report.get("requested_model").is_none());
+        }
+        assert!(report.get("resolved_model").is_none());
+    }
+}
+
+#[test]
 fn usage_report_falls_back_to_global_session_and_skips_zero_usage() {
     let _guard = lock_telemetry_test_state();
     if let Ok(mut session) = SESSION_STATE.lock() {
@@ -743,7 +777,11 @@ fn provider_usage_normalizes_cache_subsets_by_transport_not_model() {
     for provider in [
         "openai",
         "OpenAI",
+        "OpenAI-Compatible:claude",
+        "azure-openai",
         "openrouter",
+        "OpenRouter:anthropic",
+        "DeepSeek",
         "gemini",
         "antigravity",
         "copilot",

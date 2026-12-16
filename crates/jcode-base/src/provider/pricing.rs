@@ -247,6 +247,24 @@ pub fn metered_pricing_for_source_with_tier(
     ))
 }
 
+/// Native input counters for metered routes. Preserve the historical
+/// heuristic only for transports whose accounting convention is unknown.
+pub fn metered_uncached_input(source_key: &str, input: u64, read: u64, write: u64) -> u64 {
+    use jcode_usage_types::InputTokenAccounting;
+    InputTokenAccounting::for_native_usage(source_key, input, read, write)
+        .uncached_input(input, read, write)
+}
+
+pub fn cache_write_multiplier(source_key: &str) -> f64 {
+    if source_key.starts_with("claude") && super::anthropic::is_cache_ttl_1h() {
+        2.0
+    } else if source_key.starts_with("claude") || source_key.starts_with("openai:") {
+        1.25
+    } else {
+        1.0
+    }
+}
+
 /// Estimated USD for one request's reported token usage on a per-token route.
 ///
 /// `source_key` uses the activity-ledger convention (`claude:api-key`,
@@ -254,9 +272,7 @@ pub fn metered_pricing_for_source_with_tier(
 /// when the route cannot be priced, so callers can show "unknown" instead of
 /// a misleading `$0`.
 ///
-/// Providers report usage in two conventions. Anthropic splits cache reads and
-/// writes out of `input`. OpenAI counts both inside `input`. Others are
-/// inferred: cache writes or reads larger than input imply split accounting.
+/// Pass native counters, including any cache subsets in the transport's input.
 pub fn metered_usage_cost_usd(
     source_key: &str,
     model: &str,
@@ -273,27 +289,8 @@ pub fn metered_usage_cost_usd(
         .cache_read_price_per_mtok_micros
         .map(per_tok)
         .unwrap_or(input_price);
-    let anthropic = source_key.starts_with("claude");
-    let openai = source_key.starts_with("openai:");
-    let split = anthropic || (!openai && (cache_creation > 0 || cache_read > input));
-    let fresh = if split {
-        input
-    } else {
-        input
-            .saturating_sub(cache_read)
-            .saturating_sub(cache_creation)
-    };
-    let write_multiplier = if anthropic {
-        if super::anthropic::is_cache_ttl_1h() {
-            2.0
-        } else {
-            1.25
-        }
-    } else if openai {
-        1.25
-    } else {
-        1.0
-    };
+    let fresh = metered_uncached_input(source_key, input, cache_read, cache_creation);
+    let write_multiplier = cache_write_multiplier(source_key);
     let cost = fresh as f64 * input_price
         + output as f64 * output_price
         + cache_read as f64 * read_price
@@ -373,6 +370,10 @@ mod tests {
 
     #[test]
     fn metered_usage_cost_prices_split_and_subset_accounting() {
+        for source in ["openai:api-key", "openrouter", "openai-compatible:deepseek"] {
+            assert_eq!(metered_uncached_input(source, 100, 60, 10), 30, "{source}");
+        }
+        assert_eq!(metered_uncached_input("bedrock", 100, 60, 0), 100);
         // Sonnet 4.5 API: $3 input, $15 output, $0.30 cache read per MTok.
         let anthropic = metered_usage_cost_usd(
             "claude:api-key",

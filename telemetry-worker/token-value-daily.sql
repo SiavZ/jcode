@@ -7,8 +7,12 @@
 -- Unknown used rates mark the entire row unpriced, never guessed or free.
 WITH normalized AS (
     SELECT substr(e.created_at, 1, 10) AS day, e.telemetry_id,
-        CASE WHEN COALESCE(p.input_includes_cache_read, 0) = 1
-            THEN MAX(e.input_tokens - e.cache_read_input_tokens, 0)
+        CASE WHEN lower(substr(trim(e.provider_end), 1, instr(trim(e.provider_end) || ':', ':') - 1)) IN (
+                'openai', 'openai-api', 'codex', 'azure-openai', 'openrouter',
+                'copilot', 'gemini', 'antigravity', 'google',
+                'xai', 'groq', 'cerebras', 'deepseek', 'moonshot', 'zai', 'minimax',
+                'mistral', 'ollama', 'openai-compatible'
+            ) THEN MAX(e.input_tokens - e.cache_read_input_tokens - e.cache_creation_input_tokens, 0)
             ELSE e.input_tokens END AS input_tokens,
         e.output_tokens, e.cache_read_input_tokens, e.cache_creation_input_tokens,
         p.price_kind, p.input_usd_per_mtok, p.output_usd_per_mtok,

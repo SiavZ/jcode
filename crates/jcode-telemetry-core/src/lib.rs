@@ -18,7 +18,7 @@ mod state_support;
 mod usage_outbox;
 use chrono::{DateTime, NaiveDate, Utc};
 use jcode_usage_types::{
-    AuthEvent, ErrorCounts, FeedbackEvent, InstallEvent, OnboardingStepEvent,
+    AuthEvent, ErrorCounts, FeedbackEvent, InputTokenAccounting, InstallEvent, OnboardingStepEvent,
     SessionLifecycleEvent, SessionStartEvent, TelemetryProjectProfile as ProjectProfile,
     TelemetryToolCategory as ToolCategory, TelemetryWorkflowCounts, TodoSessionEvent, TurnEndEvent,
     UpgradeEvent, UsageReportEvent, classify_telemetry_tool_category as classify_tool_category,
@@ -2200,19 +2200,15 @@ impl ProviderUsage {
     /// Anthropic and Bedrock report uncached input separately. Key on transport,
     /// not model name: OpenRouter can serve Anthropic with inclusive counters.
     fn normalized(self, provider: &str) -> Self {
-        if matches!(
-            provider.trim().to_ascii_lowercase().as_str(),
-            "openai" | "openrouter" | "gemini" | "antigravity" | "copilot"
-        ) {
-            Self {
-                input_tokens: self
-                    .input_tokens
-                    .saturating_sub(self.cache_read_input_tokens.unwrap_or(0))
-                    .saturating_sub(self.cache_creation_input_tokens.unwrap_or(0)),
-                ..self
-            }
-        } else {
-            self
+        let accounting =
+            InputTokenAccounting::for_provider(provider).unwrap_or(InputTokenAccounting::Disjoint);
+        Self {
+            input_tokens: accounting.uncached_input(
+                self.input_tokens,
+                self.cache_read_input_tokens.unwrap_or(0),
+                self.cache_creation_input_tokens.unwrap_or(0),
+            ),
+            ..self
         }
     }
 
@@ -2274,13 +2270,14 @@ pub fn record_provider_usage_with_model_attribution(
     let usage = usage.normalized(provider);
     let cache_read = usage.cache_read_input_tokens.unwrap_or(0);
     let cache_creation = usage.cache_creation_input_tokens.unwrap_or(0);
-    let requested_model = sanitize_telemetry_label(requested_model);
-    let resolved_model = resolved_model
-        .map(sanitize_telemetry_label)
-        // The ingestion contract bounds metadata by UTF-8 bytes. An oversized
-        // response label is unknown, not a truncated ID and not a poison event
-        // that would permanently block this response's durable usage delivery.
-        .filter(|value| !value.is_empty() && value.len() <= 120);
+    // Ingestion bounds model IDs by UTF-8 bytes. Never truncate an ID into
+    // a different model or enqueue an event that cannot be delivered.
+    let model_label = |raw: &str| {
+        let label = sanitize_telemetry_label(raw);
+        (!label.is_empty() && label.len() <= 120).then_some(label)
+    };
+    let requested_model = model_label(requested_model);
+    let resolved_model = resolved_model.and_then(model_label);
     let (schema_version, build_channel, git_checkout, ci, from_cargo) = telemetry_envelope();
     let event = UsageReportEvent {
         usage_contract_version: 2,
@@ -2294,9 +2291,12 @@ pub fn record_provider_usage_with_model_attribution(
         arch: std::env::consts::ARCH,
         source: source.as_str(),
         provider: sanitize_telemetry_label(provider),
-        model: resolved_model.as_ref().unwrap_or(&requested_model).clone(),
-        requested_model: (!requested_model.is_empty() && requested_model.len() <= 120)
-            .then_some(requested_model),
+        model: resolved_model
+            .as_deref()
+            .or(requested_model.as_deref())
+            .unwrap_or("unknown")
+            .to_owned(),
+        requested_model,
         resolved_model,
         input_tokens: usage.input_tokens,
         output_tokens: usage.output_tokens,

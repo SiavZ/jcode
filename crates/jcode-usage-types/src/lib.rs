@@ -1,4 +1,73 @@
 #![deny(unsafe_code)]
+
+/// Native prompt counters may include cache reads and writes. Normalized
+/// counters (including usage_report v2) are always disjoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputTokenAccounting {
+    Inclusive,
+    Disjoint,
+}
+
+impl InputTokenAccounting {
+    /// Identify native counters by transport, even when a router serves Claude.
+    pub fn for_provider(provider: &str) -> Option<Self> {
+        match provider.trim().to_ascii_lowercase().split(':').next()? {
+            "openai" | "openai-api" | "codex" | "openai-compatible" | "azure-openai"
+            | "openrouter" | "gemini" | "antigravity" | "copilot" | "google" | "xai" | "groq"
+            | "cerebras" | "deepseek" | "moonshot" | "zai" | "minimax" | "mistral" | "ollama" => {
+                Some(Self::Inclusive)
+            }
+            "anthropic" | "claude" | "claude-code" | "bedrock" => Some(Self::Disjoint),
+            _ => None,
+        }
+    }
+
+    /// Local estimates also accept display labels and infer unknown transports
+    /// from the counters. Telemetry keeps unknown input unchanged.
+    pub fn for_native_usage(provider: &str, input: u64, read: u64, write: u64) -> Self {
+        Self::for_provider(provider).unwrap_or_else(|| {
+            let label = provider.to_ascii_lowercase();
+            if label.contains("openai") || label.contains("codex") {
+                Self::Inclusive
+            } else if label.contains("anthropic")
+                || label.contains("claude")
+                || write > 0
+                || read > input
+            {
+                Self::Disjoint
+            } else {
+                Self::Inclusive
+            }
+        })
+    }
+
+    pub fn uncached_input(self, input: u64, read: u64, write: u64) -> u64 {
+        match self {
+            Self::Inclusive => input.saturating_sub(read).saturating_sub(write),
+            Self::Disjoint => input,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn raw_and_normalized_input_count_each_bucket_once() {
+    let native = InputTokenAccounting::for_provider("OpenRouter").unwrap();
+    let fresh = native.uncached_input(100, 60, 10);
+    assert_eq!(fresh, 30);
+    assert_eq!(native.uncached_input(10, 60, u64::MAX), 0);
+    assert_eq!(
+        InputTokenAccounting::Disjoint.uncached_input(fresh, 60, 10),
+        30
+    );
+    assert_eq!(
+        InputTokenAccounting::for_provider("claude:api-key")
+            .unwrap()
+            .uncached_input(100, 60, 10),
+        100
+    );
+}
+
 /// Read-only banked reset metadata from the ChatGPT usage response, pinned to
 /// the login whose usage was fetched. `None` label denotes the default scope.
 #[derive(Debug, Clone, PartialEq, Eq)]

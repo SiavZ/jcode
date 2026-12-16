@@ -4,6 +4,7 @@
 // response rollups are already disjoint and must never be corrected twice.
 // Run with: node --test test/token-value.test.mjs
 import test from "node:test";
+import { CACHE_INCLUSIVE_PROVIDERS, resolvePriceRows } from "../src/model-pricing.js";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
@@ -98,6 +99,36 @@ function summary(rows, bucket) {
   return rows.find((r) => r.panel === "summary" && r.bucket === bucket);
 }
 
+test("legacy cache accounting follows each session even for a shared label", () => {
+  for (const providers of [["Anthropic", "OpenRouter"], ["OpenRouter", "Anthropic"]]) {
+    const db = makeDb();
+    const observed = providers.map(provider => ({ model: "shared", provider }));
+    const price = resolvePriceRows(observed, new Map()).get("shared");
+    assert.equal(price.cacheInclusive, 0);
+    // Existing price rows can have either hint, depending on the last sync.
+    insertPrice(db, { model: "shared", input: 10000, cacheRead: 1000,
+      inputIncludesCacheRead: Number(providers[0] === "OpenRouter") });
+    for (const row of observed) insertSession(db, { ...row, input: 100, cacheRead: 60 });
+    const panel = summary(runDashboard(db), "last_24h");
+    const daily = runDaily(db)[0];
+    assert.equal(panel.tokens, 260);
+    assert.equal(daily.tokens, 260);
+    assert.equal(panel.usd_value, 1.52);
+    assert.equal(daily.usd, 1.52);
+  }
+});
+
+test("legacy queries recognize inclusive providers before a price sync", () => {
+  const db = makeDb();
+  const providers = [...CACHE_INCLUSIVE_PROVIDERS, "OpenAI-Compatible:profile", " OpenRouter:anthropic "];
+  for (const provider of providers) {
+    insertSession(db, { model: "new", provider, input: 100, cacheRead: 60, cacheWrite: 10 });
+  }
+  const expected = providers.length * 100;
+  assert.equal(summary(runDashboard(db), "last_24h").unpriced_tokens, expected);
+  assert.equal(runDaily(db)[0].unpriced_tokens, expected);
+});
+
 test("cache reads are not double charged for OpenAI-style providers", () => {
   const db = makeDb();
   // Synthetic OpenAI-style rates. input_tokens includes the cached portion.
@@ -112,6 +143,7 @@ test("cache reads are not double charged for OpenAI-style providers", () => {
   // 1M prompt tokens of which 900k were cache hits, plus 10k output.
   insertSession(db, {
     model: "gpt-5.6-sol",
+    provider: "OpenAI",
     input: 1_000_000,
     cacheRead: 900_000,
     output: 10_000,
@@ -137,6 +169,7 @@ test("Anthropic-style disjoint buckets keep their full input count", () => {
   });
   insertSession(db, {
     model: "claude-opus-5",
+    provider: "Anthropic",
     input: 100_000,
     cacheRead: 900_000,
     output: 10_000,
@@ -158,12 +191,14 @@ test("the two provider conventions agree on identical real usage", () => {
   insertPrice(db, { model: "anthropic-style", ...rates, inputIncludesCacheRead: 0 });
   insertSession(db, {
     model: "openai-style",
+    provider: "OpenAI",
     input: 1_000_000,
     cacheRead: 900_000,
     output: 10_000,
   });
   insertSession(db, {
     model: "anthropic-style",
+    provider: "Anthropic",
     input: 100_000,
     cacheRead: 900_000,
     output: 10_000,
@@ -361,6 +396,7 @@ test("the daily series agrees with the token-value panel for the same day", () =
   });
   insertSession(db, {
     model: "openai-style",
+    provider: "OpenAI",
     input: 1_000_000,
     cacheRead: 900_000,
     output: 10_000,
@@ -368,6 +404,7 @@ test("the daily series agrees with the token-value panel for the same day", () =
   });
   insertSession(db, {
     model: "anthropic-style",
+    provider: "Anthropic",
     input: 100_000,
     cacheRead: 900_000,
     output: 10_000,
@@ -440,15 +477,24 @@ test("response SQL separates sources, combines build channels and excludes CI", 
   assert.equal(rows.find(r => r.source === "sidecar").list_usd, 5);
 });
 
-test("legacy daily totals reconcile with panels after cache-subset correction", () => {
+test("legacy inclusive reads and writes agree with disjoint v2 usage", () => {
   const db = makeDb();
   insertPrice(db, { model: "m", input: 5, output: 30, cacheRead: 0.5,
     cacheWrite: 6.25, inputIncludesCacheRead: 1 });
-  insertSession(db, { model: "m", input: 1_000_000, output: 10_000,
+  insertSession(db, { model: "m", provider: "OpenAI", input: 1_000_000, output: 10_000,
     cacheRead: 900_000, cacheWrite: 50_000 });
-  assert.equal(runDaily(db)[0].tokens, 1_060_000);
-  assert.equal(summary(runDashboard(db), "last_24h").tokens, 1_060_000);
-  assert.equal(runDaily(db)[0].usd, 1.56);
+  insertUsage(db, { model: "m", input: 50_000, output: 10_000,
+    cacheRead: 900_000, cacheWrite: 50_000 });
+  const [panel] = modelRows(runDashboard(db));
+  const [daily] = runDaily(db);
+  const [v2] = db.prepare(MODEL_SQL).all();
+  assert.equal(panel.input_tokens, 50_000);
+  assert.equal(panel.tokens, 1_010_000);
+  assert.equal(panel.usd_value, 1.31);
+  assert.equal(daily.tokens, v2.tokens);
+  assert.equal(daily.usd, v2.list_usd);
+  assert.equal(panel.tokens, daily.tokens);
+  assert.equal(panel.usd_value, daily.usd);
 });
 
 for (const [bucket, counts] of [
@@ -506,7 +552,7 @@ test("catalog labels without rates and unpriced labels with stale rates remain u
 test("fully cached legacy usage does not require an unused fresh input rate", () => {
   const db = makeDb();
   insertPrice(db, { model: "m", cacheRead: 0.5, inputIncludesCacheRead: 1 });
-  insertSession(db, { model: "m", input: 1_000_000, cacheRead: 1_000_000 });
+  insertSession(db, { model: "m", provider: "OpenAI", input: 1_000_000, cacheRead: 1_000_000 });
   assert.equal(runDaily(db)[0].usd, 0.5);
   assert.equal(summary(runDashboard(db), "last_24h").usd_value, 0.5);
 });
@@ -515,7 +561,7 @@ test("legacy cache subtraction clamps to zero, includes writes and ignores turn 
   const db = makeDb();
   insertPrice(db, { model: "m", input: 5, cacheRead: 0.5,
     cacheWrite: 6.25, inputIncludesCacheRead: 1 });
-  insertSession(db, { model: "m", input: 1, cacheRead: 1_000_000, cacheWrite: 1_000_000 });
+  insertSession(db, { model: "m", provider: "OpenAI", input: 1, cacheRead: 1_000_000, cacheWrite: 1_000_000 });
   db.exec(`INSERT INTO events (event, created_at, model_end, input_tokens)
     VALUES ('turn_end', datetime('now'), 'm', 99000000)`);
   assert.equal(runDaily(db)[0].tokens, 2_000_000);

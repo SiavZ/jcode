@@ -216,6 +216,31 @@ fn effective_context_subset_accounting_does_not_double_count() {
 }
 
 #[test]
+fn native_counters_distinguish_context_uncached_input_and_reusable_cache() {
+    for (provider, input, read, write, context, fresh, reusable) in [
+        ("OpenRouter:anthropic", 100, 60, 10, 100, 30, 100),
+        ("openai-compatible:claude", 100, 60, 10, 100, 30, 100),
+        ("gemini", 100, 60, 10, 100, 30, 100),
+        ("copilot", 10, 60, 10, 10, 0, 10),
+        ("Bedrock", 100, 60, 0, 160, 100, 60),
+        ("claude-code", 100, 60, 0, 160, 100, 60),
+        ("anthropic", u64::MAX, 60, 10, u64::MAX, u64::MAX, 70),
+        ("unknown", 1, u64::MAX, 1, u64::MAX, 1, u64::MAX),
+    ] {
+        let (read, write) = (Some(read), Some(write));
+        assert_eq!(
+            (
+                effective_context_tokens_from_usage(provider, input, read, write),
+                uncached_input_tokens_from_usage(provider, input, read, write),
+                reusable_cache_tokens_from_usage(provider, input, read, write),
+            ),
+            (context, fresh, reusable),
+            "{provider}"
+        );
+    }
+}
+
+#[test]
 fn effective_context_infers_split_accounting_from_counter_shape() {
     // cache_read > input implies input can't already contain it.
     assert_eq!(
