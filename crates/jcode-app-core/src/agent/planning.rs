@@ -1,9 +1,33 @@
 //! Persisted planning mode and pre-provider enforcement for Agent entry points.
 //! Inbound: authenticated commands and turn execution. Outbound: Session metadata and Registry policy.
 use super::*;
+use crate::protocol::SessionToolConfig;
 use crate::tool::policy::{self, SessionExecutionMode};
 
+// ACP accepts user tasks only. The gateway's system field is a persisted override.
+fn ensure_native_prompt_supported(config: &SessionToolConfig) -> Result<()> {
+    anyhow::ensure!(
+        config.system_prompt_append.is_none(),
+        "unsupported_system_prompt_append: provider-owned agent loops cannot append session instructions"
+    );
+    Ok(())
+}
+
 impl Agent {
+    pub(crate) fn configure_sdk_tools(
+        &mut self,
+        owner: &str,
+        config: SessionToolConfig,
+        sender: mpsc::UnboundedSender<ServerEvent>,
+    ) -> Result<()> {
+        if self.provider.owns_agent_loop() {
+            ensure_native_prompt_supported(&config)?;
+        }
+        crate::tool::sdk::configure(self.session_id(), owner, config, sender)?;
+        self.invalidate_sdk_tools();
+        Ok(())
+    }
+
     pub fn set_planning_mode(&mut self, enabled: bool) -> Result<()> {
         if enabled {
             anyhow::ensure!(
@@ -34,9 +58,14 @@ impl Agent {
 
     pub(super) fn ensure_execution_policy_supported(&self) -> Result<()> {
         self.restore_execution_policy()?;
+        // The route may have changed since ConfigureTools was acknowledged.
+        let owns_loop = self.provider.owns_agent_loop();
+        if owns_loop && let Some(config) = crate::tool::sdk::config(self.session_id()) {
+            ensure_native_prompt_supported(&config)?;
+        }
         policy::ensure_provider_execution_supported(
             &self.session.id,
-            self.provider.owns_agent_loop() || self.provider.handles_tools_internally(),
+            owns_loop || self.provider.handles_tools_internally(),
             self.provider.enforces_planning_mode(),
         )
     }

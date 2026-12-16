@@ -81,14 +81,12 @@ impl Connection<'_> {
                     if crate::turn_cancel_registry::has_active_turn(&self.client_session_id) {
                         Err(anyhow::anyhow!("Session is busy"))
                     } else {
-                        let result = tool::sdk::configure(
-                            locked.session_id(),
+                        let result = locked.configure_sdk_tools(
                             &self.client_connection_id,
                             tools,
                             self.client_event_tx.clone(),
                         );
                         if result.is_ok() {
-                            locked.invalidate_sdk_tools();
                             let jarvis_effort = locked.apply_jarvis_default_reasoning_effort();
                             // Queue the acknowledgment before releasing the session lock,
                             // so a second client cannot start a new-policy call first.

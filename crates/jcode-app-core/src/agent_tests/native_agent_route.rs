@@ -70,6 +70,55 @@ fn user_text(text: &str) -> Vec<ContentBlock> {
 }
 
 #[tokio::test]
+async fn native_loops_reject_sdk_prompt_before_ack_and_after_route_switch() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let unsupported = "unsupported_system_prompt_append";
+    for streaming in [false, true] {
+        let acp = Arc::new(NativeAgentProvider {
+            antigravity: true,
+            ..Default::default()
+        });
+        let relay = Arc::new(ServerlessRelayProvider::default());
+        let routes: [Arc<dyn Provider>; 2] = [acp.clone(), relay.clone()];
+        for route in routes {
+            let mut agent = Agent::new(route.clone(), Registry::empty());
+            let owner = crate::tool::sdk::ConnectionGuard(agent.session_id().to_owned());
+            let (tx, _rx) = tokio_mpsc::unbounded_channel();
+            let config = crate::protocol::SessionToolConfig {
+                system_prompt_append: Some("SDK_SENTINEL".into()),
+                ..Default::default()
+            };
+            let error = agent
+                .configure_sdk_tools(&owner.0, config.clone(), tx.clone())
+                .unwrap_err();
+            assert!(error.to_string().contains(unsupported), "{error}");
+            assert!(crate::tool::sdk::config(agent.session_id()).is_none());
+
+            agent.provider = Arc::new(NativeAutoCompactionProvider);
+            agent
+                .configure_sdk_tools(&owner.0, config, tx.clone())
+                .unwrap();
+            let split = agent.build_system_prompt_split(None);
+            assert_eq!(split.static_part.matches("SDK_SENTINEL").count(), 1);
+            agent.provider = route;
+            agent.add_message(Role::User, user_text("actual user task"));
+            let error = if streaming {
+                agent.run_turn_streaming_mpsc(tx.clone()).await.unwrap_err()
+            } else {
+                agent.run_turn(false).await.unwrap_err()
+            };
+            assert!(error.to_string().contains(unsupported), "{error}");
+            agent
+                .configure_sdk_tools(&owner.0, Default::default(), tx)
+                .unwrap();
+            assert!(crate::tool::sdk::config(agent.session_id()).is_none());
+        }
+        assert_eq!(acp.calls.load(Ordering::SeqCst), 0);
+        assert!(relay.requests.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn owned_loop_rejects_planning_activation_and_restored_plan_before_dispatch() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     for streaming in [false, true] {
