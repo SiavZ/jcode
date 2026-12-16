@@ -10,26 +10,13 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $resolvedArtifact = (Resolve-Path -LiteralPath $ArtifactExePath).Path
 $originalUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $originalEnvironment = @{
+    Path = $env:Path
     LOCALAPPDATA = $env:LOCALAPPDATA
     APPDATA = $env:APPDATA
     USERPROFILE = $env:USERPROFILE
     JCODE_HOME = $env:JCODE_HOME
+    JCODE_SKIP_SERVER_RELOAD = $env:JCODE_SKIP_SERVER_RELOAD
     JCODE_WINDOWS_SETUP_SKIP_PROCESS_LIFECYCLE = $env:JCODE_WINDOWS_SETUP_SKIP_PROCESS_LIFECYCLE
-}
-
-if (-not $Version) {
-    $artifactVersionOutput = & $resolvedArtifact --version
-    if ($LASTEXITCODE -ne 0) {
-        throw "Local Windows artifact failed to run --version"
-    }
-
-    $artifactVersionText = ($artifactVersionOutput -join "`n")
-    if ($artifactVersionText -notmatch '(?i)\bjcode\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b') {
-        throw "Could not parse jcode version from local artifact output: $artifactVersionText"
-    }
-    $Version = 'v' + $Matches[1]
-} else {
-    $Version = 'v' + (($Version.Trim()) -replace '^[vV]', '')
 }
 
 $tempBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
@@ -47,12 +34,29 @@ $env:LOCALAPPDATA = $localAppData
 $env:APPDATA = $appData
 $env:USERPROFILE = $userProfile
 $env:JCODE_HOME = $jcodeHome
+$env:JCODE_SKIP_SERVER_RELOAD = '1'
 $env:JCODE_WINDOWS_SETUP_SKIP_PROCESS_LIFECYCLE = '1'
+
+if (-not $Version) {
+    $artifactVersionOutput = & $resolvedArtifact --version
+    if ($LASTEXITCODE -ne 0) {
+        throw "Local Windows artifact failed to run --version"
+    }
+
+    $artifactVersionText = ($artifactVersionOutput -join "`n")
+    if ($artifactVersionText -notmatch '(?i)\bjcode\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b') {
+        throw "Could not parse jcode version from local artifact output: $artifactVersionText"
+    }
+    $Version = 'v' + $Matches[1]
+} else {
+    $Version = 'v' + (($Version.Trim()) -replace '^[vV]', '')
+}
 
 $installScript = Join-Path $repoRoot 'scripts\install.ps1'
 
 # Simulate a previous CLI update that populated current before reinstall.
-$buildsDir = Join-Path $localAppData 'jcode\builds'
+$buildsDir = Join-Path $jcodeHome 'builds'
+$inactiveBuilds = Join-Path $localAppData 'jcode\builds'
 $currentDir = Join-Path $buildsDir 'current'
 $currentPath = Join-Path $currentDir 'jcode.exe'
 New-Item -ItemType Directory -Force -Path $currentDir | Out-Null
@@ -65,19 +69,19 @@ Set-Content -Path (Join-Path $buildsDir 'current-version') -Value '0.0.1'
     -ArtifactExePath $resolvedArtifact
 
 $launcherPath = Join-Path $installDir 'jcode.exe'
-# JCODE_HOME overrides the default LOCALAPPDATA build store.
-$versionDir = Join-Path $jcodeHome ('builds\versions\' + $Version.TrimStart('v') + '\jcode.exe')
-$stablePath = Join-Path $jcodeHome 'builds\stable\jcode.exe'
-
-foreach ($path in @($launcherPath, $versionDir, $stablePath, $currentPath)) {
-    if (-not (Test-Path -LiteralPath $path)) {
-        throw "Expected installed file missing: $path"
+$versionPath = Join-Path $buildsDir ('versions\' + $Version.TrimStart('v') + '\jcode.exe')
+$artifactHash = (Get-FileHash -LiteralPath $resolvedArtifact).Hash
+$paths = @($launcherPath, $versionPath)
+foreach ($channel in @('stable', 'current', 'shared-server')) {
+    $paths += Join-Path $buildsDir "$channel\jcode.exe"
+    if ((Get-Content -LiteralPath (Join-Path $buildsDir "$channel-version") -Raw).Trim() -ne $Version.TrimStart('v')) {
+        throw "Incorrect $channel marker after installation"
     }
 }
-
-if ((Get-FileHash $currentPath).Hash -ne (Get-FileHash $resolvedArtifact).Hash -or
-    (Get-Content (Join-Path $buildsDir 'current-version') -Raw).Trim() -ne $Version.TrimStart('v')) {
-    throw 'Session resume/reload would use a stale current channel after installation'
+foreach ($path in $paths) {
+    if ((Get-FileHash -LiteralPath $path).Hash -ne $artifactHash) {
+        throw "Incorrect installed payload at $path"
+    }
 }
 
 $hotkeyDir = Join-Path $jcodeHome 'hotkey'
@@ -94,7 +98,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Installed launcher failed to run --version"
 }
 
-if ($versionOutput -notmatch 'jcode') {
+if (($versionOutput -join "`n") -notmatch 'jcode') {
     throw "Installed launcher returned unexpected version output: $versionOutput"
 }
 
@@ -141,6 +145,9 @@ if (Test-Path -LiteralPath $legacyVbs) {
     throw "Legacy VBScript hotkey launcher still exists: $legacyVbs"
 }
 
+if (Test-Path -LiteralPath $inactiveBuilds) {
+    throw "Custom JCODE_HOME installation touched the default build store: $inactiveBuilds"
+}
 Write-Host "Windows install verification passed for $Version" -ForegroundColor Green
 } finally {
     # The installer intentionally persists PATH in HKCU. This verifier uses an

@@ -5,10 +5,7 @@ use std::{env, fs, path::PathBuf};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args == ["--version"] {
-        println!(
-            "jcode 0.0.1-eval ({})",
-            if cfg!(fixture_v2) { "two" } else { "one" }
-        );
+        println!("jcode 0.0.{}-eval", if cfg!(fixture_v2) { 2 } else { 1 });
         return Ok(());
     }
     if args.first().map(String::as_str) != Some("--no-update")
@@ -29,17 +26,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if channel != "stable" {
         return Err("Windows installer must publish stable".into());
     }
-    let builds =
-        PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("jcode/builds");
+    let builds = match env::var_os("JCODE_HOME") {
+        Some(home) => PathBuf::from(home).join("builds"),
+        None => {
+            PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("jcode/builds")
+        }
+    };
     let dest = builds.join("versions").join(version);
     fs::create_dir_all(&dest)?;
-    fs::copy(&source, dest.join("jcode.exe"))?;
-    let stable = builds.join("stable");
-    fs::create_dir_all(&stable)?;
-    fs::copy(&source, stable.join("jcode.exe"))?;
-    fs::write(builds.join("stable-version"), format!("{version}\n"))?;
+    let installed = dest.join("jcode.exe");
+    if installed.exists() {
+        if fs::read(&source)? != fs::read(&installed)? {
+            return Err("different payload for installed version".into());
+        }
+    } else {
+        fs::copy(&source, &installed)?;
+    }
+    for channel in ["stable", "current", "shared-server"] {
+        let dir = builds.join(channel);
+        fs::create_dir_all(&dir)?;
+        fs::copy(&installed, dir.join("jcode.exe"))?;
+        fs::write(
+            builds.join(format!("{channel}-version")),
+            format!("{version}\n"),
+        )?;
+    }
     let launcher = PathBuf::from(option("--launcher")?);
     fs::create_dir_all(launcher.parent().ok_or("launcher parent")?)?;
-    fs::copy(&source, launcher)?;
+    fs::copy(&installed, launcher)?;
     Ok(())
 }

@@ -166,7 +166,7 @@ New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 try {
     $env:JCODE_INSTALL_PS1_IMPORT_ONLY = '1'
     $env:JCODE_SKIP_SERVER_RELOAD = '1'
-    $env:JCODE_INSTALL_SKIP_BINARY_VALIDATION = '1'
+    $env:JCODE_INSTALL_SKIP_BINARY_VALIDATION = '0'
     . $installScript -SkipAlacrittySetup -SkipHotkeySetup
 
     Invoke-Case 'release_lookup_avoids_unauthenticated_github_api' {
@@ -315,13 +315,13 @@ try {
         $script:SkipAlacrittySetup = $true
         $script:SkipHotkeySetup = $true
 
-        $script:Version = 'v1.0.0-eval'
+        $script:Version = 'v0.0.1-eval'
         $script:ArtifactExePath = $sourceV1
         Invoke-JcodeInstall
         $writesAfterFirstInstall = $script:pathWrites
         $broadcastsAfterFirstInstall = $script:pathBroadcasts
 
-        $script:Version = 'v1.0.1-eval'
+        $script:Version = 'v0.0.2-eval'
         $script:ArtifactExePath = $sourceV2
         Invoke-JcodeInstall
         Assert-SameFile $sourceV2 $profile.LauncherPath 'upgrade should replace launcher with the new executable build'

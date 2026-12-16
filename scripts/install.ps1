@@ -560,17 +560,6 @@ function Install-JcodeLauncher {
     return $LauncherPath
 }
 
-# Client reload and session resume prefer current over the PATH launcher. Publish
-# both channels, even on reinstall, so they cannot revive an older release.
-function Publish-JcodeReleaseChannels([string]$BuildsDir, [string]$VersionNum, [string]$DestBin, [string]$LauncherPath) {
-    foreach ($channel in @('stable', 'current')) {
-        $channelBin = Join-Path (Join-Path $BuildsDir $channel) 'jcode.exe'
-        Install-JcodeLauncher -SourcePath $DestBin -LauncherPath $channelBin | Out-Null
-        Set-Content -LiteralPath (Join-Path $BuildsDir "$channel-version") -Value $VersionNum -Encoding ASCII
-    }
-    Install-JcodeLauncher -SourcePath $DestBin -LauncherPath $LauncherPath | Out-Null
-}
-
 function Resolve-OptionalPath([string]$PathValue) {
     if (-not $PathValue) {
         return $null
@@ -1029,13 +1018,6 @@ if (-not $Version) { Write-Err "Failed to determine latest version" }
 
 $VersionNum = $Version.TrimStart('v')
 
-$BuildsDir = if ($env:JCODE_HOME) {
-    Join-Path $env:JCODE_HOME "builds"
-} else {
-    Join-Path (Get-JcodeLocalAppDataDir) "jcode\builds"
-}
-$StableDir = Join-Path $BuildsDir "stable"
-$VersionDir = Join-Path $BuildsDir "versions\$VersionNum"
 $LauncherPath = Join-Path $InstallDir "jcode.exe"
 
 $Existing = Get-JcodeVersionFromBinary $LauncherPath
@@ -1094,7 +1076,7 @@ if (-not $ResolvedArtifactExePath -and -not $ResolvedArtifactTgzPath -and $Downl
 
 $PreparedDir = Join-Path $TempDir "prepared"
 New-Item -ItemType Directory -Path $PreparedDir -Force | Out-Null
-$DestBin = Join-Path $PreparedDir "jcode.exe"
+$CandidateBin = Join-Path $PreparedDir "jcode.exe"
 
 if ($DownloadMode -eq "tar") {
     Write-Info "Extracting..."
@@ -1160,12 +1142,11 @@ if ($DownloadMode -eq "tar") {
 }
 
 Assert-JcodeBinaryCandidate -BinaryPath $CandidateBin -ExpectedVersion $Version | Out-Null
-Install-JcodeLauncher -SourcePath $CandidateBin -LauncherPath $DestBin | Out-Null
 
 # Copy, channels, marker and launcher are published by the new binary under
 # the same process-owned store lock as pruning. Never fall back to unguarded
 # shell publication when a legacy binary lacks this helper.
-& $DestBin --no-update publish-build --source $PreparedDir --version $VersionNum `
+& $CandidateBin --no-update publish-build --source $PreparedDir --version $VersionNum `
     --channel stable --launcher $LauncherPath
 if ($LASTEXITCODE -ne 0) {
     Write-Err "Publication failed. This installer requires a binary with publish-build support for safe, locked installation."
