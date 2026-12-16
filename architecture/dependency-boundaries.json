@@ -1,1 +1,16 @@
-{"version": 1, "reject_cycles": false, "forbidden": []}
+{
+  "version": 1,
+  "reject_cycles": true,
+  "forbidden": [
+    {
+      "from_owner": "phase00-crate-jcode-base",
+      "to_owner": "application-composition",
+      "reason": "The foundational base crate must build independently of the application that re-exports it."
+    },
+    {
+      "from_owner": "shared-protocol",
+      "to_owner": "application-server",
+      "reason": "Clients must be able to use shared wire types without the server's connection handler."
+    }
+  ]
+}

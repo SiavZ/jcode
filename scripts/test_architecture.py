@@ -169,6 +169,22 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(len(result['errors']), 2)
         self.assertEqual(graph.analyze({'a.py': node()}, {})['cycles'], [])
 
+    def test_repository_dependency_boundaries(self):
+        root = Path(__file__).resolve().parents[1] / 'architecture'
+        files = manifest.load(root / 'module-ownership.json')['files']
+        policy = manifest.load(root / 'dependency-boundaries.json')
+        self.assertTrue(policy['reject_cycles'])
+        self.assertEqual(graph.analyze(files, policy)['errors'], [])
+        for source, target in [
+            ('crates/jcode-base/src/lib.rs', 'crates/jcode-app-core/src/lib.rs'),
+            ('crates/jcode-protocol/src/lib.rs', 'crates/jcode-app-core/src/server/client_lifecycle.rs'),
+        ]:
+            with self.subTest(source=source):
+                changed = copy.deepcopy(files)
+                changed[source]['outbound'].append({'target': target, 'usage': 'runtime'})
+                errors = graph.analyze(changed, policy)['errors']
+                self.assertTrue(any(f'{source}: forbidden dependency {target}:' in e for e in errors))
+
     def test_source_cannot_be_artifact_and_imports_need_evidence(self):
         record = node(kind='artifact')
         self.put('a.py', source('a.py', record) + 'import os\n')

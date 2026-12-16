@@ -65,7 +65,7 @@ Physical lines count LF bytes plus one for a final unterminated line. Empty inpu
 
 An edge with `kind: declaration` must also carry `relation: module-declaration` and reviewed source evidence. It represents module registration, not a runtime call. Headers and reverse trees retain these edges. Graph reports preserve every internal file reference in `references`; production SCC/layering checks use `execution_edges`, which exclude explicit declarations and test usage. True runtime edges between the same files still form a failing cycle. Cycles touching changed scope always fail, even under a legacy report-only full policy.
 
-`architecture/dependency-boundaries.json` accepts `reject_cycles` and `forbidden` owner rules with `from_owner`, `to_owner`, `reason`. SCCs are always reported. Initial policy reports cycles without rejecting them and declares no invented ownership layering. Root must review actual domain rules.
+`architecture/dependency-boundaries.json` rejects cycles in reviewed execution edges. Its `forbidden` rules keep the base crate independent of application composition and shared protocol types independent of server connection handling. Each rule names a `from_owner`, `to_owner` and `reason`. These checks cover files in the ownership manifests.
 
 ## Inventory cohorts and ledger version 1
 
