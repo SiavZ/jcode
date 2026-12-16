@@ -107,8 +107,22 @@ def validate(manifest: dict, paths: set[str]) -> list[str]:
     return errors
 
 
+def _targets(node):
+    # Keep reporting usable references even when validation found malformed edges.
+    if isinstance(node, dict) and isinstance(node.get('outbound'), list):
+        for edge in node['outbound']:
+            if isinstance(edge, dict) and isinstance(edge.get('target'), str):
+                yield edge['target']
+
+
 def inbound(files: dict, path: str) -> list[str]:
-    return sorted(source for source, node in files.items() if isinstance(node, dict)
-                  and isinstance(node.get('outbound'), list)
-                  and any(isinstance(e, dict) and e.get('target') == path
-                          for e in node['outbound']))
+    return sorted(source for source, node in files.items() if path in _targets(node))
+
+
+def inbound_index(files: dict) -> dict[str, list[str]]:
+    """Collect every target's distinct consumers in one pass over the edges."""
+    consumers = {}
+    for source, node in files.items():
+        for target in _targets(node):
+            consumers.setdefault(target, set()).add(source)
+    return {target: sorted(sources) for target, sources in consumers.items()}

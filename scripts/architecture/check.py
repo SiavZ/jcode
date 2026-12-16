@@ -37,6 +37,7 @@ def check(root: Path, ownership: dict, decisions: dict, paths=None, boundaries=N
     files = ownership.get('files', {})
     if not isinstance(files, dict):
         files = {}
+    inbound = manifest.inbound_index(files)
     for record in records:
         path = record['path']
         override = files.get(path)
@@ -83,7 +84,7 @@ def check(root: Path, ownership: dict, decisions: dict, paths=None, boundaries=N
                 errors.append(f'{path}: code cannot use artifact ownership')
             record.update(owner=node.get('owner'), ownership_kind=node.get('kind'),
                           role=node.get('role'), build_identity=node.get('build_identity'),
-                          outbound=node.get('outbound'), inbound=manifest.inbound(files, path))
+                          outbound=node.get('outbound'), inbound=inbound.get(path, []))
             node_valid = not manifest.validate({'files': {path: node}}, known)
             if node_valid and node['kind'] in {'first-party', 'generated'} and 'error' not in record:
                 try:

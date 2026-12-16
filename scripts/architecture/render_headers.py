@@ -105,13 +105,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     files = manifest.load(root / args.ownership)['files']
+    inbound = manifest.inbound_index(files)
     for path in args.paths:
         if not manifest.valid_path(path) or path not in files:
             raise ValueError('unregistered or unsafe path: ' + path)
         target = root / path
         if target.is_symlink() or any(p.is_symlink() for p in target.parents if root in p.parents):
             raise ValueError('symlink source path: ' + path)
-        output = render(target.read_bytes().decode('utf-8'), path, files[path], manifest.inbound(files, path))
+        output = render(target.read_bytes().decode('utf-8'), path, files[path], inbound.get(path, []))
         if args.write:
             target.write_bytes(output.encode('utf-8'))
         else:

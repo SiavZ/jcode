@@ -115,6 +115,18 @@ class ArchitectureTests(unittest.TestCase):
         consumer = node(outbound=[{'target': 'a.py'}])
         self.assertEqual(manifest.inbound({'a.py': record, 'consumer.py': consumer}, 'a.py'), ['consumer.py'])
 
+    def test_inbound_index_matches_single_target_lookup_before_validation(self):
+        files = {
+            'z.py': node(outbound=[{'target': 'a.py'}, {'target': 'a.py'}, {'target': []}]),
+            'bad.py': node(outbound=None),
+            'other.py': None,
+            'b.py': node(outbound=[None, {'target': 'a.py'}, {'target': 'external: os'}]),
+        }
+        index = manifest.inbound_index(files)
+        self.assertEqual(index, {'a.py': ['b.py', 'z.py'], 'external: os': ['b.py']})
+        for path in ('a.py', 'external: os', 'unused.py'):
+            self.assertEqual(index.get(path, []), manifest.inbound(files, path))
+
     def test_unknown_owner_and_large_legacy_fail(self):
         self.put('legacy.rs', 'fn old() {}\n' * 501)
         report = check.check(self.root, {'version': 1, 'files': {}}, {'version': 1, 'files': {}})

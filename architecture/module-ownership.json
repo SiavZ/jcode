@@ -74,7 +74,7 @@
     },
     "scripts/architecture/manifest.py": {
       "owner": "phase00-architecture", "kind": "first-party", "role": "versioned reviewed metadata validation", "build_identity": "python-standard-library",
-      "purpose": "Validate reviewed ownership and dependency records without inferred owners.", "invariants": "Paths are repository-relative; every edge carries evidence and usage.", "reusable": true, "public_api": ["load", "validate", "inbound"], "tests": ["scripts/test_architecture.py"], "registrations": [],
+      "purpose": "Validate reviewed ownership and dependency records without inferred owners.", "invariants": "Paths are repository-relative; every edge carries evidence and usage.", "reusable": true, "public_api": ["load", "validate", "inbound", "inbound_index"], "tests": ["scripts/test_architecture.py"], "registrations": [],
       "outbound": [{"target": "external: json", "kind": "static", "usage": "runtime", "evidence": "import:json"}, {"target": "external: pathlib", "kind": "static", "usage": "runtime", "evidence": "import:pathlib"}]
     },
     "scripts/architecture/headers.py": {
