@@ -64,8 +64,8 @@ mod byok;
 pub use byok::byok_provider_factory;
 #[cfg(test)]
 use byok::{
-    ByokTenantProvider, account_oauth_mode, byok_error_should_rotate, byok_failure_cooldown,
-    initial_auth_rejection, require_supported_byok_provider,
+    ByokTenantProvider, RoutingRevisionChanged, account_oauth_mode, byok_error_should_rotate,
+    byok_failure_cooldown, initial_auth_rejection, require_supported_byok_provider,
 };
 
 #[path = "serverless_runtime/conversation.rs"]

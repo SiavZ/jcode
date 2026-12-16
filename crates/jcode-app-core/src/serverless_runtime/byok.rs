@@ -121,7 +121,7 @@ struct RoutingSnapshot {
 }
 
 #[derive(Debug)]
-struct RoutingRevisionChanged;
+pub(super) struct RoutingRevisionChanged;
 
 impl std::fmt::Display for RoutingRevisionChanged {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
