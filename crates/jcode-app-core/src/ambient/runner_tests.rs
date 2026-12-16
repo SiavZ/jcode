@@ -466,7 +466,11 @@ async fn active_session_blocks_continuation_even_between_polls() {
         activate: Some(runner.inner.active_user_sessions.clone()),
         ..Default::default()
     };
-    mock.queue_response(vec![StreamEvent::MessageEnd { stop_reason: None }]);
+    // End the first turn normally so empty-response retries cannot mask a cycle continuation.
+    mock.queue_response(vec![
+        StreamEvent::TextDelta("First pass complete.".into()),
+        StreamEvent::MessageEnd { stop_reason: None },
+    ]);
     let provider: Arc<dyn Provider> = Arc::new(mock.clone());
     let result = runner
         .run_cycle_with_visible_launcher(&provider, false, || unreachable!())
