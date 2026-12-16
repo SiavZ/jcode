@@ -78,6 +78,7 @@
 //! ├── crates/jcode-app-core/src/lib.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime.rs
 //! ├── crates/jcode-app-core/src/tool/ambient.rs
 //! ├── crates/jcode-app-core/src/tool/ambient/channel.rs
 //! ├── crates/jcode-app-core/src/tool/ambient/permission.rs

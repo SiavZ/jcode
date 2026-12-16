@@ -61,7 +61,8 @@
 //! ├── crates/jcode-base/src/auth/account_control.rs
 //! ├── crates/jcode-base/src/auth/status_assessment.rs
 //! ├── crates/jcode-base/src/auth/status_cache.rs
-//! └── crates/jcode-base/src/lib.rs
+//! ├── crates/jcode-base/src/lib.rs
+//! └── src/cli/dispatch/server_lifecycle.rs
 pub mod account_control;
 pub mod account_pins;
 pub mod account_pool;
