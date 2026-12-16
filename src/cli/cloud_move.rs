@@ -1202,7 +1202,7 @@ fn receive_session(staging: tempfile::TempDir, dry_run: bool) -> Result<ReceiveR
             if !dry_run {
                 replace::reject_owners(Path::new(&repo.root))?;
             }
-            group::verify_preview_repo(repo, stage)?;
+            group::verify_received_repo(repo, stage, (!dry_run).then_some(&manifest.session_id))?;
             Some(repo.snapshot.clone())
         }
         None => None,

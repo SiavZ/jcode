@@ -238,11 +238,21 @@ pub(crate) fn run_migrate(
         )?;
         durable_json(&stage.join("group.json"), &journal.group)?;
         validate(&journal.group, &stage)?;
+        if !dry_run {
+            let cancelled = cancelled_transfers(
+                &selection,
+                &storage::durable_state_dir().join("group-transfers"),
+            )?;
+            if !cancelled.is_empty() {
+                durable_json(&stage.join("cancelled.json"), &cancelled)?;
+            }
+        }
         tar_dir(
             &stage,
             &stage.join("move.tar"),
             &[
                 "group.json",
+                "cancelled.json",
                 "members",
                 "limits.json",
                 "repo.bundle",
@@ -268,6 +278,40 @@ pub(crate) fn run_migrate(
     journal.phase = Phase::Activating;
     save_journal(&directory, &journal)?;
     finish_activation(journal, &directory, target, &host)
+}
+
+// The daemon records a cancelled transfer before restoring source leases.
+// Send IDs for this exact destination and member epochs, never swarm data.
+fn cancelled_transfers(
+    selection: &crate::server::GroupTransferBundle,
+    directory: &Path,
+) -> Result<Vec<String>> {
+    let mut ids = Vec::new();
+    if directory.try_exists()? {
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            if !entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".cancelled.json")
+            {
+                continue;
+            }
+            let old: crate::server::GroupTransferBundle = read_json(&entry.path())?;
+            if old.destination_host == selection.destination_host
+                && old.sessions.len() == selection.sessions.len()
+                && old.sessions.iter().all(|s| {
+                    selection
+                        .sessions
+                        .iter()
+                        .any(|m| s.session_id == m.session_id && s.epoch == m.epoch)
+                })
+            {
+                ids.push(old.transfer_id);
+            }
+        }
+    }
+    Ok(ids)
 }
 
 pub(super) fn write_lease(lease: &storage::SessionLease) -> Result<()> {

@@ -448,3 +448,150 @@ fn partially_installed_session_stays_blocked_until_activation_retry() -> Result<
     assert_eq!(std::fs::read_to_string(file)?, "new work");
     Ok(())
 }
+
+#[test]
+fn incremental_receive_survives_checkout_loss_before_activation() -> Result<()> {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (source, _bundle, base) = super::super::repo_tests::repository();
+    let dest = home.root().join("checkout");
+    git(
+        source.path(),
+        &[
+            "clone",
+            "--quiet",
+            "--no-local",
+            ".",
+            dest.to_str().unwrap(),
+        ],
+    )?;
+    git(
+        source.path(),
+        &["commit", "--quiet", "--allow-empty", "-m", "next"],
+    )?;
+    std::fs::write(source.path().join("file.txt"), "unsaved work")?;
+    let (fixture, group) = fixture();
+    let mut manifest = group.members[0].manifest.clone();
+    let id = &manifest.session_id;
+    std::fs::create_dir_all(inbox_dir()?)?;
+    let stage = tempfile::tempdir_in(inbox_dir()?)?;
+    let mut repo = prepare_repo_snapshot(source.path(), id, stage.path())?.unwrap();
+    create_repo_bundle(&repo, id, stage.path(), Some(&base.head))?;
+    let empty = tempfile::tempdir()?;
+    git(empty.path(), &["init", "--quiet"])?;
+    assert!(
+        git(
+            empty.path(),
+            &[
+                "bundle",
+                "verify",
+                stage.path().join("repo.bundle").to_str().unwrap()
+            ]
+        )
+        .is_err()
+    );
+    repo.root = dest.to_string_lossy().into_owned();
+    repo.working_dir = repo.root.clone();
+    manifest.repo = Some(repo.clone());
+    storage::write_json(&stage.path().join("manifest.json"), &manifest)?;
+    for file in ["session.json", "todos.json"] {
+        std::fs::copy(
+            fixture.path().join("members/coordinator").join(file),
+            stage.path().join(file),
+        )?;
+    }
+    let refs = git(&dest, &["show-ref"])?;
+    let moved = home.root().join("offline");
+    std::fs::rename(&dest, &moved)?;
+    assert!(verify_received_repo(&repo, stage.path(), Some(id)).is_err());
+    std::fs::rename(&moved, &dest)?;
+    receive_session(stage, false)?;
+    assert_eq!(git(&dest, &["show-ref"])?, refs);
+    assert!(storage::read_session_lease(id).is_none());
+    std::fs::remove_dir_all(&dest)?;
+    let todos = todo_file(id)?;
+    std::fs::create_dir_all(&todos)?;
+    assert!(run_activate(id, manifest.epoch).is_err());
+    assert_eq!(
+        storage::read_session_lease(id)
+            .unwrap()
+            .away_host
+            .as_deref(),
+        Some(ACTIVATION_PENDING)
+    );
+    std::fs::remove_dir(&todos)?;
+    std::fs::remove_dir_all(&dest)?;
+    run_activate(id, manifest.epoch)?;
+    assert_eq!(git(&dest, &["rev-parse", "HEAD"])?, repo.head);
+    assert_eq!(
+        std::fs::read_to_string(dest.join("file.txt"))?,
+        "unsaved work"
+    );
+    assert!(storage::read_session_lease(id).unwrap().is_here());
+    Ok(())
+}
+
+#[test]
+fn lost_group_upload_reply_allows_only_cancelled_staging_to_be_replaced() -> Result<()> {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (source, _bundle, _) = super::super::repo_tests::repository();
+    let (stage, mut group) = fixture();
+    let repo = snapshot_repo(source.path(), &group.coordinator, stage.path())?.unwrap();
+    for member in &mut group.members {
+        member.manifest.repo = Some(repo.clone());
+    }
+    let tombstones = home.root().join("group-transfers");
+    std::fs::create_dir_all(inbox_dir()?)?;
+    let copy = |group: &Group| -> Result<_> {
+        durable_json(&stage.path().join("group.json"), group)?;
+        let selection = serde_json::from_value(group.swarm.clone())?;
+        let ids = cancelled_transfers(&selection, &tombstones)?;
+        durable_json(&stage.path().join("cancelled.json"), &ids)?;
+        let archive = stage.path().join("move.tar");
+        tar_dir(
+            stage.path(),
+            &archive,
+            &["group.json", "members", "repo.bundle", "cancelled.json"],
+        )?;
+        let incoming = tempfile::tempdir_in(inbox_dir()?)?;
+        untar(&archive, incoming.path())?;
+        Ok(incoming)
+    };
+    receive_checked(copy(&group)?, |_| Ok(()))?;
+    let staged = inbox_dir()?.join("coordinator.4/group.json");
+    let original = std::fs::read(&staged)?;
+    let mut retry = group.clone();
+    retry.swarm["transfer_id"] = "new-transfer".into();
+    let todos = stage.path().join("members/worker/todos.json");
+    std::fs::write(&todos, r#"{"items":[]}"#)?;
+    retry.members[1].todos_sha256 = Some(digest(&todos)?);
+    assert!(receive_checked(copy(&retry)?, |_| Ok(())).is_err());
+    let mut other = group.swarm.clone();
+    other["destination_host"] = "elsewhere".into();
+    durable_json(&tombstones.join("group-test.cancelled.json"), &other)?;
+    assert!(receive_checked(copy(&retry)?, |_| Ok(())).is_err());
+    durable_json(&tombstones.join("group-test.cancelled.json"), &group.swarm)?;
+    let mut unrelated = retry.clone();
+    unrelated.members[0].manifest.source_host = "another-host".into();
+    assert!(receive_checked(copy(&unrelated)?, |_| Ok(())).is_err());
+    let record = group_dir("coordinator")?.join("received.json");
+    durable_json(&record, &group)?;
+    assert!(receive_checked(copy(&retry)?, |_| Ok(())).is_err());
+    std::fs::remove_file(record)?;
+    for owner in [None, Some("group-activation-pending".into())] {
+        write_lease(&member_lease(&group.members[1], owner))?;
+        assert!(receive_checked(copy(&retry)?, |_| Ok(())).is_err());
+    }
+    storage::remove_session_lease("worker");
+    assert!(receive_checked(copy(&retry)?, |_| bail!("import denied")).is_err());
+    let corrupt = copy(&retry)?;
+    std::fs::write(corrupt.path().join("repo.bundle"), "broken")?;
+    assert!(receive_checked(corrupt, |_| Ok(())).is_err());
+    assert_eq!(std::fs::read(&staged)?, original);
+    receive_checked(copy(&retry)?, |_| Ok(()))?;
+    assert_eq!(receipt(&read_json(&staged)?)?, receipt(&retry)?);
+    validate(&retry, staged.parent().unwrap())?;
+    receive_checked(copy(&retry)?, |_| {
+        panic!("duplicate upload must be idempotent")
+    })?;
+    Ok(())
+}

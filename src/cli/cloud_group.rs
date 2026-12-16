@@ -279,23 +279,65 @@ fn restore_preparing(journal: &Journal) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn verify_preview_repo(repo: &RepoManifest, stage: &Path) -> Result<()> {
-    let temporary = tempfile::tempdir()?;
-    let directory = if Path::new(&repo.root).join(".git").exists() {
-        Path::new(&repo.root)
-    } else {
-        git(temporary.path(), &["init", "--quiet"])?;
-        temporary.path()
-    };
+pub(super) fn verify_received_repo(
+    repo: &RepoManifest,
+    stage: &Path,
+    session_id: Option<&str>,
+) -> Result<()> {
+    let temporary = tempfile::tempdir_in(stage)?;
+    let scratch = temporary.path();
+    git(scratch, &["init", "--quiet", "--bare"])?;
     let bundle = stage.join("repo.bundle");
     let bundle = bundle.to_str().context("non-UTF8 bundle path")?;
-    git(directory, &["bundle", "verify", bundle])?;
-    let heads = git(directory, &["bundle", "list-heads", bundle])?;
-    if !heads
-        .lines()
-        .any(|line| line.split_whitespace().next() == Some(repo.snapshot.as_str()))
-    {
-        bail!("preview repository bundle does not advertise the requested snapshot");
+    let heads = git(scratch, &["bundle", "list-heads", bundle])?;
+    let snapshot = session_id.map(|id| format!("{SNAPSHOT_REF_PREFIX}/{id}/outgoing"));
+    if !heads.lines().any(|line| {
+        line.split_once(' ').is_some_and(|(oid, name)| {
+            oid == repo.snapshot && snapshot.as_deref().is_none_or(|wanted| name == wanted)
+        })
+    }) {
+        bail!("repository bundle does not advertise the requested snapshot");
+    }
+    if let Err(error) = git(scratch, &["bundle", "verify", bundle]) {
+        let root = Path::new(&repo.root);
+        if !root.join(".git").try_exists()? {
+            return Err(error);
+        }
+        git(root, &["bundle", "verify", bundle])?;
+        if let Some(snapshot) = snapshot {
+            // Borrow the checkout's objects only while packing. Activation may
+            // run after the checkout has been replaced or garbage collected.
+            let objects = git(
+                root,
+                &[
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--git-path",
+                    "objects",
+                ],
+            )?;
+            let env = [(
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                std::ffi::OsStr::new(&objects),
+            )];
+            git_env(
+                scratch,
+                &[
+                    "fetch",
+                    "--quiet",
+                    "--no-tags",
+                    bundle,
+                    &format!("{snapshot}:{snapshot}"),
+                ],
+                &env,
+            )?;
+            git_env(
+                scratch,
+                &["bundle", "create", "--quiet", bundle, &snapshot],
+                &env,
+            )?;
+            git(scratch, &["bundle", "verify", bundle])?;
+        }
     }
     Ok(())
 }
