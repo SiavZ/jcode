@@ -4,6 +4,7 @@ use super::*;
 
 #[derive(Default)]
 pub(super) struct ConnectionMetadata {
+    generation: String,
     turn: Option<crate::protocol::TurnIdentity>,
     tool_id: Option<String>,
     ended: bool,
@@ -18,6 +19,52 @@ pub(super) fn release_large_event_buffer(buffer: &mut Vec<u8>) {
 }
 
 impl ConnectionMetadata {
+    pub(super) fn relevant(event: &ServerEvent) -> bool {
+        match event {
+            ServerEvent::TurnEvent { event, .. } => matches!(
+                event.as_ref(),
+                ServerEvent::ToolStart { .. }
+                    | ServerEvent::ToolDone { .. }
+                    | ServerEvent::Done { .. }
+                    | ServerEvent::Error { .. }
+                    | ServerEvent::Interrupted
+            ),
+            ServerEvent::TurnStarted { .. }
+            | ServerEvent::TurnState { .. }
+            | ServerEvent::ToolStart { .. }
+            | ServerEvent::ToolDone { .. } => true,
+            _ => false,
+        }
+    }
+
+    pub(super) fn observe_attached<'a>(
+        &mut self,
+        event: &'a ServerEvent,
+        generation: &str,
+    ) -> Option<(bool, Option<&'a str>)> {
+        // History bypasses the forwarder. Bind to the actual attachment before
+        // adopting a mid-turn event, ignoring queued events from the old runtime.
+        let source = match event {
+            ServerEvent::TurnStarted { identity } | ServerEvent::TurnEvent { identity, .. } => {
+                &identity.runtime_generation
+            }
+            ServerEvent::TurnState {
+                runtime_generation, ..
+            } => runtime_generation,
+            _ => generation,
+        };
+        if source != generation {
+            return None;
+        }
+        if self.generation != generation {
+            *self = Self {
+                generation: generation.to_owned(),
+                ..Self::default()
+            };
+        }
+        self.observe(event)
+    }
+
     // The forwarder sees scoped events even for legacy clients. Bare Done/Error
     // are request replies, and their request IDs are unrelated to turn IDs.
     pub(super) fn observe<'a>(

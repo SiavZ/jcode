@@ -178,6 +178,32 @@ fn metadata_tracks_manual_tools_and_mid_turn_attachments() {
 }
 
 #[test]
+fn metadata_follows_takeover_and_rejects_late_events_from_either_runtime() {
+    let events = fixtures();
+    let mut metadata = ConnectionMetadata::default();
+    let done = wrapped(events[4].clone());
+    assert_eq!(
+        metadata.observe_attached(&done, "generation"),
+        Some((false, None))
+    );
+    let mut next = done.clone();
+    let ServerEvent::TurnEvent { identity, .. } = &mut next else {
+        unreachable!()
+    };
+    identity.runtime_generation = "target".into();
+    assert_eq!(metadata.observe_attached(&next, "generation"), None);
+    for reply in &events[4..7] {
+        assert!(!ConnectionMetadata::relevant(reply));
+    }
+    assert_eq!(
+        metadata.observe_attached(&next, "target"),
+        Some((false, None))
+    );
+    assert_eq!(metadata.observe_attached(&done, "target"), None);
+    assert_eq!(metadata.observe_attached(&next, "target"), None);
+}
+
+#[test]
 fn metadata_lock_eligibility_for_1000_text_events_is_zero() {
     for wrap in [false, true] {
         let events: Vec<_> = (0..1000)
@@ -188,10 +214,9 @@ fn metadata_lock_eligibility_for_1000_text_events_is_zero() {
                 if wrap { wrapped(event) } else { event }
             })
             .collect();
-        let mut metadata = ConnectionMetadata::default();
         let new_lock_count = events
             .iter()
-            .filter(|event| metadata.observe(event).is_some())
+            .filter(|event| ConnectionMetadata::relevant(event))
             .count();
         assert_eq!(new_lock_count, 0);
     }

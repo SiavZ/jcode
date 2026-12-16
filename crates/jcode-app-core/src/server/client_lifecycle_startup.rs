@@ -342,6 +342,7 @@ pub(in crate::server) async fn handle_client(
         Arc::clone(&writer),
         client_connection_id.clone(),
         Arc::clone(&client_connections),
+        Arc::clone(&sessions),
         Arc::clone(&supports_session_accounts),
         supports_turn_identity,
     ));

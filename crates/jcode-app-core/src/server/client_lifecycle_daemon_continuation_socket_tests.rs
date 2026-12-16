@@ -3,7 +3,7 @@ use super::*;
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct ContinuationProvider {
     calls: Arc<AtomicUsize>,
     continuation_started: Arc<tokio::sync::Notify>,
@@ -63,6 +63,95 @@ async fn receive(reader: &mut BufReader<crate::transport::ReadHalf>) -> ServerEv
 }
 
 #[tokio::test]
+async fn completed_socket_takes_over_active_session_then_starts_idle_interrupt() {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    let fixture = super::system_prompt::SystemPromptSocketFixture::with_provider(
+        Arc::new(provider.clone()),
+        Arc::default(),
+    );
+    let connect = async || {
+        let (task, stream) = fixture.connect();
+        let (reader, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(reader);
+        send(
+            &mut writer,
+            json!({"type":"subscribe","id":1,"working_dir":home._home.path(),
+            "supports_turn_identity":true,"continue_on_disconnect":true}),
+        )
+        .await;
+        let session = loop {
+            if let ServerEvent::SessionId { session_id } = receive(&mut reader).await {
+                break session_id;
+            }
+        };
+        while !matches!(receive(&mut reader).await, ServerEvent::Done { id: 1 }) {}
+        (task, reader, writer, session)
+    };
+    let (task, mut reader, mut writer, a) = connect().await;
+    send(
+        &mut writer,
+        json!({"type":"message","id":2,"content":"finish A"}),
+    )
+    .await;
+    while !matches!(
+        turn_payload(receive(&mut reader).await),
+        ServerEvent::Done { id: 2 }
+    ) {}
+
+    let (owner, mut peer, mut peer_writer, b) = connect().await;
+    assert_ne!(a, b);
+    send(&mut peer_writer, json!({"type":"persist_session","id":3})).await;
+    while !matches!(receive(&mut peer).await, ServerEvent::Done { id: 3 }) {}
+    send(
+        &mut peer_writer,
+        json!({"type":"message","id":4,"content":"hold B"}),
+    )
+    .await;
+    // The old owner must have observed TurnStarted before transferring its busy flag.
+    while !matches!(receive(&mut peer).await, ServerEvent::TurnStarted { .. }) {}
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        provider.continuation_started.notified(),
+    )
+    .await
+    .unwrap();
+    send(
+        &mut writer,
+        json!({"type":"resume_session","id":5,"session_id":b,
+        "allow_session_takeover":true,"client_has_local_history":true}),
+    )
+    .await;
+    while !matches!(receive(&mut reader).await, ServerEvent::Done { id: 5 }) {}
+    provider.release_continuation.notify_one();
+    while !matches!(receive(&mut reader).await, ServerEvent::TurnEvent { event, .. }
+        if matches!(*event, ServerEvent::Done { id: 4 }))
+    {}
+    tokio::time::timeout(Duration::from_secs(10), owner)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    send(
+        &mut writer,
+        json!({"type":"soft_interrupt","id":6,"content":"idle B"}),
+    )
+    .await;
+    while !matches!(receive(&mut reader).await, ServerEvent::SoftInterruptInjected { content, point, .. }
+        if content == "idle B" && point == "turn_start")
+    {}
+    while !matches!(
+        turn_payload(receive(&mut reader).await),
+        ServerEvent::Done { id: 6 }
+    ) {}
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
 async fn ordinary_socket_auto_poke_is_bounded_and_has_one_final_done() {
     continuation_socket_workflow(false).await;
 }
@@ -75,11 +164,7 @@ async fn second_socket_can_disable_auto_poke_during_a_continuation() {
 async fn continuation_socket_workflow(disable_from_observer: bool) {
     let _lock = crate::storage::lock_test_env();
     let home = IsolatedReloadRecoveryEnv::new();
-    let provider = ContinuationProvider {
-        calls: Arc::new(AtomicUsize::new(0)),
-        continuation_started: Arc::new(tokio::sync::Notify::new()),
-        release_continuation: Arc::new(tokio::sync::Notify::new()),
-    };
+    let provider = ContinuationProvider::default();
     let sessions: SessionAgents =
         Arc::new(crate::server::SessionManager::from_agents(HashMap::new()));
     let global_session_id = Arc::new(RwLock::new(String::new()));

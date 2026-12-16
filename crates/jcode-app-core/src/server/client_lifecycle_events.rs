@@ -11,6 +11,7 @@
 //! ├── crates/jcode-app-core/src/server/connection_metadata.rs
 //! ├── crates/jcode-app-core/src/server/model_catalog_retry.rs
 //! ├── crates/jcode-app-core/src/server/provider_control.rs
+//! ├── crates/jcode-app-core/src/server/session_manager.rs
 //! ├── crates/jcode-app-core/src/server/transport_events.rs
 //! ├── crates/jcode-base/src/bus.rs
 //! ├── crates/jcode-base/src/logging.rs
@@ -24,6 +25,7 @@ pub(super) async fn forward_events(
     writer: Arc<Mutex<crate::transport::WriteHalf>>,
     client_connection_id: String,
     client_connections: Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
+    sessions: SessionAgents,
     supports_session_accounts: Arc<AtomicBool>,
     supports_turn_identity: bool,
 ) {
@@ -35,9 +37,13 @@ pub(super) async fn forward_events(
         {
             continue;
         }
-        if let Some((processing, tool)) = metadata.observe(&event) {
+        if ConnectionMetadata::relevant(&event) {
             let mut connections = client_connections.write().await;
-            if let Some(info) = connections.get_mut(&client_connection_id) {
+            if let Some(info) = connections.get_mut(&client_connection_id)
+                && let Some(observer) = sessions.turn_observer(&info.session_id)
+                && let Some((processing, tool)) =
+                    metadata.observe_attached(&event, observer.runtime_generation())
+            {
                 info.is_processing = processing;
                 info.current_tool_name = tool.map(str::to_owned);
             }
