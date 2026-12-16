@@ -232,9 +232,13 @@ pub(crate) enum CloudCommand {
     /// Internal: transfer one named OAuth account over the private SSH channel.
     #[command(hide = true)]
     Credentials {
-        #[arg(long = "provider", id = "cloud_credential_provider")]
-        provider: String,
-        #[arg(long = "account", id = "cloud_credential_account")]
+        #[arg(from_global)]
+        provider: ProviderChoice,
+        #[arg(
+            long = "account",
+            id = "cloud_credential_account",
+            requires = "provider"
+        )]
         account: String,
         /// Export to stdout instead of importing from stdin.
         #[arg(long)]

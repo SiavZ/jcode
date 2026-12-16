@@ -55,6 +55,14 @@ push_request() {
   run_env push --host isolated-cloud --request "$2" > "$W/results/$1.json" 2> "$W/results/$1.err"
   assert_status "$W/results/$1.json" true
 }
+expect_rejection() {
+  local result="$W/results/$1" status=0
+  shift
+  run_env "$@" > "$result.json" 2> "$result.err" || status=$?
+  [[ $status == 1 ]] || { echo "Expected rejection for $result, got exit $status" >&2; return 1; }
+  assert_status "$result.json" false
+  [[ $(cat "$result.err") == 'Error: private environment request rejected' ]]
+}
 push_request project '{"action":"fetch","resource":{"kind":"project_file","path":".env"}}'
 push_request token '{"action":"fetch","resource":{"kind":"env_var","name":"CLOUD_TEST_RESOURCE_TOKEN"}}'
 push_request credential '{"action":"fetch","resource":{"kind":"credential","name":"github"}}'
@@ -86,20 +94,16 @@ printf '%s' '{"action":"fetch","resource":{"kind":"project_file","path":".env.ca
   run_env fulfill --session test-session > "$W/results/callback.json" 2> "$W/results/callback.err"
 assert_status "$W/results/callback.json" true
 cmp "$REPO/.env.callback" "$CLOUD_REPO/.env.callback"
-JCODE_CLOUD_ENV_SESSION=other run_env fulfill --session test-session <<< '{"action":"status"}' > "$W/results/wrong-session.json"
-assert_status "$W/results/wrong-session.json" false
-JCODE_SSH_REMOTE=other run_env fulfill --session test-session <<< '{"action":"status"}' > "$W/results/wrong-host.json"
-assert_status "$W/results/wrong-host.json" false
+JCODE_CLOUD_ENV_SESSION=other expect_rejection wrong-session fulfill --session test-session <<< '{"action":"status"}'
+JCODE_SSH_REMOTE=other expect_rejection wrong-host fulfill --session test-session <<< '{"action":"status"}'
 printf '{"session_id":"test-session","epoch":1,"away_host":"isolated-cloud","repo_root":"%s","updated_at":"2000-01-01T00:00:00Z"}\n' "$REPO" > "$JCODE_HOME/session_leases/test-session.json"
-run_env fulfill --session test-session <<< '{"action":"status"}' > "$W/results/expired.json"
-assert_status "$W/results/expired.json" false
+expect_rejection expired fulfill --session test-session <<< '{"action":"status"}'
 # Restricted API rejects arbitrary files, executable environment controls and SSH keys.
 for REQUEST in \
   '{"action":"fetch","resource":{"kind":"project_file","path":"../private"}}' \
   '{"action":"fetch","resource":{"kind":"env_var","name":"BASH_ENV"}}' \
   '{"action":"fetch","resource":{"kind":"credential","name":"ssh"}}'; do
-  run_env push --host isolated-cloud --request "$REQUEST" > "$W/results/rejected.json"
-  assert_status "$W/results/rejected.json" false
+  expect_rejection rejected push --host isolated-cloud --request "$REQUEST"
 done
 # Statuses and metadata must never contain synthetic secret bytes.
 if rg -l 'opaque-(environment|credential|token|callback)-sentinel' \

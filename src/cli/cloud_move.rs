@@ -854,6 +854,12 @@ pub(crate) fn run_return(
         cancel_remote_return(target, &host, &mut lease)?;
     }
     let epoch = lease.epoch + 1;
+    // Keep local pins without migrating credential stores or trusting receiver UUIDs.
+    let local_pins = if keep_local_auth && session::session_path(&session_id)?.try_exists()? {
+        session::Session::load(&session_id)?.account_pins
+    } else {
+        Default::default()
+    };
 
     // ---- export (cloud stops owning at `epoch`) --------------------------
     step("export", &format!("collecting the session from `{host}`"));
@@ -966,7 +972,11 @@ pub(crate) fn run_return(
     step("session", "installing the cloud transcript locally");
     let mut sess: session::Session = read_json(&stage.join("session.json"))?;
     sess.migration_epoch = epoch;
-    lineage::bind_local_session(&mut sess, &return_accounts)?;
+    if keep_local_auth {
+        sess.account_pins = local_pins;
+    } else {
+        lineage::bind_local_session(&mut sess, &return_accounts)?;
+    }
     let merge_note = match &merge {
         MergeOutcome::Conflicts { files, .. } => format!(
             " Git merge of the cloud work into the local checkout left conflicts in: {}. Resolve them (the cloud side is `{SNAPSHOT_REF_PREFIX}/{session_id}/cloud`) before continuing.",
@@ -2383,7 +2393,7 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
             account,
             export,
             expected_pin,
-        } => run_credentials(&provider, &account, export, expected_pin.as_deref()),
+        } => run_credentials(provider, &account, export, expected_pin.as_deref()),
         C::RouterCredentials => run_router_credentials(),
         C::Receive { dry_run, .. } => run_receive(dry_run),
         C::Activate { session, epoch } => run_activate(&session, epoch),

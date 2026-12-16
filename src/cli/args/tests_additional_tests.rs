@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn cli_command_tree_is_consistent() {
+    use clap::CommandFactory;
+    on_large_stack(|| Args::command().debug_assert());
+}
+
+#[test]
+fn cloud_credentials_requires_the_global_provider() {
+    let command = ["jcode", "cloud", "credentials", "--account", "fixture"];
+    assert!(parse_args(command).is_err());
+    for name in ["claude", "openai"] {
+        let args = parse_args(command.into_iter().chain(["--provider", name])).unwrap();
+        assert!(matches!(
+            args.command,
+            Some(Command::Cloud(CloudCommand::Credentials { provider, account, .. }))
+                if provider.as_arg_value() == name && account == "fixture"
+        ));
+    }
+}
+
+#[test]
 fn cloud_lifecycle_commands_parse_their_contracts() {
     for command in ["send", "status", "wait", "logs", "inspect", "run-detached"] {
         let mut argv = vec!["jcode", "cloud", command, "--session", "session_test"];

@@ -24,7 +24,8 @@ class CloudCredentials(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="jcode-cloud-auth-test-")
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        # macOS /tmp is a symlink. Use the actual directory for private stores.
+        self.root = Path(self.tmp.name).resolve()
         self.local = self.root / "local"
         self.remote = self.root / "remote"
         self.work = self.root / "work"
@@ -121,6 +122,12 @@ class CloudCredentials(unittest.TestCase):
 
     def test_openai_roundtrip(self):
         self.roundtrip("openai")
+
+    def test_api_key_provider_is_rejected_before_account_lookup(self):
+        result = self.invoke("credentials", "--provider", "openai-api", "--account", "fixture",
+                             "--export", success=False)
+        self.assertIn(b"supports only OpenAI and Claude OAuth", result.stderr)
+        self.assertEqual(result.stdout, b"")
 
     def test_turn_during_upload_keeps_source_and_retry_ships_new_turn(self):
         self.seed()
@@ -283,6 +290,8 @@ class CloudCredentials(unittest.TestCase):
         result = self.return_home("--refs-only", "--keep-local-auth")
         self.assertIn(b"keeping local OAuth credentials", result.stderr)
         self.assertEqual(store.read_bytes(), original)
+        returned = json.loads((self.local / "sessions" / "cloud-auth-test.json").read_text())
+        self.assertFalse(returned.get("account_pins"))
         local_where = json.loads(self.invoke("where", "--session", "cloud-auth-test", "--json").stdout)
         self.assertEqual(local_where[0]["location"], "local")
         remote_lease = json.loads((self.remote / "session_leases" / "cloud-auth-test.json").read_text())
@@ -290,6 +299,11 @@ class CloudCredentials(unittest.TestCase):
 
     def test_lost_cancel_replies_reconcile_before_fresh_export(self):
         self.seed()
+        local_path = self.local / "sessions" / "cloud-auth-test.json"
+        local_session = json.loads(local_path.read_text())
+        pins = {"openai": {"label": self.label, "record_id": "51c29579-a859-4399-95c7-8972fa363003"}}
+        local_session["account_pins"] = pins
+        local_path.write_text(json.dumps(local_session))
         self.move()
         store = self.local / self.filename
         data = json.loads(store.read_text())
@@ -313,6 +327,7 @@ class CloudCredentials(unittest.TestCase):
         self.transport.write_text(original)
         self.return_home("--keep-local-auth")
         returned = json.loads((self.local / "sessions" / path.name).read_text())
+        self.assertEqual(returned["account_pins"], pins)
         self.assertEqual(returned["migration_epoch"], 3)
         self.assertIn("after-cancel", [msg["id"] for msg in returned["messages"]])
 

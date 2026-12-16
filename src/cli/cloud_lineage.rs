@@ -49,12 +49,12 @@ pub(super) fn transferred_accounts_path(session_id: &str) -> Result<PathBuf> {
 }
 
 pub(super) fn run_credentials(
-    provider: &str,
+    provider: crate::cli::provider_init::ProviderChoice,
     account: &str,
     export: bool,
     expected_pin: Option<&str>,
 ) -> Result<()> {
-    let provider = provider.parse::<TransferProvider>()?;
+    let provider = provider.as_arg_value().parse::<TransferProvider>()?;
     if export {
         let payload = if let Some(expected) = expected_pin {
             let pin: crate::auth::AccountPin =
