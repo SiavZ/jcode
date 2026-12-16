@@ -3,7 +3,7 @@
 use chrono::{DateTime, Local, Utc};
 use jcode_core::util::format_number_u64;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs::OpenOptions, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -124,26 +124,11 @@ fn path() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn load(path: &Path) -> anyhow::Result<Store> {
-    match std::fs::metadata(path) {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
-        Err(error) => return Err(error.into()),
-    }
-    // Never replace an unreadable ledger with an empty one.
-    crate::storage::read_json(path)
+    super::load_ledger(path)
 }
 
 fn update(path: &Path, label: &str, totals: &Totals, now: DateTime<Local>) -> anyhow::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path.with_extension("lock"))?;
-    lock.lock()?;
+    let _lock = super::lock_ledger(path)?;
     let mut store = load(path)?;
     let account = store.accounts.entry(label.to_string()).or_default();
     account.first_recorded = Some(

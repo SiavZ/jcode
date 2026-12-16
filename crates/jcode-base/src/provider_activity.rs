@@ -33,7 +33,8 @@ pub use oauth_usage::{
 use chrono::{Datelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -75,24 +76,37 @@ pub struct ProviderActivityStore {
 }
 
 struct CachedStore {
+    path: PathBuf,
     loaded_at: Instant,
     store: ProviderActivityStore,
 }
 
 static LEDGER: Mutex<Option<CachedStore>> = Mutex::new(None);
 
-fn ledger_path() -> PathBuf {
-    crate::storage::jcode_dir()
-        .unwrap_or_else(|_| PathBuf::from(".").join(".jcode"))
-        .join("provider_activity.json")
+fn ledger_path() -> anyhow::Result<PathBuf> {
+    Ok(crate::storage::jcode_dir()?.join("provider_activity.json"))
 }
 
-fn load_store() -> ProviderActivityStore {
-    crate::storage::read_json(&ledger_path()).unwrap_or_default()
+// Hold the stable sidecar across read, mutation and atomic replacement.
+fn lock_ledger(path: &Path) -> anyhow::Result<File> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))?;
+    lock.lock()?;
+    Ok(lock)
 }
 
-fn save_store(store: &ProviderActivityStore) {
-    let _ = crate::storage::write_json(&ledger_path(), store);
+fn load_ledger<T: serde::de::DeserializeOwned + Default>(path: &Path) -> anyhow::Result<T> {
+    if !path.try_exists()? {
+        return Ok(T::default());
+    }
+    crate::storage::read_json(path)
 }
 
 fn now_unix_secs() -> u64 {
@@ -115,39 +129,47 @@ fn roll_spend(spend: &mut ProviderSpend) {
 
 /// Run `mutate` against a freshly loaded copy of the ledger and persist it.
 /// Returns without writing when `mutate` reports no change.
-fn with_fresh_store(mutate: impl FnOnce(&mut ProviderActivityStore) -> bool) {
-    let mut guard = match LEDGER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    // Always merge against the on-disk state so concurrent writers (server
-    // last-used vs TUI spend) do not clobber each other's entries.
-    let mut store = load_store();
+fn with_fresh_store(mutate: impl FnOnce(&mut ProviderActivityStore) -> bool) -> anyhow::Result<()> {
+    let path = ledger_path()?;
+    let mut guard = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = lock_ledger(&path)?;
+    let mut store = load_ledger(&path)?;
     if mutate(&mut store) {
-        save_store(&store);
+        crate::storage::write_json(&path, &store)?;
     }
     *guard = Some(CachedStore {
+        path,
         loaded_at: Instant::now(),
         store,
     });
+    Ok(())
+}
+
+fn cached_store() -> std::sync::MutexGuard<'static, Option<CachedStore>> {
+    let mut guard = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    let reload = ledger_path().and_then(|path| {
+        if guard
+            .as_ref()
+            .is_some_and(|c| c.path == path && c.loaded_at.elapsed() <= QUERY_RELOAD_TTL)
+        {
+            return Ok(());
+        }
+        *guard = Some(CachedStore {
+            store: load_ledger(&path)?,
+            path,
+            loaded_at: Instant::now(),
+        });
+        Ok(())
+    });
+    if let Err(error) = reload {
+        crate::logging::warn(&format!("Could not read provider activity: {error:#}"));
+        *guard = None;
+    }
+    guard
 }
 
 fn snapshot_entry(source_key: &str) -> Option<ProviderActivityEntry> {
-    let mut guard = match LEDGER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    let needs_reload = guard
-        .as_ref()
-        .map(|cached| cached.loaded_at.elapsed() > QUERY_RELOAD_TTL)
-        .unwrap_or(true);
-    if needs_reload {
-        *guard = Some(CachedStore {
-            loaded_at: Instant::now(),
-            store: load_store(),
-        });
-    }
-    guard
+    cached_store()
         .as_ref()
         .and_then(|cached| cached.store.entries.get(source_key).cloned())
 }
@@ -160,7 +182,7 @@ pub fn record_use(source_key: &str) {
     }
     let now = now_unix_secs();
     let source_key = source_key.to_string();
-    with_fresh_store(move |store| {
+    if let Err(error) = with_fresh_store(move |store| {
         let entry = store.entries.entry(source_key).or_default();
         let throttled = entry
             .last_used_unix_secs
@@ -171,7 +193,9 @@ pub fn record_use(source_key: &str) {
         }
         entry.last_used_unix_secs = Some(now);
         true
-    });
+    }) {
+        crate::logging::warn(&format!("Could not persist provider activity: {error:#}"));
+    }
 }
 
 /// Accumulate locally computed API-key spend (in USD) for a credential.
@@ -182,17 +206,19 @@ pub fn record_spend(source_key: &str, usd: f64) {
     }
     let now = now_unix_secs();
     let source_key = source_key.to_string();
-    with_fresh_store(move |store| {
+    if let Err(error) = with_fresh_store(move |store| {
         let entry = store.entries.entry(source_key).or_default();
         // Spend implies use; keep recency in the same write.
-        entry.last_used_unix_secs = Some(now);
+        entry.last_used_unix_secs = Some(now.max(entry.last_used_unix_secs.unwrap_or(0)));
         let spend = entry.spend.get_or_insert_with(ProviderSpend::default);
         roll_spend(spend);
         spend.day_usd += usd;
         spend.month_usd += usd;
         spend.all_time_usd += usd;
         true
-    });
+    }) {
+        crate::logging::warn(&format!("Could not persist provider activity: {error:#}"));
+    }
 }
 
 pub fn last_used_unix_secs(source_key: &str) -> Option<u64> {
@@ -210,20 +236,7 @@ pub fn spend_snapshot(source_key: &str) -> Option<ProviderSpend> {
 /// Used by `/usage` to surface logins that have been used but have no
 /// dedicated usage fetcher (Cursor, Bedrock, Azure, ...).
 pub fn all_entries() -> Vec<(String, ProviderActivityEntry)> {
-    let mut guard = match LEDGER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    let needs_reload = guard
-        .as_ref()
-        .map(|cached| cached.loaded_at.elapsed() > QUERY_RELOAD_TTL)
-        .unwrap_or(true);
-    if needs_reload {
-        *guard = Some(CachedStore {
-            loaded_at: Instant::now(),
-            store: load_store(),
-        });
-    }
+    let guard = cached_store();
     let Some(cached) = guard.as_ref() else {
         return Vec::new();
     };
@@ -453,6 +466,69 @@ mod tests {
         clear_ledger_cache();
         let spend = spend_snapshot("claude:api-key").expect("spend reloaded from disk");
         assert!((spend.all_time_usd - 0.75).abs() < 1e-9);
+    }
+
+    #[test]
+    fn concurrent_processes_preserve_spend_and_recency() {
+        if let Some(home) = jcode_env::var_os("JCODE_ACTIVITY_TEST_HOME") {
+            let _home = crate::storage::pin_jcode_dir_to(home.into());
+            record_use(&std::process::id().to_string());
+            for _ in 0..15 {
+                record_spend("shared", 0.25);
+            }
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let executable = std::env::current_exe().unwrap();
+        let mut children = Vec::new();
+        for _ in 0..4 {
+            children.push(
+                jcode_env::command(&executable)
+                    .args([
+                        "--exact",
+                        "provider_activity::tests::concurrent_processes_preserve_spend_and_recency",
+                    ])
+                    .env("JCODE_ACTIVITY_TEST_HOME", dir.path())
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            );
+        }
+        for child in &mut children {
+            assert!(child.wait().unwrap().success());
+        }
+        let store: ProviderActivityStore =
+            crate::storage::read_json(&dir.path().join("provider_activity.json")).unwrap();
+        assert_eq!(store.entries.len(), 5);
+        assert_eq!(
+            store.entries["shared"].spend.as_ref().unwrap().all_time_usd,
+            15.0
+        );
+    }
+
+    #[test]
+    fn failed_updates_preserve_the_ledger_and_do_not_cache_unwritten_spend() {
+        let dir = tempfile::tempdir().unwrap();
+        let _home = crate::storage::pin_jcode_dir_to(dir.path().to_owned());
+        let path = ledger_path().unwrap();
+        std::fs::write(&path, "broken").unwrap();
+        assert!(with_fresh_store(|_| true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            with_fresh_store(|store| {
+                store
+                    .entries
+                    .insert("unwritten".into(), ProviderActivityEntry::default());
+                // Block replacement and the Windows rename to the backup path.
+                std::fs::create_dir(&path).unwrap();
+                std::fs::create_dir(path.with_extension("bak")).unwrap();
+                true
+            })
+            .is_err()
+        );
+        std::fs::remove_dir(&path).unwrap();
+        assert!(snapshot_entry("unwritten").is_none());
     }
 
     #[test]
