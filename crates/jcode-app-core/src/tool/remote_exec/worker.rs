@@ -52,42 +52,49 @@ async fn execute_backgroundable(
     let call_id = ctx.tool_call_id.clone();
     let registry = registry.clone();
     let tool_name = name.clone();
-    let work = tokio::spawn(async move { registry.execute_local(&tool_name, input, ctx).await });
-    // Aborting the outer call (gateway Cancel, disconnect) must still stop
-    // foreground work. Disarmed once the work is adopted by the background.
-    struct AbortGuard(Option<tokio::task::AbortHandle>);
-    impl Drop for AbortGuard {
-        fn drop(&mut self) {
-            if let Some(handle) = self.0.take() {
-                handle.abort();
-            }
-        }
-    }
-    let mut guard = AbortGuard(Some(work.abort_handle()));
-    let mut work = work;
+    let notify = input.get("notify").and_then(Value::as_bool).unwrap_or(true);
+    let wake = input.get("wake").and_then(Value::as_bool).unwrap_or(notify);
+    let owner = Arc::new(crate::background::ToolHandoff::default());
+    let requested = owner.request_signal();
+    let call = async move { registry.execute_local(&tool_name, input, ctx).await };
+    let work = if name == "bash" {
+        tokio::spawn(owner.scope(call))
+    } else {
+        tokio::spawn(call)
+    };
+    let mut work = tokio_util::task::AbortOnDropHandle::new(work);
     signal.reset();
     let running = crate::running_tool_registry::register(&session_id, &call_id, &name);
-    let result = tokio::select! {
+    let manual = tokio::select! {
         biased;
-        res = &mut work => res.map_err(|e| anyhow::anyhow!("Tool task panicked: {e}"))?,
-        _ = signal.notified() => {
-            drop(running);
-            guard.0 = None;
-            signal.reset();
-            let info = crate::background::global()
-                .adopt_with_options(&name, display_name, &session_id, true, false, work)
-                .await;
-            return Ok(ToolOutput::new(format!(
-                "Tool '{}' was moved to background by user request (task_id: {}).\n\n{}",
-                name,
-                info.task_id,
-                crate::tool::BACKGROUND_WAIT_GUIDANCE
-            )));
-        }
+        res = &mut work => return res.context("Tool task panicked")?,
+        _ = signal.notified() => true,
+        _ = requested.notified() => false,
     };
     drop(running);
-    guard.0 = None;
-    result
+    signal.reset();
+    let (notify, wake, reason) = if manual {
+        (true, false, "by user request")
+    } else {
+        (notify || wake, wake, "after its foreground timeout")
+    };
+    let info = crate::background::global()
+        .adopt_handoff(
+            Some(owner),
+            &name,
+            display_name,
+            &session_id,
+            notify,
+            wake,
+            work.detach(),
+        )
+        .await;
+    Ok(ToolOutput::new(format!(
+        "Tool '{name}' was moved to background {reason} (task_id: {}).\n\n{}",
+        info.task_id,
+        crate::tool::BACKGROUND_WAIT_GUIDANCE
+    ))
+    .with_metadata(serde_json::json!({"background": true, "task_id": info.task_id})))
 }
 
 // Abort all child work even when the owner is dropped or a read fails.

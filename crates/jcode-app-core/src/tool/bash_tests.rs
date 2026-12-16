@@ -821,6 +821,41 @@ async fn test_background_command_byte_ratio_output_updates_progress() {
 }
 
 #[tokio::test]
+async fn background_deadline_survives_closed_pipes_and_preserves_diagnostics() {
+    let _env = crate::storage::lock_test_env();
+    let result = BashTool::new()
+        .execute(
+            json!({
+                "command": "echo 'coverage 72% below required 80%' >&2; exec 1>&- 2>&-; sleep 3",
+                "run_in_background": true,
+                "timeout": 500,
+                "notify": false,
+            }),
+            make_ctx(None),
+        )
+        .await
+        .unwrap();
+    let metadata = result.metadata.unwrap();
+    let id = metadata["task_id"].as_str().unwrap();
+    let manager = crate::background::global();
+    let finished = manager
+        .wait(id, Duration::from_secs(10), false)
+        .await
+        .unwrap();
+    assert_eq!(finished.task.status, BackgroundTaskStatus::Failed);
+    assert_eq!(finished.task.exit_code, Some(124));
+    assert_eq!(
+        finished.task.progress.unwrap().source,
+        BackgroundTaskProgressSource::ParsedOutput
+    );
+    let log = manager.output(id).await.unwrap();
+    assert!(
+        log.contains("[stderr] coverage 72% below required 80%"),
+        "{log}"
+    );
+}
+
+#[tokio::test]
 async fn test_background_command_respects_timeout() {
     let _env = crate::storage::lock_test_env();
     let tool = BashTool::new();

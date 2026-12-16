@@ -312,13 +312,13 @@ async fn worker_call_can_be_moved_to_background_by_session_signal() {
     crate::server::register_background_tool_signal_for_tests(session, signal.clone());
     let (mut to_worker, worker_in) = tokio::io::duplex(1 << 16);
     let (worker_out, from_worker) = tokio::io::duplex(1 << 16);
-    let _worker = tokio::spawn(run_worker(worker_in, worker_out));
+    let _worker = tokio::spawn(run_worker_inner(worker_in, worker_out, false));
     let mut from_worker = BufReader::new(from_worker).lines();
     let frame = Frame::Call {
         outer_handoff: false,
         id: 1,
         name: "bash".into(),
-        input: serde_json::json!({"command": "sleep 30", "timeout": 60000}),
+        input: serde_json::json!({"command": "sleep 0.6; echo finished; exit 17", "timeout": 300}),
         session_id: session.into(),
         message_id: "m".into(),
         tool_call_id: "call-bg".into(),
@@ -344,10 +344,32 @@ async fn worker_call_can_be_moved_to_background_by_session_signal() {
         .expect("backgrounded call must answer promptly")
         .unwrap()
         .unwrap();
-    let Frame::Result { output, error, .. } = serde_json::from_str(&line).unwrap() else {
+    let Frame::Result {
+        output,
+        error,
+        metadata,
+        ..
+    } = serde_json::from_str(&line).unwrap()
+    else {
         panic!("expected result");
     };
     assert_eq!(error, None);
-    assert!(output.contains("moved to background"), "{output}");
+    assert!(
+        output.contains("moved to background by user request"),
+        "{output}"
+    );
     assert!(crate::running_tool_registry::current(session).is_none());
+    let metadata = metadata.unwrap();
+    let id = metadata["task_id"].as_str().unwrap();
+    let manager = crate::background::global();
+    let finished = manager
+        .wait(id, std::time::Duration::from_secs(5), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        finished.task.status,
+        crate::bus::BackgroundTaskStatus::Failed
+    );
+    assert_eq!(finished.task.exit_code, Some(17));
+    assert!(manager.output(id).await.unwrap().contains("finished"));
 }

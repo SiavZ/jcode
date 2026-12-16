@@ -256,3 +256,109 @@ async fn per_session_worker_registration_isolates_routing() {
     unregister_session_worker("session-remote-1").await;
     assert!(!has_remote_worker("session-remote-1"));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn remote_background_deadline_cancels_the_worker_process_group() {
+    use std::time::Duration;
+
+    let _env = crate::storage::lock_test_env();
+    let dir = tempfile::tempdir().unwrap();
+    let session = "exec-remote-background-deadline";
+    let (runtime, worker) = tokio::io::duplex(1 << 16);
+    let (reader, writer) = tokio::io::split(runtime);
+    attach_session_worker_stream(session, reader, writer, Some(dir.path().into())).await;
+    // Keep routing isolated from concurrent stdio tests that enable global worker mode.
+    let child = format!("gateway-swarm:::{}", uuid::Uuid::new_v4());
+    let _binding = bind_swarm_child(session, &child).unwrap();
+    let ctx = ToolContext {
+        session_id: child,
+        message_id: "m".into(),
+        tool_call_id: "deadline".into(),
+        working_dir: None,
+        stdin_request_tx: None,
+        graceful_shutdown_signal: None,
+        execution_mode: ToolExecutionMode::AgentTurn,
+    };
+    // Check the wire contract independently of the runtime's own timer.
+    let mut peer = BufReader::new(worker);
+    let started = execute(
+        "bash",
+        serde_json::json!({"command":"long", "run_in_background":true, "timeout":1800000, "notify":false}),
+        &ctx,
+    )
+    .await
+    .unwrap();
+    let mut line = String::new();
+    tokio::time::timeout(Duration::from_secs(5), peer.read_line(&mut line))
+        .await
+        .unwrap()
+        .unwrap();
+    let frame: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(frame["outer_handoff"], true);
+    assert_eq!(frame["input"]["timeout"], 1_800_000);
+    assert_eq!(frame["input"]["run_in_background"], false);
+    for reply in [
+        serde_json::json!({"type":"handoff_request", "id":frame["id"]}),
+        serde_json::json!({"type":"result", "id":frame["id"], "metadata":{"exit_code":23}}),
+    ] {
+        peer.get_mut()
+            .write_all(format!("{reply}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+    let metadata = started.metadata.unwrap();
+    let manager = crate::background::global();
+    let result = manager
+        .wait(
+            metadata["task_id"].as_str().unwrap(),
+            Duration::from_secs(5),
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.task.exit_code, Some(23));
+
+    // Finish worker initialization before measuring the shell deadline.
+    let (reader, writer) = tokio::io::split(peer.into_inner());
+    let worker = tokio::spawn(run_worker_inner(reader, writer, false));
+    tokio::time::timeout(Duration::from_secs(10), probe_env(&ctx.session_id, None))
+        .await
+        .unwrap()
+        .unwrap();
+    let input = serde_json::json!({
+        "command": "sleep 30 & echo $! > child.pid; wait",
+        "run_in_background": true, "timeout": 500, "notify": false
+    });
+    let started = execute("bash", input, &ctx).await.unwrap();
+    let metadata = started.metadata.unwrap();
+    let id = metadata["task_id"].as_str().unwrap();
+    let finished = manager
+        .wait(id, Duration::from_secs(5), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        finished.task.status,
+        crate::bus::BackgroundTaskStatus::Failed
+    );
+    assert_eq!(finished.task.exit_code, Some(124));
+    assert!(
+        manager
+            .output(id)
+            .await
+            .unwrap()
+            .contains("timed out after 500ms")
+    );
+    let pid = std::fs::read_to_string(dir.path().join("child.pid")).unwrap();
+    let pid = pid.trim().parse().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while crate::platform::is_process_running(pid) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("Cancel must stop the worker shell's descendants");
+    unregister_session_worker(session).await;
+    worker.abort();
+}

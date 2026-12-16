@@ -14,8 +14,7 @@
 //! the registry.
 //!
 //! Prototype limits, see `docs/SERVERLESS.md`: no interactive stdin
-//! forwarding, one worker per runtime process rather than per session, and a
-//! command that runs past ten minutes is promoted inside the worker.
+//! forwarding and one worker per runtime process rather than per session.
 use super::{Registry, Tool, ToolContext, ToolExecutionMode, ToolImage, ToolOutput};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -69,10 +68,6 @@ pub struct RemoteHookOutcome {
 /// a slow remote call is an ordinary future there, so the runtime's manager
 /// adopts it, and `bg` must look in that manager, not in the worker's.
 const ROUTED: &[&str] = &["bash", "read", "write", "edit", "apply_patch", "agentgrep"];
-
-/// Longest foreground command the worker runs before `bash` promotes it into
-/// the worker's own background manager, where the runtime cannot follow.
-const BACKGROUND_COMMAND_TIMEOUT_MS: u64 = 600_000;
 
 /// Set in the worker process so it executes locally instead of re-routing.
 static WORKER_MODE: AtomicBool = AtomicBool::new(false);
@@ -921,12 +916,26 @@ async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolO
             .to_string();
     if let Some(fields) = input.as_object_mut() {
         fields.insert("run_in_background".into(), Value::Bool(false));
-        fields.insert("timeout".into(), BACKGROUND_COMMAND_TIMEOUT_MS.into());
     }
     let task_ctx = ctx.clone();
-    let handle = tokio::spawn(async move { call("bash", input, &task_ctx).await });
+    let owner = Arc::new(crate::background::ToolHandoff::default());
+    let handle = tokio::spawn(owner.scope(async move {
+        let timeout = input.get("timeout").and_then(Value::as_u64);
+        let work = call("bash", input, &task_ctx);
+        let Some(ms) = timeout else {
+            return work.await;
+        };
+        // Dropping the pending call sends Cancel, even after a worker handoff request.
+        tokio::time::timeout(std::time::Duration::from_millis(ms), work)
+            .await
+            .unwrap_or_else(|_| {
+                Ok(ToolOutput::new(super::bash::timeout_message(ms))
+                    .with_metadata(serde_json::json!({"exit_code": 124})))
+            })
+    }));
     let info = crate::background::global()
-        .adopt_with_options(
+        .adopt_handoff(
+            Some(owner),
             "bash",
             Some(display_name.clone()),
             &ctx.session_id,
@@ -942,7 +951,8 @@ async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolO
         display_name,
         delivery,
         super::BACKGROUND_WAIT_GUIDANCE
-    )))
+    ))
+    .with_metadata(serde_json::json!({"background": true, "task_id": info.task_id})))
 }
 
 async fn call(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {

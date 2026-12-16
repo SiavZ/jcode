@@ -62,3 +62,24 @@ async fn adopted_exit_metadata_is_validated_only_for_native_shells() {
         );
     }
 }
+
+#[tokio::test]
+async fn adopted_shell_promotion_is_not_a_successful_exit() {
+    let directory = tempfile::tempdir().unwrap();
+    let manager = BackgroundTaskManager::with_output_dir(directory.path().to_owned());
+    let handle = tokio::spawn(async {
+        Ok(jcode_tool_types::ToolOutput::new("still running")
+            .with_metadata(serde_json::json!({"timeout_promoted": true, "task_id": "nested"})))
+    });
+    let task = manager.adopt("bash", "nested", handle).await;
+    let result = manager
+        .wait(&task.task_id, std::time::Duration::from_secs(5), false)
+        .await
+        .unwrap();
+    assert_eq!(result.task.status, BackgroundTaskStatus::Failed);
+    assert_eq!(result.task.exit_code, None);
+    assert_eq!(
+        manager.output(&task.task_id).await.unwrap(),
+        "still running"
+    );
+}

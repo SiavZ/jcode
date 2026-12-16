@@ -937,6 +937,19 @@ impl BackgroundTaskManager {
                     .then(|| value.as_i64().and_then(|code| i32::try_from(code).ok()))
             };
             let (status, exit_code, error, output_text) = match tool_result {
+                Ok(Ok(output))
+                    if tool_name_owned == "bash"
+                        && output.metadata.as_ref().is_some_and(|meta| {
+                            meta["timeout_promoted"] == true || meta["background"] == true
+                        }) =>
+                {
+                    (
+                        BackgroundTaskStatus::Failed,
+                        None,
+                        Some("Shell returned a background task instead of its exit status".into()),
+                        output.output,
+                    )
+                }
                 Ok(Ok(output)) => match failed_exit(&output) {
                     Some(code) => (
                         BackgroundTaskStatus::Failed,

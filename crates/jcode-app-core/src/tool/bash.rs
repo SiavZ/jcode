@@ -56,7 +56,7 @@ const WINDOWS_SHELL_TOOL_DESCRIPTION: &str =
 /// 1000s when it is 1s). Spell out the seconds equivalent and, for suspiciously
 /// short timeouts, hint that the unit is milliseconds so the next attempt uses a
 /// sane value instead of repeating the same mistake.
-fn timeout_message(timeout_ms: u64) -> String {
+pub(super) fn timeout_message(timeout_ms: u64) -> String {
     let secs = timeout_ms as f64 / 1000.0;
     let mut msg = format!("Command timed out after {}ms ({:.1}s)", timeout_ms, secs);
     if timeout_ms <= 5000 {
@@ -433,10 +433,15 @@ async fn handle_background_output_line(
 ) {
     match parse_progress_line(raw_line) {
         Ok(Some(update)) => {
+            let (ProgressLineUpdate::Progress(progress) | ProgressLineUpdate::Checkpoint(progress)) =
+                &update;
+            let reported = progress.source == BackgroundTaskProgressSource::Reported;
             if let Some(task_id) = task_id_from_output_path(output_path) {
                 apply_progress_update(task_id, update).await;
             }
-            return;
+            if reported {
+                return;
+            }
         }
         Ok(None) => {}
         Err(err) => {
@@ -920,6 +925,9 @@ impl BashTool {
             command.current_dir(dir);
         }
         let mut child = command.spawn()?;
+        // A remote Cancel drops this future without a local manager to stop descendants.
+        #[cfg(unix)]
+        let mut process_group_guard = ProcessGroupKillGuard::new(child.id());
         // Cancelling the task that adopts this call stops the shell's group.
         let process = child
             .id()
@@ -970,6 +978,8 @@ impl BashTool {
 
                 let stdout = stdout_task.await.unwrap_or_default();
                 let stderr = stderr_task.await.unwrap_or_default();
+                #[cfg(unix)]
+                process_group_guard.disarm();
 
                 let mut output = String::new();
                 if !stdout.is_empty() {
@@ -1298,33 +1308,26 @@ impl BashTool {
                     let mut stderr_lines = stderr.map(|s| BufReader::new(s).lines());
                     let mut stdout_done = stdout_lines.is_none();
                     let mut stderr_done = stderr_lines.is_none();
-                    let timeout_sleep = timeout_duration.map(tokio::time::sleep);
-                    tokio::pin!(timeout_sleep);
-                    let mut timed_out = false;
-
-	                    while !stdout_done || !stderr_done {
-	                        tokio::select! {
-	                            _ = async {
-	                                match timeout_sleep.as_mut().as_pin_mut() {
-	                                    Some(sleep) => sleep.await,
-	                                    None => std::future::pending().await,
-	                                }
-	                            }, if timeout_duration.is_some() => {
-	                                timed_out = true;
-	                                #[cfg(unix)]
-	                                {
-	                                    if let Some(pid) = child.id() {
-	                                        let _ = crate::platform::signal_detached_process_group(pid, libc::SIGKILL);
-	                                    } else {
-	                                        let _ = child.start_kill();
-	                                    }
-	                                }
-	                                #[cfg(not(unix))]
-	                                {
-	                                    let _ = child.start_kill();
-	                                }
-	                                break;
-	                            }
+                    let timeout = async {
+                        match timeout_duration {
+                            Some(duration) => tokio::time::sleep(duration).await,
+                            None => std::future::pending().await,
+                        }
+                    };
+                    tokio::pin!(timeout);
+                    let status = loop {
+                        tokio::select! {
+                            _ = &mut timeout => {
+                                #[cfg(unix)]
+                                drop(process_group_guard);
+                                let _ = child.start_kill();
+                                let _ = child.wait().await;
+                                let msg = timeout_message(timeout_ms.unwrap_or_default());
+                                let timeout_line = format!("\n--- {} ---\n", msg);
+                                file.write_all(timeout_line.as_bytes()).await.ok();
+                                return Ok(TaskResult::failed(Some(124), msg));
+                            }
+                            status = child.wait(), if stdout_done && stderr_done => break status?,
                             line = async {
                                 match stdout_lines.as_mut() {
                                     Some(r) => r.next_line().await,
@@ -1352,19 +1355,8 @@ impl BashTool {
                                 }
                             }
                         }
-                    }
+                    };
 
-                    if timed_out {
-                        let _ = child.wait().await;
-                        #[cfg(unix)]
-                        process_group_guard.disarm();
-                        let msg = timeout_message(timeout_ms.unwrap_or_default());
-                        let timeout_line = format!("\n--- {} ---\n", msg);
-                        file.write_all(timeout_line.as_bytes()).await.ok();
-                        return Ok(TaskResult::failed(Some(124), msg));
-                    }
-
-                    let status = child.wait().await?;
                     #[cfg(unix)]
                     process_group_guard.disarm();
                     let exit_code = status.code();
