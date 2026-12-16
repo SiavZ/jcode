@@ -152,6 +152,22 @@ grep -q '"stage":"installer_start".*"outcome":"success"' "$telemetry_log"
 grep -q '"stage":"installer_finish".*"outcome":"success"' "$telemetry_log"
 test "$(cat "$hotkey_setup_log")" = "setup-hotkey"
 
+# Match the release workflow's FreeBSD archive and exercise only the suggested export.
+PATH="$tmp/bin:/usr/bin:/bin" \
+HOME="$tmp/freebsd" XDG_CONFIG_HOME="$tmp/freebsd/.config" \
+JCODE_HOME="$tmp/freebsd/.jcode" JCODE_INSTALL_DIR="$tmp/freebsd/bin space" \
+JCODE_SKIP_SERVER_RELOAD=1 JCODE_NO_TELEMETRY=1 \
+TEST_UNAME_S=FreeBSD TEST_UNAME_M=amd64 \
+TEST_CHECKSUM_ASSET=jcode-freebsd-x86_64.tar.gz TEST_ARCHIVE_ARTIFACT=jcode-freebsd-x86_64 \
+bash "$repo_dir/scripts/install.sh" > "$tmp/freebsd-output"
+test -x "$tmp/freebsd/bin space/jcode"
+suggestion=$(sed -n 's/^.*\(export PATH=.*\) && jcode.*/\1/p' "$tmp/freebsd-output")
+test -n "$suggestion"
+test "$(PATH=/usr/bin:/bin bash --noprofile --norc -c "$suggestion"'; printf %s "$PATH"')" = "$tmp/freebsd/bin space:/usr/bin:/bin"
+if [ -x /usr/libexec/path_helper ] && command -v zsh >/dev/null; then
+  test "$(HOME="$tmp/freebsd" ZDOTDIR="$tmp/freebsd" PATH=/usr/bin:/bin zsh -lc 'command -v jcode')" = "$tmp/freebsd/bin space/jcode"
+fi
+
 # If GitHub's release page is blocked, the static jcode.sh version endpoint
 # must keep the complete install path working.
 PATH="$tmp/bin:$PATH" \

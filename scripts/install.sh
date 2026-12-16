@@ -186,6 +186,12 @@ case "$OS" in
       *)       err "Unsupported Linux architecture: $ARCH" ;;
     esac
     ;;
+  FreeBSD)
+    case "$ARCH" in
+      amd64|x86_64) ARTIFACT="jcode-freebsd-x86_64" ;;
+      *) err "Unsupported FreeBSD architecture: $ARCH" ;;
+    esac
+    ;;
   Darwin)
     case "$ARCH" in
       arm64)   ARTIFACT="jcode-macos-aarch64" ;;
@@ -797,6 +803,10 @@ else
   # scripts), so it is the most reliable single place to export PATH.
   if _have zsh || [ "$(uname -s)" = "Darwin" ] || [ -f "$HOME/.zshenv" ] || [ -f "$HOME/.zshrc" ]; then
     ensure_posix_rc "$HOME/.zshenv" yes
+    # macOS path_helper puts system launchers ahead of .zshenv in login shells.
+    if [ -x /usr/libexec/path_helper ]; then
+      ensure_posix_rc "$HOME/.zprofile" yes
+    fi
   fi
 
   # bash: ~/.bashrc for interactive shells, ~/.profile for login shells (macOS
@@ -839,7 +849,7 @@ else
   else
     echo "  To start using jcode right now, run:"
     echo ""
-    printf '    \033[1;32mexport PATH="%s:\$PATH" && jcode\033[0m\n' "$INSTALL_DIR"
+    printf '    \033[1;32m%s && jcode\033[0m\n' "$PATH_LINE"
     echo ""
     echo "  Future terminal sessions will have jcode on PATH automatically."
   fi
