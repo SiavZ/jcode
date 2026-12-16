@@ -847,6 +847,7 @@ pub fn run_permissions() -> Result<()> {
     app.run()
 }
 
+#[cfg(test)]
 #[test]
 fn failed_decisions_stay_pending() {
     let _home = jcode_base::storage::pin_jcode_dir_to(std::env::current_exe().unwrap());

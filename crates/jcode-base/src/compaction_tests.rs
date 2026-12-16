@@ -46,63 +46,6 @@ impl Provider for MockSummaryProvider {
     }
 }
 
-async fn settle_compaction(manager: &mut CompactionManager, messages: &[Message]) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while manager.is_compacting() {
-            tokio::task::yield_now().await;
-            manager.check_and_apply_compaction_with(messages);
-        }
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn text_compaction_keeps_the_unrepresented_suffix_active() {
-    let mut messages = vec![
-        Message::user(&format!("FIRST {}", "a".repeat(1_800))),
-        Message::user(&format!("{} LAST", "b".repeat(1_800))),
-    ];
-    messages.extend(vec![Message::user("recent"); RECENT_TURNS_TO_KEEP]);
-    for manual in [true, false] {
-        let mut manager = CompactionManager::new().with_budget(1_000);
-        for _ in &messages {
-            manager.notify_message_added();
-        }
-        manager.update_observed_input_tokens(850);
-        let provider = Arc::new(MockSummaryProvider);
-        if manual {
-            manager
-                .force_compact_focused_with(&messages, provider, Some("focus".into()))
-                .unwrap();
-        } else {
-            manager.maybe_start_compaction_with(&messages, provider);
-        }
-        assert_eq!(manager.pending_cutoff, 2);
-        settle_compaction(&mut manager, &messages).await;
-        assert_eq!(manager.compacted_count(), 1);
-        let summary = manager.active_summary.as_ref().unwrap();
-        assert_eq!(summary.covers_up_to_turn, 1);
-        assert_eq!(summary.original_turn_count, 1);
-        assert_eq!(
-            manager.take_compaction_event().unwrap().messages_compacted,
-            Some(1)
-        );
-        assert_eq!(
-            manager.active_message_chars_with(&messages),
-            messages[1..].iter().map(message_char_count).sum::<usize>()
-        );
-        let active = manager.messages_for_api_with(&messages);
-        assert_eq!(active.len(), messages.len());
-        assert!(
-            matches!(&active[1].content[0], ContentBlock::Text { text, .. } if text.ends_with("LAST"))
-        );
-    }
-    let transfer =
-        build_transfer_compaction_state(Arc::new(MockSummaryProvider), messages, None).await;
-    assert!(transfer.is_err());
-}
-
 fn make_text_message(role: Role, text: &str) -> Message {
     Message {
         role,

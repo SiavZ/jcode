@@ -71,3 +71,39 @@ fn run_auto_poke_default_skips_quality_reviews_but_keeps_unfinished_work() {
         Some(RunAutoPokeFollowUp::Incomplete { .. })
     ));
 }
+
+#[tokio::test]
+async fn follow_up_stop_reports_session_and_reason() {
+    let _guard = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let session_id = "session_auto_poke";
+    crate::todo::save_todos(
+        session_id,
+        &[test_todo("open", "pending", "high", None, None)],
+    )
+    .unwrap();
+    for (enabled, max_turns, reason) in [
+        ("0", None, "disabled"),
+        ("1", Some(1), "turn_limit"),
+        ("1", None, "unchanged_todos"),
+    ] {
+        let _enabled = jcode_env::EnvVarGuard::set("JCODE_RUN_AUTO_POKE", enabled);
+        let mut state = RunFollowUps::default();
+        for turn in 1..=4 {
+            let action = state.after_turn(session_id, max_turns).await.unwrap();
+            let (next, notice, event) = follow_up_output(action, session_id, &state);
+            assert_eq!(event["session_id"], session_id);
+            if reason == "unchanged_todos" && turn < 4 {
+                assert_eq!(event["message"], next.unwrap());
+                assert_eq!(event["attempt"], turn);
+                continue;
+            }
+            assert!(next.is_none());
+            assert_eq!(event["type"], "auto_poke_stopped");
+            assert_eq!(event["reason"], reason);
+            assert_eq!(event["message"], notice.unwrap());
+            break;
+        }
+    }
+}

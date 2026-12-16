@@ -800,6 +800,7 @@ fn collect_files_recursive(root: &Path, extension: &str) -> Vec<PathBuf> {
     files
 }
 
+#[cfg(test)]
 #[test]
 fn bounded_discovery_breaks_second_ties_by_path_but_full_scan_keeps_precision() {
     let dir = tempfile::tempdir().unwrap();
