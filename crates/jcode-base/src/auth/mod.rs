@@ -62,6 +62,12 @@
 // ├── crates/jcode-base/src/auth/status_assessment.rs
 // ├── crates/jcode-base/src/auth/status_cache.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/model_picker_routes.rs
+// ├── crates/jcode-base/src/provider/routing.rs
+// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/provider/state.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs

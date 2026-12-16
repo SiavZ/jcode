@@ -1,3 +1,26 @@
+// Purpose: Build detailed and lightweight fallback routes for remotely advertised model names.
+// Invariants: Subscription listings keep managed methods. Compatible profile cache entries must match the configured endpoint.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/provider/gemini.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/catalog_remote_routes.rs
+// └── crates/jcode-base/src/provider/model_picker_routes.rs
+
 use super::*;
 
 pub fn remote_model_routes_fallback(

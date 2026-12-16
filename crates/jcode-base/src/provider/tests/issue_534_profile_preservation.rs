@@ -1,3 +1,22 @@
+// Purpose: Exercise a failed OpenRouter switch followed by a successful switch from a named profile.
+// Invariants: The failed selection keeps the named runtime intact. Success restores the aggregator identity.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── external: anyhow [test]
+// └── external: std [test]
+
 #[test]
 fn test_named_profile_survives_failed_openrouter_switch_then_transitions_on_success() {
     with_clean_provider_test_env(|| {

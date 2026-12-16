@@ -1,3 +1,24 @@
+// Purpose: Adapt MultiProvider to the curated Jcode subscription catalog and managed runtime.
+// Invariants: Model switches use the explicit Jcode route. Legacy tier metadata does not narrow the hosted model list.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/jcode.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/jcode.rs
+// └── none
+
 use super::{EventStream, ModelRoute, MultiProvider, NativeToolResultSender, Provider, copilot};
 use crate::message::{Message, ToolDefinition};
 use crate::provider::models::ensure_model_allowed_for_subscription;

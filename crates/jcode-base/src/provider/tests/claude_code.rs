@@ -1,3 +1,26 @@
+// Purpose: Exercise CLI dispatch, account selection and route restoration with a stub runtime.
+// Invariants: CLI model prefixes select the CLI slot. Instance pins survive route restoration and native tool results reach the selected runtime.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 // Claude Code CLI mode wiring: a stub runtime in the dedicated slot proves
 // MultiProvider dispatch, the `claude-code:` prefix intercept, tool-ownership
 // delegation, instance pins and route catalog shape, without spawning `claude`.

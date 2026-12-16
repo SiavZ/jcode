@@ -1,3 +1,16 @@
+// Purpose: Check selection of a compatible profile by an unprefixed catalog model ID.
+// Invariants: An available owning profile takes precedence over the currently active provider.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/resolution_cases_1_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [test]
+
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

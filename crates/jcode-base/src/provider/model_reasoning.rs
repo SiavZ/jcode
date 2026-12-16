@@ -1,3 +1,15 @@
+// Purpose: Resolve selectable reasoning levels for an exact model, API method and named profile.
+// Invariants: Explicit profile capabilities take precedence over inferred levels. CLI routes use the effort values their models accept.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/model_reasoning.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/model_reasoning.rs
+// └── none
+
 //! Native per-route reasoning ladders shared by the picker and model control.
 
 /// The selectable levels for one exact model/API route. Empty means no level step.

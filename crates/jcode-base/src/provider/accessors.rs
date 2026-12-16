@@ -1,3 +1,37 @@
+// Purpose: Resolve the active credential and retrieve installed provider runtimes for dispatch.
+// Invariants: The OpenRouter execution slot prefers the active compatible profile. A missing slot gets an auth refresh before the availability recheck.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/provider/conversation_lifecycle.rs
+// ├── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/provider/tests/failover_cases_1_tests.rs
+// ├── crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
+// ├── crates/jcode-base/src/provider/tests/model_resolution_additional_tests.rs
+// └── crates/jcode-base/src/provider/tests/saved_account_selection.rs
+
 use super::*;
 
 impl MultiProvider {

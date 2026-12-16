@@ -7,6 +7,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-base/src/provider/stream_start.rs
 // └── crates/jcode-tool-core/src/lib.rs
 #![deny(unsafe_code)]
 use std::sync::Arc;

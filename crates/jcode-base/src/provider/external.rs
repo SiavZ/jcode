@@ -1,3 +1,25 @@
+// Purpose: Register and instantiate provider factories and catalog refresh hooks supplied by the application.
+// Invariants: Tenant requests validate explicit credentials and endpoints before construction and fail when their factory is missing.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/provider/tests/account_failover_api_pin.rs
+// ├── crates/jcode-base/src/provider/tests/account_pins.rs
+// ├── crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
+// └── crates/jcode-base/src/provider/tests/session_binding.rs
+
 //! Composition-root registry for externally-implemented provider runtimes.
 //!
 //! Provider runtime implementations are being moved out of `jcode-base` into

@@ -1,3 +1,15 @@
+// Purpose: Build OpenAI Responses input with base logging and expose tool and encrypted-content helpers.
+// Invariants: The OpenAI crate owns conversion. Its log levels select the corresponding base logger.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-provider-openai/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/openai_request.rs
+// └── none
+
 pub use jcode_provider_openai::{
     OPENAI_ENCRYPTED_CONTENT_SAFE_MAX_CHARS, build_tools, insert_additional_tools,
     is_openai_encrypted_content_too_large_error, openai_encrypted_content_fallback_summary,

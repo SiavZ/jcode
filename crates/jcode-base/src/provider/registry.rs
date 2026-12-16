@@ -1,3 +1,20 @@
+// Purpose: Manage the shared OpenRouter slot and separately keyed compatible profile runtimes.
+// Invariants: Execution prefers a resolved active profile and falls back to the real OpenRouter runtime without overwriting it.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// ├── crates/jcode-base/src/provider/tests/context_budget.rs
+// ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
+// └── crates/jcode-base/src/provider/tests/model_resolution_additional_tests.rs
+
 use super::*;
 
 /// Centralizes runtime lookup and lifecycle decisions for provider slots that

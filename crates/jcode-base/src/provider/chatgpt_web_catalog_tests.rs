@@ -1,4 +1,16 @@
 // Purpose: Check ChatGPT Web catalogs, effort routing, and session serialization.
+// Invariants: Fixtures cover unsafe slugs, per-model thinking levels, picker fallback and mutual exclusion between discovery and requests.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/chatgpt_web_catalog_tests.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_tests.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 fn catalog_fixture() -> serde_json::Value {
     let thinking = |slug: &str, title: &str, ctx: usize| {
         json!({"slug":slug,"title":title,"reasoningType":"reasoning","contextTokens":ctx,"workMode":false,

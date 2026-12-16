@@ -1,3 +1,35 @@
+// Purpose: Share immutable route snapshots across equivalent provider instances and invalidate them when catalog or auth state changes.
+// Invariants: A cache hit requires a matching scope, both generations and a live TTL. Builds recheck the inputs before publication.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/tests/account_pins.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
+// └── crates/jcode-base/src/provider/tests/resolution_cases_1_tests.rs
+
 use super::*;
 
 /// Memoized route catalog with the inputs that decide its freshness: build
@@ -39,13 +71,7 @@ static GLOBAL_ROUTES_MEMO: LazyLock<Mutex<HashMap<String, Arc<RoutesMemoEntry>>>
 /// its result, which they then serve from the shared memo.
 static GLOBAL_ROUTES_BUILD_LOCK: Mutex<()> = Mutex::new(());
 
-/// Bumped whenever provider catalogs change out-of-band (prefetch completion,
-/// forced catalog refresh, auth changes). Invalidates every shared memo entry.
-static CATALOG_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(super) fn catalog_generation() -> u64 {
-    CATALOG_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
-}
+pub(super) use super::catalog_scheduler::catalog_generation;
 
 /// Invalidate every memoized route catalog in the process.
 ///
@@ -53,9 +79,7 @@ pub(super) fn catalog_generation() -> u64 {
 /// refresh completion, auth changes). This is what keeps the route memo TTL a
 /// backstop rather than the mechanism: a completed refresh is reflected on the
 /// next render instead of waiting for the memo to expire.
-pub fn bump_catalog_generation() {
-    CATALOG_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
+pub use super::catalog_scheduler::bump_catalog_generation;
 
 pub(super) fn next_catalog_scope() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -79,7 +103,7 @@ impl MultiProvider {
     /// connect bursts and would otherwise defeat the shared memo.
     pub(super) fn invalidate_routes_memo_globally(&self) {
         self.invalidate_routes_memo();
-        CATALOG_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        bump_catalog_generation();
     }
 
     /// Key identifying the instance-specific state that feeds the route

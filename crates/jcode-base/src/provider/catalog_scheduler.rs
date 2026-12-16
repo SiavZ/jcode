@@ -1,3 +1,19 @@
+// Purpose: Schedule background catalog sweeps and publish the process-wide catalog generation.
+// Invariants: Startup waits for a Tokio runtime. One sweeper checks configured profiles and requests refreshes for stale or missing caches.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+
 //! Background scheduler for OpenAI-compatible provider catalog refreshes.
 //!
 //! Historically, catalog refreshes were scheduled as a *side effect of
@@ -34,11 +50,19 @@ const INITIAL_SWEEP_DELAY: Duration = Duration::from_secs(10);
 
 static SCHEDULER_STARTED: OnceLock<()> = OnceLock::new();
 
+/// Bumped whenever provider catalogs change out-of-band (prefetch completion,
+/// forced catalog refresh, auth changes). Invalidates every shared memo entry.
+static CATALOG_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn catalog_generation() -> u64 {
+    CATALOG_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Invalidate every memoized route catalog in the process. Called when
 /// catalogs change out-of-band (refresh completion, auth changes), which is
 /// what keeps the route memo TTL a backstop rather than the mechanism.
 pub fn bump_catalog_generation() {
-    super::bump_catalog_generation();
+    CATALOG_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Start the background catalog sweeper once per process.

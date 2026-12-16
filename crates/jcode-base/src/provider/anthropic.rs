@@ -1,3 +1,23 @@
+// Purpose: Resolve Anthropic API keys, cache duration, context policy and OAuth request headers.
+// Invariants: A process cache override takes precedence over config. A named key that cannot be loaded produces an error instead of selecting another key.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// └── crates/jcode-base/src/provider/pricing.rs
+
 //! Anthropic provider shared helpers (compatibility shim).
 //!
 //! The direct Anthropic Messages API *runtime* (`AnthropicProvider`) now lives

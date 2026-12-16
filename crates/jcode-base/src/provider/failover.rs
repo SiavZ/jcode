@@ -1,3 +1,19 @@
+// Purpose: Check session quota, classify provider failures and construct fallback prompts and diagnostics.
+// Invariants: API-key requests bypass OAuth exhaustion checks. Prompts preserve source and target identity and request estimates.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/stream_start.rs
+// └── crates/jcode-base/src/provider/tests/fallback_failover.rs
+
 use super::*;
 use jcode_provider_core::{FailoverDecision, ProviderFailoverPrompt};
 

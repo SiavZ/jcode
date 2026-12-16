@@ -1,3 +1,15 @@
+// Purpose: Expose Copilot model defaults, recognition, premium mode and credential presence.
+// Invariants: Model data comes from the Copilot crate and credential checks delegate to the base auth module.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// └── crates/jcode-base/src/provider/jcode.rs
+
 //! Copilot pure model-catalog data (compatibility shim).
 //!
 //! The GitHub Copilot provider *runtime* (`CopilotApiProvider`) now lives in

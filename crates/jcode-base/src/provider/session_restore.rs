@@ -1,3 +1,17 @@
+// Purpose: Restore saved model routes and recover from obsolete credential selections.
+// Invariants: Auth refresh preserves the active profile. A healed route is returned only after the fallback model switch succeeds.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/session_restore.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/session_restore.rs
+// ├── crates/jcode-base/src/provider/tests/route_identity.rs
+// └── crates/jcode-base/src/provider/tests/saved_account_selection.rs
+
 use super::*;
 
 /// The outcome of re-applying a persisted session's model on resume.

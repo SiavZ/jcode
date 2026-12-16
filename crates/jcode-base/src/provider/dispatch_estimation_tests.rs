@@ -1,3 +1,13 @@
+// Purpose: Check input estimates across image, compaction, deferred tool and system prompt representations.
+// Invariants: Payload encoding length cannot change fixed context charges. Equivalent split and unified prompts have the same estimate.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/dispatch_estimation_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 use crate::message::ContentBlock;
 use serde_json::json;

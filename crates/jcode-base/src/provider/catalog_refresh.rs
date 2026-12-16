@@ -1,3 +1,24 @@
+// Purpose: Refresh installed runtimes and compatible profiles concurrently and collect failures.
+// Invariants: Even partial success invalidates shared routes. Optional failures are logged separately from errors returned to the caller.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/catalog_refresh.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/catalog_refresh.rs
+// └── none
+
 //! Model catalog refresh fanout across runtime slots and compatible profiles.
 use super::*;
 

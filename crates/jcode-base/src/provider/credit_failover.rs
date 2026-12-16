@@ -1,3 +1,24 @@
+// Purpose: Offer another compatible profile when the active profile runs out of credit before model output.
+// Invariants: Candidates must serve the same model and be available. The router returns a prompt and leaves the profile switch to the client.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/stream_peek.rs
+// ├── crates/jcode-base/src/provider/stream_start.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/credit_failover.rs
+// └── none
+
 //! Out-of-credit (HTTP 402) failover between OpenAI-compatible profiles.
 //!
 //! Every OpenAI-compatible profile (`[providers.<name>]` and catalog profiles
@@ -59,36 +80,6 @@ fn out_of_credit_reason(err: &anyhow::Error) -> String {
 }
 
 impl MultiProvider {
-    pub(super) async fn complete_candidate(
-        &self,
-        candidate: ActiveProvider,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        mode: CompletionMode<'_>,
-        resume_session_id: Option<&str>,
-    ) -> Result<EventStream> {
-        match mode {
-            CompletionMode::Unified { system } => {
-                self.complete_on_provider(candidate, messages, tools, system, resume_session_id)
-                    .await
-            }
-            CompletionMode::Split {
-                system_static,
-                system_dynamic,
-            } => {
-                self.complete_split_on_provider(
-                    candidate,
-                    messages,
-                    tools,
-                    system_static,
-                    system_dynamic,
-                    resume_session_id,
-                )
-                .await
-            }
-        }
-    }
-
     /// Profile id of the active direct OpenAI-compatible runtime, if any.
     fn active_compatible_profile_id_for_failover(&self) -> Option<String> {
         if self.active_provider() != ActiveProvider::OpenRouter {

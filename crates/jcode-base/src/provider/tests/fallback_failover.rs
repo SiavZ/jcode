@@ -1,3 +1,21 @@
+// Purpose: Exercise provider hints, startup selection, Cursor switching and failover classification.
+// Invariants: Status digits must be independent to match an HTTP error. Context limit failures do not mark the provider unavailable.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// └── external: std [test]
+
 include!("agent_failover.rs");
 
 #[test]

@@ -1,3 +1,15 @@
+// Purpose: Detect billing and other failures before model output while retaining the original stream.
+// Invariants: Only connection bookkeeping is skipped during inspection. Buffered events are replayed in order even on failure.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/stream_peek.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: futures [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/stream_peek.rs
+// └── crates/jcode-base/src/provider/credit_failover.rs
+
 //! Peek at the start of a completion stream before anything reaches the
 //! consumer.
 //!

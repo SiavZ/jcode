@@ -1,3 +1,22 @@
+// Purpose: Estimate request size and dispatch unified or split system prompts to a provider slot.
+// Invariants: Estimates count referenced deferred tools and model-visible message content. Both dispatch modes reconcile missing slots before use.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/dispatch_estimation_tests.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/dispatch_estimation_tests.rs
+// ├── crates/jcode-base/src/provider/stream_start.rs
+// └── crates/jcode-base/src/provider/tests/session_binding.rs
+
 use super::*;
 
 pub(super) const CLAUDE_CODE_UNAVAILABLE: &str = "Claude Code is not available. Install the Claude Code CLI (`claude`) or set [provider.claude_code].binary, then run `jcode login --provider claude-code`.";
@@ -34,6 +53,36 @@ impl CompletionMode<'_> {
 }
 
 impl MultiProvider {
+    pub(super) async fn complete_candidate(
+        &self,
+        candidate: ActiveProvider,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        mode: CompletionMode<'_>,
+        resume_session_id: Option<&str>,
+    ) -> Result<EventStream> {
+        match mode {
+            CompletionMode::Unified { system } => {
+                self.complete_on_provider(candidate, messages, tools, system, resume_session_id)
+                    .await
+            }
+            CompletionMode::Split {
+                system_static,
+                system_dynamic,
+            } => {
+                self.complete_split_on_provider(
+                    candidate,
+                    messages,
+                    tools,
+                    system_static,
+                    system_dynamic,
+                    resume_session_id,
+                )
+                .await
+            }
+        }
+    }
+
     pub(super) fn estimate_request_input(
         messages: &[Message],
         tools: &[ToolDefinition],

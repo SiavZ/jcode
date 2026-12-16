@@ -1,5 +1,14 @@
-// Purpose: Keep models helpers in bounded source units.
-
+// Purpose: Resolve a provider hint or infer the provider from a model ID and known catalogs.
+// Invariants: An explicit recognized hint wins. Bedrock identifiers are checked before the generic slash rule.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/models_helpers_01.rs
+// ├── crates/jcode-base/src/provider/antigravity.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider/cursor.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/models_helpers_01.rs
+// └── none
 
 /// Detect which provider a model belongs to
 pub fn provider_for_model_with_hint(

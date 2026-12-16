@@ -1,3 +1,23 @@
+// Purpose: Load and persist Antigravity catalogs and fetch models with the available project credentials.
+// Invariants: Persisted catalogs must match the endpoint. Discovery tries a saved project, a refreshed project and finally a request without a project.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/antigravity.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── external: Cloud Code [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/antigravity.rs
+// └── crates/jcode-base/src/provider/models_helpers_01.rs
+
 //! Antigravity pure protocol types plus the credentialed catalog fetch
 //! (compatibility shim).
 //!

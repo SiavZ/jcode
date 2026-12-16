@@ -1,3 +1,16 @@
+// Purpose: Define the scoped native model snapshot schema and read stored catalogs.
+// Invariants: Missing or unreadable snapshots yield no catalog. Absent context, effort and service-tier maps default to empty.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/models/catalog_store.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/models/catalog_store.rs
+// └── none
+
 //! Purpose: own native catalog snapshot schema and storage reads for scoped metadata.
 //! Invariants: one schema validates every reader and missing or malformed storage yields no catalog.
 //! Inbound: model_catalog_state.rs persistence and catalog_metadata.rs scoped context lookup.

@@ -1,3 +1,24 @@
+// Purpose: Exercise native catalog isolation and refresh behavior with loopback servers and temporary storage.
+// Invariants: Future model IDs stay scoped to the endpoint and credentials used for discovery. Failed refreshes preserve the last good snapshot.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/model_catalog_service.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 //! Purpose: regress endpoint and credential isolation without external accounts.
 //! Inbound: hermetic native catalog unit tests.
 //! Outbound: in-memory catalog services and actual provider response parsers.

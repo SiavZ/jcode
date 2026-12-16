@@ -1,3 +1,17 @@
+// Purpose: Exercise promotion of the Bedrock placeholder from cached catalog routes.
+// Invariants: Only usable models can replace the placeholder. Explicit model choices survive promotion.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/bedrock_placeholder_default_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+
 use super::*;
 
 fn route(model: &str, available: bool) -> ModelRoute {

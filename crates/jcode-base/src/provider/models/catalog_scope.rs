@@ -1,20 +1,24 @@
-//! Purpose: Isolate native model catalogs by effective endpoint and credential route.
-//! Invariants: Endpoint-unknown API snapshots are never reused and fixed production OAuth labels retain compatibility.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/provider/models/catalog_scope.rs
-//! ├── crates/jcode-base/src/auth/claude.rs
-//! ├── crates/jcode-base/src/auth/codex.rs
-//! ├── crates/jcode-base/src/provider/anthropic.rs
-//! ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
-//! ├── crates/jcode-base/src/provider/openai.rs
-//! ├── crates/jcode-base/src/provider_catalog.rs
-//! ├── external: reqwest [runtime]
-//! ├── external: sha2 [runtime]
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-base/src/provider/models/catalog_scope.rs
-//! ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
-//! └── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
+// Purpose: Isolate native model catalogs by effective endpoint and credential route.
+// Invariants: Endpoint-unknown API snapshots are never reused and fixed production OAuth labels retain compatibility.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: reqwest [runtime]
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/routing.rs
+// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
 
 use super::*;
 use sha2::{Digest, Sha256};

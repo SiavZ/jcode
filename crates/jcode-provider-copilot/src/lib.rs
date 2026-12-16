@@ -11,7 +11,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-copilot/src/lib.rs
-// └── none
+// └── crates/jcode-base/src/provider/copilot.rs
 #![deny(unsafe_code)]
 use jcode_message_types::{
     ContentBlock, Message as ChatMessage, Role, TOOL_OUTPUT_MISSING_TEXT, ToolDefinition,

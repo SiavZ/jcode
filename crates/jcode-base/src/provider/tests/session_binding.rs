@@ -1,3 +1,21 @@
+// Purpose: Verify session identity during prewarm, completion and runtime replacement.
+// Invariants: Both completion modes propagate the binding. Rebinding a fork leaves the parent unchanged and new sessions start unbound.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/session_binding.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// └── external: std [test]
+
 use super::*;
 
 type SessionObservations = Arc<Mutex<Vec<(&'static str, Option<String>)>>>;

@@ -1,3 +1,20 @@
+// Purpose: Verify routed provider input budgets independently of context windows.
+// Invariants: Input limits follow the active runtime, including compatible profiles, and fall back when a runtime is absent.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/context_budget.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// └── external: std [test]
+
 //! Purpose: Verify routed provider input budgets independently of context windows.
 
 use super::*;

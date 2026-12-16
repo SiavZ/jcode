@@ -1,3 +1,16 @@
+// Purpose: Read endpoint-matched catalog entries and build direct profile and standard OpenRouter routes.
+// Invariants: Stale models remain usable during refresh. Route construction never schedules a network request.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── crates/jcode-provider-openrouter/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// └── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+
 use super::*;
 
 // Keep inactive direct profiles on the same 15-minute soft-refresh cadence as

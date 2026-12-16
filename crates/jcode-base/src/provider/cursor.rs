@@ -1,3 +1,12 @@
+// Purpose: Supply the offline Cursor model list and test membership for provider inference.
+// Invariants: Recognition trims whitespace and otherwise matches the listed IDs exactly.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/cursor.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/cursor.rs
+// └── crates/jcode-base/src/provider/models_helpers_01.rs
+
 //! Cursor pure model-catalog data (compatibility shim).
 //!
 //! The Cursor provider *runtime* (`CursorCliProvider`) now lives in the

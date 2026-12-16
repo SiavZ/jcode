@@ -1,3 +1,22 @@
+// Purpose: Exercise pin propagation across provider forks, account renames and label reuse.
+// Invariants: A normal fork retains account pins and a new session drops them. Reusing an old label cannot retarget a saved identity.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// └── external: std [test]
+
 /// Minimal runtime that stores an account pin like the real Anthropic/OpenAI
 /// runtimes do, so MultiProvider pin forwarding and fork semantics can be
 /// tested from base.

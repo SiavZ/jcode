@@ -1,3 +1,20 @@
+// Purpose: Build Claude Code routes from each instance and its discovered or account-specific models.
+// Invariants: The default instance uses the bare CLI method. Other instances encode their ID so selection preserves the account.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// └── crates/jcode-base/src/provider/tests/claude_code.rs
+
 //! Claude Code CLI model routes.
 
 use super::*;

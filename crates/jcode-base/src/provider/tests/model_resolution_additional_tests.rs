@@ -1,3 +1,18 @@
+// Purpose: Exercise provider inference and compatible profile aliases during session restoration.
+// Invariants: Named profiles retain precedence over conflicting catalog aliases and restored requests select the canonical runtime.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/model_resolution_additional_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [test]
+
 use super::*;
 
 #[test]

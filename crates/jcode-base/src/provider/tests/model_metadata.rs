@@ -1,3 +1,16 @@
+// Purpose: Check provider inference, context budgets, catalog merges and cached metadata.
+// Invariants: Provider hints affect capability lookup. Test guards restore context overrides even after a panic.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/model_metadata.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+
 use super::*;
 
 #[test]

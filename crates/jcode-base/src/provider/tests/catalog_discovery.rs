@@ -1,3 +1,23 @@
+// Purpose: Probe refresh fanout, named profile capabilities and direct route construction.
+// Invariants: Refresh reaches installed slots and compatible profiles. Rendering cached direct routes cannot schedule refreshes.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider/registry.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// └── external: std [test]
+
 //! Catalog refresh fanout and read-only discovery regression tests.
 use super::*;
 

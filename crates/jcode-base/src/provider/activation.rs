@@ -1,3 +1,19 @@
+// Purpose: Apply the selected product identity, execution slot and optional model hint to the process environment.
+// Invariants: Azure and compatible profiles retain distinct runtime IDs even when both select the OpenRouter transport.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider/jcode.rs
+// └── crates/jcode-base/src/provider/tests/fallback_failover.rs
+
 use anyhow::Result;
 use jcode_provider_core::{ActiveProvider, provider_key};
 

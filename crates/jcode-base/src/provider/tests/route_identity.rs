@@ -1,4 +1,12 @@
 // Purpose: Test Jcode subscription model prefix parsing and stale credential route fallback.
+// Invariants: Explicit subscription prefixes require a model. Stale routes follow the runtime pin or return to automatic selection.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/route_identity.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/session_restore.rs
+// └── crates/jcode-base/src/provider/tests.rs
+
 use super::*;
 
 #[test]

@@ -1,4 +1,14 @@
 // Purpose: Map providers and models to prompt cache TTLs and whether each TTL is an estimate.
+// Invariants: OpenAI retention estimates require an API-key route. Unknown cache lifetimes return None.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/cache_retention.rs
+// └── crates/jcode-base/src/provider/openai.rs
+
 use super::{anthropic, openai};
 
 /// Get the prompt cache TTL in seconds for a given provider name.

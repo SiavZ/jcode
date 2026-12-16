@@ -1,3 +1,18 @@
+// Purpose: Fill missing native routes and append entitled subscription models to picker results.
+// Invariants: Empty remote listings remain untouched. Managed catalogs stay separate from local credentials and duplicate route identities are skipped.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/model_picker_routes.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/model_picker_routes.rs
+// └── none
+
 //! Effective native picker routes, shared by TUI discovery and model control.
 
 use std::collections::HashSet;

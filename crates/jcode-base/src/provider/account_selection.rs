@@ -1,3 +1,30 @@
+// Purpose: Bind automatic and explicitly selected accounts to requests and route eligible Claude logins through the CLI.
+// Invariants: A saved account must exist before selection. The new runtime must accept its pin and model before it replaces the previous slot.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/stream_start.rs
+// └── crates/jcode-base/src/provider/tests/account_pins.rs
+
 use super::*;
 
 impl MultiProvider {

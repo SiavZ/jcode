@@ -1,3 +1,29 @@
+// Purpose: Surface early account failures and coordinate a single automatic usage reset before stream acceptance.
+// Invariants: Reset requires an eligible OAuth route and respects the fallback prompt policy. Accepted streams are never retried here.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/stream_start.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/stream_start.rs
+// └── crates/jcode-base/src/provider/credit_failover.rs
+
 use super::*;
 use crate::message::{ConnectionPhase, StreamEvent};
 use futures::StreamExt;

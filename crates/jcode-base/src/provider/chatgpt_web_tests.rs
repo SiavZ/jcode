@@ -1,4 +1,27 @@
 // Purpose: Check ChatGPT Web discovery, cached availability, and model identity.
+// Invariants: Failed refreshes preserve observed availability. Invalid snapshots and malformed effort labels must not enter the picker.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/chatgpt_web_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_catalog_tests.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: ChatGPT Web [test]
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 use super::*;
 use serde_json::json;
 

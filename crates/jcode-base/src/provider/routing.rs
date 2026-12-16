@@ -1,3 +1,17 @@
+// Purpose: Check Anthropic model membership and availability for OAuth and API-key routes.
+// Invariants: OAuth checks account expiry and extra usage. API-key eligibility follows its own catalog without subscription gates.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/routing.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// └── crates/jcode-base/src/usage.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/routing.rs
+// └── none
+
 pub(crate) fn anthropic_oauth_route_availability(model: &str) -> (bool, String) {
     if crate::auth::AuthStatus::check_fast().anthropic.oauth_state
         == crate::auth::AuthState::Expired

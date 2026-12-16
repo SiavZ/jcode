@@ -1,3 +1,25 @@
+// Purpose: Exercise route snapshot sharing and invalidation across instances and forks.
+// Invariants: Equivalent snapshots can share storage while mutations stay isolated. Auth, home and catalog changes affect reuse.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
+
 use super::*;
 
 /// Run explicitly with `--ignored --nocapture`. Both paths execute the real

@@ -1,4 +1,13 @@
 // Purpose: Check browser discovery, exported credentials, and DevTools pipe framing.
+// Invariants: Tests cover invalid session data, cookie chunking, matching responses by ID and failure of pending commands on disconnect.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/chatgpt_web_instance_tests.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 use super::*;
 
 #[test]

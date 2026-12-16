@@ -1,3 +1,13 @@
+// Purpose: Track model availability, refresh attempts, freshness and temporary runtime failures by scope.
+// Invariants: Empty updates cannot replace a catalog. Forced refresh bypasses freshness and retry delays while respecting active requests until expiry.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/model_catalog_service.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/model_catalog_service.rs
+// ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
+// └── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::time::{Duration, Instant, SystemTime};

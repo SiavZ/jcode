@@ -1,3 +1,13 @@
+// Purpose: Scale the configured streaming idle timeout by reasoning effort.
+// Invariants: The base is at least one second. Effort multipliers range from one to four and never shorten the base timeout.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/stream_timeout.rs
+// ├── crates/jcode-base/src/config.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/stream_timeout.rs
+// └── none
+
 //! Provider-agnostic streaming idle-timeout budgets.
 //!
 //! Every streaming provider path shares these helpers so a slow reasoning model

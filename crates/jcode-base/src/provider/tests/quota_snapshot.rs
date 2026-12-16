@@ -1,3 +1,16 @@
+// Purpose: Exercise generation checks when usage snapshots race account exhaustion and cooldown updates.
+// Invariants: Only a sufficiently recent snapshot for the same scope may clear a quota mark. Auth failures and unrelated accounts remain unchanged.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/quota_snapshot.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider/tests/account_failover.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: chrono [test]
+// └── external: std [test]
+
 //! Regression tests exercise the same cache store and mark writers as requests.
 use super::*;
 use crate::usage::{OpenAIUsageData, OpenAIUsageWindow};

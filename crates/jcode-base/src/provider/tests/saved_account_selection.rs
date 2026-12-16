@@ -1,3 +1,16 @@
+// Purpose: Exercise saved account identity through session restore, model changes and forks.
+// Invariants: A failed switch leaves the current account and model intact. Successful selections survive a normal fork.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/saved_account_selection.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/session_restore.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: chrono [test]
+
 use super::*;
 
 #[test]

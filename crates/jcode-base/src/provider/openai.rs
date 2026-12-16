@@ -1,3 +1,21 @@
+// Purpose: Resolve the OpenAI API base and determine supported prompt cache retention settings.
+// Invariants: Environment overrides precede Codex configuration and the default endpoint. Retention and TTL helpers share the model policy.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: toml [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/cache_retention.rs
+// └── crates/jcode-base/src/provider/models/catalog_scope.rs
+
 //! OpenAI provider shared helpers (compatibility shim).
 //!
 //! The OpenAI provider *runtime* (`OpenAIProvider`: Codex OAuth + API key,

@@ -1,3 +1,15 @@
+// Purpose: Coordinate scoped OpenAI and Anthropic catalog refresh attempts and completion.
+// Invariants: Ordinary Anthropic refreshes hydrate disk state before checking freshness. Forced admission still respects an active request.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/model_catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/model_catalog_service.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// └── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/model_catalog_refresh.rs
+// └── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+
 //! Account-scoped catalog refresh admission, retry throttling, and completion.
 use super::*;
 

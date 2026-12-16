@@ -1,3 +1,16 @@
+// Purpose: Bind an existing Claude session and reset conversation state on installed provider runtimes.
+// Invariants: Reset collects failures across runtimes before reporting an error and includes installed compatible profiles.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/conversation_lifecycle.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/conversation_lifecycle.rs
+// └── none
+
 //! Conversation lifecycle operations shared by all instantiated runtime slots.
 use super::*;
 

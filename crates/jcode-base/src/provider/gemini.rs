@@ -1,3 +1,12 @@
+// Purpose: Expose Gemini request and response types, model helpers and onboarding utilities for routing and runtime clients.
+// Invariants: The export list delegates protocol behavior to jcode-provider-gemini.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/gemini.rs
+// └── crates/jcode-provider-gemini/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/gemini.rs
+// └── crates/jcode-base/src/provider/catalog_remote_routes.rs
+
 //! Gemini pure protocol types and helpers (compatibility shim).
 //!
 //! The Gemini provider *runtime* (`GeminiProvider`) now lives in the

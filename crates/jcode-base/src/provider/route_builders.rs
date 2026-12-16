@@ -1,3 +1,21 @@
+// Purpose: Filter listable model names and construct native, browser, Copilot and OpenRouter routes.
+// Invariants: Display names are deduplicated across case and surrounding whitespace. Endpoint routes retain provider-specific pricing.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_tests.rs
+// ├── crates/jcode-base/src/provider/direct_profile_routes.rs
+// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+
 use super::pricing::{cheapness_for_route, openrouter_pricing_from_model_pricing};
 use super::{ModelRoute, RouteCostConfidence, RouteCostSource, provider_for_model};
 use std::collections::BTreeSet;

@@ -1,3 +1,16 @@
+// Purpose: Resolve configured defaults and track the source and generation of model selections.
+// Invariants: User and auth selections advance the generation. Observing a startup model does not count as a user selection.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/state.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/state.rs
+// └── none
+
 use super::MultiProvider;
 use super::selection::{ActiveProvider, ConfigProviderSelection, ProviderAvailability};
 use crate::auth::AuthStatus;

@@ -1,3 +1,24 @@
+// Purpose: Construct native provider slots with captured startup account identities.
+// Invariants: Startup normalizes selectors. Applying a matching saved login revalidates the pin under the account store lock and preserves explicit API-key routing.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/startup_account_pins.rs
+// └── none
+
 //! Purpose: Construct native provider slots with captured startup account identities.
 use super::*;
 impl MultiProvider {

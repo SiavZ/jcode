@@ -1,3 +1,15 @@
+// Purpose: Exercise headless launch policy, sign-in state and handoff between browser profile users.
+// Invariants: A loading timeout cannot authorize profile replacement. Cancelled waiters stop requesting a handoff.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/chatgpt_web_instance_profile_tests.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── external: ChatGPT Web [test]
+// ├── external: Chrome [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 use super::*;
 
 #[test]

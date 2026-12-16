@@ -1,3 +1,17 @@
+// Purpose: Check browser model quota isolation and early OpenAI usage resets.
+// Invariants: Browser models bypass account usage gates. Confirmed recovery clears the exhausted mark and allows the resumed request.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/tests/failover_cases_1_tests.rs
+// ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider/tests/account_failover.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: chrono [test]
+// └── external: std [test]
+
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

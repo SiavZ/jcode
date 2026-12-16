@@ -1,3 +1,24 @@
+// Purpose: Resolve OpenRouter and compatible profile settings and expose cache readers and refresh hooks.
+// Invariants: Transport identity distinguishes managed subscriptions and direct connections from OpenRouter API-key traffic.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── crates/jcode-provider-openrouter/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-base/src/provider/pricing/tests.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// └── src/cli/dispatch/server_lifecycle.rs
+
 //! OpenRouter / OpenAI-compatible provider shared helpers (compatibility shim).
 //!
 //! The OpenRouter provider *runtime* (`OpenRouterProvider`) now lives in the
