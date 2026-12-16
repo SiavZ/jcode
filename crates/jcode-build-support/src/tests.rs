@@ -115,6 +115,11 @@ fn test_binary_version_hash_mismatch_rejects_publish_candidate() {
             .to_string()
             .contains("binary was built from git hash oldhash")
     );
+    let pinned = BinaryVersionReport {
+        git_hash: Some(source.full_hash.clone()),
+        ..report
+    };
+    validate_binary_version_matches_source_report(&pinned, Path::new("jcode"), &source).unwrap();
 }
 
 #[test]
@@ -334,6 +339,100 @@ fn dirty_source_state_uses_fingerprint_in_version_label() {
     assert!(state.version_label.len() > state.short_hash.len() + 7);
 }
 
+#[cfg(unix)]
+#[test]
+fn local_profiles_at_one_revision_reuse_only_identical_payloads() {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::MetadataExt;
+
+    with_temp_jcode_home(|| {
+        let _install = jcode_env::EnvVarGuard::remove("JCODE_INSTALL_DIR");
+        let _skip = jcode_env::EnvVarGuard::remove(SKIP_AUTH_GATE_ENV);
+        let repo = tempfile::tempdir().unwrap();
+        let scripts = repo.path().join("scripts");
+        std::fs::create_dir(&scripts).unwrap();
+        std::fs::write(scripts.join("check_auth_regressions.sh"), "exit 0\n").unwrap();
+        let source = source_state_fixture("abc1234", "123456789abcffff");
+        let publish = |binary: PathBuf, profile: &str| {
+            std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+            let bytes = format!(
+                "#!/bin/sh\n# {profile}\necho '{{\"version\":\"dev\",\"git_hash\":\"abc1234\"}}'\n"
+            );
+            std::fs::write(&binary, &bytes).unwrap();
+            platform_support::set_permissions_executable(&binary).unwrap();
+            write_dev_binary_source_metadata(&binary, &source).unwrap();
+            let build = publish_local_current_build_for_source(repo.path(), &source).unwrap();
+            assert_eq!(
+                build.version,
+                format!("{}-{:x}", source.version_label, Sha256::digest(&bytes))
+            );
+            assert_eq!(read_current_version().unwrap(), Some(build.version.clone()));
+            assert_eq!(
+                std::fs::read_to_string(&build.versioned_path).unwrap(),
+                bytes
+            );
+            std::fs::remove_file(binary).unwrap();
+            build
+        };
+        let first = publish(selfdev_binary_path(repo.path()), "selfdev");
+        let inode = std::fs::metadata(&first.versioned_path).unwrap().ino();
+        let same = publish(selfdev_binary_path(repo.path()), "selfdev");
+        assert_eq!(same.versioned_path, first.versioned_path);
+        assert_eq!(
+            std::fs::metadata(&same.versioned_path).unwrap().ino(),
+            inode
+        );
+        let next = publish(release_binary_path(repo.path()), "release");
+        assert_ne!(first.version, next.version);
+        assert_eq!(next.previous_current_version.as_ref(), Some(&first.version));
+        assert_eq!(
+            std::fs::metadata(&first.versioned_path).unwrap().ino(),
+            inode
+        );
+        assert!(!stable_version_file().unwrap().exists());
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn local_release_rebuild_preserves_previous_payload_and_moves_all_channels() {
+    with_temp_jcode_home(|| {
+        let _install = jcode_env::EnvVarGuard::remove("JCODE_INSTALL_DIR");
+        let _skip = jcode_env::EnvVarGuard::remove(SKIP_AUTH_GATE_ENV);
+        let repo = create_git_repo_fixture();
+        let repo = repo.path();
+        std::fs::create_dir_all(repo.join(".git/info")).unwrap();
+        std::fs::write(repo.join(".git/info/exclude"), "/target/\n/scripts/\n").unwrap();
+        std::fs::create_dir(repo.join("scripts")).unwrap();
+        std::fs::write(repo.join("scripts/check_auth_regressions.sh"), "exit 0\n").unwrap();
+        let binary = release_binary_path(repo);
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        let label = current_git_hash(repo).unwrap();
+        let install = |bytes: &[u8]| {
+            std::fs::write(&binary, bytes).unwrap();
+            let installed = install_local_release(repo).unwrap();
+            let version = local_binary_version(&binary, &label).unwrap();
+            assert_eq!(installed, version_binary_path(&version).unwrap());
+            for marker in [
+                read_stable_version(),
+                read_current_version(),
+                read_shared_server_version(),
+            ] {
+                assert_eq!(marker.unwrap().as_ref(), Some(&version));
+            }
+            assert_eq!(
+                std::fs::read(launcher_binary_path().unwrap()).unwrap(),
+                bytes
+            );
+            installed
+        };
+        let first = install(b"first");
+        assert_eq!(first, install(b"first"));
+        assert_ne!(first, install(b"second"));
+        assert_eq!(std::fs::read(first).unwrap(), b"first");
+    });
+}
+
 #[test]
 fn pending_activation_can_complete_and_roll_back() {
     with_temp_jcode_home(|| {
@@ -362,6 +461,10 @@ fn pending_activation_can_complete_and_roll_back() {
             .expect("complete activation")
             .expect("completed version");
         assert_eq!(completed, "canary-next");
+        assert_eq!(
+            complete_pending_activation_for_session("session-a").unwrap(),
+            None
+        );
         let manifest = BuildManifest::load().expect("load manifest");
         assert!(manifest.pending_activation.is_none());
         assert_eq!(manifest.canary.as_deref(), Some("canary-next"));
@@ -383,6 +486,10 @@ fn pending_activation_can_complete_and_roll_back() {
             .expect("rollback activation")
             .expect("rolled back version");
         assert_eq!(rolled_back, "canary-bad");
+        assert_eq!(
+            rollback_pending_activation_for_session("session-b").unwrap(),
+            None
+        );
         let restored = read_current_version()
             .expect("read current version")
             .expect("restored current version");

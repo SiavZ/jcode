@@ -680,8 +680,13 @@ pub(super) async fn execute_debug_command(
         }
 
         let source = crate::build::current_source_state(&repo_dir)?;
-        let hash = source.version_label.clone();
         let published = crate::build::publish_local_current_build_for_source(&repo_dir, &source)?;
+        let hash = published.version;
+        let _store_lock = jcode_build_support::acquire_build_store_lock()?;
+        anyhow::ensure!(
+            build::read_current_version()?.as_deref() == Some(hash.as_str()),
+            "The current build changed before debug reload"
+        );
         crate::build::smoke_test_server_binary(&published.versioned_path)?;
         crate::build::update_shared_server_symlink(&hash)?;
         crate::build::update_canary_symlink(&hash)?;

@@ -205,6 +205,10 @@ impl SelfDevTool {
                         anyhow::anyhow!("Attached build request {} disappeared", request_id)
                     })?;
                     request.state = BuildRequestState::Completed;
+                    request.built_source = original.built_source;
+                    request.published_version = original.published_version;
+                    request.previous_current_version = original.previous_current_version;
+                    request.validated = original.validated;
                     request.completed_at = Some(Utc::now().to_rfc3339());
                     request.error = None;
                     request.save()?;
@@ -320,11 +324,14 @@ impl SelfDevTool {
                             &source_after_build,
                         )?;
                         let mut manifest = build::BuildManifest::load()?;
-                        manifest.add_to_history(build::current_build_info(&repo_dir)?)?;
+                        let mut info = build::current_build_info(&repo_dir)?;
+                        info.version_label = Some(published.version.clone());
+                        manifest.add_to_history(info)?;
                         let mut request = BuildRequest::load(&request_id)?.ok_or_else(|| {
                             anyhow::anyhow!("Missing queued build request {}", request_id)
                         })?;
-                        request.published_version = Some(published.version.clone());
+                        request.published_version = Some(published.version);
+                        request.previous_current_version = published.previous_current_version;
                         request.validated = true;
                         request.last_progress = Some("published and smoke-tested".to_string());
                         request.save()?;
@@ -448,6 +455,7 @@ impl SelfDevTool {
                 requested_source: Some(requested_source.clone()),
                 built_source: None,
                 published_version: None,
+                previous_current_version: None,
                 last_progress: Some("attached to existing build".to_string()),
                 validated: false,
                 error: None,
@@ -546,6 +554,7 @@ impl SelfDevTool {
             requested_source: Some(requested_source.clone()),
             built_source: None,
             published_version: None,
+            previous_current_version: None,
             last_progress: Some("queued".to_string()),
             validated: false,
             error: None,
@@ -787,19 +796,20 @@ impl SelfDevTool {
             })));
         }
 
-        // Build succeeded: reload onto the freshly published binary.
+        let request = build_request.as_ref().ok_or_else(|| {
+            anyhow::anyhow!("Build completed without a publication record. Reload skipped.")
+        })?;
         let reload_output = self
             .do_reload(
                 context,
                 &ctx.session_id,
                 ctx.execution_mode,
                 ctx.working_dir.as_deref(),
+                Some(request),
             )
             .await?;
 
-        let published_version = build_request
-            .as_ref()
-            .and_then(|request| request.published_version.clone());
+        let published_version = request.published_version.clone();
         let mut combined = String::from("Build completed successfully");
         if let Some(version) = published_version.as_deref() {
             combined.push_str(&format!(" (version `{version}`)"));

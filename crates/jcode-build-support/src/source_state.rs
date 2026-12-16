@@ -118,6 +118,7 @@ pub fn current_source_state(repo_dir: &Path) -> Result<SourceState> {
         append_untracked_file_fingerprint(&mut state, repo_dir, &relative);
     }
     let fingerprint = format!("{state:016x}");
+    // This label also identifies queued source and sidecars before a binary exists.
     let version_label = if dirty {
         format!("{}-dirty-{}", short_hash, &fingerprint[..12])
     } else {
@@ -148,6 +149,7 @@ pub fn ensure_source_state_matches(repo_dir: &Path, expected: &SourceState) -> R
     Ok(current)
 }
 
+/// Source label before publication. Only the staged binary determines the final version.
 pub fn repo_build_version(repo_dir: &Path) -> Result<String> {
     Ok(current_source_state(repo_dir)?.version_label)
 }
@@ -217,6 +219,6 @@ pub fn current_build_info(repo_dir: &Path) -> Result<BuildInfo> {
         commit_message,
         dirty: source.dirty,
         source_fingerprint: Some(source.fingerprint),
-        version_label: Some(source.version_label),
+        version_label: None,
     })
 }

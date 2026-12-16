@@ -3,7 +3,10 @@ mod linux_prerelease;
 mod paths;
 mod platform_support;
 mod publication;
-pub use publication::{PreparedBuildChannel, install_prepared_payload, publish_prepared_build};
+pub use publication::{
+    PreparedBuildChannel, install_local_binary, install_prepared_payload, local_binary_version,
+    publish_prepared_build,
+};
 mod prune;
 mod source_state;
 mod storage_helpers;
@@ -348,7 +351,7 @@ fn validate_binary_version_matches_source_report(
             source.version_label
         );
     }
-    if git_hash != source.short_hash {
+    if git_hash != source.short_hash && git_hash != source.full_hash {
         anyhow::bail!(
             "Refusing to publish {} as {}: binary was built from git hash {}, but source state is {}",
             binary.display(),
@@ -740,7 +743,7 @@ pub fn publish_local_current_build_for_source(
     run_auth_regression_gate_for_source(repo_dir, source)?;
     let _store_lock = acquire_build_store_lock()?;
     let previous_current_version = read_current_version()?;
-    let versioned_path = install_binary_at_version(&binary, &source.version_label)?;
+    let (version, versioned_path) = install_local_binary(&binary, &source.version_label)?;
     let installed_report = read_binary_version_report(&versioned_path)?;
     if installed_report
         .version
@@ -754,12 +757,12 @@ pub fn publish_local_current_build_for_source(
         );
     }
     validate_binary_version_matches_source_report(&installed_report, &versioned_path, source)?;
-    let current_link = update_current_symlink(&source.version_label)?;
+    let current_link = update_current_symlink(&version)?;
     let launcher_link = update_launcher_symlink_to_current()?;
     prune::prune_after_install_keeping(previous_current_version.as_deref());
 
     Ok(PublishedBuild {
-        version: source.version_label.clone(),
+        version,
         source_fingerprint: source.fingerprint.clone(),
         versioned_path,
         current_link,
@@ -1095,10 +1098,10 @@ pub fn install_local_release(repo_dir: &std::path::Path) -> Result<PathBuf> {
     }
 
     run_auth_regression_gate(repo_dir)?;
-    let version = repo_build_version(repo_dir)?;
+    let source_label = repo_build_version(repo_dir)?;
     let _store_lock = acquire_build_store_lock()?;
 
-    let versioned = install_binary_at_version(&source, &version)?;
+    let (version, versioned) = install_local_binary(&source, &source_label)?;
     update_stable_symlink(&version)?;
     update_current_symlink(&version)?;
     update_shared_server_symlink(&version)?;

@@ -336,9 +336,11 @@ pub fn run_auto_update() -> Result<()> {
     update::run_git_pull_ff_only(&repo_dir, true)?;
 
     crate::logging::info("Building updated source version...");
+    let hash = build::current_git_hash(&repo_dir)?;
     let build_output = ProcessCommand::new("cargo")
         .args(["build", "--release"])
         .env("CARGO_TARGET_DIR", repo_dir.join("target"))
+        .env("JCODE_BUILD_GIT_HASH", &hash)
         .current_dir(&repo_dir)
         .output()?;
 
@@ -356,12 +358,7 @@ pub fn run_auto_update() -> Result<()> {
 
     build::install_local_release(&repo_dir)?;
 
-    let hash = ProcessCommand::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .current_dir(&repo_dir)
-        .output()?;
-    let hash = String::from_utf8_lossy(&hash.stdout);
-    let version = format!("main-{}", hash.trim());
+    let version = format!("main-{hash}");
     Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::Installed {
         version: version.clone(),
     }));

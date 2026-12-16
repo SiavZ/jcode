@@ -660,7 +660,12 @@ fn source_update_pins_default_commit_and_gates_before_publication() {
             "version = 4\n[[package]]\nname='jcode'\nversion='1.0.0'\n",
         )
         .unwrap();
-        fs::write(repo.join("src/main.rs"), "fn main() {}").unwrap();
+        // Only the gate changes across commits. A warm build must still re-embed the SHA.
+        fs::write(
+            repo.join("src/main.rs"),
+            r#"fn main() { print!("{}", env!("JCODE_BUILD_GIT_HASH")); }"#,
+        )
+        .unwrap();
         fs::write(repo.join(".gitignore"), "/target\n").unwrap();
         fs::create_dir(repo.join("scripts")).unwrap();
         let gate = repo.join("scripts/check_auth_regressions.sh");
@@ -695,9 +700,20 @@ fn source_update_pins_default_commit_and_gates_before_publication() {
             fs::read_to_string(home.path().join("gates")).unwrap(),
             "passed\n"
         );
+        let report = jcode_env::command(&installed).output().unwrap();
+        assert!(report.status.success());
+        let embedded = String::from_utf8(report.stdout).unwrap();
+        assert_eq!(embedded, selected);
+        assert!(matches!(
+            prepare_source_commit(&embedded, selected.clone()).unwrap(),
+            PreparedUpdate::None { .. }
+        ));
+        let digest = Sha256::digest(fs::read(&installed).unwrap());
+        let version = format!("main-{selected}-{digest:x}");
+        assert_eq!(installed, build::version_binary_path(&version).unwrap());
         assert_eq!(
-            installed,
-            build::version_binary_path(&format!("main-{selected}")).unwrap()
+            UpdateMetadata::load().unwrap().installed_version,
+            Some(version)
         );
         for path in [
             build::launcher_binary_path(),

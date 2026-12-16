@@ -190,6 +190,8 @@ struct BuildRequest {
     built_source: Option<build::SourceState>,
     #[serde(default)]
     published_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_current_version: Option<String>,
     #[serde(default)]
     last_progress: Option<String>,
     #[serde(default)]
@@ -731,6 +733,7 @@ impl Tool for SelfDevTool {
                         &ctx.session_id,
                         ctx.execution_mode,
                         ctx.working_dir.as_deref(),
+                        None,
                     )
                     .await
                 } else {

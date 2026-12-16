@@ -278,6 +278,29 @@ pub(super) fn resolve_selfdev_reload_repo_dir_from(
         .or(primary)
 }
 
+impl BuildRequest {
+    pub(super) fn reload_target(
+        &self,
+        source: &build::SourceState,
+    ) -> Result<(String, Option<String>)> {
+        let version = self
+            .published_version
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("Build has no published version. Reload skipped."))?;
+        anyhow::ensure!(
+            self.validated
+                && self.built_source.as_ref() == Some(source)
+                && build::read_current_version()?.as_deref() == Some(version)
+                && jcode_build_support::local_binary_version(
+                    &build::current_binary_path()?,
+                    &source.version_label,
+                )? == version,
+            "The source or current build changed before reload. Reload skipped."
+        );
+        Ok((version.to_owned(), self.previous_current_version.clone()))
+    }
+}
+
 impl SelfDevTool {
     pub(super) async fn do_reload(
         &self,
@@ -285,105 +308,56 @@ impl SelfDevTool {
         session_id: &str,
         execution_mode: ToolExecutionMode,
         working_dir: Option<&std::path::Path>,
+        queued: Option<&BuildRequest>,
     ) -> Result<ToolOutput> {
         let test_mode = SelfDevTool::is_test_session();
         let repo_dir = resolve_selfdev_reload_repo_dir(working_dir)
             .ok_or_else(|| anyhow::anyhow!("Could not find jcode repository directory"))?;
 
-        let target_binary = build::find_dev_binary(&repo_dir)
-            .unwrap_or_else(|| build::release_binary_path(&repo_dir));
-        // In a test session the rest of this method fakes the build source,
-        // hash and published state, so the real on-disk binary check is both
-        // inconsistent and environment-dependent (CI builds a release binary;
-        // a local debug/selfdev checkout may not have target/release/jcode).
-        // Skipping it lets the reload-signal/ack contract be exercised
-        // deterministically regardless of which profile was built locally.
-        if !test_mode && !target_binary.exists() {
-            return Ok(ToolOutput::new(
-                format!(
-                    "No binary found at {}.\n\
-                     Run 'jcode self-dev --build' first, or build with 'scripts/dev_cargo.sh build --profile selfdev -p jcode --bin jcode' and then try reload again.",
-                    target_binary.display()
-                )
-                .to_string(),
-            ));
-        }
-
-        let source = if test_mode {
-            build::SourceState {
-                repo_scope: "test-repo-scope".to_string(),
-                worktree_scope: "test-worktree-scope".to_string(),
-                short_hash: "test-reload-hash".to_string(),
-                full_hash: "test-reload-hash-full".to_string(),
-                dirty: true,
-                fingerprint: "test-reload-fingerprint".to_string(),
-                version_label: "test-reload-hash".to_string(),
-                changed_paths: 0,
-            }
-        } else {
-            build::current_source_state(&repo_dir)?
-        };
-        let hash = source.version_label.clone();
         let version_before = jcode_build_meta::version().to_string();
-        // The gate runs several cargo test suites: keep it off the executor and outside the
-        // store lock, which other publishers give up on after 30 seconds.
-        if !test_mode {
+        let hash = if test_mode {
+            // Synthetic reloads must never publish activation state.
+            "test-reload-hash".to_string()
+        } else {
+            if queued.is_none() && build::find_dev_binary(&repo_dir).is_none() {
+                return Ok(ToolOutput::new(
+                    "No binary found. Run 'jcode self-dev --build' first, then try reload again.",
+                ));
+            }
+            let source = build::current_source_state(&repo_dir)?;
+            // Keep the gate off the executor and outside the store lock.
             let (gate_repo, gate_source) = (repo_dir.clone(), source.clone());
             tokio::task::spawn_blocking(move || {
                 build::run_auth_regression_gate_for_source(&gate_repo, &gate_source)
             })
             .await??;
-        }
-        {
-            let _store_lock = if test_mode {
-                None
-            } else {
-                Some(jcode_build_support::acquire_build_store_lock()?)
-            };
-            let published = if test_mode {
-                None
-            } else {
-                Some(build::publish_local_current_build_for_source(
-                    &repo_dir, &source,
-                )?)
-            };
-            let previous_shared_server_version = if test_mode {
-                None
-            } else {
-                let published_build = published.as_ref().ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "published build metadata was missing after publish_local_current_build_for_source"
-                    )
-                })?;
-                build::smoke_test_server_binary(&published_build.versioned_path)?;
-                build::read_shared_server_version()?
-            };
 
-            // Synthetic builds must never publish activation state, even when
-            // JCODE_HOME is unset and storage resolves to the production home.
-            if !test_mode {
-                // Update manifest - track what we're testing
-                let mut manifest = build::BuildManifest::load()?;
-                manifest.canary = Some(hash.clone());
-                manifest.canary_status = Some(build::CanaryStatus::Testing);
-                manifest.set_pending_activation(build::PendingActivation {
-                    session_id: session_id.to_string(),
-                    new_version: hash.clone(),
-                    previous_current_version: published
-                        .as_ref()
-                        .and_then(|published| published.previous_current_version.clone()),
-                    previous_shared_server_version,
-                    source_fingerprint: Some(source.fingerprint.clone()),
-                    requested_at: chrono::Utc::now(),
-                })?;
-                manifest.save()?;
-            }
-
-            if !test_mode && let Err(error) = build::update_shared_server_symlink(&hash) {
+            let _store_lock = jcode_build_support::acquire_build_store_lock()?;
+            let (hash, previous_current_version) = if let Some(request) = queued {
+                // Republishing here would lose the pre-build rollback target.
+                request.reload_target(&source)?
+            } else {
+                let published = build::publish_local_current_build_for_source(&repo_dir, &source)?;
+                (published.version, published.previous_current_version)
+            };
+            build::smoke_test_server_binary(&build::version_binary_path(&hash)?)?;
+            let mut manifest = build::BuildManifest::load()?;
+            manifest.canary = Some(hash.clone());
+            manifest.canary_status = Some(build::CanaryStatus::Testing);
+            manifest.set_pending_activation(build::PendingActivation {
+                session_id: session_id.to_string(),
+                new_version: hash.clone(),
+                previous_current_version,
+                previous_shared_server_version: build::read_shared_server_version()?,
+                source_fingerprint: Some(source.fingerprint),
+                requested_at: chrono::Utc::now(),
+            })?;
+            if let Err(error) = build::update_shared_server_symlink(&hash) {
                 let _ = build::rollback_pending_activation_for_session(session_id);
                 return Err(error);
             }
-        }
+            hash
+        };
 
         // Save reload context for continuation after restart
         let reload_ctx = ReloadContext {

@@ -387,17 +387,17 @@ fn install_main_source_update_blocking(latest_sha: &str, remote: &str) -> Result
         .context("Could not lock the source update checkout")?;
     let repo_dir = source_build_repo_dir()?;
     checkout_source(&repo_dir, remote, latest_sha)?;
-    let path = build_from_source(&repo_dir)?;
+    let path = build_from_source(&repo_dir, latest_sha)?;
     jcode_build_support::run_auth_regression_gate(&repo_dir)?;
     anyhow::ensure!(
         build::current_git_hash_full(&repo_dir)? == latest_sha
             && !build::is_working_tree_dirty(&repo_dir)?,
         "Source checkout changed during update"
     );
-    let version = format!("main-{latest_sha}");
     let _store_lock = jcode_build_support::acquire_build_store_lock()?;
-    let versioned = build::install_binary_at_version(&path, &version)
-        .context("Failed to install built binary")?;
+    let (version, versioned) =
+        jcode_build_support::install_local_binary(&path, &format!("main-{latest_sha}"))
+            .context("Failed to install built binary")?;
     publish_update_channels(&version)?;
     let mut metadata = UpdateMetadata::load().unwrap_or_default();
     metadata.installed_version = Some(version);
@@ -648,13 +648,14 @@ fn checkout_source(repo_dir: &Path, remote: &str, sha: &str) -> Result<()> {
     git(&["checkout", "--detach", sha])
 }
 
-fn build_from_source(repo_dir: &Path) -> Result<PathBuf> {
+fn build_from_source(repo_dir: &Path, latest_sha: &str) -> Result<PathBuf> {
     crate::logging::info("Main channel: building with cargo...");
     let output = jcode_env::command("cargo")
         .args(["build", "--release", "--locked"])
         .env("CARGO_TARGET_DIR", repo_dir.join("target"))
         .current_dir(repo_dir)
         .env("JCODE_RELEASE_BUILD", "1")
+        .env("JCODE_BUILD_GIT_HASH", latest_sha)
         .output()
         .context("Failed to run cargo build")?;
 

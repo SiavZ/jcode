@@ -64,6 +64,7 @@ fn reconcile_keeps_running_request_not_yet_registered_in_live_task_map() {
         requested_source: Some(source.clone()),
         built_source: None,
         published_version: None,
+        previous_current_version: None,
         last_progress: Some("queued".to_string()),
         validated: false,
         error: None,

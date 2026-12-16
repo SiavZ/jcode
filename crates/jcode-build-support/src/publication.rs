@@ -100,6 +100,45 @@ pub(super) fn install_files(
     version: &str,
     sources: Vec<(std::ffi::OsString, PathBuf)>,
 ) -> Result<PathBuf> {
+    if !reuse_existing(versions, version, &sources)? {
+        let staged = stage_files(versions, sources)?;
+        std::fs::rename(staged.path(), versions.join(version))?;
+    }
+    Ok(versions.join(version).join(binary_name()))
+}
+
+pub fn local_binary_version(binary: &Path, source_label: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+
+    let mut digest = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(binary)?, &mut digest)?;
+    Ok(format!("{source_label}-{:x}", digest.finalize()))
+}
+
+/// Local profiles and toolchains can produce different bytes from the same checkout.
+/// Hold the outer store lock through publication of all references.
+pub fn install_local_binary(source: &Path, source_label: &str) -> Result<(String, PathBuf)> {
+    validate_version(source_label)?;
+    anyhow::ensure!(source.is_file(), "Binary not found at {:?}", source);
+    let _store_lock = acquire_build_store_lock()?;
+    let versions = builds_dir()?.join("versions");
+    std::fs::create_dir_all(&versions)?;
+    let staged = stage_files(&versions, vec![(binary_name().into(), source.to_owned())])?;
+    // Hash the staged copy: another build can replace the target while we publish.
+    let binary = staged.path().join(binary_name());
+    let version = local_binary_version(&binary, source_label)?;
+    let destination = versions.join(&version);
+    if !reuse_existing(&versions, &version, &[(binary_name().into(), binary)])? {
+        std::fs::rename(staged.path(), &destination)?;
+    }
+    Ok((version, destination.join(binary_name())))
+}
+
+fn reuse_existing(
+    versions: &Path,
+    version: &str,
+    sources: &[(std::ffi::OsString, PathBuf)],
+) -> Result<bool> {
     let destination = versions.join(version);
     match std::fs::symlink_metadata(&destination) {
         Ok(metadata) => {
@@ -115,7 +154,7 @@ pub(super) fn install_files(
                     "Installed version {version} already exists with a different payload"
                 );
             }
-            for (name, source) in &sources {
+            for (name, source) in sources {
                 let target = destination.join(name);
                 if !std::fs::symlink_metadata(&target)?.file_type().is_file()
                     || !same_file_contents(source, &target)?
@@ -125,39 +164,40 @@ pub(super) fn install_files(
                     );
                 }
             }
+            Ok(true)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let staged = tempfile::Builder::new()
-                .prefix(".publish-")
-                .tempdir_in(&versions)?;
-            // The release wrapper and payload must have the same freshness.
-            let stamp = std::time::SystemTime::now();
-            for (name, source) in sources {
-                let target = staged.path().join(name);
-                std::fs::copy(source, &target)?;
-                std::fs::File::options()
-                    .read(true)
-                    .write(cfg!(windows))
-                    .open(&target)
-                    .and_then(|file| file.set_modified(stamp))
-                    .with_context(|| {
-                        format!("Setting payload timestamp for {}", target.display())
-                    })?;
-                if target.file_name().is_some_and(|name| name == binary_name())
-                    || target
-                        .extension()
-                        .is_some_and(|extension| extension == "bin")
-                {
-                    crate::platform_support::set_permissions_executable(&target)?;
-                }
-            }
-            // Staging prevents partial-copy publication. The store lock, not
-            // staging or an age grace period, protects the following reference gap.
-            std::fs::rename(staged.path(), &destination)?;
-        }
-        Err(error) => return Err(error.into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    Ok(destination.join(binary_name()))
+}
+
+fn stage_files(
+    versions: &Path,
+    sources: Vec<(std::ffi::OsString, PathBuf)>,
+) -> Result<tempfile::TempDir> {
+    let staged = tempfile::Builder::new()
+        .prefix(".publish-")
+        .tempdir_in(versions)?;
+    // The release wrapper and payload must have the same freshness.
+    let stamp = std::time::SystemTime::now();
+    for (name, source) in sources {
+        let target = staged.path().join(name);
+        std::fs::copy(source, &target)?;
+        std::fs::File::options()
+            .read(true)
+            .write(cfg!(windows))
+            .open(&target)
+            .and_then(|file| file.set_modified(stamp))
+            .with_context(|| format!("Setting payload timestamp for {}", target.display()))?;
+        if target.file_name().is_some_and(|name| name == binary_name())
+            || target
+                .extension()
+                .is_some_and(|extension| extension == "bin")
+        {
+            crate::platform_support::set_permissions_executable(&target)?;
+        }
+    }
+    Ok(staged)
 }
 
 pub(crate) fn same_file_contents(left: &Path, right: &Path) -> Result<bool> {

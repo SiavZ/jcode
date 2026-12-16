@@ -1,5 +1,40 @@
 use super::*;
 
+#[test]
+fn queued_reload_keeps_original_rollback_target_and_rejects_replaced_build() {
+    let _guard = storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set("JCODE_HOME", home.path());
+    let mut request = request_fixture(
+        "reload",
+        BuildRequestState::Completed,
+        Utc::now().to_rfc3339(),
+    );
+    let source = request.requested_source.clone().unwrap();
+    let binary = home.path().join("binary");
+    let _lock = jcode_build_support::acquire_build_store_lock().unwrap();
+    let publish = |bytes: &[u8]| {
+        std::fs::write(&binary, bytes).unwrap();
+        let (version, _) =
+            jcode_build_support::install_local_binary(&binary, &source.version_label).unwrap();
+        build::update_current_symlink(&version).unwrap();
+        version
+    };
+    let previous = publish(b"old");
+    let version = publish(b"new");
+    request.previous_current_version = Some(previous.clone());
+    request.published_version = Some(version.clone());
+    request.built_source = Some(source.clone());
+    request.validated = true;
+    assert_eq!(
+        request.reload_target(&source).unwrap(),
+        (version, Some(previous))
+    );
+    let replacement = publish(b"other profile");
+    assert!(request.reload_target(&source).is_err());
+    assert_eq!(build::read_current_version().unwrap(), Some(replacement));
+}
+
 // HOME is always disposable before removing JCODE_HOME. Never probe the real
 // production home, including when testing the missing-override regression.
 async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExecutionMode) {
@@ -38,6 +73,7 @@ async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExec
             "synthetic-manifest-regression",
             mode,
             Some(repo.path()),
+            None,
         )
         .await;
     acker.abort();
@@ -57,6 +93,7 @@ async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExec
             "synthetic-manifest-regression",
             mode,
             Some(repo.path()),
+            None,
         )
         .await
         .unwrap_err();
@@ -75,7 +112,8 @@ async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExec
                 None,
                 "synthetic-manifest-regression",
                 mode,
-                Some(repo.path())
+                Some(repo.path()),
+                None,
             )
             .await
             .is_err()

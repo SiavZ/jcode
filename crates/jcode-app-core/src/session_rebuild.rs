@@ -63,6 +63,7 @@ fn run_cargo_release_step(repo_dir: &Path, args: &[&str]) -> Result<ExitStatus> 
     Ok(ProcessCommand::new("cargo")
         .args(args)
         .env("CARGO_TARGET_DIR", repo_dir.join("target"))
+        .env("JCODE_BUILD_GIT_HASH", build::current_git_hash(repo_dir)?)
         .current_dir(repo_dir)
         .status()?)
 }
