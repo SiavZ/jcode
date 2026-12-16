@@ -211,6 +211,7 @@ impl Agent {
         memory_prompt: Option<&str>,
     ) -> crate::prompt::SplitSystemPrompt {
         let mut split = self.build_system_prompt_split_for_host(memory_prompt);
+        split.static_part = self.append_session_system_prompt(split.static_part);
         // T3 Code gives its native agents this guidance but not ACP agents.
         // Claude Code gets it too: its appended prompt keeps the custom part.
         if crate::session_env::session_mcp_servers(&self.session.id).contains_key("t3-code") {
@@ -328,11 +329,10 @@ impl Agent {
         memory_prompt: Option<&str>,
     ) -> crate::prompt::SplitSystemPrompt {
         if let Some(ref override_prompt) = self.session.system_prompt {
-            let split = crate::prompt::SplitSystemPrompt {
-                static_part: self.append_session_system_prompt(override_prompt.clone()),
+            return crate::prompt::SplitSystemPrompt {
+                static_part: override_prompt.clone(),
                 dynamic_part: crate::screen_context::dynamic_prompt(self.session_id()),
             };
-            return split;
         }
 
         // The active skill is not rendered here: its body enters the
@@ -358,7 +358,6 @@ impl Agent {
             self.agents_md_snapshot.clone(),
         );
 
-        split.static_part = self.append_session_system_prompt(split.static_part);
         split
             .dynamic_part
             .push_str(&crate::screen_context::dynamic_prompt(self.session_id()));

@@ -207,6 +207,49 @@ fn changing_recovery_reminders_never_pollutes_custom_static_prompt() {
 }
 
 #[test]
+fn sdk_system_prompt_append_follows_provider_and_profile_selection() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for own_system_prompt in [false, true] {
+        let provider = PromptCaptureProvider {
+            own_system_prompt,
+            ..Default::default()
+        };
+        let mut agent = custom_prompt_agent(Arc::new(provider));
+        for profiled in [false, true] {
+            agent.session.agent_profile = profiled.then(|| crate::agent_profile::AgentProfile {
+                name: "writer".into(),
+                instructions: "PROFILE_SENTINEL".into(),
+                instruction_sources: Vec::new(),
+            });
+            let baseline = agent.build_system_prompt_split(None);
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let owner = crate::tool::sdk::ConnectionGuard("sdk-prompt-selection".into());
+            crate::tool::sdk::configure(
+                agent.session_id(),
+                &owner.0,
+                crate::protocol::SessionToolConfig {
+                    system_prompt_append: Some("SDK_SENTINEL".into()),
+                    ..Default::default()
+                },
+                tx,
+            )
+            .unwrap();
+            let split = agent.build_system_prompt_split(None);
+            assert_eq!(
+                split.static_part,
+                format!("{}\n\nSDK_SENTINEL", baseline.static_part)
+            );
+            assert_eq!(split.dynamic_part, baseline.dynamic_part);
+            drop(owner);
+            assert_eq!(
+                agent.build_system_prompt_split(None).static_part,
+                baseline.static_part
+            );
+        }
+    }
+}
+
+#[test]
 fn own_prompt_provider_gets_only_working_dir_and_custom_prompt() {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = PromptCaptureProvider {
