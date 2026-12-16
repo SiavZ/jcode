@@ -175,13 +175,49 @@ pub struct AdaptiveScheduler {
 }
 
 impl AdaptiveScheduler {
-    pub fn new(config: AmbientSchedulerConfig) -> Self {
+    pub fn new(mut config: AmbientSchedulerConfig) -> Self {
+        config.max_interval_minutes = config.max_interval_minutes.max(config.min_interval_minutes);
         AdaptiveScheduler {
             usage_log: UsageLog::load(),
             config,
             backoff_multiplier: 1,
             user_active: false,
         }
+    }
+
+    pub(super) fn provider_interval(&self, provider: &dyn crate::provider::Provider) -> Duration {
+        use crate::usage::{MultiAccountProviderKind, cached_account_usage_snapshot};
+        let usage = provider.serving_oauth_account_label().and_then(|label| {
+            let kind = match provider.name().to_ascii_lowercase().as_str() {
+                "openai" => MultiAccountProviderKind::OpenAI,
+                "anthropic" | "claude" | "claude code" | "claude-code" => {
+                    MultiAccountProviderKind::Anthropic
+                }
+                _ => return None,
+            };
+            cached_account_usage_snapshot(kind, &label)
+        });
+        let used = usage.and_then(|usage| {
+            if usage.exhausted {
+                return Some(1.0);
+            }
+            [usage.five_hour_ratio, usage.seven_day_ratio]
+                .into_iter()
+                .flatten()
+                .filter(|ratio| ratio.is_finite())
+                .reduce(f32::max)
+        });
+        self.interval_for_usage(used)
+    }
+
+    // OAuth reports fractions, not token counts. Reach the maximum delay at 80% usage.
+    fn interval_for_usage(&self, used: Option<f32>) -> Duration {
+        let min = self.config.min_interval_minutes as f64;
+        let max = self.config.max_interval_minutes as f64;
+        let fraction = (used.unwrap_or(1.0) / 0.8).clamp(0.0, 1.0) as f64;
+        self.apply_backoff(Duration::from_secs_f64(
+            (min + (max - min) * fraction) * 60.0,
+        ))
     }
 
     /// Core interval calculation following the algorithm in AMBIENT_MODE.md.
@@ -353,6 +389,15 @@ mod tests {
 
         let avg = log.avg_tokens_per_ambient_cycle(5).unwrap();
         assert!((avg - 2000.0).abs() < 1.0, "got {}", avg);
+    }
+
+    #[test]
+    fn cached_quota_pressure_adjusts_the_interval() {
+        let scheduler = AdaptiveScheduler::new(AmbientSchedulerConfig::default());
+        assert_eq!(scheduler.interval_for_usage(Some(0.0)).as_secs(), 300);
+        assert_eq!(scheduler.interval_for_usage(Some(0.4)).as_secs(), 3750);
+        assert_eq!(scheduler.interval_for_usage(Some(0.9)).as_secs(), 7200);
+        assert_eq!(scheduler.interval_for_usage(None).as_secs(), 7200);
     }
 
     #[test]

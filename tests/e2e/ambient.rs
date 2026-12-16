@@ -429,11 +429,12 @@ async fn test_ambient_runner_trigger_and_stop() {
     use jcode::ambient_runner::AmbientRunnerHandle;
     use jcode::safety::SafetySystem;
 
+    let _env = setup_test_env().expect("isolated JCODE_HOME");
     let safety = Arc::new(SafetySystem::new());
     let handle = AmbientRunnerHandle::new(safety);
 
     // Stop (sets status to disabled)
-    handle.stop().await;
+    handle.stop().await.expect("persist stop");
     let state = handle.state().await;
     assert!(
         matches!(state.status, AmbientStatus::Disabled),

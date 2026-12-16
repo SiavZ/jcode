@@ -281,17 +281,60 @@ fn test_ambient_state_record_cycle_with_schedule() {
 
 #[test]
 fn test_ambient_lock_release() {
-    // Use a temp dir so we don't conflict with real state
-    let tmp_dir = tempfile::tempdir().unwrap();
-    let lock_file = tmp_dir.path().join("test.lock");
-
-    // Manually create a lock to test release/drop
-    std::fs::write(&lock_file, std::process::id().to_string()).unwrap();
-    let lock = AmbientLock {
-        lock_path: lock_file.clone(),
+    // Two processes start together. Keep the winner alive through both attempts.
+    if let Some(id) = jcode_env::var_os("JCODE_AMBIENT_LOCK_CHILD") {
+        let dir = storage::jcode_dir().unwrap();
+        let marker = dir.join(id);
+        std::fs::write(&marker, "ready").unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !dir.join("go").exists() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let lock = AmbientLock::try_acquire().unwrap();
+        std::fs::write(&marker, if lock.is_some() { "won" } else { "lost" }).unwrap();
+        while !dir.join("release").exists() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        if let Some(lock) = lock {
+            lock.release().unwrap();
+        }
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let children = ["a", "b"].map(|id| {
+        jcode_env::command(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ambient::ambient_tests::test_ambient_lock_release",
+            ])
+            .env("JCODE_HOME", dir.path())
+            .env("JCODE_AMBIENT_LOCK_CHILD", id)
+            .spawn()
+            .unwrap()
+    });
+    let wait = |expected: [&str; 2]| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let mut reports = ["a", "b"]
+                .map(|id| std::fs::read_to_string(dir.path().join(id)).unwrap_or_default());
+            reports.sort();
+            if reports == expected {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{reports:?}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
     };
-    lock.release().unwrap();
-    assert!(!lock_file.exists());
+    wait(["ready", "ready"]);
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    wait(["lost", "won"]);
+    std::fs::write(dir.path().join("release"), "").unwrap();
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    assert!(dir.path().join("ambient/ambient.lock").exists());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use super::{AmbientState, Priority, ScheduleTarget, ScheduledItem, take_pending_directives};
+use super::{AmbientState, Priority, ScheduleTarget, ScheduledItem, UserDirective};
 
 // ---------------------------------------------------------------------------
 // Ambient System Prompt Builder
@@ -282,6 +282,27 @@ pub fn build_ambient_system_prompt(
     budget: &ResourceBudget,
     active_user_sessions: usize,
 ) -> String {
+    prepare_ambient_system_prompt(
+        state,
+        queue,
+        graph_health,
+        recent_sessions,
+        feedback_memories,
+        budget,
+        active_user_sessions,
+    )
+    .0
+}
+
+pub(super) fn prepare_ambient_system_prompt(
+    state: &AmbientState,
+    queue: &[ScheduledItem],
+    graph_health: &MemoryGraphHealth,
+    recent_sessions: &[RecentSessionInfo],
+    feedback_memories: &[String],
+    budget: &ResourceBudget,
+    active_user_sessions: usize,
+) -> (String, Vec<UserDirective>) {
     let mut prompt = String::with_capacity(4096);
 
     prompt.push_str(
@@ -319,10 +340,15 @@ pub fn build_ambient_system_prompt(
 
     // --- Scheduled Queue ---
     prompt.push_str("## Scheduled Queue\n");
-    if queue.is_empty() {
+    let now = Utc::now();
+    let mut due = queue
+        .iter()
+        .filter(|item| matches!(item.target, ScheduleTarget::Ambient) && item.scheduled_for <= now)
+        .peekable();
+    if due.peek().is_none() {
         prompt.push_str("Empty -- do general ambient work.\n");
     } else {
-        for item in queue {
+        for item in due {
             let age = Utc::now() - item.created_at;
             let priority = match item.priority {
                 Priority::Low => "low",
@@ -336,15 +362,6 @@ pub fn build_ambient_system_prompt(
                 format_duration_rough(age),
                 priority,
             ));
-            match &item.target {
-                ScheduleTarget::Ambient => {}
-                ScheduleTarget::Session { session_id } => {
-                    prompt.push_str(&format!("  Target session: {}\n", session_id));
-                }
-                ScheduleTarget::Spawn { parent_session_id } => {
-                    prompt.push_str(&format!("  Spawn from session: {}\n", parent_session_id));
-                }
-            }
             if let Some(ref dir) = item.working_dir {
                 prompt.push_str(&format!("  Working dir: {}\n", dir));
             }
@@ -446,7 +463,7 @@ pub fn build_ambient_system_prompt(
     prompt.push('\n');
 
     // --- User Directives (from email/Telegram replies) ---
-    let pending_directives = take_pending_directives();
+    let pending_directives = super::directives::pending_directives();
     if !pending_directives.is_empty() {
         prompt.push_str("## User Directives (from replies)\n");
         prompt.push_str(
@@ -479,7 +496,7 @@ pub fn build_ambient_system_prompt(
          also available.\n\n\
          Start by using the `todo` tool to plan what you'll do this cycle.\n\n\
          Priority order:\n\
-         1. Execute any scheduled queue items first.\n\
+         1. Execute only the scheduled tasks listed above for this cycle first.\n\
          2. Garden the memory graph -- consolidate duplicates, resolve \
             contradictions, prune dead memories, verify stale facts, \
             extract from missed sessions.\n\
@@ -517,7 +534,7 @@ pub fn build_ambient_system_prompt(
          (e.g. telegram, discord) or omit channel to send to all.\n",
     );
 
-    prompt
+    (prompt, pending_directives)
 }
 
 pub fn format_scheduled_session_message(item: &ScheduledItem) -> String {

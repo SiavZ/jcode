@@ -33,7 +33,7 @@ pub(super) async fn maybe_handle_ambient_command(
 
     if cmd == "ambient:trigger" {
         let output = if let Some(runner) = ambient_runner {
-            runner.trigger().await;
+            runner.trigger().await?;
             "Ambient cycle triggered".to_string()
         } else {
             return Err(anyhow::anyhow!("Ambient mode is not enabled"));
@@ -134,7 +134,7 @@ pub(super) async fn maybe_handle_ambient_command(
 
     if cmd == "ambient:stop" {
         let output = if let Some(runner) = ambient_runner {
-            runner.stop().await;
+            runner.stop().await?;
             "Ambient mode stopped".to_string()
         } else {
             return Err(anyhow::anyhow!("Ambient mode is not enabled"));
@@ -144,7 +144,7 @@ pub(super) async fn maybe_handle_ambient_command(
 
     if cmd == "ambient:start" {
         let output = if let Some(runner) = ambient_runner {
-            if runner.start(Arc::clone(provider)).await {
+            if runner.start(Arc::clone(provider)).await? {
                 "Ambient mode started".to_string()
             } else {
                 "Ambient mode is already running".to_string()

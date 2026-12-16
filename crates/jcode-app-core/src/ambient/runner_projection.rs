@@ -17,11 +17,14 @@ use super::*;
 
 impl AmbientRunnerHandle {
     pub async fn status_json(&self) -> String {
-        let state = self.state().await;
+        let mut state = self.state().await;
+        if !config().ambient.enabled {
+            state.status = AmbientStatus::Disabled;
+        }
         let running = self.is_running().await;
         let active_sessions = *self.inner.active_user_sessions.read().await;
         let mut value = serde_json::json!({
-            "enabled": config().ambient.enabled,
+            "enabled": ambient_allowed(&state.status),
             "status": match &state.status {
                 AmbientStatus::Idle => "idle".to_string(),
                 AmbientStatus::Running { detail } => format!("running: {}", detail),

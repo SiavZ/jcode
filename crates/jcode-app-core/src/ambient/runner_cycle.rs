@@ -20,12 +20,13 @@
 use super::*;
 
 impl AmbientRunnerHandle {
-    pub(super) async fn set_running_detail(&self, detail: &str) {
-        let mut s = self.inner.state.write().await;
-        s.status = AmbientStatus::Running {
-            detail: detail.to_string(),
-        };
-        if let Err(error) = s.save() {
+    fn set_running_detail(&self, detail: &str) {
+        if let Err(error) = AmbientState::update(|state| {
+            if let AmbientStatus::Running { detail: current } = &mut state.status {
+                *current = detail.to_string();
+            }
+            Ok(())
+        }) {
             logging::warn(&format!("Cannot persist ambient running state: {error:#}"));
         }
     }
@@ -33,10 +34,9 @@ impl AmbientRunnerHandle {
     async fn build_cycle_context(
         &self,
         provider: &Arc<dyn Provider>,
-    ) -> anyhow::Result<(String, String)> {
-        let state = self.inner.state.read().await.clone();
-        let mgr = AmbientManager::new()?;
-        let queue_items: Vec<_> = mgr.queue().items().to_vec();
+        queue_items: &[ScheduledItem],
+    ) -> anyhow::Result<(String, String, Vec<ambient::UserDirective>)> {
+        let state = AmbientState::load()?;
         let memory_manager = MemoryManager::new();
         let graph_health = ambient::gather_memory_graph_health(&memory_manager);
         let recent_sessions = ambient::gather_recent_sessions(state.last_run);
@@ -49,17 +49,17 @@ impl AmbientRunnerHandle {
             cycle_budget_desc: "stay under 50k tokens".to_string(),
         };
         let active_sessions = *self.inner.active_user_sessions.read().await;
-        let system_prompt = ambient::build_ambient_system_prompt(
+        let (system_prompt, directives) = ambient::prompt::prepare_ambient_system_prompt(
             &state,
-            &queue_items,
+            queue_items,
             &graph_health,
             &recent_sessions,
             &feedback_memories,
             &budget,
             active_sessions,
         );
-        let initial_message = "Begin your ambient cycle. Check the scheduled queue, assess memory graph health, and plan your work using the `todo` tool.".to_string();
-        Ok((system_prompt, initial_message))
+        let initial_message = "Begin your ambient cycle. Use only the scheduled tasks listed in your instructions, assess memory graph health, and plan your work using the `todo` tool.".to_string();
+        Ok((system_prompt, initial_message, directives))
     }
 
     pub(super) async fn run_cycle(
@@ -95,38 +95,102 @@ impl AmbientRunnerHandle {
     where
         F: FnOnce() -> std::io::Result<std::process::Child> + Send,
     {
+        let mut manager = AmbientManager::new()?;
+        let queue = manager.queue_mut();
+        let claims = queue.claim_ambient(Utc::now())?;
+        let result = self
+            .execute_cycle(provider, queue, &claims, visible, launch_visible)
+            .await;
+        let error = match &result {
+            Ok(result) if matches!(result.status, CycleStatus::Complete) => None,
+            Ok(result) => Some(format!(
+                "Ambient cycle ended {:?} after admission",
+                result.status
+            )),
+            Err(error) => Some(format!("Ambient cycle failed: {error:#}")),
+        };
+        for claim in &claims {
+            if let Err(error) = queue.finish_delivery(claim, error.clone()) {
+                logging::error(&format!(
+                    "Cannot settle ambient task {}: {error:#}",
+                    claim.item.id
+                ));
+            }
+        }
+        result
+    }
+
+    async fn execute_cycle(
+        &self,
+        provider: &Arc<dyn Provider>,
+        queue: &mut ambient::ScheduledQueue,
+        claims: &[ambient::DeliveryClaim],
+        visible: bool,
+        launch_visible: impl FnOnce() -> std::io::Result<std::process::Child> + Send,
+    ) -> anyhow::Result<AmbientCycleResult> {
         let started_at = Utc::now();
-        self.set_running_detail("gathering context").await;
-        let (system_prompt, initial_message) = self.build_cycle_context(provider).await?;
+        self.set_running_detail("gathering context");
+        let items: Vec<_> = claims.iter().map(|claim| claim.item.clone()).collect();
+        let (system_prompt, initial_message, directives) =
+            self.build_cycle_context(provider, &items).await?;
+        let admit = |queue: &mut ambient::ScheduledQueue| -> anyhow::Result<()> {
+            anyhow::ensure!(
+                queue.begin_deliveries(claims)?,
+                "Scheduled tasks changed during preparation"
+            );
+            Ok(())
+        };
         if visible {
+            use ambient::VisibleCycleContext;
+            self.set_running_detail("launching visible TUI");
+            let context = VisibleCycleContext {
+                system_prompt: system_prompt.clone(),
+                initial_message: initial_message.clone(),
+            };
+            let remove_if_present = |path: std::path::PathBuf| match std::fs::remove_file(path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            };
+            remove_if_present(VisibleCycleContext::result_path()?)?;
+            context.save()?;
+            if let Err(error) = admit(queue) {
+                remove_if_present(VisibleCycleContext::context_path()?)?;
+                return Err(error);
+            }
             match self
-                .run_cycle_visible(
-                    started_at,
-                    system_prompt.clone(),
-                    initial_message.clone(),
-                    launch_visible,
-                )
+                .run_cycle_visible(started_at, launch_visible, &directives)
                 .await?
             {
                 VisibleCycleOutcome::Completed(result) => return Ok(*result),
-                VisibleCycleOutcome::FallBackHeadless => {}
+                VisibleCycleOutcome::FallBackHeadless => {
+                    queue.undo_unstarted_deliveries(claims)?;
+                    remove_if_present(VisibleCycleContext::context_path()?)?;
+                }
             }
         }
-        self.set_running_detail("setting up tools").await;
-        let cycle_provider = provider.fork();
-        let registry = tool::Registry::new(cycle_provider.clone()).await;
+        self.set_running_detail("setting up tools");
+        let registry = tool::Registry::new(provider.clone()).await;
         registry.register_ambient_tools().await;
-        let mut agent = Agent::new(cycle_provider.clone(), registry);
+        let mut agent = Agent::new(provider.clone(), registry);
         agent.set_debug(true);
         agent.set_system_prompt(&system_prompt);
         let ambient_session_id = agent.session_id().to_string();
-        ambient_tools::register_ambient_session(ambient_session_id.clone());
-        ambient_tools::take_cycle_result();
+        self.set_running_detail("running agent");
         {
             let mut aq = self.inner.active_cycle_queue.write().await;
+            if let Err(error) = admit(queue) {
+                agent.mark_closed();
+                return Err(error);
+            }
+            if let Err(error) = ambient::directives::consume_directives(&directives) {
+                agent.mark_closed();
+                queue.undo_unstarted_deliveries(claims)?;
+                return Err(error);
+            }
+            ambient_tools::register_ambient_session(ambient_session_id.clone());
+            ambient_tools::take_cycle_result();
             *aq = Some(agent.soft_interrupt_queue());
         }
-        self.set_running_detail("running agent").await;
         let run_result = agent.run_once_capture(&initial_message).await;
         if let Some(result) = ambient_tools::take_cycle_result() {
             ambient_tools::unregister_ambient_session(&ambient_session_id);
@@ -142,7 +206,7 @@ impl AmbientRunnerHandle {
         if run_result.is_err() {
             logging::warn("Ambient cycle: agent error without calling end_ambient_cycle");
         }
-        self.set_running_detail("continuation turn").await;
+        self.set_running_detail("continuation turn");
         logging::info("Ambient cycle: sending continuation message (no end_ambient_cycle called)");
         let continuation = "You stopped unexpectedly without calling end_ambient_cycle. \
             If you are done with your work, call end_ambient_cycle with a summary of \
@@ -183,30 +247,22 @@ impl AmbientRunnerHandle {
     async fn run_cycle_visible<F>(
         &self,
         started_at: chrono::DateTime<Utc>,
-        system_prompt: String,
-        initial_message: String,
         launch_visible: F,
+        directives: &[ambient::UserDirective],
     ) -> anyhow::Result<VisibleCycleOutcome>
     where
         F: FnOnce() -> std::io::Result<std::process::Child> + Send,
     {
         use crate::ambient::VisibleCycleContext;
-        self.set_running_detail("launching visible TUI").await;
-        let context = VisibleCycleContext {
-            system_prompt,
-            initial_message,
-        };
-        context.save()?;
-        if let Ok(result_path) = VisibleCycleContext::result_path()
-            && let Err(error) = std::fs::remove_file(&result_path)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            logging::warn(&format!("Cannot remove ambient cycle result: {error}"));
-        }
         logging::info("Ambient visible: spawning kitty with jcode TUI");
         match launch_visible() {
             Ok(mut child) => {
-                self.set_running_detail("waiting for TUI cycle").await;
+                if let Err(error) = ambient::directives::consume_directives(directives) {
+                    logging::warn(&format!(
+                        "Visible cycle launched but directives may repeat: {error:#}"
+                    ));
+                }
+                self.set_running_detail("waiting for TUI cycle");
                 let status = tokio::task::spawn_blocking(move || child.wait()).await?;
                 match status {
                     Ok(s) => logging::info(&format!("Ambient visible: TUI exited with {}", s)),

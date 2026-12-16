@@ -49,30 +49,87 @@ impl AmbientManager {
         config().ambient.enabled
     }
 
-    /// Check whether it's time to run a cycle based on current state and queue.
     pub fn should_run(&self) -> bool {
-        if !Self::is_enabled() {
-            return false;
-        }
+        let now = Utc::now();
+        Self::is_enabled() && self.next_cycle(now).is_some_and(|at| at <= now)
+    }
 
-        match &self.state.status {
-            AmbientStatus::Disabled | AmbientStatus::Paused { .. } => false,
-            AmbientStatus::Running { .. } => false, // already running
-            AmbientStatus::Idle => true,
-            AmbientStatus::Scheduled { next_wake } => Utc::now() >= *next_wake,
+    pub(super) fn next_cycle(&self, now: chrono::DateTime<Utc>) -> Option<chrono::DateTime<Utc>> {
+        match self.state.status {
+            AmbientStatus::Disabled
+            | AmbientStatus::Paused { .. }
+            | AmbientStatus::Running { .. } => None,
+            AmbientStatus::Idle => Some(now),
+            AmbientStatus::Scheduled { next_wake } => {
+                if super::has_pending_directives() {
+                    return Some(now);
+                }
+                Some(
+                    self.queue
+                        .next_ambient
+                        .map_or(next_wake, |due| due.min(next_wake)),
+                )
+            }
         }
     }
 
+    /// The caller holds the cycle lock. A persisted Running marker has no live owner.
+    pub(super) fn begin_cycle(&mut self) -> Result<bool> {
+        AmbientState::update(|state| {
+            self.state = state.clone();
+            if matches!(state.status, AmbientStatus::Running { .. }) {
+                self.state.status = AmbientStatus::Idle;
+            }
+            if !self.should_run() {
+                return Ok(false);
+            }
+            state.status = AmbientStatus::Running {
+                detail: "starting cycle".into(),
+            };
+            Ok(true)
+        })
+    }
+
     pub fn record_cycle_result(&mut self, result: AmbientCycleResult) -> Result<()> {
-        self.state.record_cycle(&result);
-        self.state.save()?;
+        self.finish_cycle(Some(&result), None)
+    }
 
-        // If the cycle produced a schedule request, enqueue it
-        if let Some(ref req) = result.next_schedule {
-            self.schedule(req.clone())?;
+    pub(super) fn finish_cycle(
+        &mut self,
+        result: Option<&AmbientCycleResult>,
+        adaptive_wake: Option<chrono::DateTime<Utc>>,
+    ) -> Result<()> {
+        // Start from the pre-cycle count: end_ambient_cycle also checkpoints its summary.
+        let mut completed = self.state.clone();
+        let mut scheduled = Ok(());
+        if let Some(result) = result {
+            completed.record_cycle(result);
+            if let Some(mut req) = result.next_schedule.clone() {
+                if let AmbientStatus::Scheduled { next_wake } = completed.status {
+                    req.wake_at = Some(next_wake);
+                }
+                scheduled = self.schedule(req).map(|_| ());
+            }
         }
-
-        Ok(())
+        if let Some(adaptive) = adaptive_wake {
+            let next_wake = match completed.status {
+                AmbientStatus::Scheduled { next_wake } if result.is_some() => {
+                    next_wake.min(adaptive)
+                }
+                _ => adaptive,
+            };
+            completed.status = AmbientStatus::Scheduled { next_wake };
+        }
+        AmbientState::update(|state| {
+            // Keep a stop or trigger issued while the agent was running.
+            if adaptive_wake.is_some() && !matches!(state.status, AmbientStatus::Running { .. }) {
+                completed.status = state.status.clone();
+            }
+            *state = completed.clone();
+            Ok(())
+        })?;
+        self.state = completed;
+        scheduled
     }
 
     /// Remove and return all ready scheduled items.

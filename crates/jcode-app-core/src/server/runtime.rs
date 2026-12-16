@@ -168,10 +168,7 @@ impl ServerRuntime {
                     Ok((stream, _)) => {
                         crate::logging::info("[TIMING] main accept: connection accepted");
                         runtime.increment_client_count().await;
-                        if !runtime
-                            .spawn_client_task(stream, "Client error", true)
-                            .await
-                        {
+                        if !runtime.spawn_client_task(stream, "Client error").await {
                             runtime.decrement_client_count().await;
                             break;
                         }
@@ -238,8 +235,6 @@ impl ServerRuntime {
                         "Gateway client connected: {} ({})",
                         gw_client.device_name, gw_client.device_id
                     ));
-                    // Preserve prior behavior: gateway sessions do not nudge the
-                    // ambient runner on disconnect.
                     if !runtime.spawn_gateway_client_task(gw_client).await {
                         runtime.decrement_client_count().await;
                         break;
@@ -263,17 +258,12 @@ impl ServerRuntime {
             .await
     }
 
-    async fn spawn_client_task(
-        &self,
-        stream: Stream,
-        error_prefix: &'static str,
-        nudge_ambient: bool,
-    ) -> bool {
+    async fn spawn_client_task(&self, stream: Stream, error_prefix: &'static str) -> bool {
         let runtime = self.clone();
         self.tasks
             .spawn(move |cancellation| async move {
                 runtime
-                    .run_client_stream(stream, error_prefix, nudge_ambient, cancellation)
+                    .run_client_stream(stream, error_prefix, cancellation)
                     .await;
             })
             .await
@@ -284,12 +274,7 @@ impl ServerRuntime {
         self.tasks
             .spawn(move |cancellation| async move {
                 runtime
-                    .run_client_stream(
-                        gw_client.stream,
-                        "Gateway client error",
-                        false,
-                        cancellation,
-                    )
+                    .run_client_stream(gw_client.stream, "Gateway client error", cancellation)
                     .await;
             })
             .await
@@ -312,6 +297,9 @@ impl ServerRuntime {
 
     async fn increment_client_count(&self) {
         *self.client_count.write().await += 1;
+        if let Some(runner) = &self.ambient_runner {
+            runner.nudge();
+        }
         crate::runtime_memory_log::emit_event(
             crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
                 "client_connected",
@@ -322,6 +310,9 @@ impl ServerRuntime {
 
     async fn decrement_client_count(&self) {
         *self.client_count.write().await -= 1;
+        if let Some(runner) = &self.ambient_runner {
+            runner.nudge();
+        }
         crate::runtime_memory_log::emit_event(
             crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
                 "client_disconnected",
@@ -334,7 +325,6 @@ impl ServerRuntime {
         self,
         stream: Stream,
         error_prefix: &'static str,
-        nudge_ambient: bool,
         cancellation: CancellationToken,
     ) {
         let result = {
@@ -380,10 +370,6 @@ impl ServerRuntime {
         };
 
         self.decrement_client_count().await;
-
-        if nudge_ambient && let Some(ref runner) = self.ambient_runner {
-            runner.nudge();
-        }
 
         if let Some(Err(e)) = result {
             crate::logging::error(&format!("{}: {}", error_prefix, e));

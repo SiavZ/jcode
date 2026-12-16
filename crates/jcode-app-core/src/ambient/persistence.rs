@@ -37,7 +37,35 @@ mod queue_transaction_tests;
 // AmbientState persistence
 // ---------------------------------------------------------------------------
 
+pub(super) fn journal_lock(path: &std::path::Path) -> Result<std::fs::File> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("json.lock"))?;
+    // A concurrent process spawn briefly duplicates this process's open file
+    // descriptions, keeping a just-released flock alive; retry for a moment.
+    let mut attempts = 0;
+    while let Err(error) = lock.try_lock() {
+        attempts += 1;
+        if attempts >= 20 || !matches!(error, std::fs::TryLockError::WouldBlock) {
+            anyhow::bail!("{} is busy: {error}", path.display());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Ok(lock)
+}
+
 impl AmbientState {
+    pub(crate) fn update<T>(change: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        let _lock = journal_lock(&state_path()?)?;
+        let mut state = Self::load()?;
+        let result = change(&mut state)?;
+        state.save()?;
+        Ok(result)
+    }
+
     pub fn load() -> Result<Self> {
         let path = state_path()?;
         if path.exists() {
@@ -62,7 +90,7 @@ impl AmbientState {
             CycleStatus::Complete => {
                 if let Some(ref req) = result.next_schedule {
                     let next = req.wake_at.unwrap_or_else(|| {
-                        Utc::now()
+                        result.ended_at
                             + chrono::Duration::minutes(req.wake_in_minutes.unwrap_or(30) as i64)
                     });
                     self.status = AmbientStatus::Scheduled { next_wake: next };
@@ -108,6 +136,8 @@ fn read_records(path: &std::path::Path) -> Result<Vec<DeliveryRecord>> {
 pub struct ScheduledQueue {
     pub(super) items: Vec<ScheduledItem>,
     pub(super) path: PathBuf,
+    pub(super) next_ambient: Option<chrono::DateTime<Utc>>,
+    pub(super) next_direct: Option<chrono::DateTime<Utc>>,
 }
 
 impl ScheduledQueue {
@@ -115,6 +145,8 @@ impl ScheduledQueue {
         let mut queue = Self {
             items: Vec::new(),
             path,
+            next_ambient: None,
+            next_direct: None,
         };
         if let Err(error) = queue.transact_records(|_| Ok(())) {
             crate::logging::warn(&format!("Failed to load scheduled queue: {error:#}"));
@@ -166,22 +198,7 @@ impl ScheduledQueue {
         if let Some(parent) = self.path.parent() {
             storage::ensure_dir(parent)?;
         }
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(self.path.with_extension("json.lock"))?;
-        // A concurrent process spawn briefly duplicates this process's open file
-        // descriptions, keeping a just-released flock alive; retry for a moment.
-        let mut attempts = 0;
-        while let Err(error) = lock.try_lock() {
-            attempts += 1;
-            if attempts >= 20 || !matches!(error, std::fs::TryLockError::WouldBlock) {
-                anyhow::bail!("Scheduled queue is busy: {error}");
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let _lock = journal_lock(&self.path)?;
         let mut latest = if self.path.exists() {
             read_records(&self.path)?
         } else {
@@ -192,6 +209,15 @@ impl ScheduledQueue {
         if latest != before {
             storage::write_json(&self.path, &latest)?;
         }
+        let next_due = |direct| {
+            latest
+                .iter()
+                .filter(|r| r.item.target.is_direct_delivery() == direct)
+                .filter_map(DeliveryRecord::due_at)
+                .min()
+        };
+        self.next_ambient = next_due(false);
+        self.next_direct = next_due(true);
         self.items = latest
             .into_iter()
             .filter(|r| r.delivery.active())
@@ -267,52 +293,25 @@ impl ScheduledQueue {
 // AmbientLock  (single-instance guard)
 // ---------------------------------------------------------------------------
 
-pub struct AmbientLock {
-    pub(crate) lock_path: PathBuf,
-}
+pub struct AmbientLock(std::fs::File);
 
 impl AmbientLock {
-    /// Try to acquire the ambient lock.
-    /// Returns `Ok(Some(lock))` if acquired, `Ok(None)` if another instance
-    /// already holds it, or `Err` on I/O failure.
     pub fn try_acquire() -> Result<Option<Self>> {
-        let path = lock_path()?;
-
-        // Check existing lock
-        if path.exists() {
-            if let Ok(contents) = std::fs::read_to_string(&path)
-                && let Ok(pid) = contents.trim().parse::<u32>()
-                && is_pid_alive(pid)
-            {
-                return Ok(None); // Another instance is running
-            }
-            let _ = std::fs::remove_file(&path);
+        // Keep the inode stable so concurrent openers always contend on the same lock.
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(lock_path()?)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self(file))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
         }
-
-        // Write our PID
-        let pid = std::process::id();
-        if let Some(parent) = path.parent() {
-            storage::ensure_dir(parent)?;
-        }
-        std::fs::write(&path, pid.to_string())?;
-
-        Ok(Some(Self { lock_path: path }))
     }
 
     pub fn release(self) -> Result<()> {
-        let _ = std::fs::remove_file(&self.lock_path);
-        // Drop runs, but we already cleaned up
-        std::mem::forget(self);
-        Ok(())
+        Ok(self.0.unlock()?)
     }
-}
-
-impl Drop for AmbientLock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.lock_path);
-    }
-}
-
-fn is_pid_alive(pid: u32) -> bool {
-    crate::platform::is_process_running(pid)
 }

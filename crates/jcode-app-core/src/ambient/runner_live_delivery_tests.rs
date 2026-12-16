@@ -20,12 +20,28 @@ use crate::server::{Client, Server};
 #[test]
 fn scheduled_live_delivery_reaches_subscribed_client() {
     let _guard = crate::storage::lock_test_env();
+    let _cache = ResetConfigCache;
+    let _enabled = EnvVarGuard::unset("JCODE_AMBIENT_ENABLED");
+    let _debug = EnvVarGuard::set_path("JCODE_DEBUG_CONTROL", std::path::Path::new("1"));
     let temp = tempfile::tempdir().expect("isolated server directory");
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
     let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
     let _runtime_dir = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
     let socket = temp.path().join("schedule.sock");
     let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &socket);
+    std::fs::write(
+        Config::path().unwrap(),
+        "[ambient]\nenabled = true\nvisible = false\npause_on_active_session = true\n",
+    )
+    .unwrap();
+    Config::invalidate_cache();
+    let state = crate::ambient::AmbientState {
+        status: AmbientStatus::Scheduled {
+            next_wake: chrono::Utc::now() + chrono::Duration::hours(1),
+        },
+        ..Default::default()
+    };
+    state.save().unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -69,7 +85,38 @@ fn scheduled_live_delivery_reaches_subscribed_client() {
             AmbientRunnerHandle::wait_for_request_done(&mut attached, subscribe_id)
                 .await
                 .expect("observer subscription ready");
-            let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+            let mut debug =
+                Client::connect_debug_with_path(temp.path().join("schedule-debug.sock"))
+                    .await
+                    .unwrap();
+            async fn command(client: &mut Client, cmd: &str) -> String {
+                let request = client.debug_command(cmd, None).await.unwrap();
+                loop {
+                    if let ServerEvent::DebugResponse { id, ok, output } =
+                        client.read_event().await.unwrap()
+                        && id == request
+                    {
+                        assert!(ok, "{output}");
+                        return output;
+                    }
+                }
+            }
+            let status = command(&mut debug, "ambient:status").await;
+            assert!(status.contains("paused: user session active"), "{status}");
+            command(&mut debug, "ambient:stop").await;
+            let stopped: serde_json::Value =
+                serde_json::from_str(&command(&mut debug, "ambient:status").await).unwrap();
+            assert_eq!(stopped["enabled"], false);
+            assert_eq!(stopped["loop_running"], true);
+            assert_eq!(
+                command(&mut debug, "ambient:start").await,
+                "Ambient mode started"
+            );
+            assert!(
+                command(&mut debug, "ambient:status")
+                    .await
+                    .contains("paused: user session active")
+            );
             let item = ScheduledItem {
                 id: "scheduled-live-regression".to_string(),
                 scheduled_for: chrono::Utc::now(),
@@ -88,21 +135,22 @@ fn scheduled_live_delivery_reaches_subscribed_client() {
             };
             let mut manager = crate::ambient::AmbientManager::new().unwrap();
             manager.queue_mut().try_push(item.clone()).unwrap();
-            runner
-                .deliver_ready_direct_items(&provider)
-                .await
-                .expect("deliver scheduled task");
-            assert!(
-                crate::ambient::AmbientManager::new()
-                    .unwrap()
-                    .queue()
-                    .is_empty()
-            );
+            command(&mut debug, "ambient:trigger").await;
+            while !crate::ambient::AmbientManager::new()
+                .unwrap()
+                .queue()
+                .is_empty()
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
             assert!(matches!(
                 manager.queue_mut().delivery_states().unwrap()[0].1,
                 crate::ambient::DeliveryState::Delivered { .. }
             ));
-            runner.deliver_ready_direct_items(&provider).await.unwrap();
+            assert_eq!(
+                crate::ambient::AmbientState::load().unwrap().total_cycles,
+                0
+            );
             let mut saw_text = false;
             tokio::time::timeout(Duration::from_secs(3), async {
                 loop {
@@ -122,6 +170,7 @@ fn scheduled_live_delivery_reaches_subscribed_client() {
                 saw_text,
                 "live attachment must receive the scheduled response"
             );
+            let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
             let error = runner
                 .notify_live_session("missing-scheduled-target", "not delivered")
                 .await
@@ -131,6 +180,13 @@ fn scheduled_live_delivery_reaches_subscribed_client() {
                 "{error:#}"
             );
             drop(attached);
+            while crate::ambient::AmbientState::load().unwrap().total_cycles == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let status: serde_json::Value =
+                serde_json::from_str(&command(&mut debug, "ambient:status").await).unwrap();
+            assert_eq!(status["active_user_sessions"], 0);
+            assert_eq!(status["total_cycles"], 1);
             server_task.abort();
             let _ = server_task.await;
         })

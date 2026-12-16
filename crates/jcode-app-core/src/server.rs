@@ -514,7 +514,7 @@ pub struct Server {
     event_counter: Arc<std::sync::atomic::AtomicU64>,
     /// Broadcast channel for swarm event subscriptions (debug socket subscribers)
     swarm_event_tx: broadcast::Sender<SwarmEvent>,
-    /// Ambient mode runner handle (None if ambient is disabled)
+    /// Shared delivery loop, including direct tasks while ambient is disabled.
     ambient_runner: Option<AmbientRunnerHandle>,
     /// Shared MCP server pool (processes shared across sessions), initialized lazily.
     mcp_pool: Arc<OnceCell<Arc<crate::mcp::SharedMcpPool>>>,
@@ -560,9 +560,10 @@ impl Server {
 
         // Initialize the background runner even when ambient mode is disabled so
         // session-targeted scheduled tasks still have a live delivery loop.
+        let client_count = Arc::new(RwLock::new(0));
         let ambient_runner = {
             let safety = Arc::new(crate::safety::SafetySystem::new());
-            let handle = AmbientRunnerHandle::new(safety);
+            let handle = AmbientRunnerHandle::with_client_count(safety, Arc::clone(&client_count));
             crate::tool::ambient::init_schedule_runner(handle.clone());
             Some(handle)
         };
@@ -584,7 +585,7 @@ impl Server {
             sessions: Arc::new(SessionManager::new()),
             is_processing: Arc::new(RwLock::new(false)),
             session_id: Arc::new(RwLock::new(String::new())),
-            client_count: Arc::new(RwLock::new(0)),
+            client_count,
             client_connections: Arc::new(RwLock::new(HashMap::new())),
             file_touch: FileTouchService::new(),
             swarm_state: SwarmState::new(

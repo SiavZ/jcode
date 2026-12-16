@@ -162,6 +162,7 @@ async fn running_loop_observes_enable_edit_without_cache_invalidation() {
 
 #[derive(Clone, Default)]
 struct StreamingTestProvider {
+    prompts: Arc<StdMutex<Vec<String>>>,
     responses: Arc<StdMutex<VecDeque<Vec<StreamEvent>>>>,
 }
 
@@ -200,9 +201,10 @@ impl Provider for StreamingTestProvider {
         &self,
         _messages: &[Message],
         _tools: &[ToolDefinition],
-        _system: &str,
+        system: &str,
         _resume_session_id: Option<&str>,
     ) -> Result<EventStream> {
+        self.prompts.lock().unwrap().push(system.to_owned());
         let events = self
             .responses
             .lock()
