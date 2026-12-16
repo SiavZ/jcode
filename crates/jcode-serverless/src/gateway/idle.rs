@@ -196,7 +196,7 @@ async fn check_idle_handshake(headers: String, expected: Option<&'static str>) {
             })),
             ..Default::default()
         };
-        handle_request(
+        request::handle_request(
             stream,
             storage,
             endpoint.into(),

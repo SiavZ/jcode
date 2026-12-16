@@ -299,7 +299,7 @@
       "purpose": "Read bounded gateway requests and dispatch health, operator, account and tenant traffic.",
       "invariants": "Read limits precede dispatch. Tenant routes receive a scoped context only after verification of the client grant.",
       "public_api": [],
-      "tests": ["crates/jcode-serverless/src/gateway/tests.rs", "crates/jcode-serverless/src/gateway/tests/tenants.rs"],
+      "tests": ["crates/jcode-serverless/src/gateway/idle.rs", "crates/jcode-serverless/src/gateway/tests.rs", "crates/jcode-serverless/src/gateway/tests/tenants.rs"],
       "registrations": ["startup listener task"],
       "outbound": [
         {"target": "crates/jcode-serverless/src/auth_proxy.rs", "kind": "static", "usage": "runtime", "evidence": "GRANT_HEADER, verify and issue"},
