@@ -795,6 +795,40 @@ fn test_import_pi_session_creates_jcode_snapshot() {
 }
 
 #[test]
+fn repeated_pi_path_resume_preserves_local_turn_after_bounded_import() -> Result<()> {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir()?;
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let path = temp.path().join("pi.jsonl");
+    let turn = r#"{"type":"message","message":{"role":"user","content":"external"}}"#;
+    let turns = format!("{turn}\n").repeat(200);
+    std::fs::write(&path, format!("{{\"type\":\"session\"}}\n{turns}"))?;
+    let path = path.to_str().unwrap();
+    let id = import_external_resume_id(path)?.unwrap();
+    let mut session = Session::load(&id)?;
+    assert_eq!(session.messages.len(), IMPORT_HISTORY_MAX_MESSAGES + 1);
+    append_text_message(&mut session, Role::User, "local turn".into(), None);
+    session.save()?;
+
+    assert_eq!(
+        import_external_resume_id(path)?.as_deref(),
+        Some(id.as_str())
+    );
+    let resumed = Session::load(&id)?;
+    assert_eq!(
+        resumed.messages.last().unwrap().content_preview(),
+        "local turn"
+    );
+    assert_eq!(
+        import_pi_session(path)?.messages.last().unwrap().id,
+        resumed.messages.last().unwrap().id
+    );
+    std::fs::write(path, "")?;
+    assert_eq!(import_external_resume_id(path)?, Some(id));
+    Ok(())
+}
+
+#[test]
 fn test_import_opencode_session_creates_jcode_snapshot() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().unwrap();

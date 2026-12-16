@@ -699,9 +699,12 @@ pub fn import_external_resume_id(resume_id: &str) -> Result<Option<String>> {
     }
 
     let pi_path = Path::new(resume_id);
-    if pi_path.exists() {
-        let session = import_pi_session(resume_id)?;
-        return Ok(Some(session.id));
+    if pi_path.try_exists()? {
+        let target = jcode_session_types::ResumeTarget::PiSession {
+            session_path: resume_id.to_owned(),
+        };
+        let resolved = resolve_resume_target_to_jcode(&target)?;
+        return Ok(imported_session_id_for_target(&resolved));
     }
 
     opencode_db.map(|_| None)
@@ -986,16 +989,13 @@ fn finalize_imported_session_with_omissions(
     updated_at: Option<DateTime<Utc>>,
     omitted: usize,
 ) -> Result<Session> {
-    // Never overwrite a jcode-side continuation with a shorter external
-    // transcript. This protection applies to every importer, not only Claude.
-    if crate::session::session_exists(&session.id)
-        && let Ok(mut existing) = Session::load(&session.id)
-        && existing.messages.len() > session.messages.len()
-    {
-        if normalize_imported_history(&mut existing, false) {
-            existing.save()?;
+    // Imported history is capped, so even a longer source can lack local turns.
+    // Only live takeover refreshes a staged native session after the final flush.
+    if crate::session::session_path(&session.id)?.try_exists()? {
+        let existing = Session::load(&session.id)?;
+        if session.id.starts_with("imported_") || existing.messages.len() > session.messages.len() {
+            return Ok(existing);
         }
-        return Ok(existing);
     }
 
     let original_messages = session.messages.len().saturating_add(omitted);
