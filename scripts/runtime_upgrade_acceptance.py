@@ -84,7 +84,7 @@ class PrivateDaemon:
             "JCODE_NO_AUTO_UPDATE": "1", "JCODE_DEBUG_CONTROL": "1",
             "JCODE_MEMORY_ENABLED": "0", "JCODE_MEMORY_SIDECAR_ENABLED": "0",
             "JCODE_RUNTIME_RELEASE_SEMVER": version,
-            "JCODE_NON_INTERACTIVE": "1",
+            "JCODE_NON_INTERACTIVE": "1", "JCODE_TEST_SESSION": "1", "TMPDIR": str(root / "runtime"),
         }
         self.log = (root / "daemon.log").open("wb")
         self.process = subprocess.Popen(
@@ -138,6 +138,10 @@ class PrivateDaemon:
         finally:
             client.close()
 
+    def assert_unchanged(self, before):
+        current = self.info()
+        assert current["id"] == before["id"] and current["version"] == before["version"], current
+
 
 def run(binary, artifacts):
     binary = binary.resolve(strict=True)
@@ -148,7 +152,14 @@ def run(binary, artifacts):
     daemon = PrivateDaemon(binary, artifacts / "upgrade", "0.0.1")
     client = None
     try:
+        candidate_version = json.loads(subprocess.check_output(
+            ["/usr/bin/unshare", "--user", "--map-root-user", "--net", str(binary),
+             "--no-update", "version", "--json"],
+            env={k: v for k, v in daemon.env.items() if k != "JCODE_RUNTIME_RELEASE_SEMVER"},
+            cwd=daemon.root / "work", timeout=15,
+        ))["version"]
         before = daemon.info()
+        assert before["version"] != candidate_version, "fixture did not start with the old version"
         evidence["before"] = before
         client = Wire(daemon.path)
         client.send("subscribe", 30, working_dir=str(daemon.root / "work"))
@@ -178,16 +189,18 @@ def run(binary, artifacts):
         for candidate in (Path("relative-candidate"), artifacts / "missing-binary", invalid, native_nonjcode):
             result = daemon.upgrade(candidate)
             assert result["step"] == "invalid", result
-            assert daemon.info()["id"] == before["id"], "invalid candidate replaced daemon"
+            daemon.assert_unchanged(before)
             invalid_results.append(result)
         assert "not a jcode version report" in invalid_results[-1]["message"], invalid_results[-1]
         evidence["invalid_refusals"] = invalid_results
         marker = daemon.root / "shell-started"
         client.send("input_shell", 7, command=f"printf started > '{marker}'; sleep 3; printf uninterrupted-shell-ok")
+        # Drain pending events through the acknowledgement before waiting on the shell.
+        client.until("ack", 7)
         wait_until(marker.exists)
         result = daemon.upgrade(binary)
         assert result["step"] == "busy", result
-        assert daemon.info()["id"] == before["id"], "busy upgrade replaced daemon"
+        daemon.assert_unchanged(before)
         evidence["busy_refusal"] = result
         shell = client.until("input_shell_result")["result"]
         client.until("done", 7)
@@ -201,7 +214,9 @@ def run(binary, artifacts):
         assert client.reader.readline(1024 * 1024) == b"", "attached session was not disconnected by exec"
         client.close()
         client = None
-        after = wait_until(lambda: (info if (info := daemon.info())["id"] != before["id"] else None))
+        # An exec on the same socket retains the registered server identity.
+        after = wait_until(lambda: (info if (info := daemon.info())["version"] == candidate_version else None))
+        assert after["id"] == before["id"], "upgrade changed the daemon identity"
         evidence["after"] = after
         assert daemon.process.poll() is None, "daemon exited instead of replacing itself"
         assert daemon.upgrade(binary)["step"] == "unchanged", "replacement version was not confirmed"
@@ -222,7 +237,7 @@ def run(binary, artifacts):
         before = newer.info()
         result = newer.upgrade(binary)
         assert result["step"] == "unchanged", result
-        assert newer.info()["id"] == before["id"], "downgrade replaced newer daemon"
+        newer.assert_unchanged(before)
         evidence["downgrade_refusal"] = result
     finally:
         newer.close()

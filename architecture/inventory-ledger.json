@@ -4232,7 +4232,7 @@
     ["scripts/run_terminal_bench_campaign.py", "code", "python", "repository-scripts", "phase00-scripts-python", "00", "phase00-scripts-python", 518, "pending", "missing"],
     ["scripts/run_terminal_bench_claude.sh", "code", "shell", "repository-scripts", "phase00-scripts-shell", "00", "phase00-scripts-shell", 77, "pending", "missing"],
     ["scripts/run_terminal_bench_harbor.sh", "code", "shell", "repository-scripts", "phase00-scripts-shell", "00", "phase00-scripts-shell", 76, "pending", "missing"],
-    ["scripts/runtime_upgrade_acceptance.py", "code", "python", "repository-scripts", "phase00-scripts-python", "00", "phase00-scripts-python", 253, "pending", "missing"],
+    ["scripts/runtime_upgrade_acceptance.py", "code", "python", "repository-scripts", "phase00-scripts-python", "00", "phase00-scripts-python", 268, "pending", "missing"],
     ["scripts/rust_safety_scan.py", "code", "python", "repository-scripts", "phase00-scripts-python", "00", "phase00-scripts-python", 132, "pending", "missing"],
     ["scripts/rustc-parallel-frontend", "code", "shell", "repository-scripts", "phase00-scripts-shell", "00", "phase00-scripts-shell", 82, "pending", "missing"],
     ["scripts/screenshot_watcher.sh", "code", "shell", "repository-scripts", "phase00-scripts-shell", "00", "phase00-scripts-shell", 88, "pending", "missing"],
