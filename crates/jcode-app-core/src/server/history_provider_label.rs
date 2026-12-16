@@ -10,9 +10,20 @@ pub(super) fn history_provider_name_from_session(
         return None;
     }
 
+    // Busy history must use the same display names as the live MultiProvider.
+    // The credential and any account pin travel in separate History fields.
+    use jcode_provider_core::ModelRouteApiMethod;
+    match ModelRouteApiMethod::parse(key) {
+        ModelRouteApiMethod::ClaudeOAuth | ModelRouteApiMethod::AnthropicApiKey => {
+            return Some("Claude".to_string());
+        }
+        ModelRouteApiMethod::OpenAIOAuth | ModelRouteApiMethod::OpenAIApiKey => {
+            return Some("OpenAI".to_string());
+        }
+        _ => {}
+    }
+
     let label = match key.to_ascii_lowercase().as_str() {
-        "openai" => "OpenAI".to_string(),
-        "claude" | "anthropic" => "Anthropic".to_string(),
         "openrouter" => "OpenRouter".to_string(),
         "copilot" => "GitHub Copilot".to_string(),
         "cursor" => "Cursor".to_string(),

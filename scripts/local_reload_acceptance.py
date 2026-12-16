@@ -169,6 +169,10 @@ def run(binary, root):
                 assert history.get("client_count", 0) >= 2, "replacement TUI did not reconnect to the local session"
                 assert history["provider_name"] == seeded["provider_name"], "reload changed provider binding"
                 assert history["provider_model"] == seeded["provider_model"], "reload changed model binding"
+                for snapshot in (seeded, history):
+                    assert snapshot["provider_name"] == "Claude", "history exposed a route key"
+                    assert snapshot["resolved_credential"] == "api_key", "unexpected billing mode"
+                    assert snapshot.get("provider_oauth_account_label") is None, "unexpected account pin"
                 evidence["history"] = history
             finally:
                 wire.close()

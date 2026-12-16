@@ -11,6 +11,26 @@ fn session_with_provider_key(key: Option<&str>) -> crate::session::Session {
 }
 
 #[test]
+fn history_provider_name_matches_live_labels_without_changing_saved_routes() {
+    for (key, label) in [
+        ("claude-api", "Claude"),
+        ("anthropic-api-key", "Claude"),
+        ("claude-oauth@Work", "Claude"),
+        ("openai-api", "OpenAI"),
+        ("openai-api-key", "OpenAI"),
+        ("openai-oauth@Work", "OpenAI"),
+    ] {
+        let session = session_with_provider_key(Some(key));
+        assert_eq!(
+            history_provider_name(&session, &SlotOnlyProvider).as_deref(),
+            Some(label),
+            "busy history must use the live display name for {key}"
+        );
+        assert_eq!(session.provider_key.as_deref(), Some(key));
+    }
+}
+
+#[test]
 fn history_provider_name_prefers_persisted_openai_key() {
     let session = session_with_provider_key(Some("openai"));
     assert_eq!(
