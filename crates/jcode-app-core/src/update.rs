@@ -245,7 +245,7 @@ mod update_preview;
 mod update_stable;
 #[path = "update_termux.rs"]
 mod update_termux;
-pub use update_preview::{check_for_update_with_channel_blocking, fetch_latest_preview_blocking};
+pub use update_preview::fetch_latest_preview_blocking;
 use update_preview::{
     is_prerelease_tag, prepare_preview_update_blocking, prepare_stable_update_blocking,
 };
@@ -272,7 +272,9 @@ fn github_api_request(
 }
 
 fn latest_main_sha_blocking() -> Result<String> {
-    let url = format!("https://api.github.com/repos/{}/commits/main", GITHUB_REPO);
+    // Omitting sha selects the repository default branch. Pin its full commit
+    // through installation, even if HEAD moves between discovery and fetch.
+    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/commits?per_page=1");
     let client = reqwest::blocking::Client::builder()
         .timeout(UPDATE_CHECK_TIMEOUT)
         .user_agent("jcode-updater")
@@ -280,21 +282,31 @@ fn latest_main_sha_blocking() -> Result<String> {
 
     let response = github_api_request(&client, &url)
         .send()
-        .context("Failed to check main branch")?;
+        .context("Failed to check default branch")?;
     if let Some(error) = rate_limit_error(&response) {
         return Err(error);
     }
     if !response.status().is_success() {
-        anyhow::bail!("GitHub API error checking main: {}", response.status());
+        anyhow::bail!(
+            "GitHub API error checking default branch: {}",
+            response.status()
+        );
     }
 
-    let commit: serde_json::Value = response.json().context("Failed to parse commit info")?;
-    Ok(commit["sha"]
+    let commits: serde_json::Value = response.json().context("Failed to parse commit info")?;
+    let sha = commits[0]["sha"]
         .as_str()
-        .unwrap_or("")
-        .get(..7)
-        .unwrap_or("")
-        .to_string())
+        .context("Missing default branch commit")?;
+    validate_source_sha(sha)?;
+    Ok(sha.to_owned())
+}
+
+fn validate_source_sha(sha: &str) -> Result<()> {
+    anyhow::ensure!(
+        sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Invalid default branch commit"
+    );
+    Ok(())
 }
 
 fn platform_asset(release: &GitHubRelease) -> Result<&GitHubAsset> {
@@ -303,13 +315,9 @@ fn platform_asset(release: &GitHubRelease) -> Result<&GitHubAsset> {
         .assets
         .iter()
         .find(|a| {
-            if is_prerelease_tag(&release.tag_name) {
-                (a.name == asset_name || a.name == format!("{asset_name}.tar.gz"))
-                    && a._size > 0
-                    && !a.browser_download_url.is_empty()
-            } else {
-                a.name.starts_with(asset_name)
-            }
+            jcode_update_core::matches_release_asset(&a.name, asset_name)
+                && a._size > 0
+                && !a.browser_download_url.is_empty()
         })
         .ok_or_else(|| anyhow::anyhow!("No asset found for platform: {}", asset_name))
 }
@@ -348,51 +356,56 @@ fn verify_asset_checksum_if_available(
     Ok(())
 }
 
-fn synthetic_main_release(latest_sha: &str) -> GitHubRelease {
-    GitHubRelease {
-        tag_name: format!("main-{}", latest_sha),
-        _name: Some(format!("Built from main ({})", latest_sha)),
-        _html_url: format!("https://github.com/{}/commit/{}", GITHUB_REPO, latest_sha),
-        _published_at: None,
-        assets: vec![],
-        _target_commitish: latest_sha.to_string(),
+pub fn install_prepared_update_blocking(
+    update: &PreparedUpdate,
+    on_progress: impl FnMut(DownloadProgress),
+) -> Result<PathBuf> {
+    match update {
+        PreparedUpdate::None { .. } => anyhow::bail!("No update to install"),
+        PreparedUpdate::Stable { release, .. } => {
+            download_and_install_blocking_with_progress(release, on_progress)
+        }
+        PreparedUpdate::MainSource { latest_sha, .. } => install_main_source_update_blocking(
+            latest_sha,
+            &format!("https://github.com/{GITHUB_REPO}.git"),
+        ),
     }
 }
 
-fn install_main_source_update_blocking(latest_sha: &str) -> Result<PathBuf> {
-    let path = build_from_source()?;
-    crate::logging::info(&format!(
-        "Main channel: built successfully at {}",
-        path.display()
-    ));
-
-    let mut metadata = UpdateMetadata::load().unwrap_or_default();
-    let channel_version = format!("main-{}", latest_sha);
-    // Hold across version creation and every reference publication, not just
-    // individual helper calls. This function is synchronous after the build.
+fn install_main_source_update_blocking(latest_sha: &str, remote: &str) -> Result<PathBuf> {
+    let started = Instant::now();
+    let root = source_build_root()?;
+    fs::create_dir_all(&root)?;
+    // Serialize the shared checkout through the gate and immutable copy without
+    // blocking other build-store users during compilation.
+    let lock = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join(".update.lock"))?;
+    lock.try_lock()
+        .context("Could not lock the source update checkout")?;
+    let repo_dir = source_build_repo_dir()?;
+    checkout_source(&repo_dir, remote, latest_sha)?;
+    let path = build_from_source(&repo_dir)?;
+    jcode_build_support::run_auth_regression_gate(&repo_dir)?;
+    anyhow::ensure!(
+        build::current_git_hash_full(&repo_dir)? == latest_sha
+            && !build::is_working_tree_dirty(&repo_dir)?,
+        "Source checkout changed during update"
+    );
+    let version = format!("main-{latest_sha}");
     let _store_lock = jcode_build_support::acquire_build_store_lock()?;
-    build::install_binary_at_version(&path, &channel_version)
+    let versioned = build::install_binary_at_version(&path, &version)
         .context("Failed to install built binary")?;
-    // Carry the long-lived daemon's reload target forward too, but only when it
-    // was tracking stable. A deliberately-promoted self-dev shared-server build
-    // is left untouched so the update never silently wipes it out.
-    if let Err(error) = build::advance_shared_server_if_tracking_stable(&channel_version) {
-        crate::logging::warn(&format!(
-            "update: failed to advance shared-server channel to {}: {}",
-            channel_version, error
-        ));
-    }
-    build::update_stable_symlink(&channel_version)?;
-    build::update_current_symlink(&channel_version)?;
-    build::update_launcher_symlink_to_current()?;
-    build::prune_old_versions_after_install();
-
-    metadata.installed_version = Some(channel_version.clone());
+    publish_update_channels(&version)?;
+    let mut metadata = UpdateMetadata::load().unwrap_or_default();
+    metadata.installed_version = Some(version);
     metadata.installed_from = Some("source".to_string());
     metadata.last_check = SystemTime::now();
     metadata.save()?;
-
-    Ok(path)
+    record_source_update_duration(started.elapsed());
+    Ok(versioned)
 }
 
 fn prepare_release_update(release: GitHubRelease) -> Result<PreparedUpdate> {
@@ -435,19 +448,12 @@ fn prepare_main_update_blocking() -> Result<PreparedUpdate> {
     }
 
     let latest_sha = latest_main_sha_blocking()?;
-    if latest_sha.is_empty() {
-        return Ok(PreparedUpdate::None {
-            current: current_hash.to_string(),
-        });
-    }
+    prepare_source_commit(current_hash, latest_sha)
+}
 
-    let current_short = if current_hash.len() >= 7 {
-        &current_hash[..7]
-    } else {
-        current_hash
-    };
-
-    if current_short == latest_sha {
+fn prepare_source_commit(current_hash: &str, latest_sha: String) -> Result<PreparedUpdate> {
+    let current_short = current_hash.get(..7).unwrap_or(current_hash);
+    if latest_sha.starts_with(current_hash) {
         crate::logging::info(&format!("Main channel: up to date ({})", current_short));
         return Ok(PreparedUpdate::None {
             current: format!("main-{}", current_short),
@@ -471,9 +477,9 @@ fn prepare_main_update_blocking() -> Result<PreparedUpdate> {
         );
         let action = if repo_exists {
             if has_previous_build {
-                "git pull + cargo build with a warm build cache"
+                "git fetch + cargo build with a warm build cache"
             } else {
-                "git pull + cargo build"
+                "git fetch + cargo build"
             }
         } else {
             "initial clone + cargo build"
@@ -540,75 +546,47 @@ pub fn spawn_background_session_update_with_channel(
         let publish = |status| Bus::global().publish(BusEvent::SessionUpdateStatus(status));
 
         match prepare_update_with_channel_blocking(explicit_channel) {
-            Ok(PreparedUpdate::None { current }) => {
-                publish(SessionUpdateStatus::NoUpdate {
-                    session_id,
-                    current,
-                });
-            }
-            Ok(PreparedUpdate::Stable { release, estimate }) => {
+            Ok(update) => {
+                let (version, estimate, verb) = match &update {
+                    PreparedUpdate::Stable { release, estimate } => {
+                        (release.tag_name.clone(), estimate, "Downloading")
+                    }
+                    PreparedUpdate::MainSource {
+                        latest_sha,
+                        estimate,
+                    } => (format!("main-{latest_sha}"), estimate, "Building"),
+                    PreparedUpdate::None { current } => {
+                        publish(SessionUpdateStatus::NoUpdate {
+                            session_id,
+                            current: current.clone(),
+                        });
+                        return;
+                    }
+                };
                 publish(SessionUpdateStatus::Status {
                     session_id: session_id.clone(),
                     action,
-                    message: estimate.summary,
+                    message: estimate.summary.clone(),
                 });
                 publish(SessionUpdateStatus::Status {
                     session_id: session_id.clone(),
                     action,
                     message: format!(
-                        "Downloading {} (estimated {})...",
-                        release.tag_name,
+                        "{verb} {version} (estimated {})...",
                         format_duration_estimate(estimate.duration)
                     ),
                 });
-                let progress_session_id = session_id.clone();
-                let progress_version = release.tag_name.clone();
-                match download_and_install_blocking_with_progress(&release, |progress| {
+                match install_prepared_update_blocking(&update, |progress| {
                     publish(SessionUpdateStatus::Status {
-                        session_id: progress_session_id.clone(),
+                        session_id: session_id.clone(),
                         action,
-                        message: format!(
-                            "{} {}",
-                            progress_version,
-                            format_download_progress_bar(progress)
-                        ),
+                        message: format!("{version} {}", format_download_progress_bar(progress)),
                     });
                 }) {
                     Ok(_) => publish(SessionUpdateStatus::ReadyToReload {
                         session_id,
                         action,
-                        version: release.tag_name,
-                    }),
-                    Err(error) => publish(SessionUpdateStatus::Error {
-                        session_id,
-                        action,
-                        message: short_update_error("update failed", &error),
-                    }),
-                }
-            }
-            Ok(PreparedUpdate::MainSource {
-                latest_sha,
-                estimate,
-            }) => {
-                publish(SessionUpdateStatus::Status {
-                    session_id: session_id.clone(),
-                    action,
-                    message: estimate.summary,
-                });
-                publish(SessionUpdateStatus::Status {
-                    session_id: session_id.clone(),
-                    action,
-                    message: format!(
-                        "Building main-{} in the background (estimated {})...",
-                        latest_sha,
-                        format_duration_estimate(estimate.duration)
-                    ),
-                });
-                match install_main_source_update_blocking(&latest_sha) {
-                    Ok(_) => publish(SessionUpdateStatus::ReadyToReload {
-                        session_id,
-                        action,
-                        version: format!("main-{}", latest_sha),
+                        version,
                     }),
                     Err(error) => publish(SessionUpdateStatus::Error {
                         session_id,
@@ -624,71 +602,6 @@ pub fn spawn_background_session_update_with_channel(
             }),
         }
     });
-}
-
-pub fn check_for_update_blocking() -> Result<Option<GitHubRelease>> {
-    check_for_update_with_channel_blocking(None)
-}
-
-/// Check for updates on the main branch (cutting edge channel).
-/// Compares the current binary's git hash against the latest commit on main.
-/// If a new commit is found:
-///   - Tries to build from source if cargo is available
-///   - Falls back to latest GitHub Release if not
-fn check_for_main_update_blocking() -> Result<Option<GitHubRelease>> {
-    let current_hash = jcode_build_meta::git_hash();
-    if current_hash.is_empty() || current_hash == "unknown" {
-        crate::logging::info("Main channel: no git hash in binary, skipping update check");
-        return Ok(None);
-    }
-
-    let latest_sha = latest_main_sha_blocking()?;
-
-    if latest_sha.is_empty() {
-        return Ok(None);
-    }
-
-    // Compare short hashes
-    let current_short = if current_hash.len() >= 7 {
-        &current_hash[..7]
-    } else {
-        current_hash
-    };
-
-    if current_short == latest_sha {
-        crate::logging::info(&format!("Main channel: up to date ({})", current_short));
-        return Ok(None);
-    }
-
-    crate::logging::info(&format!(
-        "Main channel: new commit {} -> {}",
-        current_short, latest_sha
-    ));
-
-    // Try to build from source
-    if main_source_build_allowed() {
-        crate::logging::info("Main channel: cargo found, attempting build from source");
-        match install_main_source_update_blocking(&latest_sha) {
-            Ok(_) => {
-                return Ok(Some(synthetic_main_release(&latest_sha)));
-            }
-            Err(e) => {
-                crate::logging::error(&format!("Main channel: build failed: {}", e));
-                // Fall through to release fallback
-            }
-        }
-    } else {
-        crate::logging::info(
-            "Main channel: source build unavailable (no cargo or Termux), falling back to latest release",
-        );
-    }
-
-    // Fallback: newest installable stable release, if any.
-    if let Ok(Some(release)) = update_stable::find_stable_update_blocking() {
-        return Ok(Some(release));
-    }
-
-    Ok(None)
 }
 
 /// Main-channel source builds need cargo and a machine that can reasonably
@@ -707,75 +620,40 @@ fn has_cargo() -> bool {
         .unwrap_or(false)
 }
 
-/// Build jcode from source by cloning/pulling the repo and running cargo build
-fn build_from_source() -> Result<PathBuf> {
-    let started = Instant::now();
-    let build_dir = source_build_root()?;
-    fs::create_dir_all(&build_dir)?;
-
-    let repo_dir = build_dir.join("jcode");
-
-    if repo_dir.join(".git").exists() {
-        // Pull latest
-        crate::logging::info("Main channel: pulling latest from main...");
+fn checkout_source(repo_dir: &Path, remote: &str, sha: &str) -> Result<()> {
+    validate_source_sha(sha)?;
+    fs::create_dir_all(repo_dir)?;
+    let git = |args: &[&str]| -> Result<()> {
         let output = jcode_env::command("git")
-            .args(["pull", "--ff-only", "origin", "main"])
-            .current_dir(&repo_dir)
-            .output()
-            .context("Failed to run git pull")?;
-
-        if !output.status.success() {
-            // If pull fails (e.g. diverged), reset to origin/main
-            let summary = summarize_git_pull_failure(&output.stderr);
-            crate::logging::warn(&format!("{}, trying reset", summary));
-            let output = jcode_env::command("git")
-                .args(["fetch", "origin", "main"])
-                .current_dir(&repo_dir)
-                .output()
-                .context("Failed to run git fetch")?;
-            if !output.status.success() {
-                anyhow::bail!(
-                    "git fetch failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
-            let output = jcode_env::command("git")
-                .args(["reset", "--hard", "origin/main"])
-                .current_dir(&repo_dir)
-                .output()
-                .context("Failed to run git reset")?;
-            if !output.status.success() {
-                anyhow::bail!(
-                    "git reset failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
-        }
+            .args(args)
+            .current_dir(repo_dir)
+            .output()?;
+        anyhow::ensure!(
+            output.status.success(),
+            "git {} failed: {}",
+            args[0],
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(())
+    };
+    if !repo_dir.join(".git").exists() {
+        git(&["init", "-q"])?;
     } else {
-        // Clone
-        crate::logging::info("Main channel: cloning repository...");
-        let clone_url = format!("https://github.com/{}.git", GITHUB_REPO);
-        let output = jcode_env::command("git")
-            .args([
-                "clone", "--depth", "1", "--branch", "main", &clone_url, "jcode",
-            ])
-            .current_dir(&build_dir)
-            .output()
-            .context("Failed to run git clone")?;
-
-        if !output.status.success() {
-            anyhow::bail!(
-                "git clone failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
+        anyhow::ensure!(
+            !build::is_working_tree_dirty(repo_dir)?,
+            "Source update checkout has local changes"
+        );
     }
+    git(&["fetch", "--depth=1", "--no-tags", remote, sha])?;
+    git(&["checkout", "--detach", sha])
+}
 
-    // Build
+fn build_from_source(repo_dir: &Path) -> Result<PathBuf> {
     crate::logging::info("Main channel: building with cargo...");
     let output = jcode_env::command("cargo")
-        .args(["build", "--release"])
-        .current_dir(&repo_dir)
+        .args(["build", "--release", "--locked"])
+        .env("CARGO_TARGET_DIR", repo_dir.join("target"))
+        .current_dir(repo_dir)
         .env("JCODE_RELEASE_BUILD", "1")
         .output()
         .context("Failed to run cargo build")?;
@@ -787,12 +665,10 @@ fn build_from_source() -> Result<PathBuf> {
         );
     }
 
-    let binary = build::release_binary_path(&repo_dir);
+    let binary = build::release_binary_path(repo_dir);
     if !binary.exists() {
         anyhow::bail!("Built binary not found at {}", binary.display());
     }
-
-    record_source_update_duration(started.elapsed());
 
     Ok(binary)
 }
@@ -995,9 +871,6 @@ pub fn download_and_install_blocking_with_progress(
 
     let download_url = asset.browser_download_url.clone();
 
-    let temp_dir = std::env::temp_dir();
-    let temp_path = temp_dir.join(format!("jcode-update-{}", std::process::id()));
-
     // The `timeout` here applies per request. Since each retry below is a
     // separate request, this acts as a *per-attempt* budget rather than a cap
     // on the whole asset: a slow-but-progressing download resumes via HTTP
@@ -1010,118 +883,66 @@ pub fn download_and_install_blocking_with_progress(
         .user_agent("jcode-updater")
         .build()?;
 
-    let total_hint = if asset._size > 0 {
-        Some(asset._size)
-    } else {
-        None
-    };
+    let total_hint = Some(asset._size);
     let (bytes, _total) =
         download_asset_with_resume(&client, &download_url, total_hint, &mut on_progress)?;
 
     verify_asset_checksum_if_available(&client, release, asset, &bytes)?;
 
-    // Download/checksum work is finished. Serialize the complete synchronous
-    // install transaction, including archive copies before channel publication.
-    let _store_lock = jcode_build_support::acquire_build_store_lock()?;
-    let mut installed_version_dir: Option<PathBuf> = None;
-    if asset.name.ends_with(".tar.gz") {
-        let cursor = std::io::Cursor::new(&bytes);
-        let gz = flate2::read::GzDecoder::new(cursor);
-        let mut archive = tar::Archive::new(gz);
-        let extract_dir = temp_path.with_extension("extract");
-        if extract_dir.exists() {
-            let _ = fs::remove_dir_all(&extract_dir);
-        }
-        fs::create_dir_all(&extract_dir).context("Failed to create archive extraction dir")?;
-        let mut extracted_binary: Option<PathBuf> = None;
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-            let entry_path = entry.path()?.into_owned();
-            if entry_path.components().count() != 1 {
-                continue;
-            }
-            let file_name = entry_path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
-            if file_name.is_empty() || file_name.ends_with(".tar.gz") {
-                continue;
-            }
-            let dest = extract_dir.join(&file_name);
-            entry.unpack(&dest)?;
-            if file_name.starts_with("jcode") && !file_name.ends_with(".bin") {
-                extracted_binary = Some(dest);
-            }
-        }
-        let Some(extracted_binary) = extracted_binary else {
-            anyhow::bail!("Could not find jcode binary inside tar.gz archive");
-        };
-        crate::platform::set_permissions_executable(&extracted_binary)?;
+    install_release_payload(release, asset, &bytes, started)
+}
 
-        let version = release.tag_name.trim_start_matches('v');
-        let dest_dir = build::builds_dir()?.join("versions").join(version);
-        fs::create_dir_all(&dest_dir).context("Failed to create version install dir")?;
-        let mut installed_files = Vec::new();
-        for entry in fs::read_dir(&extract_dir).context("Failed to read extracted archive")? {
-            let entry = entry?;
-            if !entry.file_type()?.is_file() {
+fn install_release_payload(
+    release: &GitHubRelease,
+    asset: &GitHubAsset,
+    bytes: &[u8],
+    started: Instant,
+) -> Result<PathBuf> {
+    let payload = tempfile::tempdir()?;
+    let binary = payload.path().join(build::binary_name());
+    if asset.name.ends_with(".tar.gz") {
+        let gz = flate2::read::GzDecoder::new(bytes);
+        for entry in tar::Archive::new(gz).entries()? {
+            let mut entry = entry?;
+            let path = entry.path()?;
+            if path.components().count() != 1 || !entry.header().entry_type().is_file() {
                 continue;
             }
-            let name = entry.file_name();
-            let name_string = name.to_string_lossy();
-            let dest_name = if name_string == get_asset_name()
-                || name_string == format!("{}.exe", get_asset_name())
-            {
-                build::binary_name().to_string()
-            } else {
-                name_string.to_string()
+            let Some(name) = path.file_name() else {
+                continue;
             };
-            let dest = dest_dir.join(dest_name);
-            if dest.exists() {
-                fs::remove_file(&dest)?;
-            }
-            fs::copy(entry.path(), &dest)
-                .with_context(|| format!("Failed to install {}", dest.display()))?;
-            if dest
-                .file_name()
-                .is_some_and(|name| name == build::binary_name())
-                || dest.extension().is_some_and(|ext| ext == "bin")
-            {
-                crate::platform::set_permissions_executable(&dest)?;
-            }
-            installed_files.push(dest);
+            let dest = if name == get_asset_name() {
+                binary.clone()
+            } else {
+                payload.path().join(name)
+            };
+            anyhow::ensure!(!dest.exists(), "Duplicate release file: {}", dest.display());
+            entry.unpack(&dest)?;
         }
-        // Give every installed file the same mtime. The wrapper script and the
-        // `.bin` payload otherwise land with whatever sub-second skew the copy
-        // loop produced, and any code comparing binary freshness by mtime then
-        // sees two "different age" files for one logical install.
-        let install_stamp = SystemTime::now();
-        for path in &installed_files {
-            if let Ok(file) = fs::File::options().write(true).open(path) {
-                let _ = file.set_modified(install_stamp);
-            }
-        }
-        let _ = fs::remove_dir_all(&extract_dir);
-        installed_version_dir = Some(dest_dir.join(build::binary_name()));
+        anyhow::ensure!(
+            binary.is_file(),
+            "Could not find jcode binary inside tar.gz archive"
+        );
     } else {
-        fs::write(&temp_path, &bytes).context("Failed to write temp file")?;
+        fs::write(&binary, bytes).context("Failed to write temp file")?;
     }
 
+    // Patch the private copy only. An installed version may already be running.
+    patch_termux_interpreter_if_needed(&binary)?;
     let version = release.tag_name.trim_start_matches('v');
+    let _store_lock = jcode_build_support::acquire_build_store_lock()?;
+    let versioned_path = jcode_build_support::install_prepared_payload(payload.path(), version)?;
+    publish_update_channels(version)?;
     let mut metadata = UpdateMetadata::load().unwrap_or_default();
+    metadata.installed_version = Some(release.tag_name.clone());
+    metadata.installed_from = Some(asset.browser_download_url.clone());
+    metadata.last_check = SystemTime::now();
+    metadata.save()?;
+    record_release_update_duration(started.elapsed());
+    Ok(versioned_path)
+}
 
-    let versioned_path = if let Some(versioned_path) = installed_version_dir {
-        versioned_path
-    } else {
-        crate::platform::set_permissions_executable(&temp_path)?;
-        let versioned_path = build::install_binary_at_version(&temp_path, version)?;
-        let _ = fs::remove_file(&temp_path);
-        versioned_path
-    };
-    // On Termux the glibc release binary needs its ELF interpreter repointed at
-    // Termux's glibc loader (mirrors scripts/install.sh). Fail before advancing
-    // any channel symlinks so we never switch to a binary that cannot exec.
-    patch_termux_interpreter_if_needed(&versioned_path)?;
+fn publish_update_channels(version: &str) -> Result<()> {
     if let Err(error) = build::advance_shared_server_if_tracking_stable(version) {
         crate::logging::warn(&format!(
             "update: failed to advance shared-server channel to {}: {}",
@@ -1138,14 +959,7 @@ pub fn download_and_install_blocking_with_progress(
     build::update_current_symlink(version)?;
     build::update_launcher_symlink_to_current()?;
     build::prune_old_versions_after_install();
-
-    metadata.installed_version = Some(release.tag_name.clone());
-    metadata.installed_from = Some(asset.browser_download_url.clone());
-    metadata.last_check = SystemTime::now();
-    metadata.save()?;
-    record_release_update_duration(started.elapsed());
-
-    Ok(versioned_path)
+    Ok(())
 }
 
 pub fn check_and_maybe_update(auto_install: bool) -> UpdateCheckResult {
@@ -1162,10 +976,24 @@ pub fn check_and_maybe_update(auto_install: bool) -> UpdateCheckResult {
 
     Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::Checking));
 
-    match check_for_update_blocking() {
-        Ok(Some(release)) => {
+    finish_update_check(prepare_update_blocking(), auto_install)
+}
+
+fn finish_update_check(result: Result<PreparedUpdate>, auto_install: bool) -> UpdateCheckResult {
+    use crate::bus::{Bus, BusEvent, UpdateStatus};
+    match result {
+        Ok(update) => {
+            let Some(latest) = update.latest_version() else {
+                if auto_install {
+                    repair_stale_shared_server_after_no_update();
+                }
+                Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::UpToDate));
+                let mut metadata = UpdateMetadata::load().unwrap_or_default();
+                metadata.last_check = SystemTime::now();
+                let _ = metadata.save();
+                return UpdateCheckResult::NoUpdate;
+            };
             let current = jcode_build_meta::version().to_string();
-            let latest = release.tag_name.clone();
 
             Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::Available {
                 current: current.clone(),
@@ -1174,7 +1002,7 @@ pub fn check_and_maybe_update(auto_install: bool) -> UpdateCheckResult {
 
             if auto_install {
                 let progress_version = latest.clone();
-                match download_and_install_blocking_with_progress(&release, |progress| {
+                match install_prepared_update_blocking(&update, |progress| {
                     Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::Downloading {
                         version: progress_version.clone(),
                         downloaded: progress.downloaded,
@@ -1201,20 +1029,8 @@ pub fn check_and_maybe_update(auto_install: bool) -> UpdateCheckResult {
                 let mut metadata = UpdateMetadata::load().unwrap_or_default();
                 metadata.last_check = SystemTime::now();
                 let _ = metadata.save();
-                UpdateCheckResult::UpdateAvailable {
-                    current,
-                    latest,
-                    _release: release,
-                }
+                UpdateCheckResult::UpdateAvailable { current, latest }
             }
-        }
-        Ok(None) => {
-            repair_stale_shared_server_after_no_update();
-            Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::UpToDate));
-            let mut metadata = UpdateMetadata::load().unwrap_or_default();
-            metadata.last_check = SystemTime::now();
-            let _ = metadata.save();
-            UpdateCheckResult::NoUpdate
         }
         Err(e) => {
             let msg = short_update_error("update check failed", &e);

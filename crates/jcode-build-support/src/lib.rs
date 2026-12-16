@@ -3,7 +3,7 @@ mod linux_prerelease;
 mod paths;
 mod platform_support;
 mod publication;
-pub use publication::{PreparedBuildChannel, publish_prepared_build};
+pub use publication::{PreparedBuildChannel, install_prepared_payload, publish_prepared_build};
 mod prune;
 mod source_state;
 mod storage_helpers;
@@ -262,29 +262,18 @@ pub fn rollback_pending_activation_for_session(session_id: &str) -> Result<Optio
 /// [`acquire_build_store_lock`] guard across this call and all publication.
 /// The local guard only serializes the copy, not a future caller's transaction.
 pub fn install_binary_at_version(source: &std::path::Path, version: &str) -> Result<PathBuf> {
-    let _store_lock = acquire_build_store_lock()?;
-    if !source.exists() {
+    publication::validate_version(version)?;
+    if !source.is_file() {
         anyhow::bail!("Binary not found at {:?}", source);
     }
-
-    let dest_dir = builds_dir()?.join("versions").join(version);
-    storage::ensure_dir(&dest_dir)?;
-
-    let dest = dest_dir.join(binary_name());
-
-    // Remove existing file first to avoid ETXTBSY when replacing a running binary.
-    if dest.exists() {
-        std::fs::remove_file(&dest)?;
-    }
-
-    // Prefer hard link (instant, zero I/O) over copy (71MB+ binary).
-    // Falls back to copy if hard link fails (e.g. cross-filesystem).
-    if std::fs::hard_link(source, &dest).is_err() {
-        std::fs::copy(source, &dest)?;
-    }
-    crate::platform_support::set_permissions_executable(&dest)?;
-
-    Ok(dest)
+    let _store_lock = acquire_build_store_lock()?;
+    let versions = builds_dir()?.join("versions");
+    storage::ensure_dir(&versions)?;
+    publication::install_files(
+        &versions,
+        version,
+        vec![(binary_name().into(), source.to_owned())],
+    )
 }
 
 fn binary_source_metadata_path(binary: &Path) -> PathBuf {
@@ -1040,9 +1029,12 @@ pub fn run_auth_regression_gate(repo_dir: &Path) -> Result<()> {
     if let Some(path) = path_with_cargo_bin_dirs() {
         command.env("PATH", path);
     }
-    let output = command
-        .output()
-        .with_context(|| format!("failed to run auth regression gate {}", script.display()))?;
+    let output = command.output().with_context(|| {
+        AuthGateFailed(format!(
+            "Failed to run auth regression gate {}",
+            script.display()
+        ))
+    })?;
     if !output.status.success() {
         return Err(AuthGateFailed(format!(
             "Auth/session regression gate failed; the current build was left untouched.\n{}{}\nOverride only in an emergency with {SKIP_AUTH_GATE_ENV}=1.",

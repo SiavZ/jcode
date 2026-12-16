@@ -157,83 +157,64 @@ pub fn hot_reload(session_id: &str) -> Result<()> {
     ))
 }
 
+fn install_update(update: update::PreparedUpdate) -> Result<Option<std::path::PathBuf>> {
+    let Some(version) = update.latest_version() else {
+        if repair_stale_shared_server_after_update_check() {
+            reload_server_after_update("repaired stale server target");
+        }
+        super::output::print_centered(&format!(
+            "Already up to date ({})",
+            jcode_build_meta::version()
+        ));
+        return Ok(None);
+    };
+    let action = if matches!(update, update::PreparedUpdate::MainSource { .. }) {
+        "Building"
+    } else {
+        "Downloading"
+    };
+    super::output::print_centered(&format!(
+        "{action} {} → {version}...",
+        jcode_build_meta::version(),
+    ));
+    let path = update::install_prepared_update_blocking(&update, |progress| {
+        super::output::print_centered(&format!(
+            "{version} {}",
+            update::format_download_progress_bar(progress)
+        ));
+    })?;
+    super::output::print_centered(&format!("✅ Updated to {version}"));
+    if reload_server_after_update("installed update") {
+        super::output::print_centered("Live-reloaded running jcode server and connected sessions.");
+    } else {
+        super::output::print_centered("Next launch will use the new version.");
+    }
+    Ok(Some(path))
+}
+
 pub fn hot_update(session_id: &str) -> Result<()> {
     let cwd = std::env::current_dir()?;
-
+    let is_selfdev = crate::cli::selfdev::client_selfdev_requested();
+    let mut exe = std::env::current_exe()?;
     super::output::print_centered("Checking for updates...");
 
-    match update::check_for_update_blocking() {
-        Ok(Some(release)) => {
-            let current = jcode_build_meta::version();
-            super::output::print_centered(&format!(
-                "Update available: {} -> {}",
-                current, release.tag_name
-            ));
-            super::output::print_centered(&format!("Downloading {}...", release.tag_name));
-
-            match update::download_and_install_blocking_with_progress(&release, |progress| {
-                super::output::print_centered(&format!(
-                    "{} {}",
-                    release.tag_name,
-                    update::format_download_progress_bar(progress)
-                ));
-            }) {
-                Ok(path) => {
-                    super::output::print_centered(&format!("✓ Installed {}", release.tag_name));
-                    reload_server_after_update("installed update");
-
-                    let is_selfdev = crate::cli::selfdev::client_selfdev_requested();
-                    let exe = build::client_update_candidate(is_selfdev)
-                        .map(|(p, _)| p)
-                        .unwrap_or(path);
-
-                    super::output::print_centered(&format!(
-                        "Restarting with session {}...",
-                        session_id
-                    ));
-
-                    crate::env::set_var("JCODE_RESUMING", "1");
-
-                    let mut cmd = reexec_command(&exe);
-                    if is_selfdev {
-                        cmd.arg("self-dev");
-                    }
-                    cmd.arg("--resume")
-                        .arg(session_id)
-                        .args(crate::tui::jarvis::reexec_args())
-                        .arg("--no-update")
-                        .current_dir(&cwd);
-                    let err = crate::platform::replace_process(&mut cmd);
-                    return Err(anyhow::anyhow!("Failed to exec {:?}: {}", exe, err));
-                }
-                Err(e) => {
-                    super::output::print_centered(&format!(
-                        "✗ Download failed: {}",
-                        update::summarize_update_error(&format!("{:#}", e))
-                    ));
-                }
-            }
+    match update::prepare_update_blocking().and_then(install_update) {
+        Ok(Some(path)) => {
+            exe = build::client_update_candidate(is_selfdev)
+                .map(|(p, _)| p)
+                .unwrap_or(path);
+            super::output::print_centered(&format!("Restarting with session {session_id}..."));
         }
-        Ok(None) => {
-            if repair_stale_shared_server_after_update_check() {
-                reload_server_after_update("repaired stale server target");
-            }
-            super::output::print_centered(&format!(
-                "Already up to date ({})",
-                jcode_build_meta::version()
-            ));
-        }
+        Ok(None) => {}
         Err(e) => {
             super::output::print_centered(&format!(
-                "✗ Update check failed: {}",
-                update::summarize_update_error(&format!("{:#}", e))
+                "✗ Update failed: {}",
+                update::summarize_update_error(&format!("{e:#}"))
             ));
         }
     }
 
     crate::env::set_var("JCODE_RESUMING", "1");
-    let exe = std::env::current_exe()?;
-    let is_selfdev = crate::cli::selfdev::client_selfdev_requested();
     let mut cmd = reexec_command(&exe);
     if is_selfdev {
         cmd.arg("self-dev");
@@ -357,6 +338,7 @@ pub fn run_auto_update() -> Result<()> {
     crate::logging::info("Building updated source version...");
     let build_output = ProcessCommand::new("cargo")
         .args(["build", "--release"])
+        .env("CARGO_TARGET_DIR", repo_dir.join("target"))
         .current_dir(&repo_dir)
         .output()?;
 
@@ -372,12 +354,7 @@ pub fn run_auto_update() -> Result<()> {
         anyhow::bail!("cargo build failed");
     }
 
-    if let Err(e) = build::install_local_release(&repo_dir) {
-        if e.is::<build::AuthGateFailed>() {
-            return Err(e);
-        }
-        crate::logging::warn(&format!("auto-update install failed: {}", e));
-    }
+    build::install_local_release(&repo_dir)?;
 
     let hash = ProcessCommand::new("git")
         .args(["rev-parse", "--short", "HEAD"])
@@ -450,49 +427,17 @@ pub fn run_update(channel: Option<&str>, set_channel_only: bool) -> Result<()> {
     let check_label =
         match explicit_channel.unwrap_or_else(|| crate::config::config().features.update_channel) {
             crate::config::UpdateChannel::Preview => "Checking GitHub for latest prerelease...",
+            crate::config::UpdateChannel::Main => "Checking GitHub for latest source commit...",
             _ => "Checking GitHub for latest release...",
         };
     super::output::print_centered(check_label);
-    match update::check_for_update_with_channel_blocking(explicit_channel) {
-        Ok(Some(release)) => {
-            super::output::print_centered(&format!(
-                "Downloading {} \u{2192} {}...",
-                jcode_build_meta::version(),
-                release.tag_name
-            ));
-            let _path =
-                update::download_and_install_blocking_with_progress(&release, |progress| {
-                    super::output::print_centered(&format!(
-                        "{} {}",
-                        release.tag_name,
-                        update::format_download_progress_bar(progress)
-                    ));
-                })?;
-            super::output::print_centered(&format!("✅ Updated to {}", release.tag_name));
-            if reload_server_after_update("installed update") {
-                super::output::print_centered(
-                    "Live-reloaded running jcode server and connected sessions.",
-                );
-            } else {
-                super::output::print_centered("Next launch will use the new version.");
-            }
-        }
-        Ok(None) => {
-            if repair_stale_shared_server_after_update_check() {
-                reload_server_after_update("repaired stale server target");
-            }
-            super::output::print_centered(&format!(
-                "Already up to date ({})",
-                jcode_build_meta::version()
-            ));
-        }
-        Err(e) => {
-            anyhow::bail!(
-                "Update check failed: {}",
-                update::summarize_update_error(&format!("{:#}", e))
-            );
-        }
-    }
+    let update = update::prepare_update_with_channel_blocking(explicit_channel).map_err(|e| {
+        anyhow::anyhow!(
+            "Update check failed: {}",
+            update::summarize_update_error(&format!("{e:#}"))
+        )
+    })?;
+    install_update(update)?;
     Ok(())
 }
 

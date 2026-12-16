@@ -99,11 +99,7 @@ fn preview_is_installable(candidate: &PreviewRelease) -> bool {
             .as_ref()
             .is_some_and(|s| !s.is_empty())
         && is_prerelease_tag(&release.tag_name)
-        && release.assets.iter().any(|asset| {
-            (asset.name == get_asset_name() || asset.name == format!("{}.tar.gz", get_asset_name()))
-                && asset._size > 0
-                && !asset.browser_download_url.is_empty()
-        })
+        && platform_asset(release).is_ok()
         && checksum_asset(release)
             .is_some_and(|asset| asset._size > 0 && !asset.browser_download_url.is_empty())
 }
@@ -238,32 +234,6 @@ fn explicit_stable_is_update(release: &str, current: &str, release_build: bool) 
 
 /// An explicit channel selection can intentionally switch onto prereleases or
 /// return from a prerelease/development build to stable. Automatic checks never downgrade.
-pub fn check_for_update_with_channel_blocking(
-    explicit_channel: Option<crate::config::UpdateChannel>,
-) -> Result<Option<GitHubRelease>> {
-    let channel =
-        explicit_channel.unwrap_or_else(|| crate::config::config().features.update_channel);
-    match channel {
-        crate::config::UpdateChannel::Main => check_for_main_update_blocking(),
-        crate::config::UpdateChannel::Stable if explicit_channel.is_some() => {
-            super::update_stable::find_stable_update_with(|release| {
-                Ok(explicit_stable_is_update(
-                    &release.tag_name,
-                    current_update_semver(),
-                    is_release_build(),
-                ))
-            })
-        }
-        crate::config::UpdateChannel::Stable => check_for_stable_update_blocking(),
-        crate::config::UpdateChannel::Preview => match fetch_latest_preview_blocking()? {
-            Some(release) if preview_release_is_update(&release, explicit_channel.is_some())? => {
-                Ok(Some(release))
-            }
-            _ => Ok(None),
-        },
-    }
-}
-
 pub(super) fn prepare_stable_update_blocking(explicit_stable: bool) -> Result<PreparedUpdate> {
     let release = if explicit_stable {
         super::update_stable::find_stable_update_with(|release| {
@@ -282,10 +252,6 @@ pub(super) fn prepare_stable_update_blocking(explicit_stable: bool) -> Result<Pr
             current: jcode_build_meta::version().to_string(),
         }),
     }
-}
-
-fn check_for_stable_update_blocking() -> Result<Option<GitHubRelease>> {
-    super::update_stable::find_stable_update_blocking()
 }
 
 #[cfg(test)]

@@ -120,6 +120,17 @@ fn publication_preserves_wrapper_payload_and_libraries() {
             std::fs::read_to_string(result.parent().unwrap().join("jcode-linux.bin")).unwrap(),
             "payload"
         );
+        assert_eq!(
+            result.metadata().unwrap().modified().unwrap(),
+            result
+                .parent()
+                .unwrap()
+                .join("jcode-linux.bin")
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+        );
     });
 }
 
@@ -158,6 +169,38 @@ fn directories_in_prepared_payload_fail_before_creating_version() {
             .is_err()
         );
         assert!(!builds_dir().unwrap().join("versions/new").exists());
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn single_binary_reinstall_and_failed_staging_preserve_the_active_build() {
+    with_temp_jcode_home(|| {
+        let scratch = tempfile::tempdir().unwrap();
+        let source = scratch.path().join(binary_name());
+        std::fs::write(&source, b"#!/bin/sh\necho old\n").unwrap();
+        let installed = crate::install_binary_at_version(&source, "rev").unwrap();
+        crate::update_current_symlink("rev").unwrap();
+        assert_eq!(
+            crate::install_binary_at_version(&source, "rev").unwrap(),
+            installed
+        );
+        std::fs::write(&source, b"#!/bin/sh\necho new\n").unwrap();
+        assert!(crate::install_binary_at_version(&source, "rev").is_err());
+        assert!(crate::install_binary_at_version(&source, "../escape").is_err());
+
+        let versions = builds_dir().unwrap().join("versions");
+        let files = vec![
+            (binary_name().into(), source),
+            ("payload.bin".into(), scratch.path().join("missing")),
+        ];
+        assert!(install_files(&versions, "incomplete", files).is_err());
+        assert_eq!(std::fs::read_dir(versions).unwrap().count(), 1);
+        let output = std::process::Command::new(crate::current_binary_path().unwrap())
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"old\n");
     });
 }
 

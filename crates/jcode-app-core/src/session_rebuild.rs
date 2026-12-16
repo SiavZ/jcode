@@ -14,7 +14,7 @@ pub fn hot_rebuild(session_id: &str) -> Result<()> {
     pull_latest_changes_for_rebuild(&repo_dir);
     run_release_build(&repo_dir)?;
     run_release_tests(&repo_dir)?;
-    install_local_release_with_warning(&repo_dir)?;
+    build::install_local_release(&repo_dir)?;
 
     let is_selfdev = jcode_selfdev_types::client_selfdev_requested();
     let exe = rebuild_reload_candidate(&repo_dir, is_selfdev);
@@ -62,18 +62,9 @@ fn run_release_tests(repo_dir: &Path) -> Result<()> {
 fn run_cargo_release_step(repo_dir: &Path, args: &[&str]) -> Result<ExitStatus> {
     Ok(ProcessCommand::new("cargo")
         .args(args)
+        .env("CARGO_TARGET_DIR", repo_dir.join("target"))
         .current_dir(repo_dir)
         .status()?)
-}
-
-fn install_local_release_with_warning(repo_dir: &Path) -> Result<()> {
-    if let Err(e) = build::install_local_release(repo_dir) {
-        if e.is::<build::AuthGateFailed>() {
-            return Err(e);
-        }
-        eprintln!("Warning: install failed: {}", e);
-    }
-    Ok(())
 }
 
 fn rebuild_reload_candidate(repo_dir: &Path, is_selfdev: bool) -> PathBuf {
@@ -111,6 +102,16 @@ fn rebuilt_session_command(
 #[cfg(test)]
 mod runtime_mode_tests {
     use super::*;
+
+    #[test]
+    fn failed_install_prevents_reload_even_for_non_gate_errors() {
+        let empty_repo = tempfile::tempdir().unwrap();
+        let publisher = BackgroundRebuildPublisher::new("test-failed-install".into());
+        assert!(!background_install_local_release(
+            &publisher,
+            empty_repo.path()
+        ));
+    }
 
     #[test]
     fn rebuild_keeps_explicit_runtime_and_resume_target() {
@@ -258,14 +259,8 @@ fn background_install_local_release(
     repo_dir: &Path,
 ) -> bool {
     if let Err(error) = build::install_local_release(repo_dir) {
-        if error.is::<build::AuthGateFailed>() {
-            publisher.error(format!("{error}\nStaying on the current binary."));
-            return false;
-        }
-        publisher.status(format!(
-            "Install warning: {}. Will reload from the repo build if needed.",
-            error
-        ));
+        publisher.error(format!("{error}\nStaying on the current binary."));
+        return false;
     }
     true
 }

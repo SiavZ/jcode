@@ -8,7 +8,7 @@ fn preview_fixture_with_published_at(tag: &str, published_at: &str) -> PreviewRe
         "draft": false,
         "prerelease": true,
         "assets": [
-            { "name": format!("{}.tar.gz", get_asset_name()), "size": 100,
+            { "name": format!("{}.tar.gz", get_asset_name().trim_end_matches(".exe")), "size": 100,
               "browser_download_url": "https://example.invalid/jcode.tar.gz" },
             { "name": "SHA256SUMS", "size": 100,
               "browser_download_url": "https://example.invalid/SHA256SUMS" }

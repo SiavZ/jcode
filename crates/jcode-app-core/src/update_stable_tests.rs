@@ -8,7 +8,7 @@ fn release(tag: &str, with_asset: bool, with_sums: bool) -> serde_json::Value {
             "id": 1, "node_id": "RA_x", "label": "", "state": "uploaded",
             "content_type": "application/gzip", "download_count": 0,
             "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-01T00:00:00Z",
-            "name": format!("{}.tar.gz", get_asset_name()), "size": 100,
+            "name": format!("{}.tar.gz", get_asset_name().trim_end_matches(".exe")), "size": 100,
             "browser_download_url": format!("https://github.com/1jehuang/jcode/releases/download/{tag}/a.tar.gz")
         }));
     }

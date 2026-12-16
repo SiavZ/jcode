@@ -589,3 +589,174 @@ fn release_url_override_requires_sandboxed_home() {
     );
     assert_eq!(release_url_override_with(None, true), None);
 }
+
+#[test]
+fn check_only_source_discovery_never_creates_a_checkout_or_repairs_channels() {
+    let _lock = storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let _launcher = jcode_env::EnvVarGuard::remove("JCODE_INSTALL_DIR");
+    let sha = "a".repeat(40);
+    let update = prepare_source_commit("bbbbbbb", sha.clone()).unwrap();
+    assert!(matches!(finish_update_check(Ok(update), false),
+        UpdateCheckResult::UpdateAvailable { latest, .. } if latest == format!("main-{sha}")));
+    assert!(!source_build_root().unwrap().exists());
+    assert!(!build::current_version_file().unwrap().exists());
+    assert!(!build::launcher_binary_path().unwrap().exists());
+
+    let binary = home.path().join("stable");
+    fs::write(&binary, b"stable").unwrap();
+    build::install_binary_at_version(&binary, "1.0.0").unwrap();
+    build::update_stable_symlink("1.0.0").unwrap();
+    let current = prepare_source_commit("aaaaaaa", sha).unwrap();
+    assert!(matches!(
+        finish_update_check(Ok(current), false),
+        UpdateCheckResult::NoUpdate
+    ));
+    assert!(!build::shared_server_version_file().unwrap().exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn source_update_pins_default_commit_and_gates_before_publication() {
+    use jcode_env::EnvVarGuard;
+    let _lock = storage::lock_test_env();
+    let _skip = EnvVarGuard::remove("JCODE_SKIP_AUTH_GATE");
+    let _install = EnvVarGuard::remove("JCODE_INSTALL_DIR");
+    let _offline = EnvVarGuard::set("CARGO_NET_OFFLINE", "true");
+    for branch in ["master", "main"] {
+        let home = tempfile::tempdir().unwrap();
+        let _home = EnvVarGuard::set("JCODE_HOME", home.path());
+        let upstream = tempfile::tempdir().unwrap();
+        let repo = upstream.path();
+        let git = |args: &[&str]| {
+            let output = jcode_env::command("git")
+                .current_dir(repo)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .args([
+                    "-c",
+                    "user.name=Update Test",
+                    "-c",
+                    "user.email=update@example.invalid",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-b", branch]);
+        fs::create_dir(repo.join("src")).unwrap();
+        fs::write(
+            repo.join("Cargo.toml"),
+            "[package]\nname='jcode'\nversion='1.0.0'\nedition='2024'\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join("Cargo.lock"),
+            "version = 4\n[[package]]\nname='jcode'\nversion='1.0.0'\n",
+        )
+        .unwrap();
+        fs::write(repo.join("src/main.rs"), "fn main() {}").unwrap();
+        fs::write(repo.join(".gitignore"), "/target\n").unwrap();
+        fs::create_dir(repo.join("scripts")).unwrap();
+        let gate = repo.join("scripts/check_auth_regressions.sh");
+        let commit = || {
+            git(&["add", "."]);
+            git(&["commit", "-m", "fixture"]);
+            build::current_git_hash_full(repo).unwrap()
+        };
+        let remote = repo.to_str().unwrap();
+        for script in [None, Some("exit 1\n")] {
+            if let Some(script) = script {
+                fs::write(&gate, script).unwrap();
+            }
+            let error = install_main_source_update_blocking(&commit(), remote).unwrap_err();
+            assert!(error.is::<build::AuthGateFailed>(), "{error:#}");
+            assert!(!build::stable_version_file().unwrap().exists());
+            assert!(!build::current_version_file().unwrap().exists());
+            assert!(!build::shared_server_version_file().unwrap().exists());
+            assert!(!build::launcher_binary_path().unwrap().exists());
+            assert!(!update_metadata::metadata_path().unwrap().exists());
+        }
+        fs::write(&gate, "echo passed >> \"$JCODE_HOME/gates\"\n").unwrap();
+        let selected = commit();
+        fs::write(&gate, "exit 2\n").unwrap();
+        commit();
+        let installed = install_main_source_update_blocking(&selected, remote).unwrap();
+        assert_eq!(
+            build::current_git_hash_full(&source_build_repo_dir().unwrap()).unwrap(),
+            selected
+        );
+        assert_eq!(
+            fs::read_to_string(home.path().join("gates")).unwrap(),
+            "passed\n"
+        );
+        assert_eq!(
+            installed,
+            build::version_binary_path(&format!("main-{selected}")).unwrap()
+        );
+        for path in [
+            build::launcher_binary_path(),
+            build::current_binary_path(),
+            build::stable_binary_path(),
+            build::shared_server_binary_path(),
+        ] {
+            assert_eq!(
+                path.unwrap().canonicalize().unwrap(),
+                installed.canonicalize().unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn release_archive_reinstall_preserves_wrapper_and_payload_on_conflict() {
+    let _lock = storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let _launcher = jcode_env::EnvVarGuard::remove("JCODE_INSTALL_DIR");
+    let release: GitHubRelease = serde_json::from_value(serde_json::json!({
+        "tag_name": "v1.2.3",
+        "html_url": "",
+        "assets": [{
+            "name": format!("{}.tar.gz", get_asset_name().trim_end_matches(".exe")),
+            "size": 1, "browser_download_url": "https://example.invalid/archive"
+        }]
+    }))
+    .unwrap();
+    let asset = platform_asset(&release).unwrap();
+    let install = |payload: &[u8]| {
+        let gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut archive = tar::Builder::new(gzip);
+        for (name, bytes) in [
+            (get_asset_name(), &b"wrapper"[..]),
+            ("jcode-test.bin", payload),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_mode(0o755);
+            header.set_size(bytes.len() as u64);
+            archive.append_data(&mut header, name, bytes).unwrap();
+        }
+        let bytes = archive.into_inner().unwrap().finish().unwrap();
+        install_release_payload(&release, asset, &bytes, Instant::now())
+    };
+    let installed = install(b"old").unwrap();
+    assert_eq!(install(b"old").unwrap(), installed);
+    assert!(install(b"new").is_err());
+    assert_eq!(
+        fs::read(build::launcher_binary_path().unwrap()).unwrap(),
+        b"wrapper"
+    );
+    assert_eq!(
+        fs::read(installed.with_file_name("jcode-test.bin")).unwrap(),
+        b"old"
+    );
+    assert_eq!(
+        build::read_current_version().unwrap().as_deref(),
+        Some("1.2.3")
+    );
+}

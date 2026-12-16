@@ -66,17 +66,20 @@ pub enum PreparedUpdate {
     },
 }
 
+impl PreparedUpdate {
+    pub fn latest_version(&self) -> Option<String> {
+        match self {
+            Self::None { .. } => None,
+            Self::Stable { release, .. } => Some(release.tag_name.clone()),
+            Self::MainSource { latest_sha, .. } => Some(format!("main-{latest_sha}")),
+        }
+    }
+}
+
 pub enum UpdateCheckResult {
     NoUpdate,
-    UpdateAvailable {
-        current: String,
-        latest: String,
-        _release: GitHubRelease,
-    },
-    UpdateInstalled {
-        version: String,
-        path: PathBuf,
-    },
+    UpdateAvailable { current: String, latest: String },
+    UpdateInstalled { version: String, path: PathBuf },
     Error(String),
 }
 
@@ -140,41 +143,25 @@ pub fn update_estimate(summary: String, duration: Duration) -> UpdateEstimate {
 }
 
 pub fn get_asset_name() -> &'static str {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        "jcode-linux-x86_64"
+    executable_name(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+fn executable_name(os: &str, arch: &str) -> &'static str {
+    match (os, arch) {
+        ("linux", "x86_64") => "jcode-linux-x86_64",
+        ("linux", "aarch64") => "jcode-linux-aarch64",
+        ("macos", "x86_64") => "jcode-macos-x86_64",
+        ("macos", "aarch64") => "jcode-macos-aarch64",
+        ("windows", "x86_64") => "jcode-windows-x86_64.exe",
+        ("windows", "aarch64") => "jcode-windows-aarch64.exe",
+        ("freebsd", "x86_64") => "jcode-freebsd-x86_64",
+        _ => "jcode-unknown",
     }
-    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    {
-        "jcode-linux-aarch64"
-    }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    {
-        "jcode-macos-x86_64"
-    }
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        "jcode-macos-aarch64"
-    }
-    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    {
-        "jcode-windows-x86_64.exe"
-    }
-    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    {
-        "jcode-windows-aarch64.exe"
-    }
-    #[cfg(not(any(
-        all(target_os = "linux", target_arch = "x86_64"),
-        all(target_os = "linux", target_arch = "aarch64"),
-        all(target_os = "macos", target_arch = "x86_64"),
-        all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "windows", target_arch = "x86_64"),
-        all(target_os = "windows", target_arch = "aarch64"),
-    )))]
-    {
-        "jcode-unknown"
-    }
+}
+
+pub fn matches_release_asset(name: &str, executable: &str) -> bool {
+    let stem = executable.strip_suffix(".exe").unwrap_or(executable);
+    name == executable || name.strip_suffix(".tar.gz") == Some(stem)
 }
 
 pub fn summarize_git_pull_failure(stderr: &[u8]) -> String {
@@ -543,6 +530,42 @@ mod tests {
         assert!(summary_is_divergence(&summarize_update_error(
             "fatal: Need to specify how to reconcile divergent branches."
         )));
+    }
+
+    #[test]
+    fn workflow_archives_use_the_platform_stem() {
+        for (os, arch, executable, archive) in [
+            (
+                "windows",
+                "x86_64",
+                "jcode-windows-x86_64.exe",
+                "jcode-windows-x86_64.tar.gz",
+            ),
+            (
+                "windows",
+                "aarch64",
+                "jcode-windows-aarch64.exe",
+                "jcode-windows-aarch64.tar.gz",
+            ),
+            (
+                "freebsd",
+                "x86_64",
+                "jcode-freebsd-x86_64",
+                "jcode-freebsd-x86_64.tar.gz",
+            ),
+        ] {
+            assert_eq!(executable_name(os, arch), executable);
+            assert!(matches_release_asset(executable, executable));
+            assert!(matches_release_asset(archive, executable));
+            assert!(!matches_release_asset(
+                &format!("{archive}.sha256"),
+                executable
+            ));
+        }
+        assert!(!matches_release_asset(
+            "jcode-windows-x86_64.exe.tar.gz",
+            executable_name("windows", "x86_64")
+        ));
     }
 
     #[test]

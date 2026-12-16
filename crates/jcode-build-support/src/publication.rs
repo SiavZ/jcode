@@ -23,82 +23,11 @@ pub fn publish_prepared_build(
     launcher: &Path,
     termux_launcher: bool,
 ) -> Result<PathBuf> {
-    validate_version(version)?;
     if termux_launcher && cfg!(windows) {
         anyhow::bail!("Termux launchers are not supported on Windows");
     }
-    // Validate the entire payload before mutating the store. Archives must be
-    // unpacked into a dedicated directory, not the download/build scratch root.
-    let mut sources = Vec::new();
-    for entry in std::fs::read_dir(source_dir).context("Reading prepared build payload")? {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            anyhow::bail!(
-                "Prepared build payload must contain only regular files: {}",
-                entry.path().display()
-            );
-        }
-        sources.push((entry.file_name(), entry.path()));
-    }
-    if !sources.iter().any(|(name, _)| name == binary_name()) {
-        anyhow::bail!("Prepared build payload is missing {}", binary_name());
-    }
     let _store_lock = acquire_build_store_lock()?;
-    let versions = builds_dir()?.join("versions");
-    std::fs::create_dir_all(&versions)?;
-    let canonical_versions = std::fs::canonicalize(&versions)?;
-    let source_dir = std::fs::canonicalize(source_dir)?;
-    if source_dir.starts_with(&canonical_versions) {
-        anyhow::bail!("Prepared build source must be outside the immutable version store");
-    }
-    let destination = versions.join(version);
-    match std::fs::symlink_metadata(&destination) {
-        Ok(metadata) => {
-            if !metadata.file_type().is_dir() {
-                anyhow::bail!("Installed version destination must be a real directory");
-            }
-            // Idempotent reinstallation is allowed only for an identical flat
-            // payload. Never overwrite a published or mapped immutable binary.
-            let entries: Vec<_> =
-                std::fs::read_dir(&destination)?.collect::<std::io::Result<_>>()?;
-            if entries.len() != sources.len() {
-                anyhow::bail!(
-                    "Installed version {version} already exists with a different payload"
-                );
-            }
-            for (name, source) in &sources {
-                let target = destination.join(name);
-                if !std::fs::symlink_metadata(&target)?.file_type().is_file()
-                    || !same_file_contents(source, &target)?
-                {
-                    anyhow::bail!(
-                        "Installed version {version} already exists with a different payload"
-                    );
-                }
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let staged = tempfile::Builder::new()
-                .prefix(".publish-")
-                .tempdir_in(&versions)?;
-            for (name, source) in sources {
-                let target = staged.path().join(name);
-                std::fs::copy(source, &target)?;
-                if target.file_name().is_some_and(|name| name == binary_name())
-                    || target
-                        .extension()
-                        .is_some_and(|extension| extension == "bin")
-                {
-                    crate::platform_support::set_permissions_executable(&target)?;
-                }
-            }
-            // Staging prevents partial-copy publication. The store lock, not
-            // staging or an age grace period, protects the following reference gap.
-            std::fs::rename(staged.path(), &destination)?;
-        }
-        Err(error) => return Err(error.into()),
-    }
-    let binary = destination.join(binary_name());
+    let binary = install_prepared_payload(source_dir, version)?;
     #[cfg(all(test, unix))]
     publication_barrier()?;
     let previous_shared = crate::read_shared_server_version()?;
@@ -134,6 +63,101 @@ pub fn publish_prepared_build(
         crate::platform_support::atomic_symlink_swap(&channel_binary, launcher, &temporary)?;
     }
     Ok(binary)
+}
+
+/// Install a flat release payload. Keep an outer store lock through channel publication.
+pub fn install_prepared_payload(source_dir: &Path, version: &str) -> Result<PathBuf> {
+    validate_version(version)?;
+    let _store_lock = acquire_build_store_lock()?;
+    // Validate the entire payload before mutating the store. Archives must be
+    // unpacked into a dedicated directory, not the download/build scratch root.
+    let mut sources = Vec::new();
+    for entry in std::fs::read_dir(source_dir).context("Reading prepared build payload")? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            anyhow::bail!(
+                "Prepared build payload must contain only regular files: {}",
+                entry.path().display()
+            );
+        }
+        sources.push((entry.file_name(), entry.path()));
+    }
+    if !sources.iter().any(|(name, _)| name == binary_name()) {
+        anyhow::bail!("Prepared build payload is missing {}", binary_name());
+    }
+    let versions = builds_dir()?.join("versions");
+    std::fs::create_dir_all(&versions)?;
+    let canonical_versions = std::fs::canonicalize(&versions)?;
+    let source_dir = std::fs::canonicalize(source_dir)?;
+    if source_dir.starts_with(&canonical_versions) {
+        anyhow::bail!("Prepared build source must be outside the immutable version store");
+    }
+    install_files(&versions, version, sources)
+}
+
+pub(super) fn install_files(
+    versions: &Path,
+    version: &str,
+    sources: Vec<(std::ffi::OsString, PathBuf)>,
+) -> Result<PathBuf> {
+    let destination = versions.join(version);
+    match std::fs::symlink_metadata(&destination) {
+        Ok(metadata) => {
+            if !metadata.file_type().is_dir() {
+                anyhow::bail!("Installed version destination must be a real directory");
+            }
+            // Idempotent reinstallation is allowed only for an identical flat
+            // payload. Never overwrite a published or mapped immutable binary.
+            let entries: Vec<_> =
+                std::fs::read_dir(&destination)?.collect::<std::io::Result<_>>()?;
+            if entries.len() != sources.len() {
+                anyhow::bail!(
+                    "Installed version {version} already exists with a different payload"
+                );
+            }
+            for (name, source) in &sources {
+                let target = destination.join(name);
+                if !std::fs::symlink_metadata(&target)?.file_type().is_file()
+                    || !same_file_contents(source, &target)?
+                {
+                    anyhow::bail!(
+                        "Installed version {version} already exists with a different payload"
+                    );
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let staged = tempfile::Builder::new()
+                .prefix(".publish-")
+                .tempdir_in(&versions)?;
+            // The release wrapper and payload must have the same freshness.
+            let stamp = std::time::SystemTime::now();
+            for (name, source) in sources {
+                let target = staged.path().join(name);
+                std::fs::copy(source, &target)?;
+                std::fs::File::options()
+                    .read(true)
+                    .write(cfg!(windows))
+                    .open(&target)
+                    .and_then(|file| file.set_modified(stamp))
+                    .with_context(|| {
+                        format!("Setting payload timestamp for {}", target.display())
+                    })?;
+                if target.file_name().is_some_and(|name| name == binary_name())
+                    || target
+                        .extension()
+                        .is_some_and(|extension| extension == "bin")
+                {
+                    crate::platform_support::set_permissions_executable(&target)?;
+                }
+            }
+            // Staging prevents partial-copy publication. The store lock, not
+            // staging or an age grace period, protects the following reference gap.
+            std::fs::rename(staged.path(), &destination)?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(destination.join(binary_name()))
 }
 
 pub(crate) fn same_file_contents(left: &Path, right: &Path) -> Result<bool> {

@@ -192,12 +192,7 @@ pub fn current_git_diff(repo_dir: &Path) -> Result<String> {
 
 /// Check if working tree is dirty
 pub fn is_working_tree_dirty(repo_dir: &Path) -> Result<bool> {
-    let output = jcode_env::command("git")
-        .args(["status", "--porcelain"])
-        .current_dir(repo_dir)
-        .output()?;
-
-    Ok(!output.stdout.is_empty())
+    Ok(!git_output_bytes(repo_dir, &["status", "--porcelain"])?.is_empty())
 }
 
 /// Get commit message for a hash
