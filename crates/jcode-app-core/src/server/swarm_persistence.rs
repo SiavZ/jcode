@@ -178,50 +178,60 @@ fn legacy_state_dir() -> PathBuf {
     storage::runtime_dir().join(LEGACY_SWARM_STATE_DIR)
 }
 
-/// One-time migration from the legacy runtime-dir location (tmpfs, wiped on
-/// reboot) to the durable state dir. Copies legacy snapshots only when the
-/// new dir has none, so an already-migrated dir is never clobbered.
-fn migrate_legacy_state() {
-    let new_dir = state_dir();
-    let has_new_state = std::fs::read_dir(&new_dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .any(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
-        })
-        .unwrap_or(false);
-    if has_new_state {
-        return;
+// A durable directory can legitimately become empty after the last dissolution.
+fn migrate_legacy_state() -> anyhow::Result<()> {
+    let dir = state_dir();
+    let marker = dir.join(".legacy-migrated");
+    if marker.try_exists()? {
+        return Ok(());
     }
+    let pending = dir.join(".legacy-import");
+    if !pending.try_exists()? {
+        let legacy = legacy_state_dir();
+        if !legacy.try_exists()? {
+            return Ok(());
+        }
+        storage::ensure_dir(&dir)?;
+        for entry in std::fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("json" | "bak")
+            ) && path.is_file()
+            {
+                // An earlier release already migrated this directory.
+                return storage::write_bytes(&marker, b"");
+            }
+        }
 
-    let legacy_dir = legacy_state_dir();
-    let Ok(entries) = std::fs::read_dir(&legacy_dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() || path.extension().is_none_or(|ext| ext != "json") {
-            continue;
+        // Stage the entire import before publishing any primary. After a
+        // crash, only files still in this directory need to be installed.
+        let staged = tempfile::tempdir_in(&dir)?;
+        for entry in std::fs::read_dir(legacy)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "json") && entry.file_type()?.is_file() {
+                storage::write_bytes(
+                    &staged.path().join(entry.file_name()),
+                    &std::fs::read(path)?,
+                )?;
+            }
         }
-        let Some(file_name) = path.file_name() else {
-            continue;
-        };
-        if let Err(err) = storage::ensure_dir(&new_dir) {
-            crate::logging::warn(&format!(
-                "Failed to create swarm state dir {}: {}",
-                new_dir.display(),
-                err
-            ));
-            return;
-        }
-        if let Err(err) = std::fs::copy(&path, new_dir.join(file_name)) {
-            crate::logging::warn(&format!(
-                "Failed to migrate legacy swarm state {}: {}",
-                path.display(),
-                err
-            ));
+        std::fs::rename(staged.path(), &pending)?;
+    }
+    for entry in std::fs::read_dir(&pending)? {
+        let entry = entry?;
+        let target = dir.join(entry.file_name());
+        if target.try_exists()? || target.with_extension("bak").try_exists()? {
+            // A newer durable snapshot supersedes this staged copy.
+            std::fs::remove_file(entry.path())?;
+        } else {
+            std::fs::rename(entry.path(), target)?;
         }
     }
+    storage::write_bytes(&marker, b"")?;
+    std::fs::remove_dir(&pending)?;
+    Ok(())
 }
 
 pub(super) fn state_path(swarm_id: &str) -> PathBuf {
@@ -513,7 +523,9 @@ fn hydrate_member_todos(member: &mut SwarmMember) {
 }
 
 pub(super) fn load_runtime_state() -> LoadedSwarmRuntimeState {
-    migrate_legacy_state();
+    if let Err(error) = migrate_legacy_state() {
+        crate::logging::warn(&format!("Failed to migrate legacy swarm state: {error:#}"));
+    }
     let dir = state_dir();
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return LoadedSwarmRuntimeState {
@@ -548,18 +560,12 @@ pub(super) fn load_runtime_state() -> LoadedSwarmRuntimeState {
         if !path.is_file() {
             continue;
         }
-        // `.bak` files are corruption-recovery fallbacks, not co-equal
-        // snapshots. When the primary `.json` still exists, reading the
-        // `.bak` alongside it can resurrect state the primary deliberately
-        // dropped (e.g. a cleared plan: the rotate-on-write keeps the old
-        // plan-bearing snapshot as `.bak`, and a union-load would re-insert
-        // that plan forever). `read_json` already falls back to the `.bak`
-        // internally when the primary is corrupt, so skipping it here loses
-        // nothing.
-        if path.extension().and_then(|ext| ext.to_str()) == Some("bak")
-            && path.with_extension("json").is_file()
-        {
-            continue;
+        // A primary wins even if corrupt: read_json performs backup recovery.
+        // Never publish an uncommitted .tmp.<pid>.<nonce> snapshot.
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("json") => {}
+            Some("bak") if !path.with_extension("json").exists() => {}
+            _ => continue,
         }
         let Ok(state) = storage::read_json::<PersistedSwarmState>(&path) else {
             continue;

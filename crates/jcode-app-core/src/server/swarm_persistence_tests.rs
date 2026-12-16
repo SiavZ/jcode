@@ -487,7 +487,35 @@ fn load_migrates_legacy_runtime_dir_state() {
         Some(&"coord-legacy".to_string())
     );
     // Migrated copy lives in the durable dir now.
-    assert!(state_path("swarm-migrate").exists());
+    let primary = state_path("swarm-migrate");
+    assert!(primary.exists());
+    remove_swarm_state("swarm-migrate");
+    assert!(!primary.exists());
+    assert!(load_runtime_state().coordinators.is_empty());
+    assert!(!primary.exists(), "legacy state was reimported");
+    std::fs::write(primary.with_extension("tmp.42.123"), legacy.to_string()).unwrap();
+    assert!(load_runtime_state().coordinators.is_empty());
+}
+
+#[test]
+fn interrupted_migration_finishes_pending_files_without_replaying_published_ones() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let _env = test_env(&dir);
+    let pending = state_dir().join(".legacy-import");
+    std::fs::create_dir_all(&pending).unwrap();
+    for swarm in ["existing", "remaining"] {
+        let snapshot = serde_json::json!({
+            "swarm_id": swarm,
+            "coordinator_session_id": "original",
+            "updated_at_unix_ms": 1u64
+        });
+        std::fs::write(pending.join(format!("{swarm}.json")), snapshot.to_string()).unwrap();
+    }
+    persist_swarm_state("existing", None, Some("updated"), &[]);
+    let loaded = load_runtime_state();
+    assert_eq!(loaded.coordinators["existing"], "updated");
+    assert_eq!(loaded.coordinators["remaining"], "original");
+    assert!(!pending.exists());
 }
 
 #[test]
@@ -516,6 +544,8 @@ fn migration_does_not_clobber_existing_durable_state() {
         loaded.coordinators.get("swarm-both"),
         Some(&"coord-new".to_string())
     );
+    remove_swarm_state("swarm-both");
+    assert!(load_runtime_state().coordinators.is_empty());
 }
 
 #[test]
@@ -699,19 +729,8 @@ async fn persistence_operations_serialize_per_swarm_but_not_globally() {
     drop(alpha_guard);
 }
 
-/// Companion finding discovered while writing the regression test above:
-/// `load_runtime_state` filters entries only with `path.is_file()`, with no
-/// `.json` extension check (unlike `migrate_legacy_state`, which does check).
-/// Since `storage::write_json_fast` leaves a `<swarm>.bak` hard link of the
-/// PREVIOUS snapshot next to the primary, startup restore parses both files
-/// and inserts them into the same maps keyed by `state.swarm_id`, so
-/// whichever the directory iterator yields last wins. After a regressed
-/// primary (v5) with a newer backup (v6), restart restore is therefore
-/// nondeterministic between the two. This test pins the underlying behavior
-/// deterministically: a `.bak` file with no primary at all is still loaded
-/// as a live snapshot.
 #[test]
-fn load_runtime_state_reads_bak_files_as_snapshots() {
+fn load_runtime_state_recovers_backup_without_a_primary() {
     let dir = tempfile::TempDir::new().expect("tempdir");
     let _env = test_env(&dir);
 
@@ -730,11 +749,7 @@ fn load_runtime_state_reads_bak_files_as_snapshots() {
     let loaded = load_runtime_state();
     assert_eq!(
         loaded.coordinators.get("swarm-bak-only"),
-        Some(&"coord-from-bak".to_string()),
-        "load_runtime_state currently ingests .bak files as snapshots; if \
-         this fails the loader gained a .json extension filter (update the \
-         wiring audit and the primary-file assertions in \
-         stale_persist_cannot_regress_newer_plan_version)"
+        Some(&"coord-from-bak".to_string())
     );
 }
 
