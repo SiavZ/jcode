@@ -9,6 +9,7 @@ pub mod attempt_tracker;
 pub mod auth_mode;
 pub mod catalog_metadata;
 pub mod catalog_refresh;
+pub mod chat_tool_calls;
 pub mod cli_usage;
 pub mod failover;
 pub mod fallback_pick;

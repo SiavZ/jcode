@@ -54,7 +54,7 @@ pub struct OpenRouterStream {
     /// so it can be joined with the next event's payload (#609).
     partial_json: Option<String>,
     pending: VecDeque<StreamEvent>,
-    tool_call_accumulators: std::collections::BTreeMap<u64, ToolCallAccumulator>,
+    tool_call_accumulators: jcode_provider_core::chat_tool_calls::IndexedToolCalls,
     /// Track if we've emitted the provider info (only emit once)
     provider_emitted: bool,
     /// Last actual upstream model, scoped to this stream attempt, not the requested alias.
@@ -63,18 +63,7 @@ pub struct OpenRouterStream {
     provider_pin: Arc<Mutex<Option<ProviderPin>>>,
     reasoning_buffer: String,
     finish_reason: Option<String>,
-    message_end_emitted: bool,
-}
-
-#[derive(Default)]
-struct ToolCallAccumulator {
-    id: String,
-    name: String,
-    arguments: String,
-    thought_signature: Option<String>,
-    started: bool,
-    emitted_id: String,
-    emitted_arguments: usize,
+    terminated: bool,
 }
 
 impl OpenRouterStream {
@@ -89,24 +78,24 @@ impl OpenRouterStream {
             utf8: jcode_core::util::Utf8StreamDecoder::new(),
             partial_json: None,
             pending: VecDeque::new(),
-            tool_call_accumulators: std::collections::BTreeMap::new(),
+            tool_call_accumulators: Default::default(),
             provider_emitted: false,
             resolved_model: None,
             model,
             provider_pin,
             reasoning_buffer: String::new(),
             finish_reason: None,
-            message_end_emitted: false,
+            terminated: false,
         }
     }
 
     fn queue_message_end(&mut self) {
-        if self.message_end_emitted {
+        if self.terminated {
             return;
         }
 
         self.flush_tool_call_accumulators();
-        self.message_end_emitted = true;
+        self.terminated = true;
         self.pending.push_back(StreamEvent::MessageEnd {
             stop_reason: self.finish_reason.take(),
         });
@@ -151,126 +140,8 @@ impl OpenRouterStream {
         }
     }
 
-    fn push_completed_tool_call(&mut self, index: u64, mut tc: ToolCallAccumulator) {
-        if tc.id.trim().is_empty() {
-            jcode_logging::warn(&format!(
-                "OpenRouter SSE dropped incomplete tool call for model {}: missing id (name={} args_len={})",
-                self.model,
-                tc.name,
-                tc.arguments.len()
-            ));
-            return;
-        }
-
-        if tc.name.trim().is_empty() {
-            jcode_logging::warn(&format!(
-                "OpenRouter SSE dropped incomplete tool call for model {}: missing name (id={} args_len={})",
-                self.model,
-                tc.id,
-                tc.arguments.len()
-            ));
-            return;
-        }
-
-        Self::queue_tool_progress(&mut self.pending, index, &mut tc);
-        self.pending.push_back(StreamEvent::ToolUseEndFor {
-            id: tc.emitted_id.clone(),
-        });
-        if let Some(signature) = tc.thought_signature.filter(|value| !value.is_empty()) {
-            self.pending.push_back(StreamEvent::ToolUseSignatureFor {
-                id: tc.emitted_id,
-                signature,
-            });
-        }
-    }
-
-    fn queue_tool_progress(
-        pending: &mut VecDeque<StreamEvent>,
-        index: u64,
-        tc: &mut ToolCallAccumulator,
-    ) {
-        if !tc.started {
-            // Positional fallback IDs restart every response. Keep the raw ID
-            // in the accumulator for repeated-provider-ID comparisons.
-            let id = if tc.id == format!("{}:{index}", tc.name) {
-                jcode_core::id::new_id("toolu")
-            } else {
-                tc.id.clone()
-            };
-            tc.emitted_id = id.clone();
-            pending.push_back(StreamEvent::ToolUseStart {
-                id,
-                name: tc.name.clone(),
-            });
-            tc.started = true;
-        }
-        let delta = &tc.arguments[tc.emitted_arguments..];
-        if !delta.is_empty() {
-            pending.push_back(StreamEvent::ToolInputDeltaFor {
-                id: tc.emitted_id.clone(),
-                delta: delta.to_string(),
-            });
-            tc.emitted_arguments = tc.arguments.len();
-        }
-    }
-
     fn flush_tool_call_accumulators(&mut self) {
-        let calls = std::mem::take(&mut self.tool_call_accumulators);
-        for (index, tc) in calls {
-            self.push_completed_tool_call(index, tc);
-        }
-    }
-
-    fn apply_tool_call_delta(
-        &mut self,
-        index: u64,
-        id: Option<&str>,
-        name: Option<&str>,
-        arguments: Option<&str>,
-        thought_signature: Option<&str>,
-    ) {
-        let incoming_id = id
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string);
-
-        if self
-            .tool_call_accumulators
-            .get(&index)
-            .is_some_and(|existing| {
-                incoming_id.as_ref().is_some_and(|incoming_id| {
-                    !existing.id.is_empty() && existing.id != *incoming_id
-                })
-            })
-            && let Some(previous) = self.tool_call_accumulators.remove(&index)
-        {
-            self.push_completed_tool_call(index, previous);
-        }
-
-        let tc = self.tool_call_accumulators.entry(index).or_default();
-
-        if tc.id.is_empty()
-            && let Some(incoming_id) = incoming_id
-        {
-            tc.id = incoming_id;
-        }
-
-        if tc.name.trim().is_empty()
-            && let Some(incoming_name) = name.map(str::trim).filter(|value| !value.is_empty())
-        {
-            tc.name = incoming_name.to_string();
-        }
-
-        if let Some(args) = arguments {
-            tc.arguments.push_str(args);
-        }
-
-        if let Some(signature) = thought_signature.filter(|value| !value.is_empty()) {
-            tc.thought_signature = Some(signature.to_string());
-        }
-        if !tc.id.trim().is_empty() && !tc.name.trim().is_empty() {
-            Self::queue_tool_progress(&mut self.pending, index, tc);
-        }
+        self.tool_call_accumulators.finish(&mut self.pending);
     }
 
     fn parse_next_event(&mut self) -> Option<StreamEvent> {
@@ -278,6 +149,9 @@ impl OpenRouterStream {
             return Some(event);
         }
 
+        if self.terminated {
+            return None;
+        }
         while let Some(event_str) = take_sse_event(&mut self.buffer) {
             // Collect every `data:` line in the event. Keeping only the last one
             // silently dropped content whenever multiple events landed in a
@@ -365,6 +239,28 @@ impl OpenRouterStream {
                 }
             };
 
+            // A failed choice invalidates the entire attempt, including any open tools.
+            let error = parsed.get("error").filter(|e| !e.is_null()).or_else(|| {
+                parsed["choices"].as_array()?.iter().find_map(|choice| {
+                    [&choice["error"], &choice["delta"]["error"]]
+                        .into_iter()
+                        .find(|e| !e.is_null())
+                        .or_else(|| (choice["finish_reason"] == "error").then_some(choice))
+                })
+            });
+            if let Some(error) = error {
+                self.terminated = true;
+                self.tool_call_accumulators = Default::default();
+                return Some(StreamEvent::Error {
+                    message: error["message"]
+                        .as_str()
+                        .or_else(|| error.as_str())
+                        .unwrap_or("OpenRouter error")
+                        .to_owned(),
+                    retry_after_secs: None,
+                });
+            }
+
             // Capture the model returned by the upstream, including metadata-only
             // chunks. Never substitute the requested ID, which may be an alias.
             if let Some(model) = parsed
@@ -388,19 +284,6 @@ impl OpenRouterStream {
                 self.observe_provider(provider);
                 self.pending.push_back(StreamEvent::UpstreamProvider {
                     provider: provider.to_string(),
-                });
-            }
-
-            // Check for error
-            if let Some(error) = parsed.get("error") {
-                let message = error
-                    .get("message")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("OpenRouter error")
-                    .to_string();
-                return Some(StreamEvent::Error {
-                    message,
-                    retry_after_secs: None,
                 });
             }
 
@@ -449,31 +332,7 @@ impl OpenRouterStream {
                         if let Some(tool_calls) = delta.get("tool_calls").and_then(|t| t.as_array())
                         {
                             for tc in tool_calls {
-                                let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0);
-                                let function = tc.get("function");
-                                // Compatible APIs may send a complete JSON value
-                                // instead of the usual string fragment. Preserve
-                                // it, including invalid null/array arguments, so
-                                // validation sees what the provider actually sent.
-                                let arguments =
-                                    function.and_then(|f| f.get("arguments")).map(|value| {
-                                        match value.as_str() {
-                                            Some(fragment) => std::borrow::Cow::Borrowed(fragment),
-                                            None => std::borrow::Cow::Owned(value.to_string()),
-                                        }
-                                    });
-                                self.apply_tool_call_delta(
-                                    index,
-                                    tc.get("id").and_then(|i| i.as_str()),
-                                    function
-                                        .and_then(|f| f.get("name"))
-                                        .and_then(|n| n.as_str()),
-                                    arguments.as_deref(),
-                                    tc.get("extra_content")
-                                        .and_then(|value| value.get("google"))
-                                        .and_then(|value| value.get("thought_signature"))
-                                        .and_then(|value| value.as_str()),
-                                );
+                                self.tool_call_accumulators.apply(tc, &mut self.pending);
                             }
                         }
                     }
@@ -561,6 +420,9 @@ impl Stream for OpenRouterStream {
                 return Poll::Ready(Some(Ok(event)));
             }
 
+            if self.terminated {
+                return Poll::Ready(None);
+            }
             match self.inner.as_mut().poll_next(cx) {
                 Poll::Ready(Some(Ok(bytes))) => {
                     let text = self.utf8.decode(&bytes);
@@ -582,18 +444,8 @@ impl Stream for OpenRouterStream {
                             return Poll::Ready(Some(Ok(event)));
                         }
                     }
-                    // Stream ended - emit any pending tool call
-                    self.flush_tool_call_accumulators();
-                    if let Some(event) = self.pending.pop_front() {
-                        return Poll::Ready(Some(Ok(event)));
-                    }
-                    if !self.message_end_emitted {
-                        self.message_end_emitted = true;
-                        return Poll::Ready(Some(Ok(StreamEvent::MessageEnd {
-                            stop_reason: self.finish_reason.take(),
-                        })));
-                    }
-                    return Poll::Ready(None);
+                    self.queue_message_end();
+                    return Poll::Ready(self.pending.pop_front().map(Ok));
                 }
                 Poll::Pending => {
                     return Poll::Pending;

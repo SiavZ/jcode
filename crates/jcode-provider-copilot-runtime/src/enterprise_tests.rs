@@ -275,3 +275,104 @@ fn should_share_catalog_cache_for_normalized_enterprise_host() {
         second.persisted_catalog_filename()
     );
 }
+
+#[test]
+fn chat_completions_preserve_parallel_calls_and_only_record_valid_endings() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let _home = HomeGuard::new();
+    let provider = super::tests::make_test_provider(vec![]);
+    let partial = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
+    let parallel = [
+        json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"id":"a","function":{"name":"first"}},
+            {"index":1,"id":"b","function":{"name":"second"}}
+        ]}}]}),
+        json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"function":{"arguments":"{\"a\":"}},
+            {"index":1,"function":{"arguments":"{\"b\":"}}
+        ]}}]}),
+        json!({"choices":[{"delta":{"tool_calls":[
+            {"index":1,"function":{"arguments":"2}"}},
+            {"index":0,"id":"a","function":{"arguments":"1}"}}
+        ]}}]}),
+        json!({"choices":[{"finish_reason":"tool_calls"}]}),
+        json!({"usage":{"prompt_tokens":7,"completion_tokens":3},"choices":[]}),
+    ]
+    .into_iter()
+    .map(|chunk| format!("data: {chunk}\r\n\r\n"))
+    .collect::<String>();
+    let (base, worker) = serve(vec![
+        (
+            "text/event-stream",
+            format!(
+                "{partial}data: {{\"error\":{{\"message\":\"failed fixture\"}}}}\n\ndata: [DONE]\n\n"
+            ),
+        ),
+        ("text/event-stream", partial.into()),
+        (
+            "text/event-stream",
+            format!("{partial}event: error\ndata: named failure\n\ndata: [DONE]\n\n"),
+        ),
+        ("text/event-stream", format!("{parallel}data: [DONE]\n\n")),
+        (
+            "text/event-stream",
+            "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}".into(),
+        ),
+    ]);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let before = jcode_base::copilot_usage::get_usage().all_time;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let replay = || async {
+                let (tx, mut rx) = mpsc::channel(32);
+                let response = client.get(&base).send().await.unwrap();
+                let result = provider.process_sse_stream(response, tx).await;
+                let mut events = Vec::new();
+                while let Some(event) = rx.recv().await {
+                    events.push(event.unwrap());
+                }
+                (result, events)
+            };
+            for error in ["failed fixture", "premature EOF", "named failure"] {
+                let (result, events) = replay().await;
+                assert!(result.unwrap_err().to_string().contains(error));
+                assert!(matches!(events.as_slice(), [StreamEvent::TextDelta(_)]));
+                assert_eq!(
+                    jcode_base::copilot_usage::get_usage().all_time.requests,
+                    before.requests
+                );
+            }
+            let (result, events) = replay().await;
+            result.unwrap();
+            assert_eq!(json!(events), json!([
+                {"ToolUseStart":{"id":"a","name":"first"}},
+                {"ToolInputDeltaFor":{"id":"a","delta":"{\"a\":"}},
+                {"ToolUseStart":{"id":"b","name":"second"}},
+                {"ToolInputDeltaFor":{"id":"b","delta":"{\"b\":"}},
+                {"ToolInputDeltaFor":{"id":"b","delta":"2}"}},
+                {"ToolInputDeltaFor":{"id":"a","delta":"1}"}},
+                {"ToolUseEndFor":{"id":"a"}},
+                {"ToolUseEndFor":{"id":"b"}},
+                {"TokenUsage":{"input_tokens":7,"output_tokens":3,
+                    "cache_read_input_tokens":null,"cache_creation_input_tokens":null}},
+                {"MessageEnd":{"stop_reason":"tool_use"}}
+            ]));
+            let after = jcode_base::copilot_usage::get_usage().all_time;
+            assert_eq!(after.requests, before.requests + 1);
+            assert_eq!(after.input_tokens, before.input_tokens + 7);
+            assert_eq!(after.output_tokens, before.output_tokens + 3);
+            let (result, events) = replay().await;
+            result.unwrap();
+            assert!(
+                matches!(events.as_slice(), [StreamEvent::MessageEnd { stop_reason: Some(s) }] if s == "end_turn")
+            );
+            assert_eq!(
+                jcode_base::copilot_usage::get_usage().all_time.requests,
+                before.requests + 2
+            );
+        });
+    worker.join().unwrap();
+}

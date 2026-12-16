@@ -561,17 +561,19 @@ fn assert_tool_calls_stream_before_end(repeated_stop: bool, done: bool, parallel
             if repeated_stop {
                 send(stop.clone());
             }
-            match arguments {
-                None => assert!(matches!(
-                    stream.next().now_or_never(),
-                    Some(Some(Ok(StreamEvent::ToolUseStart { id, name })))
-                        if id == format!("call_{index}") && name == "bash"
-                )),
-                Some(fragment) => assert!(matches!(
+            if let Some(fragment) = arguments {
+                if fragment.starts_with('{') {
+                    assert!(matches!(
+                        stream.next().now_or_never(),
+                        Some(Some(Ok(StreamEvent::ToolUseStart { id, name })))
+                            if id == format!("call_{index}") && name == "bash"
+                    ));
+                }
+                assert!(matches!(
                     stream.next().now_or_never(),
                     Some(Some(Ok(StreamEvent::ToolInputDeltaFor { id, delta })))
                         if id == format!("call_{index}") && delta == fragment
-                )),
+                ));
             }
             assert!(
                 stream.next().now_or_never().is_none(),
@@ -757,19 +759,25 @@ fn vertex_sse_preserves_tool_call_thought_signature() {
 }
 
 #[test]
-fn split_identity_starts_without_waiting_for_arguments() {
+fn split_identity_and_repeated_full_name_start_once_with_the_first_arguments() {
     let mut stream = test_stream();
-    stream.apply_tool_call_delta(0, None, Some("bash"), None, None);
-    assert!(
-        stream.pending.is_empty(),
-        "must await a provider continuation ID"
+    for delta in [
+        serde_json::json!({"function":{"name":"read_"}}),
+        serde_json::json!({"id":"late-id","function":{"name":"file","arguments":""}}),
+        serde_json::json!({"id":"late-id","function":{"name":"read_file"}}),
+    ] {
+        stream
+            .tool_call_accumulators
+            .apply(&delta, &mut stream.pending);
+        assert!(stream.pending.is_empty());
+    }
+    stream.tool_call_accumulators.apply(
+        &serde_json::json!({"id":"late-id","function":{"arguments":"{}"}}),
+        &mut stream.pending,
     );
-    stream.apply_tool_call_delta(0, Some("late-id"), None, None, None);
     assert!(
-        matches!(stream.pending.pop_front(), Some(StreamEvent::ToolUseStart { id, name }) if id == "late-id" && name == "bash")
+        matches!(stream.pending.pop_front(), Some(StreamEvent::ToolUseStart { id, name }) if id == "late-id" && name == "read_file")
     );
-    assert!(stream.pending.is_empty());
-    stream.apply_tool_call_delta(0, Some("late-id"), None, Some("{}"), None);
     assert!(
         matches!(stream.pending.pop_front(), Some(StreamEvent::ToolInputDeltaFor { id, delta }) if id == "late-id" && delta == "{}")
     );
@@ -783,14 +791,21 @@ fn split_identity_starts_without_waiting_for_arguments() {
 #[test]
 fn zero_argument_calls_end_once_without_an_empty_delta() {
     let mut stream = test_stream();
-    stream.apply_tool_call_delta(0, Some("empty"), Some("noop"), None, None);
-    assert!(
-        matches!(stream.pending.pop_front(), Some(StreamEvent::ToolUseStart { id, .. }) if id == "empty")
+    stream.tool_call_accumulators.apply(
+        &serde_json::json!({"id":"empty","function":{"name":"noop"}}),
+        &mut stream.pending,
     );
-    stream.apply_tool_call_delta(0, Some("empty"), Some("noop"), Some(""), None);
+    assert!(stream.pending.is_empty());
+    stream.tool_call_accumulators.apply(
+        &serde_json::json!({"id":"empty","function":{"name":"noop","arguments":""}}),
+        &mut stream.pending,
+    );
     assert!(stream.pending.is_empty());
     stream.flush_tool_call_accumulators();
     stream.flush_tool_call_accumulators();
+    assert!(
+        matches!(stream.pending.pop_front(), Some(StreamEvent::ToolUseStart { id, name }) if id == "empty" && name == "noop")
+    );
     assert!(
         matches!(stream.pending.pop_front(), Some(StreamEvent::ToolUseEndFor { id }) if id == "empty")
     );
@@ -801,12 +816,9 @@ fn zero_argument_calls_end_once_without_an_empty_delta() {
 fn positional_fallback_tool_call_ids_are_unique_across_responses() {
     fn parse_id() -> String {
         let mut stream = test_stream();
-        stream.apply_tool_call_delta(
-            0,
-            Some("bash:0"),
-            Some("bash"),
-            Some(r#"{"command":"echo ok"}"#),
-            None,
+        stream.tool_call_accumulators.apply(
+            &serde_json::json!({"id":"bash:0","function":{"name":"bash","arguments":r#"{"command":"echo ok"}"#}}),
+            &mut stream.pending,
         );
         stream.flush_tool_call_accumulators();
 
@@ -824,4 +836,29 @@ fn positional_fallback_tool_call_ids_are_unique_across_responses() {
     let second_turn_id = parse_id();
 
     assert_ne!(first_turn_id, second_turn_id);
+}
+
+#[test]
+fn failed_choice_discards_open_tools_and_does_not_emit_success() {
+    for choice in [
+        serde_json::json!({"finish_reason":"error","delta":{"error":{"message":"failed"}}}),
+        serde_json::json!({"finish_reason":"error"}),
+        serde_json::json!({"delta":{"error":{"message":"failed"}}}),
+    ] {
+        let start = serde_json::json!({"choices":[{"delta":{"tool_calls":[{
+            "index":0,"id":"a","function":{"name":"read","arguments":"{}"}
+        }]}}]});
+        let failure = serde_json::json!({"choices":[choice]});
+        let mut stream = test_stream();
+        stream.buffer = format!("data: {start}\n\ndata: {failure}\n\ndata: [DONE]\n\n");
+        let events = futures::executor::block_on(stream.collect::<Vec<_>>());
+        assert!(
+            matches!(events.as_slice(), [
+            Ok(StreamEvent::ToolUseStart { .. }),
+            Ok(StreamEvent::ToolInputDeltaFor { .. }),
+            Ok(StreamEvent::Error { message, .. })
+        ] if message == "failed" || message == "OpenRouter error"),
+            "{events:?}"
+        );
+    }
 }
