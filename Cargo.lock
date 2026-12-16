@@ -5098,7 +5098,7 @@ dependencies = [
 name = "jcode-tui-workspace"
 version = "0.1.0"
 dependencies = [
- "jcode-env",
+ "jcode-tui-style",
  "ratatui 0.30.0",
 ]
 

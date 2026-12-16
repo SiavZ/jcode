@@ -261,6 +261,7 @@ mod tests {
 
     #[test]
     fn render_workspace_map_colors_completed_tiles_green() {
+        crate::color_support::pin_truecolor_for_tests();
         let rows = vec![row(
             0,
             true,
