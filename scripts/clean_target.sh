@@ -1,4 +1,22 @@
 #!/usr/bin/env bash
+# Purpose: Estimate reclaimable build space and optionally prune inactive caches and stale artifact generations.
+# Invariants: Deletion requires --apply. Sweeps preserve the newest generation per key and skip profiles with detected build processes.
+# Outbound module/file tree:
+# scripts/clean_target.sh
+# ├── external: awk [build]
+# ├── external: cargo [build]
+# ├── external: date [build]
+# ├── external: du [build]
+# ├── external: find [build]
+# ├── external: numfmt [build]
+# ├── external: od [build]
+# ├── external: ps [build]
+# ├── external: rm [build]
+# ├── external: sort [build]
+# └── external: stat [build]
+# Inbound consuming file tree:
+# scripts/clean_target.sh
+# └── scripts/install_release.sh
 # Safely reclaim disk space from the Cargo target directory.
 #
 # This is designed to be safe to run even while other builds are in progress on
@@ -28,7 +46,6 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-cd "$repo_root"
 
 target_dir="${CARGO_TARGET_DIR:-$repo_root/target}"
 apply="false"
@@ -51,7 +68,7 @@ for arg in "$@"; do
     --sweep) expect_sweep_days="true" ;;
     --sweep=*) sweep_days="${arg#--sweep=}" ;;
     -h|--help)
-      sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      awk '/^# Safely reclaim / {help=1} help && !/^#/ {exit} help {sub(/^# ?/, ""); print}' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *)
@@ -60,6 +77,7 @@ for arg in "$@"; do
       ;;
   esac
 done
+cd "$repo_root"
 if [[ "$expect_sweep_days" == "true" ]]; then
   printf 'clean_target: --sweep requires a day count\n' >&2
   exit 2

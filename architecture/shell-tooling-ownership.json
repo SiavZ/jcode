@@ -464,6 +464,31 @@
         {"target": "scripts/warning_budget.txt", "kind": "static", "usage": "test", "evidence": "read or update baseline"}
       ]
     },
+    "scripts/clean_target.sh": {
+      "owner": "phase00-scripts-shell",
+      "role": "Cargo target maintenance",
+      "build_identity": "repository-scripts",
+      "kind": "first-party",
+      "purpose": "Estimate reclaimable build space and optionally prune inactive caches and stale artifact generations.",
+      "invariants": "Deletion requires --apply. Sweeps preserve the newest generation per key and skip profiles with detected build processes.",
+      "reusable": true,
+      "public_api": ["--apply", "--aggressive", "--sweep DAYS", "--sweep-only", "-h, --help", "CARGO_TARGET_DIR", "JCODE_CLEAN_ACTIVE_WINDOW_MIN"],
+      "tests": ["tests/test_cleanup_scripts.py", "tests/test_installer_cleanup.py"],
+      "registrations": ["scripts/install_release.sh post-install sweep"],
+      "outbound": [
+        {"target": "external: awk", "kind": "static", "usage": "build", "evidence": "help extraction, active process matching, size totals and stale generation selection"},
+        {"target": "external: cargo", "kind": "conditional", "usage": "build", "evidence": "clean --profile only with --apply and --aggressive"},
+        {"target": "external: date", "kind": "static", "usage": "build", "evidence": "cutoff_epoch uses epoch seconds"},
+        {"target": "external: du", "kind": "static", "usage": "build", "evidence": "dir_bytes reads allocated KiB"},
+        {"target": "external: find", "kind": "static", "usage": "build", "evidence": "recent writes and NUL-delimited sweep candidates"},
+        {"target": "external: numfmt", "kind": "conditional", "usage": "build", "evidence": "optional IEC size reporting with raw byte fallback"},
+        {"target": "external: od", "kind": "static", "usage": "build", "evidence": "hexadecimal generation keys avoid sorting raw filenames"},
+        {"target": "external: ps", "kind": "static", "usage": "build", "evidence": "path_has_active_process inspects build command lines"},
+        {"target": "external: rm", "kind": "conditional", "usage": "build", "evidence": "remove_path and dependency sweeps require --apply and containment checks"},
+        {"target": "external: sort", "kind": "static", "usage": "build", "evidence": "newest generation indexed first by modification time"},
+        {"target": "external: stat", "kind": "static", "usage": "build", "evidence": "GNU and BSD modification times and file sizes"}
+      ]
+    },
     "scripts/compile_time_probe.sh": {
       "owner": "phase00-scripts-shell",
       "role": "Cargo timings analyzer",
