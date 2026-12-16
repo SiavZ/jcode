@@ -125,6 +125,10 @@ fn standalone_without_daemon(id: &str) -> Result<bool> {
     if member_marker(id)?.exists() || group_dir(id)?.join("journal.json").exists() {
         return Ok(false);
     }
+    // A fenced single-session retry must bypass the daemon's fresh-move check.
+    if storage::read_session_lease(id).is_some_and(|lease| !lease.is_here()) {
+        return Ok(true);
+    }
     let running = std::thread::spawn(|| -> Result<bool> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()

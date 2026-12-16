@@ -224,7 +224,7 @@ fn save_journal(directory: &Path, journal: &Journal) -> Result<()> {
     durable_json(&directory.join("journal.json"), journal)
 }
 
-fn durable_json(path: &Path, value: &impl Serialize) -> Result<()> {
+pub(super) fn durable_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let parent = path.parent().context("missing journal parent")?;
     std::fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
@@ -279,12 +279,7 @@ fn restore_preparing(journal: &Journal) -> Result<()> {
     Ok(())
 }
 
-fn verify_preview_repo(group: &Group, stage: &Path) -> Result<()> {
-    let repo = root(group)?
-        .manifest
-        .repo
-        .as_ref()
-        .context("preview repository missing")?;
+pub(super) fn verify_preview_repo(repo: &RepoManifest, stage: &Path) -> Result<()> {
     let temporary = tempfile::tempdir()?;
     let directory = if Path::new(&repo.root).join(".git").exists() {
         Path::new(&repo.root)
@@ -300,7 +295,7 @@ fn verify_preview_repo(group: &Group, stage: &Path) -> Result<()> {
         .lines()
         .any(|line| line.split_whitespace().next() == Some(repo.snapshot.as_str()))
     {
-        bail!("preview repository bundle does not advertise the group snapshot");
+        bail!("preview repository bundle does not advertise the requested snapshot");
     }
     Ok(())
 }

@@ -3,7 +3,12 @@ pub(super) fn receive(staging: tempfile::TempDir) -> Result<()> {
     let group: Group = read_json(&staging.path().join("group.json"))?;
     validate(&group, staging.path())?;
     if group.preview {
-        verify_preview_repo(&group, staging.path())?;
+        let repo = root(&group)?
+            .manifest
+            .repo
+            .as_ref()
+            .context("preview repository missing")?;
+        verify_preview_repo(repo, staging.path())?;
         println!("{}", serde_json::to_string(&receipt(&group)?)?);
         return Ok(());
     }
@@ -43,12 +48,7 @@ pub(super) fn receive(staging: tempfile::TempDir) -> Result<()> {
     }
     daemon_command("check_import", &group.swarm)?;
     let repo = manifest.repo.as_ref().context("group repository missing")?;
-    let restored = restore_repo(
-        repo,
-        &staging.path().join("repo.bundle"),
-        &staging.path().join("ignored.tar"),
-        &group.coordinator,
-    )?;
+    let restored = restore_received_repo(repo, staging.path(), &group.coordinator)?;
     if restored != repo.snapshot {
         bail!("restored group repository snapshot mismatch");
     }

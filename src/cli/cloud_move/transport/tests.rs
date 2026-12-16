@@ -274,3 +274,41 @@ fn credential_failures_do_not_echo_remote_secrets() -> Result<()> {
     assert!(!format!("{router_error:#}").contains("private failure"));
     Ok(())
 }
+
+#[test]
+fn cloud_wait_deadline_terminates_and_reaps_inspection() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let temp = tempfile::tempdir()?;
+    let pid_path = temp.path().join("pid");
+    let mut command = jcode_env::command("/bin/sh");
+    command
+        .args(["-c", r#"echo $$ > "$1"; exec sleep 60"#, "test"])
+        .arg(&pid_path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let start = Instant::now();
+    let error = output_before(command, start + Duration::from_millis(300)).unwrap_err();
+    assert!(error.is::<super::super::ops::WaitTimeout>());
+    assert!(start.elapsed() < Duration::from_secs(3));
+    let pid = std::fs::read_to_string(pid_path)?.trim().parse::<i32>()?;
+    assert!(jcode_sys::kill(pid, 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn cloud_wait_kills_pipe_holders_after_their_wrapper_exits() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let temp = tempfile::tempdir()?;
+    let sentinel = temp.path().join("late");
+    let mut command = jcode_env::command("/bin/sh");
+    command
+        .args(["-c", r#"(sleep 1; echo late > "$1") & exit 0"#, "test"])
+        .arg(&sentinel)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let error = output_before(command, Instant::now() + Duration::from_millis(300)).unwrap_err();
+    assert!(error.is::<super::super::ops::WaitTimeout>());
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!sentinel.exists());
+    Ok(())
+}

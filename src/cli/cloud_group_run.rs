@@ -21,6 +21,10 @@ pub(crate) fn run_migrate(
     {
         return run_move(Some(&requested), target, allow_active, dry_run);
     }
+    step(
+        "group",
+        &format!("{} — {GROUP_RETURN_NOTICE}", ids.join(", ")),
+    );
     let _locks = lock_sessions(&ids)?;
     let directory = group_dir(&coordinator)?;
     let journal_path = directory.join("journal.json");
@@ -43,10 +47,10 @@ pub(crate) fn run_migrate(
                 "migration membership differs from durable transaction; retry with the original member selection"
             );
         }
+        if dry_run {
+            bail!("a group migration already exists; retry without --dry-run to recover");
+        }
         if old.phase != Phase::Preparing {
-            if dry_run {
-                bail!("a committed migration already exists; retry without --dry-run to recover");
-            }
             if old.phase == Phase::Complete {
                 return report(&old.group, false);
             }
@@ -266,7 +270,7 @@ pub(crate) fn run_migrate(
     finish_activation(journal, &directory, target, &host)
 }
 
-fn write_lease(lease: &storage::SessionLease) -> Result<()> {
+pub(super) fn write_lease(lease: &storage::SessionLease) -> Result<()> {
     checked_id(&lease.session_id)?;
     durable_json(
         &storage::jcode_dir()?
@@ -381,6 +385,7 @@ fn report(group: &Group, dry_run: bool) -> Result<MoveReport> {
         snapshot: manifest.repo.as_ref().map(|r| r.snapshot.clone()),
         dry_run,
         attach_command: format!("jcode cloud attach --session {}", group.coordinator),
-        return_command: "Group return is not implemented; do not return individual members".into(),
+        return_command: None,
+        return_unavailable: Some(GROUP_RETURN_NOTICE.to_owned()),
     })
 }

@@ -59,8 +59,9 @@ pub(crate) enum CloudCommand {
     },
 
     /// Move a live session (transcript, repo state, env notes) to a cloud host
-    /// and keep working there. Your local files stay editable. Git reconciles
-    /// both sides when the session comes back with `jcode cloud return`.
+    /// and keep working there. Only single sessions support `jcode cloud return`.
+    /// Moving a swarm or using --include-session creates a group that cannot
+    /// return. Use --dry-run to check membership or --session-only to move one.
     /// Copies the session's Jcode-owned OpenAI/Claude OAuth login securely to
     /// the chosen host. Other accounts and external credentials stay local.
     Move {
@@ -251,6 +252,8 @@ pub(crate) enum CloudCommand {
     /// Internal: remote side of `cloud move` (reads a bundle tarball on stdin).
     #[command(hide = true)]
     Receive {
+        #[arg(long)]
+        dry_run: bool,
         #[arg(long)]
         json: bool,
     },

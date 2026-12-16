@@ -14,7 +14,7 @@ use crate::{session, storage};
 pub(super) struct WaitTimeout;
 impl std::fmt::Display for WaitTimeout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("cloud wait timed out (the remote turn is still running)")
+        f.write_str("cloud wait timed out before confirming completion")
     }
 }
 impl std::error::Error for WaitTimeout {}
@@ -133,8 +133,14 @@ fn validate_started_receipt(bytes: &[u8], id: &str) -> Result<()> {
     Ok(())
 }
 
-fn remote_report(id: &str, host: &str, messages: usize, lines: usize) -> Result<Report> {
-    let out = target().run_remote(
+fn remote_report(
+    id: &str,
+    host: &str,
+    messages: usize,
+    lines: usize,
+    deadline: Option<Instant>,
+) -> Result<Report> {
+    let out = target().run_remote_until(
         host,
         &[
             "cloud",
@@ -147,6 +153,7 @@ fn remote_report(id: &str, host: &str, messages: usize, lines: usize) -> Result<
             &lines.to_string(),
         ],
         None,
+        deadline,
     )?;
     let report: Report = serde_json::from_slice(&out).context("invalid cloud inspect response")?;
     if report.session_id != id {
@@ -178,15 +185,19 @@ fn print_report(report: &Report, json: bool) -> Result<()> {
 
 pub(super) fn status(reference: &str, messages: usize, json: bool) -> Result<()> {
     let (id, host) = super::away_host(Some(reference))?;
-    print_report(&remote_report(&id, &host, messages, 40)?, json)
+    print_report(&remote_report(&id, &host, messages, 40, None)?, json)
 }
 
 pub(super) fn wait(reference: &str, timeout: u64, messages: usize, json: bool) -> Result<()> {
     let (id, host) = super::away_host(Some(reference))?;
-    let started = Instant::now();
-    let limit = Duration::from_secs(timeout);
+    let deadline = Instant::now()
+        .checked_add(Duration::from_secs(timeout))
+        .context("cloud wait timeout is too large")?;
     loop {
-        let report = remote_report(&id, &host, messages, 40)?;
+        let report = remote_report(&id, &host, messages, 40, Some(deadline))?;
+        if Instant::now() >= deadline {
+            return Err(WaitTimeout.into());
+        }
         if report.state != "running" {
             print_report(&report, json)?;
             if report.state == "failed" {
@@ -197,17 +208,19 @@ pub(super) fn wait(reference: &str, timeout: u64, messages: usize, json: bool) -
             }
             return Ok(());
         }
-        if started.elapsed() >= limit {
+        std::thread::sleep(
+            Duration::from_secs(1).min(deadline.saturating_duration_since(Instant::now())),
+        );
+        if Instant::now() >= deadline {
             print_report(&report, json)?;
             return Err(WaitTimeout.into());
         }
-        std::thread::sleep(Duration::from_secs(1).min(limit.saturating_sub(started.elapsed())));
     }
 }
 
 pub(super) fn logs(reference: &str, lines: usize) -> Result<()> {
     let (id, host) = super::away_host(Some(reference))?;
-    let report = remote_report(&id, &host, 0, lines)?;
+    let report = remote_report(&id, &host, 0, lines, None)?;
     std::io::Write::write_all(&mut std::io::stdout(), report.log.as_bytes())?;
     Ok(())
 }

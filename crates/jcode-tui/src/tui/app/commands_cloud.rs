@@ -191,7 +191,7 @@ pub(super) fn handle_cloud_command(app: &mut App, trimmed: &str, session_id: &st
             if trimmed.starts_with("/mobile") {
                 "Usage: /mobile or /mobile cancel. Moves this session and its swarm to Jcode Cloud, then sends a notification to your app."
             } else {
-                "Usage: /cloud [host] [--include-session <id> ...] [--dry-run]. Your swarm moves together and shares one environment setup. Independent sessions require --include-session. Use --session-only to opt out of swarm migration."
+                "Usage: /cloud [host] [--include-session <id> ...] [--dry-run]. Your swarm moves together. Swarms and groups created with --include-session cannot return with /local. Use --session-only to move just this session."
             },
         ));
         return true;
@@ -265,13 +265,19 @@ pub(super) fn handle_cloud_command(app: &mut App, trimmed: &str, session_id: &st
             prepared: false,
             progress: None,
         });
-        let message = if matches!(
-            app.pending_cloud_handoff.as_ref().map(|p| &p.command),
-            Some(CloudCommand::Replace { .. })
-        ) {
-            "Cloud repository replacement queued for the next idle turn boundary. This session stays here. Use /cloud cancel to cancel."
-        } else {
-            "Cloud handoff queued. The current turn continues while the host gets ready, then the transfer starts right away. Use /cloud cancel to cancel."
+        let message = match app.pending_cloud_handoff.as_ref().map(|p| &p.command) {
+            Some(
+                CloudCommand::MoveSelected { dry_run: true, .. }
+                | CloudCommand::Replace { dry_run: true, .. },
+            ) => {
+                "Cloud preview queued for the next idle turn boundary. Nothing will move. Use /cloud cancel to cancel."
+            }
+            Some(CloudCommand::Replace { .. }) => {
+                "Cloud repository replacement queued for the next idle turn boundary. This session stays here. Use /cloud cancel to cancel."
+            }
+            _ => {
+                "Cloud handoff queued. The current turn continues while the host gets ready, then the transfer starts right away. Use /cloud cancel to cancel."
+            }
         };
         app.push_display_message(DisplayMessage::system(message));
         // A queued-command dispatcher may still be restoring the composer draft.
@@ -684,22 +690,20 @@ impl App {
         // waiting for the turn so an interrupted task is not silently dropped.
         let ready = matches!(
             pending.command,
-            CloudCommand::Move { .. } | CloudCommand::MoveSelected { .. }
+            CloudCommand::Move { .. } | CloudCommand::MoveSelected { dry_run: false, .. }
         ) && pending.prepared;
         if !ready
             || !self.is_processing
             || self.cloud_job.is_some()
             || self.cloud_interrupt_sent_for == Some(pending.request_id)
+            || pending.session_id != super::commands::active_session_id(self)
+            || self.has_unsent_handoff_work(None)
         {
             return;
         }
         self.cloud_interrupt_sent_for = Some(pending.request_id);
         self.cancel_requested = true;
         self.cloud_remote_interrupt_pending = true;
-        self.interleave_message = None;
-        self.interleave_images.clear();
-        self.pending_soft_interrupts.clear();
-        self.pending_soft_interrupt_requests.clear();
         self.set_status_notice("Interrupting turn to start cloud transfer...");
     }
 

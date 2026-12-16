@@ -245,3 +245,172 @@ fn inventory_reports_only_omitted_sessions_in_same_repository() {
         vec![excluded]
     );
 }
+
+#[test]
+fn report_explains_group_return_for_preview_and_commit() {
+    let (_stage, group) = fixture();
+    for preview in [true, false] {
+        let report = report(&group, preview).unwrap();
+        assert_eq!(report.members, ["coordinator", "worker", "opted-in"]);
+        assert!(report.return_command.is_none());
+        assert_eq!(
+            report.return_unavailable.as_deref(),
+            Some(GROUP_RETURN_NOTICE)
+        );
+    }
+}
+
+#[test]
+fn group_restore_respects_unrelated_owners_and_allows_away_members() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (root, _bundle, _) = super::super::repo_tests::repository();
+    let (stage, group) = fixture();
+    let repo = snapshot_repo(root.path(), &group.coordinator, stage.path())?.unwrap();
+    let mut worker = member_lease(&group.members[1], Some("source".into()));
+    worker.epoch -= 1;
+    worker.repo_root = Some(repo.root.clone());
+    write_lease(&worker)?;
+    let mut owner = worker.clone();
+    owner.session_id = "unrelated".into();
+    owner.away_host = None;
+    write_lease(&owner)?;
+    let file = root.path().join("file.txt");
+    std::fs::write(&file, "live work")?;
+    let restore = || restore_received_repo(&repo, stage.path(), &group.coordinator);
+    assert!(restore().unwrap_err().to_string().contains("unrelated"));
+    assert_eq!(std::fs::read_to_string(&file)?, "live work");
+    storage::remove_session_lease(&owner.session_id);
+    assert_eq!(restore()?, repo.snapshot);
+    assert_eq!(std::fs::read_to_string(file)?, "original\n");
+    Ok(())
+}
+
+#[test]
+fn standalone_preview_leaves_an_occupied_checkout_and_staging_untouched() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (root, stage, repo) = super::super::repo_tests::repository();
+    let (_fixture, group) = fixture();
+    let mut manifest = group.members[0].manifest.clone();
+    manifest.repo = Some(repo.clone());
+    let mut owner = member_lease(&group.members[1], None);
+    owner.repo_root = Some(repo.root);
+    write_lease(&owner)?;
+    storage::write_json(&stage.path().join("manifest.json"), &manifest)?;
+    std::fs::copy(
+        _fixture.path().join("members/coordinator/session.json"),
+        stage.path().join("session.json"),
+    )?;
+    std::fs::write(root.path().join("file.txt"), "staged")?;
+    git(root.path(), &["add", "file.txt"])?;
+    std::fs::write(root.path().join("file.txt"), "unstaged")?;
+    std::fs::write(root.path().join("new.txt"), "untracked")?;
+    let index = std::fs::read(root.path().join(".git/index"))?;
+    let head = git(root.path(), &["rev-parse", "HEAD"])?;
+    let dir = stage.path().to_owned();
+    assert_eq!(receive_session(stage, true)?.snapshot, Some(repo.snapshot));
+    assert!(!dir.exists());
+    assert!(!inbox_dir()?.join("coordinator.4").exists());
+    assert_eq!(std::fs::read(root.path().join(".git/index"))?, index);
+    assert_eq!(git(root.path(), &["rev-parse", "HEAD"])?, head);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("file.txt"))?,
+        "unstaged"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("new.txt"))?,
+        "untracked"
+    );
+    assert!(replace::reject_owners(root.path()).is_err());
+    Ok(())
+}
+
+#[test]
+fn activation_retry_preserves_new_history_even_when_staging_survived() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (stage, group) = fixture();
+    let member = &group.members[0];
+    let id = &member.manifest.session_id;
+    let stale = inbox_dir()?.join(format!("{id}.4"));
+    std::fs::create_dir_all(&stale)?;
+    storage::write_json(&stale.join("manifest.json"), &member.manifest)?;
+    std::fs::copy(
+        stage.path().join("members/coordinator/session.json"),
+        stale.join("session.json"),
+    )?;
+    write_lease(&member_lease(member, None))?;
+    let path = session::session_path(id)?;
+    let journal = session::session_journal_path_from_snapshot(&path);
+    storage::write_json(&path, &serde_json::json!({"title":"newer"}))?;
+    std::fs::write(&journal, "new turn")?;
+    run_activate(id, 4)?;
+    assert_eq!(std::fs::read_to_string(&journal)?, "new turn");
+    assert_eq!(read_json::<serde_json::Value>(&path)?["title"], "newer");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn snapshot_failure_preserves_the_previous_journal() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let session = session::Session::create_with_id("incoming".into(), None, None);
+    let path = session::session_path(&session.id)?;
+    std::fs::create_dir_all(&path)?;
+    let journal = session::session_journal_path_from_snapshot(&path);
+    std::fs::write(&journal, "original")?;
+    assert!(install_session(&session, tempfile::tempdir()?.path()).is_err());
+    assert_eq!(std::fs::read_to_string(journal)?, "original");
+    Ok(())
+}
+
+#[test]
+fn preview_cannot_abort_a_preparing_group() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (_stage, group) = fixture();
+    let directory = group_dir(&group.coordinator)?;
+    write_lease(&member_lease(root(&group)?, Some("cloud-test".into())))?;
+    let target = Target {
+        host: Some("cloud-test".into()),
+        ..Default::default()
+    };
+    let journal = Journal {
+        group,
+        previous: vec![None; 3],
+        phase: Phase::Preparing,
+    };
+    save_journal(&directory, &journal)?;
+    let path = directory.join("journal.json");
+    let before = std::fs::read(&path)?;
+    let error = run_migrate(Some("coordinator"), &target, false, true, &[]).unwrap_err();
+    assert!(error.to_string().contains("already exists"), "{error:#}");
+    assert_eq!(std::fs::read(&path)?, before);
+    Ok(())
+}
+
+#[test]
+fn partially_installed_session_stays_blocked_until_activation_retry() -> Result<()> {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (source, group) = fixture();
+    let member = &group.members[0];
+    let id = &member.manifest.session_id;
+    let staged = inbox_dir()?.join(format!("{id}.4"));
+    std::fs::create_dir_all(&staged)?;
+    storage::write_json(&staged.join("manifest.json"), &member.manifest)?;
+    for file in ["session.json", "todos.json"] {
+        std::fs::copy(
+            source.path().join("members/coordinator").join(file),
+            staged.join(file),
+        )?;
+    }
+    // Fail after the transcript has been published, before the final lease.
+    let todos = todo_file(id)?;
+    std::fs::create_dir_all(&todos)?;
+    assert!(run_activate(id, 4).is_err());
+    assert!(session::session_path(id)?.exists());
+    assert!(storage::session_lease_block(id, 4).is_some());
+    assert!(run_activate(id, 3).is_err());
+    std::fs::remove_dir(todos)?;
+    run_activate(id, 4)?;
+    assert!(storage::read_session_lease(id).unwrap().is_here());
+    assert!(!staged.exists());
+    Ok(())
+}

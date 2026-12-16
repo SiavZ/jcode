@@ -34,9 +34,7 @@ fn snapshot_index_copy_errors_are_reported_without_mutating_real_index() {
     let scratch = tempfile::tempdir().unwrap();
     let index_path = root.path().join(".git/index");
     let original_index = std::fs::read(&index_path).unwrap();
-    for name in ["snapshot.index", "ours.index"] {
-        std::fs::create_dir(scratch.path().join(name)).unwrap();
-    }
+    std::fs::create_dir(scratch.path().join("ours.index")).unwrap();
     let error = prepare_repo_snapshot(root.path(), "copy-error", scratch.path()).unwrap_err();
     assert!(format!("{error:#}").contains("failed to copy Git index"));
     let error = snapshot_worktree_tree(root.path(), scratch.path()).unwrap_err();

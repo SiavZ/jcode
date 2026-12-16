@@ -82,7 +82,11 @@ fn same_repository(path: &Path, root: &Path) -> Result<bool> {
 }
 
 fn reject_lease(root: &Path, lease: &storage::SessionLease) -> Result<()> {
-    if (lease.is_here() || lease.away_host.as_deref() == Some("return-pending"))
+    if (lease.is_here()
+        || matches!(
+            lease.away_host.as_deref(),
+            Some("return-pending" | ACTIVATION_PENDING | "group-activation-pending")
+        ))
         && match lease.repo_root.as_deref() {
             Some(path) => same_repository(Path::new(path), root)?,
             None => true,
@@ -107,7 +111,7 @@ fn reject_active_session(root: &Path, id: &str, working_dir: Option<&str>) -> Re
     Ok(())
 }
 
-fn reject_owners(root: &Path) -> Result<()> {
+pub(super) fn reject_owners(root: &Path) -> Result<()> {
     if let Some(dir) = storage::session_leases_dir() {
         let entries = match std::fs::read_dir(dir) {
             Ok(entries) => Some(entries),

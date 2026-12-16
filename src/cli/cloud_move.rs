@@ -15,9 +15,8 @@
 //!   the local checkout looks like now, so local edits made meanwhile survive.
 //!   Conflicts are ordinary git conflicts.
 //! - **Staged, local-coordinated handoff.** prepare → transfer → verify →
-//!   commit. Until commit the local session remains the owner, so a failure
-//!   leaves the conversation local. A staged repo and an imported account may
-//!   already exist remotely, but no remote turns have been activated.
+//!   commit. Fence the source before activation. A lost reply can mean the
+//!   destination is already active, so only retry the same epoch.
 //!
 //! The remote half is the hidden `jcode cloud receive|activate|export`
 //! commands, invoked over `ssh <host>` (or `--transport` for tests).
@@ -36,6 +35,9 @@ use std::process::{Command, Stdio};
 use crate::auth::router_transfer;
 use crate::auth::transfer::{self, CloudCredentialTransfer, TransferProvider};
 use crate::{session, storage};
+
+mod handoff;
+pub(crate) use handoff::{exec_handoff, stash_handoff, take_stashed_handoff};
 
 mod repo_restore;
 use repo_restore::restore_repo_contents;
@@ -76,6 +78,7 @@ use lineage::{
 };
 
 const FORMAT_VERSION: u32 = 1;
+const ACTIVATION_PENDING: &str = "activation-pending";
 
 /// Hidden remote subcommands a cloud host must support before anything is
 /// uploaded. Probing all of them up front means an older host fails clearly at
@@ -303,7 +306,10 @@ pub(crate) struct RepoManifest {
 // Entry points
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Serialize)]
+const GROUP_RETURN_NOTICE: &str =
+    "Group return is unavailable. Members cannot be returned individually.";
+
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct MoveReport {
     pub session_id: String,
     /// Empty for legacy single-session transfers.
@@ -317,7 +323,9 @@ pub(crate) struct MoveReport {
     pub snapshot: Option<String>,
     pub dry_run: bool,
     pub attach_command: String,
-    pub return_command: String,
+    pub return_command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_unavailable: Option<String>,
 }
 
 /// `/cloud` prepares the host, then runs the move in a second process moments
@@ -399,9 +407,20 @@ pub(crate) fn run_move(
     let session_id = resolve_session_id(session_ref)?;
     group::reject_member_return(&session_id)?;
     let _migration_lock = group::lock_sessions(std::slice::from_ref(&session_id))?;
+    let pending = storage::jcode_dir()?
+        .join("cloud_activations")
+        .join(format!("{session_id}.json"));
     if let Some(lease) = storage::read_session_lease(&session_id)
         && let Some(away) = lease.away_host
     {
+        if !dry_run && away == host && pending.try_exists()? {
+            let report: MoveReport = read_json(&pending)?;
+            if report.epoch != lease.epoch || report.session_id != session_id || report.host != host
+            {
+                bail!("pending activation does not match the session lease");
+            }
+            return finish_move(report, target, &pending);
+        }
         bail!("session {session_id} already lives on `{away}`. Use `jcode cloud return` first");
     }
     if !allow_active && storage::streaming_session_ids().contains(&session_id) {
@@ -605,7 +624,12 @@ pub(crate) fn run_move(
             .collect();
         let out = timed_move_stage("upload and receive", || {
             retry_ssh(&host, "upload", || {
-                target.run_remote(&host, &["cloud", "receive", "--json"], Some(&tarball))
+                // Older receivers must reject a preview before any checkout changes.
+                let mut args = vec!["cloud", "receive", "--json"];
+                if dry_run {
+                    args.push("--dry-run");
+                }
+                target.run_remote(&host, &args, Some(&tarball))
             })
         });
         let baselines = handles
@@ -666,12 +690,13 @@ pub(crate) fn run_move(
         snapshot: repo.as_ref().map(|r| r.snapshot.clone()),
         dry_run,
         attach_command: format!("jcode cloud attach --session {session_id}"),
-        return_command: format!("jcode cloud return --session {session_id}"),
+        return_command: Some(format!("jcode cloud return --session {session_id}")),
+        return_unavailable: None,
     };
     if dry_run {
         step(
             "done",
-            "dry run: cloud copy staged and verified, ownership unchanged",
+            "dry run: upload verified, checkout and ownership unchanged",
         );
         return Ok(report);
     }
@@ -681,11 +706,10 @@ pub(crate) fn run_move(
     storage::write_json_secret(&baseline_path(&session_id)?, &baselines)?;
 
     // ---- commit ----------------------------------------------------------
-    // Local lease first: from here on local turns stop. If activation fails
-    // we roll the lease back so the session stays usable locally.
+    // Persist the retry receipt before fencing the source, including across crashes.
     step("commit", "handing ownership to the cloud host");
-    let previous = storage::read_session_lease(&session_id);
-    storage::write_session_lease(&storage::SessionLease {
+    group::durable_json(&pending, &report)?;
+    group::write_lease(&storage::SessionLease {
         session_id: session_id.clone(),
         epoch,
         away_host: Some(host.clone()),
@@ -694,49 +718,55 @@ pub(crate) fn run_move(
         last_sync_head: repo.as_ref().map(|r| r.head.clone()),
         updated_at: chrono::Utc::now().to_rfc3339(),
     })?;
-    let epoch_arg = epoch.to_string();
-    if let Err(error) = timed_move_stage("activation", || {
-        retry_ssh(&host, "activation", || {
-            target.run_remote(
-                &host,
-                &[
-                    "cloud",
-                    "activate",
-                    "--session",
-                    &session_id,
-                    "--epoch",
-                    &epoch_arg,
-                ],
-                None,
-            )
-        })
-    }) {
-        match previous {
-            Some(lease) => storage::write_session_lease(&lease)?,
-            None => storage::remove_session_lease(&session_id),
-        }
-        return Err(error.context("cloud activation failed; the session stays local"));
-    }
-    if let Some(repo) = &repo {
-        let _ = git(
-            Path::new(&repo.root),
-            &[
-                "update-ref",
-                &format!("{SNAPSHOT_REF_PREFIX}/{session_id}/base"),
-                &repo.snapshot,
-            ],
-        );
-    }
+    let report = finish_move(report, target, &pending)?;
     if let Some(repo) = &repo
         && let Ok(memory) = crate::memory::project_memory_file(Path::new(&repo.working_dir))
         && let Ok(bytes) = std::fs::read(_staging.path().join("project_memory.json"))
     {
         mark_memory_sent(&host, &memory, &bytes);
     }
-    if let Some(repo) = &repo {
+    Ok(report)
+}
+
+fn finish_move(report: MoveReport, target: &Target, pending: &Path) -> Result<MoveReport> {
+    let host = &report.host;
+    let session_id = &report.session_id;
+    let epoch_arg = report.epoch.to_string();
+    timed_move_stage("activation", || {
+        retry_ssh(host, "activation", || {
+            target.run_remote(
+                host,
+                &[
+                    "cloud",
+                    "activate",
+                    "--session",
+                    session_id,
+                    "--epoch",
+                    &epoch_arg,
+                ],
+                None,
+            )
+        })
+    }).with_context(|| format!(
+        "activation unconfirmed on `{host}`. Local turns remain blocked. Retry `jcode cloud move --session-only --session {session_id}` with the same cloud target"
+    ))?;
+    if let Err(error) = std::fs::remove_file(pending) {
+        crate::logging::warn(&format!(
+            "Could not clear cloud activation receipt: {error}"
+        ));
+    }
+    if let (Some(root), Some(snapshot)) = (&report.repo_root, &report.snapshot) {
+        let _ = git(
+            Path::new(root),
+            &[
+                "update-ref",
+                &format!("{SNAPSHOT_REF_PREFIX}/{session_id}/base"),
+                snapshot,
+            ],
+        );
         // Ownership has moved. Environment hydration must not turn a successful
         // migration into an apparent failure that invites a second migration.
-        if environment::sync_saved(Path::new(&repo.root), target).is_err() {
+        if environment::sync_saved(Path::new(root), target).is_err() {
             step(
                 "environment",
                 "saved environment requirements need attention on the cloud host; the agent can retry through cloud_environment",
@@ -1056,7 +1086,7 @@ struct ReceiveReport {
 }
 
 /// Stage an incoming move. Does not take ownership: `activate` does.
-pub(crate) fn run_receive() -> Result<()> {
+pub(crate) fn run_receive(dry_run: bool) -> Result<()> {
     let inbox = inbox_dir()?;
     std::fs::create_dir_all(&inbox)?;
     let staging = tempfile::Builder::new()
@@ -1069,8 +1099,18 @@ pub(crate) fn run_receive() -> Result<()> {
     std::fs::write(&tarball, &data)?;
     untar(&tarball, stage)?;
     if stage.join("group.json").exists() {
+        if dry_run {
+            bail!("group previews require a group preview manifest");
+        }
         return group::receive(staging);
     }
+    let report = receive_session(staging, dry_run)?;
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}
+
+fn receive_session(staging: tempfile::TempDir, dry_run: bool) -> Result<ReceiveReport> {
+    let stage = staging.path();
     let manifest: MoveManifest = read_json(&stage.join("manifest.json"))?;
     let _migration_lock = group::lock_sessions(std::slice::from_ref(&manifest.session_id))?;
     group::reject_member_return(&manifest.session_id)?;
@@ -1092,30 +1132,32 @@ pub(crate) fn run_receive() -> Result<()> {
     }
     let sess: session::Session = read_json(&stage.join("session.json"))?;
 
-    // Restore the repo at the same absolute path.
+    if sess.id != manifest.session_id || sess.migration_epoch != manifest.epoch {
+        bail!("transcript does not match the incoming session and epoch");
+    }
     let snapshot = match &manifest.repo {
-        Some(repo) => Some(restore_repo(
-            repo,
-            &stage.join("repo.bundle"),
-            &stage.join("ignored.tar"),
-            &manifest.session_id,
-        )?),
+        Some(repo) if dry_run => {
+            group::verify_preview_repo(repo, stage)?;
+            Some(repo.snapshot.clone())
+        }
+        Some(repo) => Some(restore_received_repo(repo, stage, &manifest.session_id)?),
         None => None,
     };
 
-    let dest = inbox.join(format!("{}.{}", manifest.session_id, manifest.epoch));
-    let _ = std::fs::remove_dir_all(&dest);
-    let kept = staging.keep();
-    std::fs::rename(&kept, &dest)?;
-    let report = ReceiveReport {
+    if !dry_run {
+        let dest = inbox_dir()?.join(format!("{}.{}", manifest.session_id, manifest.epoch));
+        if dest.try_exists()? {
+            std::fs::remove_dir_all(&dest)?;
+        }
+        std::fs::rename(stage, &dest)?;
+    }
+    Ok(ReceiveReport {
         session_id: manifest.session_id,
         epoch: manifest.epoch,
         messages: sess.messages.len(),
         snapshot,
         repo_root: manifest.repo.map(|r| r.root),
-    };
-    println!("{}", serde_json::to_string(&report)?);
-    Ok(())
+    })
 }
 
 /// Take ownership of a staged move: install transcript, todos and memory.
@@ -1126,26 +1168,31 @@ pub(crate) fn run_activate(session_id: &str, epoch: u64) -> Result<()> {
     }
     let _migration_lock = group::lock_sessions(&[session_id.to_owned()])?;
     group::reject_member_return(session_id)?;
-    if storage::read_session_lease(session_id)
-        .is_some_and(|lease| lease.epoch > epoch || (lease.epoch == epoch && !lease.is_here()))
-    {
-        bail!("stale activation for {session_id} at epoch {epoch}; session ownership has advanced");
-    }
-    if !dir.is_dir() {
-        // A retried activation whose first attempt succeeded but lost its
-        // SSH connection finds the move already installed. Report success.
-        if storage::read_session_lease(session_id)
-            .is_some_and(|lease| lease.epoch == epoch && lease.is_here())
-        {
+    if let Some(lease) = storage::read_session_lease(session_id) {
+        // A successful activation may have crashed before clearing staging.
+        if lease.epoch == epoch && lease.is_here() {
             eprintln!("{session_id} already active at epoch {epoch}");
             return Ok(());
         }
+        if lease.epoch > epoch
+            || (lease.epoch == epoch && lease.away_host.as_deref() != Some(ACTIVATION_PENDING))
+        {
+            bail!(
+                "stale activation for {session_id} at epoch {epoch}; session ownership has advanced"
+            );
+        }
+    }
+    if !dir.is_dir() {
         bail!("no staged move for {session_id} at epoch {epoch}");
     }
     let manifest: MoveManifest = read_json(&dir.join("manifest.json"))?;
     let sess: session::Session = read_json(&dir.join("session.json"))?;
-    if sess.migration_epoch != epoch {
-        bail!("staged transcript epoch mismatch");
+    if sess.id != session_id
+        || sess.migration_epoch != epoch
+        || manifest.session_id != session_id
+        || manifest.epoch != epoch
+    {
+        bail!("staged transcript identity or epoch mismatch");
     }
     if let Some(account) = &manifest.auth_account {
         let credentials =
@@ -1154,19 +1201,23 @@ pub(crate) fn run_activate(session_id: &str, epoch: u64) -> Result<()> {
             bail!("staged OAuth account does not match the session route");
         }
     }
-    record_transferred_accounts(session_id, &manifest.auth_accounts)?;
-    let mut sess = sess;
-    lineage::bind_local_session(&mut sess, &manifest.auth_accounts)?;
-    install_session(&sess, &dir)?;
-    storage::write_session_lease(&storage::SessionLease {
+    let mut lease = storage::SessionLease {
         session_id: session_id.to_string(),
         epoch,
-        away_host: None,
+        away_host: Some(ACTIVATION_PENDING.into()),
         repo_root: manifest.repo.as_ref().map(|r| r.root.clone()),
         last_sync_snapshot: manifest.repo.as_ref().map(|r| r.snapshot.clone()),
         last_sync_head: manifest.repo.as_ref().map(|r| r.head.clone()),
         updated_at: chrono::Utc::now().to_rfc3339(),
-    })?;
+    };
+    // A missing lease would make a partially installed transcript runnable.
+    group::write_lease(&lease)?;
+    record_transferred_accounts(session_id, &manifest.auth_accounts)?;
+    let mut sess = sess;
+    lineage::bind_local_session(&mut sess, &manifest.auth_accounts)?;
+    install_session(&sess, &dir)?;
+    lease.away_host = None;
+    group::write_lease(&lease)?;
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("activated {session_id} at epoch {epoch}");
     Ok(())
@@ -1578,17 +1629,7 @@ fn prepare_repo_snapshot(
         .context("repository has no commits yet; commit once before moving")?;
     let branch = git(&root_path, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok();
 
-    // Temporary index so the user's real index is untouched.
-    let index = stage.join("snapshot.index");
-    let git_dir = PathBuf::from(git(&root_path, &["rev-parse", "--absolute-git-dir"])?);
-    if let Err(error) = std::fs::copy(git_dir.join("index"), &index)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(error).context("failed to copy Git index for working-tree snapshot");
-    }
-    let env = [("GIT_INDEX_FILE", index.as_os_str())];
-    git_env(&root_path, &["add", "-A", "--", "."], &env)?;
-    let tree = git_env(&root_path, &["write-tree"], &env)?;
+    let tree = snapshot_worktree_tree(&root_path, stage)?;
     let head_tree = git(&root_path, &["rev-parse", "HEAD^{tree}"])?;
     let dirty = tree != head_tree;
     let snapshot = git_env(
@@ -1663,6 +1704,16 @@ fn identity_env(root: &Path) -> Vec<(&'static str, &'static std::ffi::OsStr)> {
             std::ffi::OsStr::new("snapshot@jcode.invalid"),
         ),
     ]
+}
+
+fn restore_received_repo(repo: &RepoManifest, stage: &Path, session_id: &str) -> Result<String> {
+    replace::reject_owners(Path::new(&repo.root))?;
+    restore_repo(
+        repo,
+        &stage.join("repo.bundle"),
+        &stage.join("ignored.tar"),
+        session_id,
+    )
 }
 
 /// Cloud side: materialize the snapshot at the same absolute path.
@@ -2104,14 +2155,20 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else if report.dry_run {
                 println!(
-                    "Dry run OK: {} staged on `{}` (epoch {}). Nothing changed locally.",
+                    "Dry run OK: {} verified on `{}` (epoch {}). Ownership unchanged.",
                     report.session_id, report.host, report.epoch
                 );
             } else {
                 println!(
-                    "Moved {} to `{}`.\n  Attach:        {}\n  Bring it back: {}",
-                    report.session_id, report.host, report.attach_command, report.return_command
+                    "Moved {} to `{}`.\n  Attach: {}",
+                    report.session_id, report.host, report.attach_command
                 );
+                if let Some(command) = &report.return_command {
+                    println!("  Bring it back: {command}");
+                }
+            }
+            if !json && let Some(reason) = &report.return_unavailable {
+                println!("Group members: {}. {reason}", report.members.join(", "));
             }
             if attach && !report.dry_run {
                 exec_attach(
@@ -2223,7 +2280,7 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
             expected_pin,
         } => run_credentials(&provider, &account, export, expected_pin.as_deref()),
         C::RouterCredentials => run_router_credentials(),
-        C::Receive { .. } => run_receive(),
+        C::Receive { dry_run, .. } => run_receive(dry_run),
         C::Activate { session, epoch } => run_activate(&session, epoch),
         C::Export {
             session,
@@ -2309,8 +2366,12 @@ fn install_session(sess: &session::Session, stage: &Path) -> Result<()> {
     // Replace snapshot and drop the old journal: the incoming snapshot is
     // the complete, newer transcript.
     let journal = session::session_journal_path_from_snapshot(&path);
-    let _ = std::fs::remove_file(&journal);
     storage::write_json(&path, sess)?;
+    if let Err(error) = std::fs::remove_file(&journal)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(error).context("could not retire the previous session journal");
+    }
     let todos = stage.join("todos.json");
     if todos.is_file() {
         let dest = todo_file(&sess.id)?;
@@ -2465,143 +2526,5 @@ fn shell_quote(value: &str) -> String {
 fn step(phase: &str, detail: &str) {
     if jcode_env::var_os("JCODE_CLOUD_QUIET").is_none() {
         eprintln!("[cloud {phase}] {detail}");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// TUI handoff (`/cloud`, `/local`)
-// ---------------------------------------------------------------------------
-
-static STASHED_HANDOFF: std::sync::Mutex<Option<crate::tui::CloudHandoff>> =
-    std::sync::Mutex::new(None);
-
-pub(crate) fn stash_handoff(handoff: crate::tui::CloudHandoff) {
-    *STASHED_HANDOFF
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(handoff);
-}
-
-pub(crate) fn take_stashed_handoff() -> Option<crate::tui::CloudHandoff> {
-    STASHED_HANDOFF
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take()
-}
-
-/// Replace this client with one attached where the session now lives.
-pub(crate) fn exec_handoff(handoff: crate::tui::CloudHandoff) -> Result<()> {
-    let mut command = handoff_command(handoff)?;
-    let error = crate::platform::replace_process(&mut command);
-    bail!("failed to reattach after cloud move: {error}")
-}
-
-fn handoff_command(handoff: crate::tui::CloudHandoff) -> Result<Command> {
-    let exe = std::env::current_exe()?;
-    let mut command = jcode_env::command(&exe);
-    // Never inherit the previous SSH attach identity.
-    for var in [
-        "JCODE_SSH_REMOTE",
-        "JCODE_SSH_BINARY",
-        "JCODE_SSH_WORKING_DIR",
-        "JCODE_SSH_SERVER_SOCKET",
-        "JCODE_SSH_LOCAL_WORKING_DIR",
-        "JCODE_SSH_LOCAL_IS_SOURCE",
-        "JCODE_SSH_LAST_TRANSFER_AT",
-        "JCODE_SSH_CONFIG",
-        "JCODE_SOCKET",
-        "JCODE_CLOUD_HANDOFF_PREVIEW_SESSION",
-        "JCODE_CLOUD_ENV_SESSION",
-        "JCODE_CLOUD_CONTINUE_MESSAGE",
-    ] {
-        command.env_remove(var);
-    }
-    let just_migrated = matches!(&handoff, crate::tui::CloudHandoff::Remote { .. });
-    match handoff {
-        crate::tui::CloudHandoff::Remote {
-            session_id,
-            host,
-            working_dir,
-        }
-        | crate::tui::CloudHandoff::RemoteResume {
-            session_id,
-            host,
-            working_dir,
-        } => {
-            command.arg("--ssh").arg(&host);
-            if let Ok(binary) = jcode_env::var("JCODE_CLOUD_REMOTE_BINARY") {
-                command.arg("--ssh-binary").arg(binary);
-            }
-            if let Some(dir) = working_dir {
-                command.arg("--remote-working-dir").arg(&dir);
-                command.env("JCODE_SSH_LOCAL_WORKING_DIR", &dir);
-            }
-            command.arg("--resume").arg(&session_id);
-            // Only an explicit handoff may preview the matching local transcript.
-            command.env("JCODE_CLOUD_HANDOFF_PREVIEW_SESSION", &session_id);
-            if just_migrated {
-                command.env("JCODE_CLOUD_ENV_SESSION", &session_id);
-                command.env(
-                    "JCODE_CLOUD_CONTINUE_MESSAGE",
-                    "[jcode cloud] This session just moved to the cloud host. Read the migration notice above, verify the environment you need is here, then continue the task exactly where you left off.",
-                );
-            }
-        }
-        crate::tui::CloudHandoff::Local { session_id } => {
-            if let Some(root) = storage::read_session_lease(&session_id).and_then(|l| l.repo_root) {
-                command.current_dir(root);
-            }
-            command.arg("--resume").arg(&session_id);
-        }
-    }
-    Ok(command)
-}
-
-#[cfg(test)]
-mod resume_handoff_tests {
-    use super::*;
-
-    #[test]
-    fn cloud_resume_handoff_does_not_continue_or_grant_local_resources() {
-        let command = handoff_command(crate::tui::CloudHandoff::RemoteResume {
-            session_id: "session_cloud_123".into(),
-            host: "dev-cloud".into(),
-            working_dir: Some("/workspace/project".into()),
-        })
-        .unwrap();
-        let args: Vec<_> = command
-            .get_args()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect();
-        assert!(args.windows(2).any(|pair| pair == ["--ssh", "dev-cloud"]));
-        assert!(
-            args.windows(2)
-                .any(|pair| pair == ["--resume", "session_cloud_123"])
-        );
-        for name in [
-            "JCODE_CLOUD_CONTINUE_MESSAGE",
-            "JCODE_CLOUD_ENV_SESSION",
-            "JCODE_SOCKET",
-        ] {
-            assert!(
-                command
-                    .get_envs()
-                    .any(|(key, value)| key == name && value.is_none())
-            );
-        }
-    }
-
-    #[test]
-    fn cloud_migration_handoff_still_continues_the_moved_task() {
-        let command = handoff_command(crate::tui::CloudHandoff::Remote {
-            session_id: "session_cloud_123".into(),
-            host: "dev-cloud".into(),
-            working_dir: None,
-        })
-        .unwrap();
-        assert!(
-            command
-                .get_envs()
-                .any(|(key, value)| key == "JCODE_CLOUD_CONTINUE_MESSAGE" && value.is_some())
-        );
     }
 }

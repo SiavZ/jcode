@@ -91,6 +91,7 @@ fn isolated_preflight_and_parallel_preparation_regressions() {
         "ssh-failure",
         "transport",
         "transport-failure",
+        "transport-activation",
         "prepare",
         "prepare-failure",
         "overlap",
@@ -121,6 +122,15 @@ case "$JCODE_CLOUD_LATENCY_TEST_MODE" in
     if [ "$4" = credentials ]; then
       echo 'unrecognized subcommand credentials' >&2
       exit 9
+    fi
+    ;;
+  transport-activation)
+    if [ "$4" = receive ] && [ "$5" = --json ]; then
+      cat >/dev/null
+      echo '{"session_id":"latency-session","epoch":1,"messages":1}'
+    elif [ "$4" = activate ]; then
+      touch "$JCODE_CLOUD_LATENCY_TEST_ROOT/activated"
+      [ -f "$JCODE_CLOUD_LATENCY_TEST_ROOT/reply" ] || exit 255
     fi
     ;;
   overlap)
@@ -227,6 +237,43 @@ fn isolated_latency_child() {
             calls.lines().count(),
             1,
             "custom transport must not probe Git"
+        );
+        return;
+    }
+    if mode == "transport-activation" {
+        let id = "latency-session";
+        let mut session = session::Session::create_with_id(id.into(), None, None);
+        session.working_dir = Some(root.to_string_lossy().into_owned());
+        session.save_prepared().unwrap();
+        assert!(run_move(None, &target, true, true).unwrap().dry_run);
+        assert!(storage::read_session_lease(id).is_none());
+        let error = run_move(None, &target, true, false).unwrap_err();
+        assert!(
+            error.to_string().contains("activation unconfirmed"),
+            "{error:#}"
+        );
+        assert!(root.join("activated").exists());
+        assert_eq!(
+            storage::read_session_lease(id).unwrap().away_host,
+            target.host
+        );
+        std::fs::write(root.join("reply"), "").unwrap();
+        let recovered = run_move(None, &target, true, false).unwrap();
+        assert_eq!(recovered.epoch, 1);
+        let probes = std::fs::read_to_string(root.join("probes")).unwrap();
+        assert_eq!(probes.matches("receive --json --dry-run").count(), 1);
+        assert_eq!(probes.matches("receive --json").count(), 2);
+        assert_eq!(
+            probes
+                .matches("activate --session latency-session --epoch 1")
+                .count(),
+            4
+        );
+        assert!(
+            run_move(None, &target, true, false)
+                .unwrap_err()
+                .to_string()
+                .contains("already lives")
         );
         return;
     }

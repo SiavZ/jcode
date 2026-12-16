@@ -5,26 +5,24 @@
 //! closes SSH and its bridge, never the remote shared daemon.
 
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{
-    AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
-};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{ChildStdin, ChildStdout, Command};
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 
+mod handshake;
 mod owned_child;
 mod timing;
+pub(crate) use handshake::NativeHandshake;
+use handshake::{HANDSHAKE_LIMIT, PROTOCOL, read_handshake, verify_daemon_protocol};
 use owned_child::OwnedChild;
 
-const PROTOCOL: u32 = 1;
-const HANDSHAKE_LIMIT: usize = 8192;
 const STDERR_LIMIT: usize = 16 * 1024;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOUD_WAKE_TIMEOUT: Duration = Duration::from_secs(150);
@@ -77,15 +75,6 @@ fn private_directory() -> Result<tempfile::TempDir> {
     // Restore owner access even under an unusually restrictive owner umask.
     std::fs::set_permissions(directory.path(), permissions)?;
     Ok(directory)
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct NativeHandshake {
-    pub kind: String,
-    pub protocol: u32,
-    pub version: String,
-    pub working_dir: String,
-    pub socket_path: String,
 }
 
 /// Lifetime guard for the private socket and all its SSH children.
@@ -340,7 +329,10 @@ impl SshConnection {
     async fn spawn(command: Command, deadline: Duration) -> Result<Self> {
         let mut timing = timing::StartupTiming::new();
         let mut connection = Self::spawn_process(command)?;
-        if let Err(error) = connection.establish(deadline).await {
+        if let Err(error) = connection
+            .establish(tokio::time::Instant::now() + deadline)
+            .await
+        {
             connection.shutdown().await;
             return Err(error.context(connection.diagnostic()));
         }
@@ -407,8 +399,8 @@ impl SshConnection {
         })
     }
 
-    async fn establish(&mut self, deadline: Duration) -> Result<()> {
-        self.handshake = tokio::time::timeout(deadline, read_handshake(&mut self.reader))
+    async fn establish(&mut self, deadline: tokio::time::Instant) -> Result<()> {
+        self.handshake = tokio::time::timeout_at(deadline, read_handshake(&mut self.reader))
             .await
             .context("SSH startup/handshake timed out")??;
         Ok(())
@@ -443,65 +435,6 @@ impl Drop for SshConnection {
     }
 }
 
-async fn read_handshake<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<NativeHandshake> {
-    let frame = read_bounded_line(reader).await?;
-    let handshake: NativeHandshake =
-        serde_json::from_slice(&frame).context("invalid native SSH handshake JSON")?;
-    if handshake.kind != "jcode-native-stdio" || handshake.protocol != PROTOCOL {
-        bail!(
-            "unsupported native SSH protocol {} ({})",
-            handshake.protocol,
-            handshake.kind
-        );
-    }
-    if handshake.version.is_empty()
-        || handshake.socket_path.is_empty()
-        || handshake.working_dir.is_empty()
-    {
-        bail!("incomplete native SSH handshake metadata");
-    }
-    Ok(handshake)
-}
-
-async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Vec<u8>> {
-    let mut frame = Vec::new();
-    loop {
-        let available = reader.fill_buf().await?;
-        if available.is_empty() {
-            bail!("remote closed before native SSH handshake");
-        }
-        let newline = available.iter().position(|b| *b == b'\n');
-        let count = newline.map_or(available.len(), |n| n + 1);
-        if frame.len() + count > HANDSHAKE_LIMIT {
-            bail!("native SSH handshake exceeds {HANDSHAKE_LIMIT} bytes");
-        }
-        frame.extend_from_slice(&available[..count]);
-        reader.consume(count);
-        if newline.is_some() {
-            break;
-        }
-    }
-    Ok(frame)
-}
-
-async fn verify_daemon_protocol<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin>(
-    reader: &mut R,
-    writer: &mut W,
-) -> Result<()> {
-    tokio::time::timeout(STARTUP_TIMEOUT, async {
-        writer.write_all(b"{\"type\":\"ping\",\"id\":0}\n").await?;
-        writer.flush().await?;
-        let frame = read_bounded_line(reader).await?;
-        let pong: serde_json::Value = serde_json::from_slice(&frame)?;
-        if pong["type"] != "pong" || pong["id"].as_u64() != Some(0)
-            || pong["native_ssh_protocol"].as_u64() != Some(u64::from(PROTOCOL)) {
-            bail!("remote daemon does not support native SSH protocol {PROTOCOL}; update/reload the remote Jcode server or select a matching daemon socket");
-        }
-        Ok::<_, anyhow::Error>(())
-    }).await.context("remote daemon native SSH capability handshake timed out")??;
-    Ok(())
-}
-
 async fn accept_connections(
     listener: UnixListener,
     options: SshOptions,
@@ -527,9 +460,11 @@ async fn accept_connections(
                 let options = options.clone();
                 let mut stopped = stopped.clone();
                 let initial = initial.take();
+                let deadline = tokio::time::Instant::now() + STARTUP_TIMEOUT;
                 connections.spawn(async move {
                     let established = initial.is_some();
-                    if !established { super::cloud_mux::ensure(&options.host, STARTUP_TIMEOUT).await; }
+                    // OpenSSH borrows a live master or connects directly. Preparing
+                    // a replacement here can outlast the TUI's readiness timeout.
                     let mut ssh = match initial.map(Ok).unwrap_or_else(|| SshConnection::spawn_process(options.command())) {
                         Ok(ssh) => ssh,
                         Err(error) => {
@@ -541,7 +476,7 @@ async fn accept_connections(
                     let connected = tokio::select! {
                         biased;
                         _ = stopped.changed() => None,
-                        connected = async { if established { Ok(()) } else { ssh.establish(STARTUP_TIMEOUT).await } } => Some(connected),
+                        connected = async { if established { Ok(()) } else { ssh.establish(deadline).await } } => Some(connected),
                     };
                     if !matches!(connected, Some(Ok(()))) {
                         ssh.shutdown().await;
@@ -660,6 +595,7 @@ async fn bridge_stream<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::AsyncBufReadExt;
 
     #[test]
     fn managed_mux_only_borrows_existing_master_and_enables_compression() {
@@ -926,13 +862,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delayed_reconnect_does_not_restart_the_handshake_budget() {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(25);
+        tokio::time::sleep_until(deadline).await;
+        let mut connection = SshConnection::spawn_process(shell("exec sleep 60")).unwrap();
+        let result =
+            tokio::time::timeout(Duration::from_secs(1), connection.establish(deadline)).await;
+        connection.shutdown().await;
+        assert!(
+            result
+                .unwrap()
+                .unwrap_err()
+                .to_string()
+                .contains("timed out")
+        );
+    }
+
+    #[tokio::test]
     async fn cancelled_handshake_retains_child_for_explicit_reaping() {
         let mut connection = SshConnection::spawn_process(shell("exec sleep 60")).unwrap();
         let pid = connection.child.0.id().unwrap() as i32;
         assert!(
             tokio::time::timeout(
                 Duration::from_millis(20),
-                connection.establish(STARTUP_TIMEOUT)
+                connection.establish(tokio::time::Instant::now() + STARTUP_TIMEOUT)
             )
             .await
             .is_err()
