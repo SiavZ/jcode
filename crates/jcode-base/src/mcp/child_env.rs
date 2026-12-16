@@ -5,7 +5,8 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/mcp/child_env.rs
-//! └── crates/jcode-base/src/mcp/client.rs
+//! ├── crates/jcode-base/src/mcp/client.rs
+//! └── crates/jcode-base/src/mcp/client/stdio.rs
 use std::collections::HashMap;
 
 /// Filter inherited credentials without breaking PATH/HOME or platform runtime

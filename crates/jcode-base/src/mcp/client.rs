@@ -1,26 +1,36 @@
-//! Purpose: Own MCP connection transports and correlate shared requests with server replies.
+//! Purpose: Select and initialize MCP transports, route channel notifications and own backend shutdown.
 //! Invariants: MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.
 //! Outbound module/file tree:
 //! crates/jcode-base/src/mcp/client.rs
 //! ├── crates/jcode-base/src/bus.rs
-//! ├── crates/jcode-base/src/inherited_children.rs
 //! ├── crates/jcode-base/src/logging.rs
 //! ├── crates/jcode-base/src/mcp/channel_project_tests.rs
 //! ├── crates/jcode-base/src/mcp/child_env.rs
+//! ├── crates/jcode-base/src/mcp/client/handle.rs
+//! ├── crates/jcode-base/src/mcp/client/stdio.rs
 //! ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
 //! ├── crates/jcode-base/src/mcp/client_unit_tests.rs
 //! ├── crates/jcode-base/src/mcp/process_isolation_tests.rs
 //! ├── crates/jcode-base/src/mcp/protocol.rs
 //! ├── crates/jcode-base/src/mcp/remote.rs
 //! ├── external: anyhow [runtime]
+//! ├── external: jcode_build_meta [runtime]
+//! ├── external: jcode_sys [runtime]
 //! ├── external: libc [runtime]
 //! ├── external: serde_json [runtime]
 //! ├── external: std [runtime]
-//! ├── external: tempfile [test]
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/mcp/client.rs
+//! ├── crates/jcode-base/src/mcp/client/handle.rs
+//! ├── crates/jcode-base/src/mcp/client/stdio.rs
 //! └── crates/jcode-base/src/mcp/process_isolation_tests.rs
+
+mod handle;
+mod stdio;
+pub use stdio::interactive_connect;
+#[cfg(all(test, unix))]
+use stdio::suppress_browser_launch;
 
 #[path = "child_env.rs"]
 mod child_env;
@@ -36,10 +46,8 @@ use super::protocol::*;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
@@ -160,26 +168,6 @@ fn handle_server_notification(
     }
 }
 
-/// Removes waiters on timeout, send failure and cancellation of the caller.
-struct PendingRequest {
-    id: u64,
-    pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>>,
-}
-
-impl Drop for PendingRequest {
-    fn drop(&mut self) {
-        if let Ok(mut pending) = self.pending.try_lock() {
-            pending.remove(&self.id);
-        } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let pending = Arc::clone(&self.pending);
-            let id = self.id;
-            runtime.spawn(async move {
-                pending.lock().await.remove(&id);
-            });
-        }
-    }
-}
-
 /// Default reply timeout when a server config does not set `timeout_secs`.
 pub const DEFAULT_MCP_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -193,193 +181,6 @@ pub fn request_timeout_for(config: &McpServerConfig) -> std::time::Duration {
         .filter(|secs| *secs > 0)
         .map(std::time::Duration::from_secs)
         .unwrap_or(DEFAULT_MCP_REQUEST_TIMEOUT)
-}
-
-impl McpHandle {
-    /// Send a request and wait for response
-    pub async fn request(&self, method: &str, params: Option<Value>) -> Result<JsonRpcResponse> {
-        let id = self.request_id.fetch_add(1, Ordering::SeqCst);
-        let request = JsonRpcRequest::new(id, method, params);
-
-        let msg = serde_json::to_string(&request)? + "\n";
-        let (tx, rx) = oneshot::channel();
-        {
-            let mut pending = self.pending.lock().await;
-            if self.closed.load(Ordering::SeqCst) {
-                anyhow::bail!("MCP server '{}' exited (connection closed)", self.name);
-            }
-            pending.insert(id, tx);
-        }
-        let _cleanup = PendingRequest {
-            id,
-            pending: Arc::clone(&self.pending),
-        };
-        // Include channel backpressure in the deadline, not just the reply.
-        let response = tokio::time::timeout(self.request_timeout, async {
-            self.writer_tx.send(msg).await.context("Failed to send request")?;
-            rx.await.with_context(|| format!("MCP server '{}' exited (connection closed)", self.name))
-        })
-        .await
-        .with_context(|| format!(
-            "Request timeout after {}s (raise `timeout_secs` for MCP server '{}' if its tools legitimately run longer)",
-            self.request_timeout.as_secs(), self.name
-        ))??;
-
-        if let Some(err) = &response.error {
-            anyhow::bail!("MCP error {}: {}", err.code, err.message);
-        }
-
-        Ok(response)
-    }
-
-    /// Call a tool
-    pub async fn call_tool(&self, name: &str, arguments: Value) -> Result<ToolCallResult> {
-        let arguments = if arguments.is_null() {
-            Value::Object(serde_json::Map::new())
-        } else {
-            arguments
-        };
-        let params = ToolCallParams {
-            name: name.to_string(),
-            arguments,
-        };
-
-        let response = self
-            .request("tools/call", Some(serde_json::to_value(params)?))
-            .await?;
-
-        let result = response.result.context("No result from tool call")?;
-        let tool_result: ToolCallResult = serde_json::from_value(result)?;
-
-        Ok(tool_result)
-    }
-
-    /// Whether the transport can no longer deliver replies. Closed handles
-    /// must be replaced by a fresh connection, never used to replay a call.
-    /// Whether the server declared the `claude/channel` capability.
-    pub fn is_channel_server(&self) -> bool {
-        self.capabilities
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_channel_server()
-    }
-
-    /// Route this server's channel messages to `session_id`, flushing any
-    /// that arrived before the owner was known.
-    pub fn set_channel_owner(&self, session_id: &str) {
-        let mut route = self
-            .channel_route
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        route.owner = Some(session_id.to_string());
-        if !route.project_is_current(&self.name) {
-            route.pending.clear();
-            return;
-        }
-        for notification in route.pending.drain(..) {
-            publish_channel_message(session_id, notification);
-        }
-    }
-
-    pub(super) fn bind_channel_project(&self, root: std::path::PathBuf, config: McpServerConfig) {
-        self.channel_route
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .project = Some((root, config));
-    }
-
-    pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::SeqCst) || self.writer_tx.is_closed()
-    }
-
-    /// Get the server name
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Get server info
-    pub fn server_info(&self) -> Option<ServerInfo> {
-        self.server_info
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    /// Instructions from the server's `initialize` result, if any.
-    pub fn instructions(&self) -> Option<String> {
-        self.instructions
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    /// Get available tools
-    pub fn tools(&self) -> Vec<McpToolDef> {
-        self.tools
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    /// Refresh the complete catalog, preserving the last good snapshot on failure.
-    pub async fn refresh_tools(&self) -> Result<()> {
-        const MAX_PAGES: usize = 100;
-        const MAX_TOOLS: usize = 10_000;
-        const MAX_CATALOG_BYTES: usize = 32 * 1024 * 1024;
-        let tools = tokio::time::timeout(self.request_timeout, async {
-            let mut tools = Vec::new();
-            let mut cursor: Option<String> = None;
-            let mut cursors = std::collections::HashSet::new();
-            let mut names = std::collections::HashSet::new();
-            let mut bytes = 0usize;
-            for _ in 0..MAX_PAGES {
-                let params = cursor
-                    .as_ref()
-                    .map(|cursor| serde_json::json!({"cursor":cursor}));
-                let result = self
-                    .request("tools/list", params)
-                    .await?
-                    .result
-                    .context("MCP tools/list response has no result")?;
-                bytes = bytes.saturating_add(crate::process_memory::estimate_json_bytes(&result));
-                anyhow::ensure!(
-                    bytes <= MAX_CATALOG_BYTES,
-                    "MCP tool catalog exceeds 32 MiB"
-                );
-                let page: ToolsListResult = serde_json::from_value(result)?;
-                anyhow::ensure!(
-                    tools.len().saturating_add(page.tools.len()) <= MAX_TOOLS,
-                    "MCP tool catalog exceeds 10000 tools"
-                );
-                for tool in page.tools {
-                    anyhow::ensure!(
-                        names.insert(tool.name.clone()),
-                        "MCP tools/list returned a duplicate tool name"
-                    );
-                    tools.push(tool);
-                }
-                match page.next_cursor {
-                    Some(next) => {
-                        anyhow::ensure!(
-                            cursors.insert(next.clone()),
-                            "MCP tools/list repeated a cursor"
-                        );
-                        cursor = Some(next);
-                    }
-                    None => return Ok::<_, anyhow::Error>(tools),
-                }
-            }
-            anyhow::bail!("MCP tool catalog exceeds 100 pages")
-        })
-        .await
-        .with_context(|| format!("MCP server '{}' catalog refresh timed out", self.name))??;
-        *self
-            .tools
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = tools;
-
-        Ok(())
-    }
 }
 
 /// MCP Client - owns the child process and provides shared handles.
@@ -416,207 +217,7 @@ impl McpClient {
         if let Some(transport) = config.remote_transport() {
             return Self::connect_remote(name, config, transport).await;
         }
-        let working_dir = working_dir.filter(|dir| dir.is_dir());
-        crate::logging::info(&format!(
-            "MCP: Connecting to '{}' ({} {:?}) cwd={:?}",
-            name, config.command, config.args, working_dir
-        ));
-
-        // Credentials must be opted into an MCP server explicitly through its
-        // config. The long-lived jcode daemon contains provider credentials in
-        // its process environment, and blindly inheriting them exposes those
-        // credentials to every configured MCP executable (issue #771).
-        let inherited: HashMap<String, String> = jcode_env::vars().collect();
-        let mut env = mcp_child_env(inherited, &config.env);
-        let interactive = INTERACTIVE_CONNECT.try_with(|v| *v).unwrap_or(false);
-        if !interactive {
-            suppress_browser_launch(&mut env, &config.env);
-        }
-
-        let mut command = jcode_env::tokio_command(&config.command);
-        if !interactive {
-            command.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY");
-        }
-        command
-            .args(&config.args)
-            .env_clear()
-            .envs(&env)
-            .env(crate::inherited_children::MCP_CHILD_MARKER_ENV, "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // Own process group so shutdown also stops `npx` wrapper descendants
-        // (node), which otherwise outlive the wrapper and keep running.
-        #[cfg(unix)]
-        command.process_group(0);
-        if let Some(dir) = working_dir {
-            command.current_dir(dir);
-        }
-        let mut child = command
-            .spawn()
-            .with_context(|| format!("Failed to spawn MCP server: {}", config.command))?;
-
-        let stdin = child.stdin.take().context("No stdin")?;
-        let stdout = child.stdout.take().context("No stdout")?;
-        let stderr = child.stderr.take().context("No stderr")?;
-
-        // Spawn stderr reader
-        let server_name = name.clone();
-        tokio::spawn(async move {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line).await {
-                    Ok(0) => break,
-                    Ok(_) => {
-                        let trimmed = line.trim();
-                        if !trimmed.is_empty() {
-                            crate::logging::warn(&format!(
-                                "MCP [{}] stderr: {}",
-                                server_name, trimmed
-                            ));
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-        });
-
-        // Setup channels
-        let pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>> =
-            Arc::new(Mutex::new(HashMap::new()));
-        let (writer_tx, mut writer_rx) = mpsc::channel::<String>(32);
-
-        // Spawn writer task
-        let mut stdin = stdin;
-        tokio::spawn(async move {
-            while let Some(msg) = writer_rx.recv().await {
-                if stdin.write_all(msg.as_bytes()).await.is_err() {
-                    break;
-                }
-                if stdin.flush().await.is_err() {
-                    break;
-                }
-            }
-        });
-
-        // Spawn reader task
-        let capabilities = Arc::new(std::sync::RwLock::new(ServerCapabilities::default()));
-        let channel_route = Arc::new(std::sync::Mutex::new(ChannelRoute::default()));
-        let reader_capabilities = Arc::clone(&capabilities);
-        let reader_route = Arc::clone(&channel_route);
-        let pending_clone = Arc::clone(&pending);
-        let closed = Arc::new(AtomicBool::new(false));
-        let closed_clone = Arc::clone(&closed);
-        let reader_name = name.clone();
-        let mut reader = BufReader::new(stdout);
-        tokio::spawn(async move {
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line).await {
-                    Ok(0) => {
-                        crate::logging::debug(&format!("MCP [{}]: stdout EOF", reader_name));
-                        break;
-                    }
-                    Ok(_) => {
-                        if let Ok(response) = serde_json::from_str::<JsonRpcResponse>(&line) {
-                            if let Some(id) = response.id {
-                                let mut pending = pending_clone.lock().await;
-                                if let Some(tx) = pending.remove(&id) {
-                                    let _ = tx.send(response);
-                                }
-                            } else {
-                                handle_server_notification(
-                                    &reader_name,
-                                    &line,
-                                    &reader_capabilities,
-                                    &reader_route,
-                                );
-                            }
-                        } else {
-                            let trimmed = line.trim();
-                            if !trimmed.is_empty() {
-                                crate::logging::debug(&format!(
-                                    "MCP [{}] non-JSON output: {}",
-                                    reader_name, trimmed
-                                ));
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        crate::logging::warn(&format!("MCP [{}] read error: {}", reader_name, e));
-                        break;
-                    }
-                }
-            }
-            // Server can never reply now: drop in-flight senders, fail later requests fast.
-            let mut pending = pending_clone.lock().await;
-            closed_clone.store(true, Ordering::SeqCst);
-            pending.clear();
-        });
-
-        let handle = McpHandle {
-            name: name.clone(),
-            request_id: Arc::new(AtomicU64::new(1)),
-            pending,
-            closed,
-            writer_tx,
-            server_info: Arc::new(std::sync::RwLock::new(None)),
-            instructions: Arc::new(std::sync::RwLock::new(None)),
-            capabilities,
-            tools: Arc::new(std::sync::RwLock::new(Vec::new())),
-            request_timeout: request_timeout_for(config),
-            channel_route,
-        };
-
-        let mut client = Self {
-            handle,
-            backend: Backend::Stdio(child),
-        };
-
-        client
-            .initialize()
-            .await
-            .with_context(|| format!("MCP server '{}' failed to initialize", name))?;
-
-        client
-            .handle
-            .refresh_tools()
-            .await
-            .with_context(|| format!("MCP server '{}' failed to list tools", name))?;
-
-        crate::logging::info(&format!(
-            "MCP: Connected to '{}' with {} tools",
-            name,
-            client.handle.tools().len()
-        ));
-
-        Ok(client)
-    }
-
-    fn new_handle(
-        name: &str,
-        config: &McpServerConfig,
-        pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>>,
-        closed: Arc<AtomicBool>,
-        writer_tx: mpsc::Sender<String>,
-    ) -> McpHandle {
-        McpHandle {
-            name: name.to_string(),
-            request_id: Arc::new(AtomicU64::new(1)),
-            pending,
-            closed,
-            writer_tx,
-            server_info: Arc::new(std::sync::RwLock::new(None)),
-            instructions: Arc::new(std::sync::RwLock::new(None)),
-            capabilities: Arc::new(std::sync::RwLock::new(ServerCapabilities::default())),
-            tools: Arc::new(std::sync::RwLock::new(Vec::new())),
-            request_timeout: request_timeout_for(config),
-            channel_route: Arc::default(),
-        }
+        Self::connect_stdio(name, config, working_dir).await
     }
 
     /// Bound discovery, authentication refresh, initialization, fallback and
@@ -687,7 +288,7 @@ impl McpClient {
         .await
         .map_err(|err| (err, false))?;
 
-        let handle = Self::new_handle(name, config, pending, closed, writer_tx);
+        let handle = McpHandle::new(name, config, pending, closed, writer_tx);
         let mut client = Self {
             handle,
             backend: Backend::Remote(connection),
@@ -844,34 +445,6 @@ impl McpClient {
 
     pub async fn refresh_tools(&self) -> Result<()> {
         self.handle.refresh_tools().await
-    }
-}
-
-tokio::task_local! {
-    /// Set while a user explicitly asked to connect a server. Background
-    /// auto-connects (daemon startup, session start) leave it unset.
-    static INTERACTIVE_CONNECT: bool;
-}
-
-/// Run `fut` as a user-initiated connect, allowing MCP children (for example
-/// `mcp-remote`) to open an OAuth browser window.
-pub async fn interactive_connect<F: std::future::Future>(fut: F) -> F::Output {
-    INTERACTIVE_CONNECT.scope(true, fut).await
-}
-
-/// Background auto-connects must never pop browser windows. `mcp-remote` and
-/// similar wrappers open an OAuth page whenever tokens are missing, which made
-/// every reboot spawn a pile of sign-in tabs. Hide the graphical session and
-/// point `BROWSER` at a no-op so openers fail and the server reports an auth
-/// error instead. Explicitly configured env values are respected.
-fn suppress_browser_launch(env: &mut HashMap<String, String>, explicit: &HashMap<String, String>) {
-    for key in ["DISPLAY", "WAYLAND_DISPLAY"] {
-        if !explicit.contains_key(key) {
-            env.remove(key);
-        }
-    }
-    if !explicit.contains_key("BROWSER") {
-        env.insert("BROWSER".to_string(), "true".to_string());
     }
 }
 

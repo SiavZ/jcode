@@ -60,7 +60,7 @@
       "outbound": [
         {"target": "crates/jcode-base/src/hooks/types.rs", "kind": "static", "usage": "runtime", "evidence": "shared public event and verdict contracts"},
         {"target": "crates/jcode-base/src/hooks/context.rs", "kind": "static", "usage": "runtime", "evidence": "shared task identity and payload environment"},
-        {"target": "crates/jcode-base/src/hooks/plugin_hooks.rs", "kind": "static", "usage": "runtime", "evidence": "plugin hook dispatch integration"},
+        {"target": "crates/jcode-base/src/hooks/plugin_hooks.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod plugin_hooks, invoked by hooks/dispatch.rs"},
         {"target": "crates/jcode-base/src/hooks/process.rs", "kind": "static", "usage": "runtime", "evidence": "bounded gate/transform/feedback child interaction"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "hook configuration"},
         {"target": "crates/jcode-base/src/terminal_launch.rs", "kind": "static", "usage": "runtime", "evidence": "command parsing"},
@@ -84,49 +84,113 @@
     "crates/jcode-base/src/hooks/plugin_hooks.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "plugin lifecycle hook dispatch and match policy", "build_identity": "jcode-base", "reusable": true,
       "purpose": "Discover enabled plugin command hooks and adapt their execution to native hook outcomes.", "invariants": "Discovery is inert and scoped to enabled plugin roots; execution uses the bounded owned-process runner.",
-      "public_api": ["plugin hook matching and dispatch"], "tests": ["crates/jcode-base/src/hooks/plugin_hooks.rs", "crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs"], "registrations": ["installed plugin hook registrations"],
+      "public_api": ["plugin hook matching and dispatch"], "tests": ["crates/jcode-base/src/hooks/plugin_hooks/tests.rs", "crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs"], "registrations": ["installed plugin hook registrations"],
       "outbound": [
         {"target": "crates/jcode-base/src/hooks/types.rs", "kind": "static", "usage": "runtime", "evidence": "GateDecision and HookEvent types"},
         {"target": "crates/jcode-base/src/hooks/context.rs", "kind": "static", "usage": "runtime", "evidence": "shared task identity and payload environment"},
-        {"target": "crates/jcode-base/src/hooks.rs", "kind": "static", "usage": "test", "evidence": "inline fixture native hook dispatch"},
+        {"target": "crates/jcode-base/src/hooks.rs", "kind": "static", "usage": "runtime", "evidence": "STRUCTURED_OUTPUT_LIMIT and truncate_tool_input"},
         {"target": "crates/jcode-base/src/hooks/process.rs", "kind": "static", "usage": "runtime", "evidence": "shared bounded child interaction"},
         {"target": "crates/jcode-base/src/plugin.rs", "kind": "static", "usage": "runtime", "evidence": "installed plugin components"},
-        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "hook configuration"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "plugin failure logs"},
-        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "shared fixture environment lock"},
-        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "isolated plugin fixture state"},
-        {"target": "crates/jcode-base/src/platform.rs", "kind": "static", "usage": "test", "evidence": "fixture platform process support"},
         {"target": "external: regex", "kind": "static", "usage": "runtime", "evidence": "plugin hook matching"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "plugin event JSON"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "paths, process and time"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "async hook execution"},
         {"target": "external: windows_sys", "kind": "conditional", "usage": "runtime", "evidence": "Windows child flags"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"},
+        {"target": "external: jcode_env", "kind": "static", "usage": "runtime", "evidence": "construct hook commands"},
+        {"target": "crates/jcode-base/src/hooks/plugin_hooks/discovery.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod discovery and load_root"},
+        {"target": "crates/jcode-base/src/hooks/plugin_hooks/tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(all(test, unix)) mod tests"},
         {"target":"crates/jcode-base/src/hooks/plugin_hooks/observers.rs","kind":"declaration","usage":"runtime","evidence":"mod observers; prepare_observer dispatch","relation":"module-declaration"},
         {"target":"crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs","kind":"declaration","relation":"module-declaration","usage":"test","evidence":"cfg(all(test, unix)) path plugin_hooks/qualification_tests.rs mod qualification_tests preserves data, argv and captured payload regressions"}
       ]
     },
+    "crates/jcode-base/src/hooks/plugin_hooks/discovery.rs": {
+      "owner": "phase04-extensions", "kind": "first-party", "role": "plugin hook document loading", "build_identity": "jcode-base", "reusable": false,
+      "purpose": "Parse plugin hook manifests and command registrations under a canonical plugin root.",
+      "invariants": "Discovery reads each canonical document once and never executes commands or creates plugin data.",
+      "public_api": [], "tests": ["crates/jcode-base/src/hooks/plugin_hooks/tests.rs", "crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs"], "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/hooks/plugin_hooks.rs", "kind": "static", "usage": "runtime", "evidence": "construct CommandHook records"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "default hook timeout"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "read and parse errors"},
+        {"target": "external: regex", "kind": "static", "usage": "runtime", "evidence": "compile tool matchers"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "manifest and argument parsing"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "canonical paths, file reads and duration"}
+      ]
+    },
+    "crates/jcode-base/src/hooks/plugin_hooks/tests.rs": {
+      "owner": "phase04-extensions", "kind": "first-party", "role": "Unix plugin dispatch regressions", "build_identity": "jcode-base", "reusable": false,
+      "purpose": "Exercise plugin discovery, command dispatch, chained rewrites and native gate composition.",
+      "invariants": "Fixtures use temporary plugin roots and restore shared environment settings under the test lock.",
+      "public_api": [], "tests": ["crates/jcode-base/src/hooks/plugin_hooks/tests.rs"], "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/hooks/plugin_hooks.rs", "kind": "static", "usage": "test", "evidence": "parent discovery and execution helpers"},
+        {"target": "crates/jcode-base/src/hooks.rs", "kind": "static", "usage": "test", "evidence": "public dispatch and native gate"},
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "fixture environment overrides"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "fixture environment lock"},
+        {"target": "crates/jcode-base/src/platform.rs", "kind": "static", "usage": "test", "evidence": "check test child shutdown"},
+        {"target": "external: jcode_env", "kind": "static", "usage": "test", "evidence": "capture prior values"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "plugin and payload fixture JSON"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "files, environment and deadlines"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "async tests"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"}
+      ]
+    },
     "crates/jcode-base/src/mcp/client.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "MCP child connection and JSON-RPC client lifecycle", "build_identity": "jcode-base", "reusable": true,
-      "purpose": "Own MCP connection transports and correlate shared requests with server replies.", "invariants": "MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.",
-      "public_api": ["McpClient", "connection and request lifecycle"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs"], "registrations": ["configured MCP server launch"],
+      "purpose": "Select and initialize MCP transports, route channel notifications and own backend shutdown.", "invariants": "MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.",
+      "public_api": ["McpClient", "McpHandle", "interactive_connect", "request_timeout_for", "DEFAULT_MCP_REQUEST_TIMEOUT"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client_unit_tests.rs", "crates/jcode-base/src/mcp/client_pagination_tests.rs", "crates/jcode-base/src/mcp/remote_tests.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs"], "registrations": ["configured MCP server launch"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mcp/client/handle.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod handle"},
+        {"target": "crates/jcode-base/src/mcp/client/stdio.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stdio"},
+        {"target": "external: jcode_build_meta", "kind": "static", "usage": "runtime", "evidence": "pkg_version for initialize"},
+        {"target": "external: jcode_sys", "kind": "conditional", "usage": "runtime", "evidence": "Unix process group cleanup"},
         {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "MCP JSON-RPC protocol"},
         {"target": "crates/jcode-base/src/mcp/child_env.rs", "kind": "static", "usage": "runtime", "evidence": "effective child environment filtering"},
         {"target": "crates/jcode-base/src/mcp/remote.rs", "kind": "static", "usage": "runtime", "evidence": "remote MCP transport"},
         {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "client state publication"},
-        {"target": "crates/jcode-base/src/inherited_children.rs", "kind": "static", "usage": "runtime", "evidence": "owned inherited child lifecycle"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "MCP logs"},
-        {"target": "crates/jcode-base/src/mcp/process_isolation_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) path process_isolation_tests.rs"},
+        {"target": "crates/jcode-base/src/mcp/process_isolation_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(all(test, unix)) path process_isolation_tests.rs"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "connection error context"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "RPC serialization"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "process, collections and atomics"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "async child IO and request channels"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "child lifetime, handshake deadline and request channels"},
         {"target": "external: libc", "kind": "conditional", "usage": "runtime", "evidence": "Unix owned child cleanup"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "child fixture workspace"},
-        {"target":"crates/jcode-base/src/mcp/client_pagination_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_pagination_tests.rs","relation":"module-declaration"},
-        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) path client_unit_tests.rs mod tests","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/mcp/client_pagination_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(all(test, unix)) path client_pagination_tests.rs","relation":"module-declaration"},
+        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(all(test, unix)) path client_unit_tests.rs mod tests","relation":"module-declaration"},
         {"target":"crates/jcode-base/src/mcp/channel_project_tests.rs","kind":"declaration","relation":"module-declaration","usage":"test","evidence":"cfg(test) path channel_project_tests.rs mod channel_project_tests verifies incoming and queued channel revocation"}
+      ]
+    },
+    "crates/jcode-base/src/mcp/client/handle.rs": {
+      "owner": "phase04-extensions", "kind": "first-party", "role": "shared MCP request and catalog operations", "build_identity": "jcode-base", "reusable": false,
+      "purpose": "Correlate concurrent requests, deliver channel messages and refresh the shared tool catalog.",
+      "invariants": "Cancelled requests release their waiters and only a fully validated catalog replaces the last good snapshot.",
+      "public_api": ["McpHandle::request", "McpHandle::call_tool", "McpHandle::refresh_tools", "McpHandle::set_channel_owner"], "tests": ["crates/jcode-base/src/mcp/client_unit_tests.rs", "crates/jcode-base/src/mcp/client_pagination_tests.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs", "crates/jcode-base/src/mcp/remote_tests.rs"], "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/mcp/client.rs", "kind": "static", "usage": "runtime", "evidence": "McpHandle state, request_timeout_for and channel ownership checks"},
+        {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "JSON-RPC request, response and tools/list types"},
+        {"target": "crates/jcode-base/src/process_memory.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_json_bytes for the catalog limit"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "request and catalog errors"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "MCP payloads"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "shared state, request IDs and catalog sets"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "waiter cancellation, deadlines and reply channels"}
+      ]
+    },
+    "crates/jcode-base/src/mcp/client/stdio.rs": {
+      "owner": "phase04-extensions", "kind": "first-party", "role": "stdio MCP transport startup", "build_identity": "jcode-base", "reusable": false,
+      "purpose": "Launch a local MCP child and route its stdio streams to the shared handle.",
+      "invariants": "Only interactive connections allow implicit browser launch. EOF closes the handle and clears waiters under the same lock.",
+      "public_api": ["interactive_connect"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client_unit_tests.rs", "crates/jcode-base/src/mcp/client_pagination_tests.rs"], "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/mcp/client.rs", "kind": "static", "usage": "runtime", "evidence": "McpClient backend, initialize and handle_server_notification"},
+        {"target": "crates/jcode-base/src/mcp/client/handle.rs", "kind": "static", "usage": "runtime", "evidence": "McpHandle::new and initial refresh_tools"},
+        {"target": "crates/jcode-base/src/mcp/child_env.rs", "kind": "static", "usage": "runtime", "evidence": "mcp_child_env before env_clear and envs"},
+        {"target": "crates/jcode-base/src/inherited_children.rs", "kind": "static", "usage": "runtime", "evidence": "MCP_CHILD_MARKER_ENV"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "connection and child diagnostics"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "startup failure context"},
+        {"target": "external: jcode_env", "kind": "static", "usage": "runtime", "evidence": "vars and tokio_command"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "decode JSON-RPC replies"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "process pipes and shared reader state"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "task-local connection mode and child IO tasks"}
       ]
     },
     "crates/jcode-base/src/hooks/process.rs": {
