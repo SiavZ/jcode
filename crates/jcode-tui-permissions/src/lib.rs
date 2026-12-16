@@ -22,6 +22,7 @@ struct PermissionsApp {
     approved_count: usize,
     denied_count: usize,
     deny_input: Option<String>,
+    save_error: Option<String>,
     done: bool,
 }
 
@@ -33,6 +34,7 @@ impl PermissionsApp {
             approved_count: 0,
             denied_count: 0,
             deny_input: None,
+            save_error: None,
             done: false,
         }
     }
@@ -42,65 +44,49 @@ impl PermissionsApp {
     }
 
     fn next(&mut self) {
+        self.save_error = None;
         if !self.requests.is_empty() {
             self.selected = (self.selected + 1).min(self.requests.len() - 1);
         }
     }
 
     fn previous(&mut self) {
+        self.save_error = None;
         self.selected = self.selected.saturating_sub(1);
     }
 
-    fn approve_selected(&mut self) {
-        if let Some(req) = self.requests.get(self.selected) {
-            let id = req.id.clone();
-            let _ = safety::record_permission_via_file(&id, true, "permissions_tui", None);
-            self.requests.remove(self.selected);
+    fn decide_selected(&mut self, approved: bool) {
+        let Some(req) = self.selected_request() else {
+            return;
+        };
+        let reason = self.deny_input.clone().filter(|text| !text.is_empty());
+        if let Err(error) =
+            safety::record_permission_via_file(&req.id, approved, "permissions_tui", reason)
+        {
+            self.save_error = Some(format!("Decision not saved: {error}"));
+            return;
+        }
+
+        self.save_error = None;
+        self.deny_input = None;
+        self.requests.remove(self.selected);
+        if approved {
             self.approved_count += 1;
-            if self.selected >= self.requests.len() && self.selected > 0 {
-                self.selected -= 1;
-            }
-            if self.requests.is_empty() {
-                self.done = true;
-            }
-        }
-    }
-
-    fn deny_selected(&mut self, reason: Option<String>) {
-        if let Some(req) = self.requests.get(self.selected) {
-            let id = req.id.clone();
-            let _ = safety::record_permission_via_file(&id, false, "permissions_tui", reason);
-            self.requests.remove(self.selected);
-            self.denied_count += 1;
-            if self.selected >= self.requests.len() && self.selected > 0 {
-                self.selected -= 1;
-            }
-            if self.requests.is_empty() {
-                self.done = true;
-            }
-        }
-    }
-
-    fn approve_all(&mut self) {
-        while !self.requests.is_empty() {
-            let id = self.requests[0].id.clone();
-            let _ = safety::record_permission_via_file(&id, true, "permissions_tui", None);
-            self.requests.remove(0);
-            self.approved_count += 1;
-        }
-        self.selected = 0;
-        self.done = true;
-    }
-
-    fn deny_all(&mut self) {
-        while !self.requests.is_empty() {
-            let id = self.requests[0].id.clone();
-            let _ = safety::record_permission_via_file(&id, false, "permissions_tui", None);
-            self.requests.remove(0);
+        } else {
             self.denied_count += 1;
         }
+        self.selected = self.selected.min(self.requests.len().saturating_sub(1));
+        self.done = self.requests.is_empty();
+    }
+
+    fn decide_all(&mut self, approved: bool) {
         self.selected = 0;
-        self.done = true;
+        while !self.requests.is_empty() {
+            self.decide_selected(approved);
+            if self.save_error.is_some() {
+                break;
+            }
+        }
     }
 
     fn render(&self, frame: &mut Frame) {
@@ -143,7 +129,19 @@ impl PermissionsApp {
         self.render_list(frame, chunks[0]);
         self.render_separator(frame, chunks[1]);
         self.render_detail(frame, chunks[2]);
-        self.render_separator(frame, chunks[3]);
+        if let Some(error) = &self.save_error {
+            let area = chunks[3];
+            let line = Line::styled(error.as_str(), Style::default().fg(rgb(255, 100, 100)));
+            if !area.is_empty() && line.width() > usize::from(area.width) {
+                let buf = frame.buffer_mut();
+                let (x, y) = buf.set_line(area.x, area.y, &line, area.width - 1);
+                buf.set_string(x, y, "…", line.style);
+            } else {
+                frame.render_widget(line, area);
+            }
+        } else {
+            self.render_separator(frame, chunks[3]);
+        }
         self.render_help(frame, chunks[4]);
     }
 
@@ -531,15 +529,7 @@ impl PermissionsApp {
 
                 if let Some(ref mut text) = self.deny_input {
                     match key.code {
-                        KeyCode::Enter => {
-                            let reason = if text.is_empty() {
-                                None
-                            } else {
-                                Some(text.clone())
-                            };
-                            self.deny_input = None;
-                            self.deny_selected(reason);
-                        }
+                        KeyCode::Enter => self.decide_selected(false),
                         KeyCode::Esc => {
                             self.deny_input = None;
                         }
@@ -564,12 +554,12 @@ impl PermissionsApp {
                     }
                     KeyCode::Up | KeyCode::Char('k') => self.previous(),
                     KeyCode::Down | KeyCode::Char('j') => self.next(),
-                    KeyCode::Char('a') => self.approve_selected(),
+                    KeyCode::Char('a') => self.decide_selected(true),
                     KeyCode::Char('d') => {
                         self.deny_input = Some(String::new());
                     }
-                    KeyCode::Char('A') => self.approve_all(),
-                    KeyCode::Char('D') => self.deny_all(),
+                    KeyCode::Char('A') => self.decide_all(true),
+                    KeyCode::Char('D') => self.decide_all(false),
                     _ => {}
                 }
             }
@@ -855,4 +845,39 @@ pub fn run_permissions() -> Result<()> {
 
     let app = PermissionsApp::new(requests);
     app.run()
+}
+
+#[test]
+fn failed_decisions_stay_pending() {
+    let _home = jcode_base::storage::pin_jcode_dir_to(std::env::current_exe().unwrap());
+    let request = PermissionRequest {
+        id: "first".into(),
+        action: "test".into(),
+        description: String::new(),
+        rationale: String::new(),
+        urgency: Urgency::Normal,
+        wait: false,
+        created_at: Utc::now(),
+        context: None,
+    };
+    let mut second = request.clone();
+    second.id = "second".into();
+    let mut app = PermissionsApp::new(vec![request, second]);
+    app.next();
+    app.decide_selected(true);
+    assert_eq!(app.requests.len(), 2);
+    assert_eq!(app.selected_request().unwrap().id, "second");
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(22, 20)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let screen = terminal.backend().to_string();
+    assert!(screen.contains("Decision not saved:…"), "{screen}");
+
+    app.decide_all(false);
+    assert_eq!(app.selected_request().unwrap().id, "first");
+    app.deny_input = Some("try later".into());
+    app.decide_selected(false);
+    assert_eq!(app.deny_input.as_deref(), Some("try later"));
+    assert_eq!(app.requests.len(), 2);
+    assert_eq!((app.approved_count, app.denied_count), (0, 0));
+    assert!(!app.done);
 }

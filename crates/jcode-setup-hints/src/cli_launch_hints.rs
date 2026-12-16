@@ -86,12 +86,25 @@ pub(super) fn maybe_notify(source: &str) -> Result<()> {
         return Ok(());
     };
 
+    notify_for_hotkey(source, &canonical, &display)
+}
+
+fn notify_for_hotkey(source: CliSource, canonical: &str, display: &str) -> Result<()> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
     let mut state = SetupHintsState::load();
-    if !should_show(&state, source, &canonical, now) {
+    if !should_show(&state, source, canonical, now) {
+        return Ok(());
+    }
+
+    let body = format!(
+        "{} is open. Press {} anytime to launch Jcode.",
+        source.label(),
+        display
+    );
+    if !send_desktop_notification("Jcode shortcut", &body) {
         return Ok(());
     }
 
@@ -103,15 +116,7 @@ pub(super) fn maybe_notify(source: &str) -> Result<()> {
         .entry(source.id().to_string())
         .or_default();
     *shown = shown.saturating_add(1);
-    state.save()?;
-
-    let body = format!(
-        "{} is open. Press {} anytime to launch Jcode.",
-        source.label(),
-        display
-    );
-    send_desktop_notification("Jcode shortcut", &body);
-    Ok(())
+    state.save()
 }
 
 fn should_show(state: &SetupHintsState, source: CliSource, primary_chord: &str, now: u64) -> bool {
@@ -325,7 +330,7 @@ fn reap_notification_child(mut child: std::process::Child) {
         });
 }
 
-fn send_desktop_notification(title: &str, body: &str) {
+fn send_desktop_notification(title: &str, body: &str) -> bool {
     #[cfg(target_os = "macos")]
     {
         fn escape(value: &str) -> String {
@@ -351,20 +356,19 @@ fn send_desktop_notification(title: &str, body: &str) {
                 script
             );
         }
-        if let Ok(child) = jcode_env::command("osascript")
+        jcode_env::command("osascript")
             .args(["-e", &script])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
-        {
-            reap_notification_child(child);
-        }
+            .map(reap_notification_child)
+            .is_ok()
     }
 
     #[cfg(target_os = "linux")]
     {
-        if let Ok(child) = jcode_env::command("notify-send")
+        jcode_env::command("notify-send")
             .arg("--app-name=jcode")
             .arg(title)
             .arg(body)
@@ -372,9 +376,8 @@ fn send_desktop_notification(title: &str, body: &str) {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
-        {
-            reap_notification_child(child);
-        }
+            .map(reap_notification_child)
+            .is_ok()
     }
 
     #[cfg(windows)]
@@ -394,17 +397,20 @@ fn send_desktop_notification(title: &str, body: &str) {
             ps_quote(title),
             ps_quote(body)
         );
-        let _ = jcode_env::command("powershell")
+        jcode_env::command("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .spawn();
+            .spawn()
+            .is_ok()
     }
-
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-    let _ = (title, body);
+    {
+        let _ = (title, body);
+        false
+    }
 }
 
 #[cfg(test)]
@@ -465,6 +471,30 @@ mod tests {
         assert_eq!(group["hooks"].as_array().unwrap().len(), 2);
         assert_eq!(group["hooks"][1]["command"], "echo user-owned");
         assert_eq!(group["hooks"][0]["command"], command);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn missing_notifier_preserves_quota_and_allows_immediate_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let _home = jcode_storage::pin_jcode_dir_to(dir.path().to_owned());
+        let _path = jcode_env::EnvVarGuard::set("PATH", dir.path());
+        let notify = || notify_for_hotkey(CliSource::Claude, "super+;", "Super+;").unwrap();
+        notify();
+        let state = SetupHintsState::load();
+        assert!(state.cli_launch_hint_last_shown.is_empty());
+        assert!(state.cli_launch_hint_shown_count.is_empty());
+
+        let notifier = if cfg!(target_os = "macos") {
+            "osascript"
+        } else {
+            "notify-send"
+        };
+        std::os::unix::fs::symlink("/usr/bin/true", dir.path().join(notifier)).unwrap();
+        notify();
+        let state = SetupHintsState::load();
+        assert!(state.cli_launch_hint_last_shown["claude"] > 0);
+        assert_eq!(state.cli_launch_hint_shown_count["claude"], 1);
     }
 
     #[test]
