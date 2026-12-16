@@ -1,4 +1,20 @@
-"""Contracts for independent CI gates and fallible compiler discovery."""
+# Purpose: Check CI command routing, failure propagation, and release workflow contracts.
+# Invariants: Exercise failure paths with temporary tools and retain independent checks for release gates.
+# Outbound module/file tree:
+# tests/test_ci_workflow_guards.py
+# ├── .github/scripts/ci_unix.sh
+# ├── .github/scripts/ci_windows.ps1
+# ├── .github/workflows/ci.yml
+# ├── .github/workflows/preview.yml
+# ├── .github/workflows/publish-typescript-sdk.yml
+# ├── external: bash [test]
+# ├── external: os [test]
+# ├── external: pathlib [test]
+# ├── external: re [test]
+# ├── external: subprocess [test]
+# ├── external: tempfile [test]
+# ├── external: textwrap [test]
+# └── external: unittest [test]
 import os
 from pathlib import Path
 import re
@@ -8,13 +24,26 @@ import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+UNIX = ROOT / '.github/scripts/ci_unix.sh'
+WINDOWS = ROOT / '.github/scripts/ci_windows.ps1'
 
 
 class WorkflowGuardTests(unittest.TestCase):
+    def test_platform_steps_dispatch_each_cohort_once(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        unix = re.findall(r'^        run: bash \.github/scripts/ci_unix\.sh (\S+) "\$\{\{ matrix.target \}\}"$',
+                          workflow, re.MULTILINE)
+        windows = re.findall(r'^        run: \./\.github/scripts/ci_windows\.ps1 (\S+)$',
+                             workflow, re.MULTILINE)
+        self.assertCountEqual(unix, re.findall(r'^  ([\w-]+)\)$', UNIX.read_text(), re.MULTILINE))
+        self.assertCountEqual(windows, re.findall(r"^    '(\w+)' \{$", WINDOWS.read_text(), re.MULTILINE))
+
     def test_windows_filtered_cohort_targets_member_test_binaries(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         block = workflow.split('      - name: Run targeted Windows validation tests\n', 1)[1]
         block = block.split('      - name: Run Windows hotkey and power tests\n', 1)[0]
+        self.assertIn('run: ./.github/scripts/ci_windows.ps1 targeted\n', block)
+        block = WINDOWS.read_text().split("    'targeted' {\n", 1)[1].split('\n    }', 1)[0]
         invocation = re.search(r'-CargoArgs @\(([^\n]+)\)', block).group(1)
         for package in ('jcode', 'jcode-base', 'jcode-tui'):
             self.assertIn(f"'-p', '{package}'", invocation)
@@ -118,10 +147,10 @@ class WorkflowGuardTests(unittest.TestCase):
 
     def test_ci_builds_and_tests_cannot_silently_refresh_the_lockfile(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        command = re.compile(r'(?:cargo|"\$CARGO_BIN"|"\$\(rustup which cargo\)"|scripts/justrust_ci_run\.sh) '
+        command = re.compile(r'(?:cargo|"\$(?:CARGO_BIN|cargo_bin)"|"\$\(rustup which cargo\)"|scripts/justrust_ci_run\.sh) '
                              r'(?:build|check|test|clippy)\b')
         checked = 0
-        for line in workflow.splitlines():
+        for line in (workflow + UNIX.read_text() + WINDOWS.read_text()).splitlines():
             if line.lstrip().startswith('#') or not command.search(line):
                 continue
             with self.subTest(command=line.strip()):
@@ -168,21 +197,21 @@ class WorkflowGuardTests(unittest.TestCase):
 
     def test_compiler_lookup_failure_is_not_masked_by_export(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        match = re.search(r'^          (RUSTC=.*)\n          (export RUSTC)\n'
-                          r'          (CARGO_BIN=.*)\n', workflow, re.MULTILINE)
-        self.assertIsNotNone(match, 'compiler discovery must be separate from export')
-        fragment = '\n'.join(match.groups()) + '\nprintf should-not-run\n'
+        self.assertIn('      - name: Build\n', workflow)
+        build = workflow.split('      - name: Build\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn('run: bash .github/scripts/ci_unix.sh build "${{ matrix.target }}"', build)
+        self.assertRegex(UNIX.read_text(), r'RUSTC=.*\n +export RUSTC\n +CARGO_BIN=')
         with tempfile.TemporaryDirectory() as temp:
             rustup = Path(temp) / 'rustup'
-            rustup.write_text('#!/bin/sh\nexit 17\n')
+            rustup.write_text('#!/bin/sh\n[ "$2" = rustc ] && exit 17\nexit 18\n')
             rustup.chmod(0o755)
             env = {key: value for key, value in os.environ.items()
                    if not key.startswith('BASH_FUNC_') and key != 'BASH_ENV'}
             env['PATH'] = f'{temp}:{os.environ["PATH"]}'
-            result = subprocess.run(['/bin/bash', '-eu', '-c', fragment],
-                                    env=env, capture_output=True, text=True)
+            env['RUNNER_OS'] = 'macOS'
+            result = subprocess.run(['/bin/bash', UNIX, 'build', 'aarch64-apple-darwin'],
+                                    cwd=temp, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 17, result.stderr)
-            self.assertNotIn('should-not-run', result.stdout)
 
 
 if __name__ == '__main__':

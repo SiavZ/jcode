@@ -83,6 +83,16 @@
       "kind": "first-party",
       "language": "yaml",
       "outbound": [
+        {"target": ".github/scripts/ci_unix.sh", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": ".github/scripts/ci_windows.ps1", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "scripts/check_unsafe_budget.py", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "scripts/test_check_auth_regressions.sh", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "scripts/test_install_release_metadata.sh", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "scripts/check_auth_regressions.sh", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "sdk/typescript/package-lock.json", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "external: bash", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "external: git", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
+        {"target": "external: justrust", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
@@ -98,19 +108,7 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": ".github/scripts/verify_windows_install.ps1",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "Cargo.lock",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "Cargo.toml",
           "usage": "build"
         },
         {
@@ -189,12 +187,6 @@
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
           "target": "scripts/install_justrust_ci.sh",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/invoke_cargo_with_timeout.ps1",
           "usage": "build"
         },
         {
@@ -302,18 +294,6 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": "scripts/test_windows_launcher_install.ps1",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_windows_setup_evaluation.ps1",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "sdk/typescript/package.json",
           "usage": "build"
         },
@@ -353,60 +333,15 @@
           "target": "scripts/justrust_ci_run.sh",
           "usage": "build"
         },
-        {
-          "evidence": "upstream merge 2026-12-02 direct workflow invocation",
-          "kind": "static",
-          "target": "tests/test_justrust_ci_run.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "upstream merge 2026-12-02 direct workflow invocation",
-          "kind": "static",
-          "target": "tests/test_publish_linux_release_direct.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_package_preview_linux_hosted.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_preview_linux_hosted.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_public_release_builds.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_release_ci.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_selfdev_linux_workflow.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_verify_public_release.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_watch_release_run.py",
-          "usage": "build"
-        },
+        {"evidence": "upstream merge 2026-12-02 direct workflow invocation", "kind": "static", "target": "tests/test_justrust_ci_run.py", "usage": "build"},
+        {"evidence": "upstream merge 2026-12-02 direct workflow invocation", "kind": "static", "target": "tests/test_publish_linux_release_direct.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_package_preview_linux_hosted.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_preview_linux_hosted.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_public_release_builds.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_release_ci.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_selfdev_linux_workflow.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_verify_public_release.py", "usage": "build"},
+        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_watch_release_run.py", "usage": "build"},
         {
           "evidence": "root reviewed CI action or tool invocation",
           "kind": "static",
@@ -480,6 +415,74 @@
       "role": "CI workflow orchestration",
       "tests": [
         "tests/test_ci_workflow_guards.py"
+      ]
+    },
+    ".github/scripts/ci_unix.sh": {
+      "owner": "phase00-ci",
+      "kind": "first-party",
+      "role": "Unix platform build and test commands",
+      "build_identity": "github-actions",
+      "reusable": false,
+      "purpose": "Run a named Linux or macOS build or test step for the selected Rust target.",
+      "invariants": "Propagate command and pipeline failures and retain per-cohort timeouts.",
+      "public_api": ["step", "target"],
+      "tests": ["tests/test_ci_workflow_guards.py"],
+      "registrations": ["CI build matrix"],
+      "outbound": [
+        {"target": ".github/scripts/run_with_timeout.py", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"},
+        {"target": "scripts/justrust_ci_run.sh", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"},
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"},
+        {"target": "external: curl", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"},
+        {"target": "external: rustup", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"},
+        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "Unix build and test commands"}
+      ]
+    },
+    ".github/scripts/ci_windows.ps1": {
+      "owner": "phase00-ci",
+      "kind": "first-party",
+      "role": "Windows platform build and test commands",
+      "build_identity": "github-actions",
+      "reusable": false,
+      "purpose": "Run one native Windows build, test, or installer verification step.",
+      "invariants": "Keep locked builds, per-test timeouts, and installer checks against the local artifact.",
+      "public_api": ["Step"],
+      "tests": ["tests/test_ci_workflow_guards.py"],
+      "registrations": ["CI windows-build-test"],
+      "outbound": [
+        {"target": ".github/scripts/verify_windows_install.ps1", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "Cargo.toml", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "scripts/invoke_cargo_with_timeout.ps1", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "scripts/test_windows_launcher_install.ps1", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "scripts/test_windows_setup_evaluation.ps1", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"},
+        {"target": "external: sccache", "kind": "static", "usage": "build", "evidence": "Windows build, test and installer commands"}
+      ]
+    },
+    "tests/test_ci_workflow_guards.py": {
+      "owner": "phase00-ci",
+      "kind": "first-party",
+      "role": "CI workflow contract tests",
+      "build_identity": "github-actions",
+      "reusable": false,
+      "purpose": "Check CI command routing, failure propagation, and release workflow contracts.",
+      "invariants": "Exercise failure paths with temporary tools and retain independent checks for release gates.",
+      "public_api": [],
+      "tests": ["tests/test_ci_workflow_guards.py"],
+      "registrations": ["CI release-automation"],
+      "outbound": [
+        {"target": ".github/scripts/ci_unix.sh", "kind": "static", "usage": "test", "evidence": "workflow and script fixture reads"},
+        {"target": ".github/scripts/ci_windows.ps1", "kind": "static", "usage": "test", "evidence": "workflow and script fixture reads"},
+        {"target": ".github/workflows/ci.yml", "kind": "static", "usage": "test", "evidence": "workflow and script fixture reads"},
+        {"target": ".github/workflows/preview.yml", "kind": "static", "usage": "test", "evidence": "workflow and script fixture reads"},
+        {"target": ".github/workflows/publish-typescript-sdk.yml", "kind": "static", "usage": "test", "evidence": "workflow and script fixture reads"},
+        {"target": "external: os", "kind": "static", "usage": "test", "evidence": "import:os"},
+        {"target": "external: pathlib", "kind": "static", "usage": "test", "evidence": "import:pathlib"},
+        {"target": "external: re", "kind": "static", "usage": "test", "evidence": "import:re"},
+        {"target": "external: subprocess", "kind": "static", "usage": "test", "evidence": "import:subprocess"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "import:tempfile"},
+        {"target": "external: textwrap", "kind": "static", "usage": "test", "evidence": "import:textwrap"},
+        {"target": "external: unittest", "kind": "static", "usage": "test", "evidence": "import:unittest"},
+        {"target": "external: bash", "kind": "static", "usage": "test", "evidence": "subprocess.run shell checks"}
       ]
     }
   },
