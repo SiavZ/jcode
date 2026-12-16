@@ -1,11 +1,11 @@
-//! Purpose: Run QuickJS on a dedicated thread and dispatch approved tool names through the supplied host.
-//! Invariants: Check cancellation, tool membership and the call limit before dispatch. Dropping an in-flight call aborts its host task.
-//! Outbound module/file tree:
-//! crates/jcode-codemode/src/engine.rs
-//! ├── external: rquickjs [runtime]
-//! ├── external: serde_json [runtime]
-//! ├── external: std [runtime]
-//! └── external: tokio [runtime]
+// Purpose: Run QuickJS on a dedicated thread and dispatch approved tool names through the supplied host.
+// Invariants: Check cancellation, tool membership and the call limit before dispatch. Dropping an in-flight call aborts its host task.
+// Outbound module/file tree:
+// crates/jcode-codemode/src/engine.rs
+// ├── external: rquickjs [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! QuickJS engine behind [`crate::run`]. Not built on FreeBSD, where
 //! rquickjs-sys has no prebuilt bindings.
 

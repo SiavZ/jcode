@@ -71,8 +71,7 @@ def render(text, path, node, consumers):
         before += '\n'
     lines = lines[start:]
     prefix = headers.MARKERS[language][0] + ' '
-    # Rust rejects inner doc comments in include! fragments. Preserve existing module docs.
-    if language == 'rust' and not (lines and lines[0].startswith('//!')):
+    if language == 'rust' and lines and lines[0].startswith('// Purpose: '):
         prefix = '// '
     # Repair the old renderer's hash-prefixed trees without consuming handwritten notes.
     old_prefix = '# ' if lines and lines[0].startswith('# Purpose: ') else prefix
@@ -81,7 +80,11 @@ def render(text, path, node, consumers):
         if not line.startswith(old_prefix):
             break
         comments.append(line.removeprefix(old_prefix).rstrip())
-    body = ''.join(lines[generated_lines(comments):])
+    generated = generated_lines(comments)
+    # Only existing //! trees retain that style. New metadata stays out of rustdoc and include! bodies.
+    if language == 'rust' and not (generated and old_prefix == '//! '):
+        prefix = '// '
+    body = ''.join(lines[generated:])
     if body.startswith('<!--') or (body.startswith('/*') and language not in headers.SLASH_COMMENTS | {'sql'}):
         raise ValueError(path + ': unsupported leading material, place header manually')
     for line in headers.first_comment(body, language):

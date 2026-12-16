@@ -1,20 +1,20 @@
-//! Purpose: Define serializable workflow identities, triggers, events, cancellation requests and effect outcomes.
-//! Invariants: Terminal workflows reject cancellation. Accepted cancellation epochs increase strictly and recurrence validation rejects zero intervals or limits.
-//! Outbound module/file tree:
-//! crates/jcode-workflow-types/src/lib.rs
-//! ├── external: chrono [runtime]
-//! └── external: serde [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-workflow-types/src/lib.rs
-//! ├── crates/jcode-app-core/src/ambient/workflow_mirror.rs
-//! ├── crates/jcode-app-core/src/ambient/workflow_mirror_tests.rs
-//! ├── crates/jcode-workflow-store/src/effects.rs
-//! ├── crates/jcode-workflow-store/src/lib.rs
-//! ├── crates/jcode-workflow-store/src/recovery_tests.rs
-//! ├── crates/jcode-workflow-store/src/repository.rs
-//! ├── crates/jcode-workflow-store/src/runtime.rs
-//! ├── crates/jcode-workflow-store/src/runtime_tests.rs
-//! └── crates/jcode-workflow-store/src/tests.rs
+// Purpose: Define serializable workflow identities, triggers, events, cancellation requests and effect outcomes.
+// Invariants: Terminal workflows reject cancellation. Accepted cancellation epochs increase strictly and recurrence validation rejects zero intervals or limits.
+// Outbound module/file tree:
+// crates/jcode-workflow-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-workflow-types/src/lib.rs
+// ├── crates/jcode-app-core/src/ambient/workflow_mirror.rs
+// ├── crates/jcode-app-core/src/ambient/workflow_mirror_tests.rs
+// ├── crates/jcode-workflow-store/src/effects.rs
+// ├── crates/jcode-workflow-store/src/lib.rs
+// ├── crates/jcode-workflow-store/src/recovery_tests.rs
+// ├── crates/jcode-workflow-store/src/repository.rs
+// ├── crates/jcode-workflow-store/src/runtime.rs
+// ├── crates/jcode-workflow-store/src/runtime_tests.rs
+// └── crates/jcode-workflow-store/src/tests.rs
 //!
 //! This crate deliberately contains no executor, timer, persistence, or delivery
 //! implementation. A serialized value is a contract snapshot, not evidence that

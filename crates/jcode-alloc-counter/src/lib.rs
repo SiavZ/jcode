@@ -1,11 +1,11 @@
-//! Purpose: One shared counting global allocator for jcode allocation tests, benches and probes.
-//! Invariants: Forward requests unchanged to System. Count requested bytes on allocation and reallocation, with separate logical live and peak totals.
-//! Outbound module/file tree:
-//! crates/jcode-alloc-counter/src/lib.rs
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-alloc-counter/src/lib.rs
-//! └── none
+// Purpose: One shared counting global allocator for jcode allocation tests, benches and probes.
+// Invariants: Forward requests unchanged to System. Count requested bytes on allocation and reallocation, with separate logical live and peak totals.
+// Outbound module/file tree:
+// crates/jcode-alloc-counter/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-alloc-counter/src/lib.rs
+// └── none
 //!
 //! Install it with
 //!

@@ -266,11 +266,13 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(render_headers.render(rendered, 'a.py', node(), []), rendered)
         compile(rendered, 'a.py', 'exec')
 
-    def test_renderer_preserves_body_and_refuses_license(self):
-        text = '//! Old reviewed prose\nfn run() {}\n'
-        rendered = render_headers.render(text, 'a.rs', node(), [])
-        self.assertEqual(rendered, source('a.rs', node(), prefix='//! ') + text)
-        self.assertEqual(headers.verify(rendered, 'rust', 'a.rs', node(), []), [])
+    def test_renderer_keeps_new_metadata_out_of_rustdoc_and_refuses_license(self):
+        for prose in ['Overview', 'Purpose: Describe the public API.']:
+            text = f'//! {prose}\n//!\n//! ```no_run\n//! run();\n//! ```\npub fn run() {{}}\n'
+            rendered = render_headers.render(text, 'a.rs', node(), [])
+            self.assertEqual(rendered, source('a.rs', node(), prefix='// ') + text)
+            self.assertEqual(headers.verify(rendered, 'rust', 'a.rs', node(), []), [])
+            self.assertEqual(render_headers.render(rendered, 'a.rs', node(), []), rendered)
         with self.assertRaises(ValueError):
             render_headers.render('//! Copyright owner\nfn run() {}', 'a.rs', node(), [])
 

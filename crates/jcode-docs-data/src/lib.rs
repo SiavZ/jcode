@@ -1,12 +1,12 @@
-//! Purpose: Expose the documentation shipped with this build through one non-inlined accessor.
-//! Invariants: The generated JCODE_DOCS table stays private and documents returns a shared static slice.
-//! Outbound module/file tree:
-//! crates/jcode-docs-data/src/lib.rs
-//! ├── crates/jcode-docs-data/build.rs
-//! └── external: std [test]
-//! Inbound consuming file tree:
-//! crates/jcode-docs-data/src/lib.rs
-//! └── none
+// Purpose: Expose the documentation shipped with this build through one non-inlined accessor.
+// Invariants: The generated JCODE_DOCS table stays private and documents returns a shared static slice.
+// Outbound module/file tree:
+// crates/jcode-docs-data/src/lib.rs
+// ├── crates/jcode-docs-data/build.rs
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-docs-data/src/lib.rs
+// └── none
 //! Version-matched documentation embedded independently of application code.
 //!
 //! Keep the corpus private and access it through a non-inlined function. Docs
