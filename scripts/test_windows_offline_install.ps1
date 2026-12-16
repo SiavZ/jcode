@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
 $original = @{}
 foreach ($key in @('LOCALAPPDATA', 'USERPROFILE', 'TEMP', 'JCODE_HOME', 'JCODE_INSTALL_PS1_IMPORT_ONLY',
-                   'JCODE_SKIP_SERVER_RELOAD', 'JCODE_INSTALL_SKIP_BINARY_VALIDATION')) {
+                   'JCODE_SKIP_SERVER_RELOAD', 'JCODE_INSTALL_SKIP_BINARY_VALIDATION', 'CARGO_BUILD_RUSTC_WRAPPER')) {
     $original[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 
@@ -81,6 +81,44 @@ try {
         if ((Get-FileHash -LiteralPath (Join-Path $builds 'versions/0.0.1-eval/jcode.exe')).Hash -ne
             (Get-FileHash -LiteralPath $first).Hash) { throw 'Upgrade replaced the previous version' }
     }
+
+    # Force source fallback. Run the real Git shell against a local fixture checkout.
+    $ArtifactExePath = $null
+    $BuildFromSource = $true
+    $Version = 'v0.0.1-eval'
+    $env:TEMP = Join-Path $root 'temp with spaces'
+    function Get-JcodeReleaseDownloadBases { @() }
+    function Assert-JcodeSourceBuildPrerequisites {}
+    function Invoke-ProcessWithTimeout($FilePath, $ArgumentList) {
+        $path = $ArgumentList[-1].Trim('"')
+        if ($FilePath -eq 'git') {
+            & git init -q $path
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture git init failed' }
+            if ($gate -ne 'missing') {
+                New-Item -ItemType Directory -Path (Join-Path $path 'scripts') | Out-Null
+                $script = ": > gate-ran`nexit $gate`n"
+                [IO.File]::WriteAllText((Join-Path $path 'scripts/check_auth_regressions.sh'), $script)
+            }
+        } elseif ($FilePath -eq 'cargo') {
+            $checkout = Split-Path -Parent $path
+            if ($gate -ne '0' -or -not (Test-Path (Join-Path $checkout 'gate-ran'))) { throw 'Build before gate' }
+            $release = Join-Path $checkout 'target/release'
+            New-Item -ItemType Directory -Path $release -Force | Out-Null
+            Copy-Item -LiteralPath $first -Destination (Join-Path $release 'jcode.exe')
+        } else { throw "Unexpected process $FilePath" }
+        return @{ TimedOut = $false; ExitCode = 0 }
+    }
+    foreach ($gate in @('missing', '17')) {
+        try { Invoke-JcodeInstall; throw "Installer ignored gate $gate" }
+        catch {
+            $expected = if ($gate -eq 'missing') { 'Missing scripts/check_auth_regressions.sh' } else { 'Auth/session regression gate failed' }
+            if ($_.Exception.Message -notlike "*$expected*") { throw }
+        }
+        Assert-Installed '0.0.2-eval' $second
+    }
+    $gate = '0'
+    Invoke-JcodeInstall
+    Assert-Installed '0.0.1-eval' $first
 } finally {
     foreach ($key in $original.Keys) { [Environment]::SetEnvironmentVariable($key, $original[$key]) }
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

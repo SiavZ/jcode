@@ -528,8 +528,11 @@ else
   command -v cargo >/dev/null 2>&1 || err "cargo is required to build from source"
 
   src_dir="$tmpdir/jcode-src"
-  git clone --depth 1 --branch "$VERSION" "https://github.com/$REPO.git" "$src_dir" \
+  git clone -c core.autocrlf=false --depth 1 --branch "$VERSION" "https://github.com/$REPO.git" "$src_dir" \
     || err "Failed to clone $REPO at $VERSION"
+  [ -f "$src_dir/scripts/check_auth_regressions.sh" ] || err "Missing scripts/check_auth_regressions.sh in $VERSION"
+  (cd "$src_dir" && JCODE_HOME='' JCODE_AUTH_GATE_CARGO=cargo bash ./scripts/check_auth_regressions.sh) \
+    || err "Auth/session regression gate failed for $VERSION"
   cargo build --release --manifest-path "$src_dir/Cargo.toml" \
     || err "cargo build failed while building $REPO from source"
 

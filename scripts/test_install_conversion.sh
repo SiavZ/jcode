@@ -316,4 +316,52 @@ if PATH="$tmp/bin:$PATH" \
   exit 1
 fi
 
+# Force the source fallback with a disposable clone and no build tools.
+unset -f git cargo curl 2>/dev/null || true
+printf '#!/bin/sh\nexit 22\n' > "$tmp/bin/curl"
+cat > "$tmp/bin/git" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+src="${!#}"
+mkdir -p "$src/scripts"
+if [[ "$GATE" != missing ]]; then
+  cp "$TEST_GATE" "$src/scripts/check_auth_regressions.sh"
+fi
+EOF
+cat > "$tmp/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+if [[ "$1" == test ]]; then
+  [[ "$PWD" == */jcode-src && "$JCODE_HOME" == */jcode-auth-gate.*/jcode-home ]] || exit 2
+  touch gate-ran
+  [[ "$GATE" == pass ]] || exit 17
+  echo 'test result: ok. 1 passed; 0 failed'
+  exit 0
+fi
+src=$(dirname "${!#}")
+test -f "$src/gate-ran"
+mkdir -p "$src/target/release"
+cp "$TEST_BINARY" "$src/target/release/jcode"
+EOF
+chmod +x "$tmp/bin/git" "$tmp/bin/cargo"
+export TEST_GATE="$repo_dir/scripts/check_auth_regressions.sh" TEST_BINARY="$tmp/install/jcode" JCODE_SKIP_AUTH_GATE=0
+export PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/source home" JCODE_INSTALL_DIR="$tmp/source-bin"
+export JCODE_HOME="$HOME/.jcode" JCODE_NO_TELEMETRY=1 JCODE_SKIP_SERVER_RELOAD=1 TMPDIR="$HOME"
+mkdir -p "$HOME"
+for gate in missing fail; do
+  if GATE="$gate" bash "$repo_dir/scripts/install.sh" --version v1.2.3 >"$tmp/out" 2>&1; then
+    echo "source install ignored $gate gate" >&2; exit 1
+  fi
+  if [[ "$gate" == missing ]]; then
+    grep -Fq 'Missing scripts/check_auth_regressions.sh' "$tmp/out"
+  else
+    grep -Fq 'Auth/session regression gate failed' "$tmp/out"
+    grep -Fq '(exit 17)' "$tmp/out"
+  fi
+  test ! -e "$JCODE_HOME/builds"
+  test ! -e "$JCODE_INSTALL_DIR/jcode"
+done
+GATE=pass bash "$repo_dir/scripts/install.sh" --version v1.2.3 >/dev/null
+test "$(cat "$JCODE_HOME/builds/current-version")" = 1.2.3
+
 echo "installer conversion telemetry tests passed"
