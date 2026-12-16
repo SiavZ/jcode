@@ -1,6 +1,5 @@
 #![deny(unsafe_code)]
 use anyhow::{Context, Result};
-use std::io::Write;
 use std::path::Path;
 use tokenizers::Tokenizer;
 use tract_hir::infer::Factoid as _;
@@ -50,20 +49,37 @@ fn classify_input(name: &str) -> InputRole {
 }
 
 impl Embedder {
+    /// Explicit directories may contain a different model. Never repair them with MiniLM.
     pub fn load_from_dir(model_dir: &Path) -> Result<Self> {
-        let model_path = model_dir.join("model.onnx");
-        let tokenizer_path = model_dir.join("tokenizer.json");
+        Self::load(model_dir, false)
+    }
 
-        if !model_path.exists() || !tokenizer_path.exists() {
-            download_model(model_dir)?;
-        }
+    /// Fetch only missing or malformed artifacts in Jcode's managed MiniLM cache.
+    pub fn load_cached(model_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(model_dir)?;
+        Self::load(model_dir, true)
+    }
 
-        let tokenizer = Tokenizer::from_file(&tokenizer_path)
-            .map_err(|e| anyhow::anyhow!("Failed to load tokenizer: {}", e))?;
-
-        let raw = tract_onnx::onnx()
-            .model_for_path(&model_path)
-            .context("Failed to load ONNX model")?;
+    fn load(model_dir: &Path, managed: bool) -> Result<Self> {
+        let tokenizer = load_artifact(
+            &model_dir.join("tokenizer.json"),
+            managed,
+            |path| {
+                Tokenizer::from_file(path)
+                    .map_err(|e| anyhow::anyhow!("Failed to load tokenizer: {e}"))
+            },
+            |file| download(TOKENIZER_URL, file),
+        )?;
+        let raw = load_artifact(
+            &model_dir.join("model.onnx"),
+            managed,
+            |path| {
+                tract_onnx::onnx()
+                    .model_for_path(path)
+                    .context("Failed to load ONNX model")
+            },
+            |file| download(MODEL_URL, file),
+        )?;
 
         // Determine each input's role (by name) and dtype (declared, else i64).
         let input_outlets = raw
@@ -348,62 +364,122 @@ pub fn find_similar(
 }
 
 pub fn is_model_available(model_dir: &Path) -> bool {
-    model_dir.join("model.onnx").exists() && model_dir.join("tokenizer.json").exists()
+    ["model.onnx", "tokenizer.json"].iter().all(|name| {
+        model_dir
+            .join(name)
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() > 0)
+    })
 }
 
-fn download_model(model_dir: &Path) -> Result<()> {
-    let model_dir = model_dir.to_path_buf();
-    match std::thread::spawn(move || download_model_blocking(&model_dir)).join() {
-        Ok(result) => result,
-        Err(panic) => {
-            let panic_msg = if let Some(msg) = panic.downcast_ref::<&str>() {
-                (*msg).to_string()
-            } else if let Some(msg) = panic.downcast_ref::<String>() {
-                msg.clone()
-            } else {
-                "unknown panic payload".to_string()
-            };
-            anyhow::bail!("Embedding model download thread panicked: {}", panic_msg);
+fn load_artifact<T>(
+    path: &Path,
+    managed: bool,
+    parse: impl Fn(&Path) -> Result<T>,
+    fetch: impl FnOnce(&mut std::fs::File) -> Result<()>,
+) -> Result<T> {
+    if !managed || path.is_symlink() {
+        return parse(path);
+    }
+    let existing = path.try_exists()?;
+    if existing {
+        anyhow::ensure!(path.is_file(), "Expected a file at {}", path.display());
+        std::fs::File::open(path)?;
+        if let Ok(value) = parse(path) {
+            return Ok(value);
         }
     }
+
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(path.parent().context("Missing model directory")?)?;
+    fetch(tmp.as_file_mut())?;
+    tmp.as_file().sync_all()?;
+    let value =
+        parse(tmp.path()).with_context(|| format!("Invalid download for {}", path.display()))?;
+    if existing {
+        tmp.persist(path)?;
+    } else if let Err(error) = tmp.persist_noclobber(path) {
+        if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+            return parse(path);
+        }
+        return Err(error.into());
+    }
+    Ok(value)
 }
 
-fn download_model_blocking(model_dir: &Path) -> Result<()> {
-    let client = reqwest::blocking::Client::builder()
-        .user_agent(concat!("jcode-embedding/", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(300))
-        .build()?;
-
-    std::fs::create_dir_all(model_dir)?;
-
-    let model_path = model_dir.join("model.onnx");
-    if !model_path.exists() {
-        let response = client.get(MODEL_URL).send()?;
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to download model: {}", response.status());
-        }
-        let bytes = response.bytes()?;
-        let mut file = std::fs::File::create(&model_path)?;
-        file.write_all(&bytes)?;
-    }
-
-    let tokenizer_path = model_dir.join("tokenizer.json");
-    if !tokenizer_path.exists() {
-        let response = client.get(TOKENIZER_URL).send()?;
-        if !response.status().is_success() {
-            anyhow::bail!("Failed to download tokenizer: {}", response.status());
-        }
-        let bytes = response.bytes()?;
-        let mut file = std::fs::File::create(&tokenizer_path)?;
-        file.write_all(&bytes)?;
-    }
-
-    Ok(())
+fn download(url: &'static str, file: &mut std::fs::File) -> Result<()> {
+    // The blocking client cannot run on the caller's async runtime.
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || -> Result<()> {
+                let client = reqwest::blocking::Client::builder()
+                    .user_agent(concat!("jcode-embedding/", env!("CARGO_PKG_VERSION")))
+                    .timeout(std::time::Duration::from_secs(300))
+                    .build()?;
+                let mut response = client.get(url).send()?;
+                anyhow::ensure!(
+                    response.status() == reqwest::StatusCode::OK,
+                    "Failed to download {url}: {}",
+                    response.status()
+                );
+                let expected = response.content_length();
+                let written = response.copy_to(file)?;
+                anyhow::ensure!(
+                    written > 0 && expected.is_none_or(|n| n == written),
+                    "Incomplete download for {url}"
+                );
+                Ok(())
+            })
+            .join()
+            .map_err(|_| anyhow::anyhow!("Embedding model download thread panicked"))?
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn interrupted_download_and_corrupt_cache_are_retryable() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("model.onnx");
+        let parse = |path: &Path| {
+            anyhow::ensure!(std::fs::read(path)? == b"complete", "invalid model");
+            Ok(())
+        };
+        let result = load_artifact(&path, true, parse, |file| {
+            file.write_all(b"partial")?;
+            anyhow::bail!("interrupted")
+        });
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
+
+        std::fs::write(&path, b"old partial")?;
+        assert!(load_artifact(&path, true, parse, |file| Ok(file.write_all(b"bad")?)).is_err());
+        assert_eq!(std::fs::read(&path)?, b"old partial");
+        load_artifact(&path, true, parse, |file| {
+            file.write_all(b"complete")?;
+            assert_eq!(std::fs::read(&path)?, b"old partial");
+            Ok(())
+        })?;
+        load_artifact(&path, true, parse, |_| panic!("valid cache must be reused"))
+    }
+
+    #[test]
+    fn explicit_model_directory_is_read_only() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("tokenizer.json");
+        std::fs::write(&path, b"{")?;
+        std::fs::write(dir.path().join("model.onnx"), b"custom model")?;
+        assert!(Embedder::load_from_dir(dir.path()).is_err());
+        assert_eq!(std::fs::read(&path)?, b"{");
+        assert_eq!(
+            std::fs::read(dir.path().join("model.onnx"))?,
+            b"custom model"
+        );
+        Ok(())
+    }
 
     #[test]
     fn cosine_similarity_handles_basic_cases() {

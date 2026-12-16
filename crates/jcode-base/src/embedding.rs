@@ -91,7 +91,7 @@ impl Embedder {
         if !backend::is_model_available(&model_dir) {
             crate::logging::info("Embedding model missing; downloading (one-time setup)...");
         }
-        let inner = backend::Embedder::load_from_dir(&model_dir)?;
+        let inner = backend::Embedder::load_cached(&model_dir)?;
         Ok(Self { inner })
     }
 
