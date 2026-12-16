@@ -142,6 +142,9 @@ fn remember_client_session(pid: u32, session_id: &str) -> Result<()> {
     let socket = jcode_env::var_os("JCODE_SOCKET")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| crate::storage::runtime_dir().join("jcode.sock"));
+    // Unix readers may have a different cwd. Windows hashes the original spelling into a pipe name.
+    #[cfg(unix)]
+    let socket = std::path::absolute(socket)?;
     std::fs::write(
         sockets.join(pid.to_string()),
         socket.as_os_str().as_encoded_bytes(),
@@ -175,16 +178,32 @@ pub fn registered_client_session(pid: u32) -> Option<String> {
 /// Socket of a live local client displaying this session, when registered.
 /// Never route an unknown session to an arbitrary dedicated daemon.
 pub fn socket_for_session(session_id: &str) -> Option<std::path::PathBuf> {
-    let dir = match crate::storage::jcode_dir() {
-        Ok(dir) => dir.join("client_sockets"),
+    let root = match crate::storage::jcode_dir() {
+        Ok(dir) => dir,
         Err(_) => {
             crate::logging::debug("Cannot locate client socket directory");
             return None;
         }
     };
-    clients_showing_session(session_id)
-        .into_iter()
-        .find_map(|pid| read_client_socket(&dir, pid))
+    let sockets = root.join("client_sockets");
+    clients_showing_session_in(
+        &root.join("client_sessions"),
+        session_id,
+        std::process::id(),
+        is_live_socket_client,
+    )
+    .into_iter()
+    .find_map(|pid| read_client_socket(&sockets, pid))
+}
+
+// Socket lookup can use liveness alone where /proc is unavailable. Window
+// replacement must still verify the executable before signaling another PID.
+fn is_live_socket_client(pid: u32) -> bool {
+    if cfg!(target_os = "linux") {
+        is_live_jcode_client(pid)
+    } else {
+        pid != 0 && i32::try_from(pid).is_ok() && crate::platform::is_process_running(pid)
+    }
 }
 
 fn read_client_socket(dir: &std::path::Path, pid: u32) -> Option<std::path::PathBuf> {
@@ -203,7 +222,9 @@ fn read_client_socket(dir: &std::path::Path, pid: u32) -> Option<std::path::Path
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
-        (!bytes.is_empty()).then(|| std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+        let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes));
+        // Legacy relative registrations have no record of the client's cwd.
+        path.is_absolute().then_some(path)
     }
     #[cfg(not(unix))]
     {
@@ -288,6 +309,39 @@ fn last_focused_session_path() -> Result<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::clients_showing_session_in;
+
+    #[test]
+    fn dedicated_socket_registration_preserves_the_daemon_address() {
+        let _guard = crate::storage::lock_test_env();
+        let temp = tempfile::tempdir().unwrap();
+        let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", temp.path());
+        let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", "dedicated.sock");
+        let pid = std::process::id();
+        super::remember_client_session(pid, "a").unwrap();
+        let sockets = temp.path().join("client_sockets");
+        let socket = super::read_client_socket(&sockets, pid).unwrap();
+        #[cfg(unix)]
+        {
+            assert_eq!(
+                socket,
+                std::env::current_dir().unwrap().join("dedicated.sock")
+            );
+            std::fs::write(sockets.join(pid.to_string()), "legacy.sock").unwrap();
+            assert!(super::read_client_socket(&sockets, pid).is_none());
+        }
+        #[cfg(windows)]
+        assert_eq!(socket, std::path::Path::new("dedicated.sock"));
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn socket_lookup_accepts_live_clients_without_enabling_window_replacement() {
+        let pid = std::process::id();
+        assert!(super::is_live_socket_client(pid));
+        assert!(!super::is_live_socket_client(0));
+        assert!(!super::is_live_socket_client(u32::MAX));
+        assert!(!super::is_live_jcode_client(pid));
+    }
 
     #[test]
     fn finds_other_live_clients_showing_the_session() {

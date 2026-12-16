@@ -14,22 +14,8 @@ impl App {
             None
         };
 
-        // On a resumed session, `token_accounting.total_*` is reset to 0 and the
-        // prior usage lives in `remote_total_tokens` (restored from history). Add
-        // them so the widget's "in + out" reflects the whole session, mirroring
-        // the `/cache` stats path, rather than only tokens seen since resume.
         let (display_input_tokens, display_output_tokens) =
-            if let Some((hist_in, hist_out)) = self.remote_total_tokens {
-                (
-                    hist_in.saturating_add(self.token_accounting.total_input_tokens),
-                    hist_out.saturating_add(self.token_accounting.total_output_tokens),
-                )
-            } else {
-                (
-                    self.token_accounting.total_input_tokens,
-                    self.token_accounting.total_output_tokens,
-                )
-            };
+            self.display_token_totals().unwrap_or((0, 0));
 
         let cost_based_usage = || crate::tui::info_widget::UsageInfo {
             provider: crate::tui::info_widget::UsageProvider::CostBased,

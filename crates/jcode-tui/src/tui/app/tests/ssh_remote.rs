@@ -227,6 +227,7 @@ fn ssh_remote_history_is_authoritative_even_when_empty_or_server_version_differs
     with_ssh_remote_test_home(|| {
         let mut app = App::new_for_remote(Some("remote-only-session".into()));
         app.remote_session_id = Some("remote-only-session".into());
+        app.token_accounting.total_input_tokens = 999;
         app.push_display_message(DisplayMessage::system("stale transcript"));
         app.streaming.streaming_text = "stale partial answer".into();
         let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -250,7 +251,12 @@ fn ssh_remote_history_is_authoritative_even_when_empty_or_server_version_differs
             mcp_servers: vec![],
             skills: vec![],
             total_tokens: None,
-            token_usage_totals: None,
+            token_usage_totals: Some(crate::protocol::TokenUsageTotals {
+                messages_with_token_usage: 1,
+                input_tokens: 120,
+                output_tokens: 35,
+                ..Default::default()
+            }),
             all_sessions: vec![],
             client_count: None,
             is_canary: Some(false),
@@ -281,6 +287,16 @@ fn ssh_remote_history_is_authoritative_even_when_empty_or_server_version_differs
         assert!(app.display_messages().is_empty());
         assert!(app.streaming.streaming_text.is_empty());
         assert_eq!(app.remote_provider_model.as_deref(), Some("remote-model"));
+
+        assert!(super::state_ui::handle_info_command(&mut app, "/info"));
+        let info = &app.display_messages().last().unwrap().content;
+        assert!(info.contains("Duration: unavailable"), "{info}");
+        assert!(info.contains("Tokens: ↑120 ↓35"), "{info}");
+        app.token_accounting.total_input_tokens = 7;
+        app.token_accounting.total_output_tokens = 3;
+        assert!(super::state_ui::handle_info_command(&mut app, "/info"));
+        let info = &app.display_messages().last().unwrap().content;
+        assert!(info.contains("Tokens: ↑127 ↓38"), "{info}");
     });
 }
 

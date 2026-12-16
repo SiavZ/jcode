@@ -38,6 +38,26 @@ impl App {
         }
     }
 
+    // History resets the observed counters, which then accumulate only new calls.
+    pub(super) fn display_token_totals(&self) -> Option<(u64, u64)> {
+        let input = self.token_accounting.total_input_tokens;
+        let output = self.token_accounting.total_output_tokens;
+        if !self.is_remote {
+            return Some((input, output));
+        }
+        let history = self.remote_total_tokens.or_else(|| {
+            self.remote_token_usage_totals
+                .map(|t| (t.input_tokens, t.output_tokens))
+        });
+        match history {
+            Some((prior_in, prior_out)) => Some((
+                prior_in.saturating_add(input),
+                prior_out.saturating_add(output),
+            )),
+            None => ((input, output) != (0, 0)).then_some((input, output)),
+        }
+    }
+
     pub(super) fn note_client_focus(&mut self, force: bool) {
         if crate::tui::is_ssh_remote() {
             return;
@@ -1208,35 +1228,18 @@ fn format_cache_stats(app: &App) -> String {
         )
     };
 
-    let remote_history_tokens = app
-        .remote_total_tokens
-        .or_else(|| remote_usage.map(|usage| (usage.input_tokens, usage.output_tokens)));
-    let (history_input_tokens, history_output_tokens, totals_source) = if app.is_remote {
-        if let Some((input, output)) = remote_history_tokens {
-            (
-                input.saturating_add(app.token_accounting.total_input_tokens),
-                output.saturating_add(app.token_accounting.total_output_tokens),
-                if app.token_accounting.total_input_tokens > 0
-                    || app.token_accounting.total_output_tokens > 0
-                {
-                    "remote_history+client_observed_api_calls"
-                } else {
-                    "remote_history"
-                },
-            )
-        } else {
-            (
-                app.token_accounting.total_input_tokens,
-                app.token_accounting.total_output_tokens,
-                "client_observed_api_calls",
-            )
-        }
+    let (history_input_tokens, history_output_tokens) =
+        app.display_token_totals().unwrap_or((0, 0));
+    let totals_source = if !app.is_remote {
+        "local_completed_turns"
+    } else if app.remote_total_tokens.is_none() && remote_usage.is_none() {
+        "client_observed_api_calls"
+    } else if app.token_accounting.total_input_tokens > 0
+        || app.token_accounting.total_output_tokens > 0
+    {
+        "remote_history+client_observed_api_calls"
     } else {
-        (
-            app.token_accounting.total_input_tokens,
-            app.token_accounting.total_output_tokens,
-            "local_completed_turns",
-        )
+        "remote_history"
     };
     let live_unrecorded_input_tokens =
         if app.streaming.streaming_input_tokens > 0 && !app.kv_cache.current_api_usage_recorded {
@@ -1820,7 +1823,12 @@ pub(super) fn handle_info_command(app: &mut App, trimmed: &str) -> bool {
             .count();
 
         let session_duration = chrono::Utc::now().signed_duration_since(app.session.created_at);
-        let duration_str = if session_duration.num_hours() > 0 {
+        let duration_str = if app.is_remote
+            && (crate::tui::is_ssh_remote()
+                || app.active_client_session_id() != Some(app.session.id.as_str()))
+        {
+            "unavailable".to_string()
+        } else if session_duration.num_hours() > 0 {
             format!(
                 "{}h {}m",
                 session_duration.num_hours(),
@@ -1843,10 +1851,11 @@ pub(super) fn handle_info_command(app: &mut App, trimmed: &str) -> bool {
             "Duration: {} ({} turns)\n",
             duration_str, turn_count
         ));
-        info.push_str(&format!(
-            "Tokens: ↑{} ↓{}\n",
-            app.token_accounting.total_input_tokens, app.token_accounting.total_output_tokens
-        ));
+        if let Some((input, output)) = app.display_token_totals() {
+            info.push_str(&format!("Tokens: ↑{input} ↓{output}\n"));
+        } else {
+            info.push_str("Tokens: unavailable\n");
+        }
         info.push_str(&format!("Terminal: {}\n", terminal_size));
         info.push_str(&format!("CWD: {}\n", cwd));
         info.push_str(&format!(
