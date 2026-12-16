@@ -362,6 +362,7 @@ jobs:
             artifact: jcode-linux-x86_64
           - target: aarch64-unknown-linux-gnu
             artifact: jcode-linux-aarch64
+            upload_name: pending-linux-aarch64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -430,10 +431,11 @@ jobs:
           chmod 755 dist/jcode-linux-aarch64
           tar czf dist/jcode-linux-aarch64.tar.gz -C dist jcode-linux-aarch64
 
-      - name: Upload artifact
+      # Only accepted archives may match the finalizer's jcode-* pattern.
+      - name: Upload hosted artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ matrix.upload_name || matrix.artifact }}
           path: dist/${{ matrix.artifact }}.tar.gz
           if-no-files-found: error
 
@@ -461,13 +463,18 @@ jobs:
       # Consume the exact hosted upload. No hosted credentials enter this job.
       - uses: actions/download-artifact@v4
         with:
-          name: jcode-linux-aarch64
+          name: pending-linux-aarch64
           path: dist
       - name: Verify uploaded ARM archive on native Ubuntu 24.04
         shell: bash
         env:
           JCODE_BUILD_SEMVER: ${{ env.RELEASE_TAG }}
         run: python3 scripts/verify_preview_arm_runtime.py dist/jcode-linux-aarch64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jcode-linux-aarch64
+          path: dist/jcode-linux-aarch64.tar.gz
+          if-no-files-found: error
       - name: Publish asset to release
         if: env.DRY_RUN != 'true'
         shell: bash
@@ -874,7 +881,7 @@ jobs:
     # must pass before anything becomes public. The core platforms below must
     # exist. Any other platform that failed is published later or not at all,
     # and the updater falls back to the newest release carrying its asset.
-    needs: [create-release, ci-gate, build-linux-hosted, build-linux-macos, publish-windows]
+    needs: [create-release, ci-gate, build-linux-hosted, linux-arm-runtime, build-linux-macos, publish-windows]
     if: ${{ always() && inputs.dry_run != true && needs.create-release.result == 'success' && (needs.ci-gate.result == 'success' || (needs.ci-gate.result == 'skipped' && (inputs.recovery || 'none') != 'none')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1089,6 +1096,14 @@ jobs:
             python3 "$RUNNER_TEMP/recovery.py" --check-public-state "$RELEASE_TAG"
           fi
           if [ "$(gh release view "${RELEASE_TAG}" --json isDraft --jq .isDraft)" = "true" ]; then
+            # A recovery run can inherit an ARM asset from an earlier draft.
+            if [ "$LINUX_AARCH64_AVAILABLE" != true ]; then
+              assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+              if grep -Fxq 'jcode-linux-aarch64.tar.gz' <<< "$assets"; then
+                echo "Keeping the release as a draft until its Linux ARM64 archive passes native verification" >&2
+                exit 1
+              fi
+            fi
             gh release edit "${RELEASE_TAG}" --draft=false --latest
           else
             echo "Release ${RELEASE_TAG} is already public; leaving it public."

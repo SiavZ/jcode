@@ -1,4 +1,5 @@
 """Exercise recovery against real tagged source in isolated local clones."""
+import fnmatch
 import hashlib
 import itertools
 import json
@@ -71,11 +72,54 @@ class WorkflowGraphTests(unittest.TestCase):
             "ci-gate": ["create-release"],
             "build-linux-hosted": ["create-release", "recovery-preflight"],
             "linux-arm-runtime": ["create-release", "build-linux-hosted"],
-            "release": ["create-release", "ci-gate", "build-linux-hosted", "build-linux-macos", "publish-windows"],
+            "release": ["create-release", "ci-gate", "build-linux-hosted", "linux-arm-runtime",
+                        "build-linux-macos", "publish-windows"],
         })
         self.assertIn("github.repository == '1jehuang/jcode'", self.conditions["create-release"])
         self.assertEqual(self.conditions["recovery-preflight"],
                          "github.event_name == 'workflow_dispatch' && inputs.recovery == 'windows-listener'")
+
+    def test_finalizer_only_selects_native_accepted_arm_archive(self):
+        hosted = self.jobs["build-linux-hosted"]
+        native = self.jobs["linux-arm-runtime"]
+        pattern = re.search(r"pattern: (\S+)", self.jobs["release"])[1]
+        pending = re.search(r"artifact: jcode-linux-aarch64\s+upload_name: (\S+)", hosted)[1]
+        self.assertIn("name: ${{ matrix.upload_name || matrix.artifact }}", hosted)
+        self.assertIn("matrix.target == 'x86_64-unknown-linux-gnu'",
+                      hosted.split("Publish asset to release")[1])
+        before, after = native.split("run: python3 scripts/verify_preview_arm_runtime.py")
+        self.assertIn(f"name: {pending}", before)
+        self.assertNotIn("upload-artifact@", before)
+        self.assertNotIn("gh release upload", before)
+        self.assertNotIn("continue-on-error:", before.split("steps:")[1])
+        accepted = re.search(r"upload-artifact@v4\s+with:\s+name: (\S+)\s+path: dist/jcode-linux-aarch64.tar.gz", after)[1]
+        self.assertNotIn("if:", after.split("upload-artifact@")[0])
+        for state in ("pending", "failure", "success"):
+            artifacts = [pending] + ([accepted] if state == "success" else [])
+            self.assertEqual(fnmatch.filter(artifacts, pattern),
+                             ["jcode-linux-aarch64"] if state == "success" else [], state)
+
+    def test_reused_draft_requires_current_arm_acceptance(self):
+        publish = self.jobs["release"].split("- name: Publish completed release")[1].split("- name:")[0]
+        script = publish.split("run: |")[1]
+        stub = """
+        gh() {
+            case "$*" in
+                *isDraft*) echo true ;;
+                *"--json assets"*) echo "$ATTACHED" ;;
+                *--draft=false*) echo published ;;
+                *) exit 2 ;;
+            esac
+        }
+        """
+        for accepted, attached in itertools.product((True, False), repeat=2):
+            env = dict(os.environ, EVENT_NAME="push", RELEASE_TAG="v1.2.3",
+                       LINUX_AARCH64_AVAILABLE=str(accepted).lower(),
+                       ATTACHED="jcode-linux-aarch64.tar.gz" if attached else "jcode-linux-x86_64.tar.gz")
+            result = subprocess.run(["bash", "-c", stub + script], env=env, text=True, capture_output=True)
+            allowed = accepted or not attached
+            self.assertEqual(result.returncode, 0 if allowed else 1, result.stderr)
+            self.assertEqual("published" in result.stdout, allowed)
 
     def test_all_terminal_ancestor_results(self):
         for job in ("build-linux-macos", "build-linux-hosted", "build-windows", "build-freebsd",
@@ -291,7 +335,7 @@ class RecoveryTests(unittest.TestCase):
         # Every asset upload (linux/macos matrix, Windows, FreeBSD, finalize)
         # refreshes SHA256SUMS so late async platforms stay covered.
         self.assertEqual(workflow.count("scripts/release_refresh_checksums.sh"), 6)
-        self.assertIn("needs: [create-release, ci-gate, build-linux-hosted, build-linux-macos, publish-windows]", workflow)
+        self.assertIn("needs: [create-release, ci-gate, build-linux-hosted, linux-arm-runtime, build-linux-macos, publish-windows]", workflow)
         self.assertIn("Get-AuthenticodeSignature", workflow)
         windows = workflow.split("  build-windows:\n", 1)[1].split("  publish-windows:\n", 1)[0]
         preflight = workflow.split("  recovery-preflight:\n", 1)[1].split("  build-linux-macos:\n", 1)[0]
