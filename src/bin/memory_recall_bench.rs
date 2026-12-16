@@ -49,7 +49,7 @@ fn dirs_home() -> PathBuf {
 
 /// A queued extraction job: (session id, transcript, expected (id, content) pairs).
 type ExtractionJob = (String, String, Vec<(String, String)>);
-/// A raw recall result row: (query, ranked (id, score) candidates, hits, total).
+/// A raw recall result row: (query, ranked candidates, prompt chars, output chars).
 type RecallResultRow = (String, Vec<(String, f32)>, usize, usize);
 
 // ---------------- Corpus ----------------
@@ -1007,13 +1007,38 @@ fn alt_dense_rank(
     scored
 }
 
+type ScoreMap = HashMap<String, Vec<(String, f32)>>;
+type TurnCost = (usize, usize, usize);
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum ScoreCache {
+    Measured {
+        scores: ScoreMap,
+        cost_per_turn: TurnCost,
+    },
+    Legacy(ScoreMap),
+}
+
+impl ScoreCache {
+    fn into_parts(self) -> (ScoreMap, Option<TurnCost>) {
+        match self {
+            Self::Measured {
+                scores,
+                cost_per_turn,
+            } => (scores, Some(cost_per_turn)),
+            Self::Legacy(scores) => (scores, None),
+        }
+    }
+}
+
 // Samples per query exclude transport retries. Character totals already include all samples.
 fn llm_cost_per_turn(
     queries: usize,
     samples: usize,
     prompt_chars: usize,
     output_chars: usize,
-) -> (usize, usize, usize) {
+) -> TurnCost {
     if queries == 0 {
         return (0, 0, 0);
     }
@@ -1025,15 +1050,26 @@ fn llm_cost_per_turn(
 }
 
 #[test]
-fn ensemble_cost_counts_each_sample_once_per_query() {
+fn ensemble_cost_counts_each_sample_once_per_query() -> Result<()> {
+    let scores = ScoreMap::from([("q".into(), vec![("a".into(), 1.0)])]);
+    let legacy: ScoreCache = serde_json::from_str(r#"{"q":[["a",1.0]]}"#)?;
+    assert_eq!(legacy.into_parts(), (scores.clone(), None));
     for samples in [1, 3] {
         let queries = 5;
         let calls = queries * samples;
         let (per_turn, prompt, output) = llm_cost_per_turn(queries, samples, calls * 80, calls * 8);
         assert_eq!(per_turn * queries, calls);
         assert_eq!((prompt, output), (20 * samples, 2 * samples));
+        let cost_per_turn = (per_turn, prompt, output);
+        let cache = ScoreCache::Measured {
+            scores: scores.clone(),
+            cost_per_turn,
+        };
+        let cached: ScoreCache = serde_json::from_slice(&serde_json::to_vec(&cache)?)?;
+        assert_eq!(cached.into_parts(), (scores.clone(), Some(cost_per_turn)));
     }
     assert_eq!(llm_cost_per_turn(0, 3, 0, 0), (0, 0, 0));
+    Ok(())
 }
 
 fn cmd_metrics(args: &[String]) -> Result<()> {
@@ -1462,7 +1498,19 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         .get("score_threshold")
         .and_then(|s| s.parse().ok())
         .unwrap_or(80.0);
-    let llm_score_map: HashMap<String, Vec<(String, f32)>> = if config == "llm_scored" {
+    let score_candidates = |query: &str| -> Result<Vec<(String, String)>> {
+        let q_emb = embedding::embed(query)?;
+        let dense = dense_retrieve(&q_emb, &corpus, 0.0, rerank_pool, false);
+        let lex = bm25.search(query, rerank_pool);
+        Ok(rrf(&[dense, lex], 60.0, rerank_pool)
+            .into_iter()
+            .map(|(id, _)| {
+                let content = content_by_id.get(&id).cloned().unwrap_or_default();
+                (id, content)
+            })
+            .collect())
+    };
+    let score_run = if config == "llm_scored" {
         let model = opts
             .get("model")
             .cloned()
@@ -1480,25 +1528,10 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
             .unwrap_or(8);
         let mut jobs: Vec<ExtractionJob> = Vec::new();
         for q in &queries {
-            let Some(rel) = gold.get(&q.qid) else {
-                continue;
-            };
-            if rel.is_empty() {
+            if gold.get(&q.qid).is_none_or(|rel| rel.is_empty()) {
                 continue;
             }
-            let q_emb = embedding::embed(&q.query)?;
-            let dense = dense_retrieve(&q_emb, &corpus, 0.0, rerank_pool, false);
-            let lex = bm25.search(&q.query, rerank_pool);
-            let pool = rrf(&[dense, lex], 60.0, rerank_pool);
-            let cands: Vec<(String, String)> = pool
-                .into_iter()
-                .map(|(id, _)| {
-                    (
-                        id.clone(),
-                        content_by_id.get(&id).cloned().unwrap_or_default(),
-                    )
-                })
-                .collect();
+            let cands = score_candidates(&q.query)?;
             jobs.push((q.qid.clone(), focus_query(&q.query), cands));
         }
         eprintln!(
@@ -1555,31 +1588,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                 .collect::<Vec<_>>()
                 .await
         });
-        let tp: usize = raw.iter().map(|(_, _, p, _)| *p).sum();
-        let to: usize = raw.iter().map(|(_, _, _, o)| *o).sum();
-        llm_cost = llm_cost_per_turn(raw.len(), 1, tp, to);
-        eprintln!(
-            "llm_scored: {} LLM calls | avg prompt ~{} tok, avg output ~{} tok (1 call/turn)",
-            raw.len(),
-            llm_cost.1,
-            llm_cost.2
-        );
-        let map: HashMap<String, Vec<(String, f32)>> =
-            raw.into_iter().map(|(q, s, _, _)| (q, s)).collect();
-        let path = bench_root().join("results/llm_score_map.json");
-        let _ = std::fs::write(&path, serde_json::to_string(&map)?);
-        map
-    } else if config == "llm_scored_cached" {
-        let path = bench_root().join("results/llm_score_map.json");
-        let txt = std::fs::read_to_string(&path).with_context(|| {
-            format!(
-                "no cached score map at {} (run llm_scored first)",
-                path.display()
-            )
-        })?;
-        // Cached llm_scored runs ran the LLM, so report 1 call/turn for cost.
-        llm_cost = (1, 0, 0);
-        serde_json::from_str(&txt)?
+        Some((raw, 1))
     } else if config == "llm_ensemble" {
         // ENSEMBLE voting: run the gold-judge selector `--ensemble=N` times per
         // query (independent samples) and record each candidate's vote count
@@ -1615,19 +1624,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                 _ if all_queries => {}
                 _ => continue,
             }
-            let q_emb = embedding::embed(&q.query)?;
-            let dense = dense_retrieve(&q_emb, &corpus, 0.0, rerank_pool, false);
-            let lex = bm25.search(&q.query, rerank_pool);
-            let pool = rrf(&[dense, lex], 60.0, rerank_pool);
-            let cands: Vec<(String, String)> = pool
-                .into_iter()
-                .map(|(id, _)| {
-                    (
-                        id.clone(),
-                        content_by_id.get(&id).cloned().unwrap_or_default(),
-                    )
-                })
-                .collect();
+            let cands = score_candidates(&q.query)?;
             let rq = if qv == "full" {
                 q.query.clone()
             } else {
@@ -1692,23 +1689,36 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                 .collect::<Vec<_>>()
                 .await
         });
-        let tp: usize = raw.iter().map(|(_, _, p, _)| *p).sum();
-        let to: usize = raw.iter().map(|(_, _, _, o)| *o).sum();
-        llm_cost = llm_cost_per_turn(raw.len(), n_ens, tp, to);
-        eprintln!(
-            "llm_ensemble: {} queries | {} calls/turn | avg prompt ~{} tok, avg output ~{} tok",
-            raw.len(),
-            llm_cost.0,
-            llm_cost.1,
-            llm_cost.2
-        );
-        let map: HashMap<String, Vec<(String, f32)>> =
-            raw.into_iter().map(|(q, s, _, _)| (q, s)).collect();
-        let path = bench_root().join("results/llm_score_map.json");
-        let _ = std::fs::write(&path, serde_json::to_string(&map)?);
-        map
+        Some((raw, n_ens))
     } else {
-        HashMap::new()
+        None
+    };
+    let root = bench_root();
+    std::fs::create_dir_all(root.join("results"))?;
+    let score_path = root.join("results/llm_score_map.json");
+    let (llm_score_map, llm_cost) = if let Some((raw, samples)) = score_run {
+        let prompt = raw.iter().map(|(_, _, p, _)| *p).sum();
+        let output = raw.iter().map(|(_, _, _, o)| *o).sum();
+        let cost_per_turn = llm_cost_per_turn(raw.len(), samples, prompt, output);
+        eprintln!(
+            "{config}: {} queries | {} calls/turn | avg prompt ~{} tok, avg output ~{} tok",
+            raw.len(),
+            cost_per_turn.0,
+            cost_per_turn.1,
+            cost_per_turn.2
+        );
+        let cache = ScoreCache::Measured {
+            scores: raw.into_iter().map(|(q, s, _, _)| (q, s)).collect(),
+            cost_per_turn,
+        };
+        std::fs::write(&score_path, serde_json::to_vec(&cache)?)?;
+        cache.into_parts()
+    } else if config == "llm_scored_cached" {
+        let bytes = std::fs::read(&score_path)
+            .with_context(|| format!("cannot read score cache {}", score_path.display()))?;
+        serde_json::from_slice::<ScoreCache>(&bytes)?.into_parts()
+    } else {
+        (HashMap::new(), Some(llm_cost))
     };
 
     let mut recall5 = 0.0;
@@ -2106,19 +2116,16 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         "mrr": mrr / n,
         "ndcg@10": ndcg / n,
         "avg_injected": total_injected as f32 / n,
-        "llm_calls_per_turn": llm_cost.0,
-        "llm_prompt_tok": llm_cost.1,
-        "llm_output_tok": llm_cost.2,
+        "llm_calls_per_turn": llm_cost.map(|cost| cost.0),
+        "llm_prompt_tok": llm_cost.map(|cost| cost.1),
+        "llm_output_tok": llm_cost.map(|cost| cost.2),
         // Bloat metrics on EMPTY-gold queries (should inject 0). Only meaningful
         // for query-adaptive configs; 0 counts when not measured.
         "empty_gold_queries": empty_q,
         "empty_gold_clean_rate": if empty_q > 0 { empty_clean as f32 / empty_q as f32 } else { 0.0 },
         "empty_gold_avg_injected": if empty_q > 0 { empty_injected as f32 / empty_q as f32 } else { 0.0 },
     });
-    let out_path = bench_root().join(format!("results/{}.json", config));
-    if let Some(parent) = out_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    let out_path = root.join(format!("results/{config}.json"));
     std::fs::write(&out_path, serde_json::to_string_pretty(&result)?)?;
     println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(())
