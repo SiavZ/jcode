@@ -1,3 +1,16 @@
+// Purpose: Apply hidden-console flags to SDK child processes on Windows.
+// Invariants: Other platforms return the original command unchanged.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/process.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/process.rs
+// ├── crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/src/ssh/options.rs
+// └── crates/jcode-sdk/src/worktrees.rs
 //! Child-process helpers shared by every SDK spawn.
 
 use std::process::Command;

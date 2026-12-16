@@ -1,3 +1,19 @@
+// Purpose: Offer a local runtime upgrade, confirm reconnection and retry busy responses.
+// Invariants: Negotiation is time and size bounded. Failure never sends a reload request.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/launch_upgrade.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/launch/options.rs
+// ├── crates/jcode-sdk/src/launch_upgrade_tests.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: socket2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/launch_upgrade.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// └── crates/jcode-sdk/src/launch_upgrade_tests.rs
 //! Best-effort, bounded local upgrade negotiation. Never falls back to Reload.
 use super::Progress;
 use serde_json::{Value, json};

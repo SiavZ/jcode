@@ -1,4 +1,11 @@
-// Purpose: Implement terminal outcome behavior for Jcode.
+// Purpose: Replay stopped and failed turns across interleaved sessions.
+// Invariants: Expose the relevant structured stop before a legacy error reaches the caller.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

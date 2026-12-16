@@ -1,3 +1,11 @@
+// Purpose: Replay wire events and provider errors against retry deadlines and attempt limits.
+// Invariants: Cancellation and permanent failures disarm pending work. Structured retry hints ignore unrelated numeric fields.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/sdk_tests/turn_retry.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/turn_retry.rs
+// ├── crates/jcode-sdk/src/turn_retry/failure.rs
+// └── external: std [test]
 use super::*;
 
 fn error(message: &str) -> ApiEvent {

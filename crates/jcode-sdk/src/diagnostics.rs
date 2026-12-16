@@ -1,3 +1,12 @@
+// Purpose: Describe a disconnect using the connection stage, elapsed time and socket state.
+// Invariants: An unrecognized failure retains its original message.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/diagnostics.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/diagnostics.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! Explaining a lost connection in the user's terms.
 //!
 //! Pure functions so the wording is testable: the whole point of this module

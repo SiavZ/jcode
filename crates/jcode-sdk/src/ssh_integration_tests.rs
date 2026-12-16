@@ -1,3 +1,16 @@
+// Purpose: Connect to an isolated loopback SSH daemon and exercise an installed CLI through its native harness.
+// Invariants: This test requires explicit selection and a CLI path. The temporary server uses its own keys and configuration.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/ssh_integration_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/src/ssh/options.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: OpenSSH [test]
+// ├── external: libc [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Opt-in acceptance against real local OpenSSH and a freshly built native CLI.
 //! Run: JCODE_SSH_TEST_BINARY=/absolute/path/to/jcode cargo test -p jcode-sdk \
 //!   ssh::integration_tests::localhost_native_harness -- --ignored --nocapture

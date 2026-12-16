@@ -1,3 +1,13 @@
+// Purpose: Exercise schema validation, bounded corrections, framed output and SDK parity events.
+// Invariants: An invalid schema sends no request. Interrupted or failed turns cannot prompt for a correction.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/structured_output.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/turn-parity.json
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 #![cfg(unix)]
 
 use jcode_harness_api::{

@@ -1,3 +1,10 @@
+// Purpose: Capture the Hello frame with and without desktop response support.
+// Invariants: Advertise user response rendering only when the client explicitly opts in.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/user_response_capability.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// └── external: std [test]
 #![cfg(unix)]
 
 use jcode_harness_api::{

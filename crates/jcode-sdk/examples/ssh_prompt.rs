@@ -1,3 +1,10 @@
+// Purpose: Demonstrate a single remote session and prompt using explicit OpenSSH files.
+// Invariants: Subscribe before submission and bound the read loop to three minutes.
+// Outbound module/file tree:
+// crates/jcode-sdk/examples/ssh_prompt.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// └── external: std [runtime]
 //! Create a session over SSH, send one prompt, print the reply.
 //! Usage: ssh_prompt <host> <user> <identity> <known_hosts> [prompt]
 use jcode_harness_api::ApiEvent;

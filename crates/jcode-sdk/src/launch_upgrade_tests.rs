@@ -1,3 +1,12 @@
+// Purpose: Simulate busy, old, failing and replaced local runtimes on Unix sockets.
+// Invariants: Reconnect alone cannot confirm a version change. An unsupported request cannot trigger a restart.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/launch_upgrade_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/launch_upgrade.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixListener;

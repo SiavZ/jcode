@@ -1,3 +1,27 @@
+// Purpose: Translate frame and harness failures into typed errors and stable machine-readable codes.
+// Invariants: Truncated transport frames and malformed JSON remain distinguishable.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/auth/callback.rs
+// ├── crates/jcode-sdk/src/auth/response.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/cloud.rs
+// ├── crates/jcode-sdk/src/cloud/timing.rs
+// ├── crates/jcode-sdk/src/cloud/transport.rs
+// ├── crates/jcode-sdk/src/cloud/types.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// ├── crates/jcode-sdk/src/launch_credential_links.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/src/native_ssh.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/src/ssh/options.rs
+// └── crates/jcode-sdk/src/structured.rs
 //! Errors the SDK reports.
 //!
 //! Mirrors the TypeScript SDK's `HarnessError`: one error type with a machine

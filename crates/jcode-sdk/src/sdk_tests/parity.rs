@@ -1,3 +1,20 @@
+// Purpose: Compare the public Rust and TypeScript client methods against a shared capability list.
+// Invariants: Every discovered method must be paired or explicitly documented as language-specific.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/sdk_tests/parity.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/client/connect.rs
+// ├── crates/jcode-sdk/src/client/controls.rs
+// ├── crates/jcode-sdk/src/client/events.rs
+// ├── crates/jcode-sdk/src/client/global_session_workers.rs
+// ├── crates/jcode-sdk/src/client/rewind.rs
+// ├── crates/jcode-sdk/src/client/runtime.rs
+// ├── crates/jcode-sdk/src/client/session_tools.rs
+// ├── crates/jcode-sdk/src/client/sessions.rs
+// ├── crates/jcode-sdk/src/client/turn.rs
+// ├── crates/jcode-sdk/src/structured.rs
+// ├── external: std [test]
+// └── sdk/typescript/src/client.ts
 //! Parity between the Rust and TypeScript SDKs.
 //!
 //! Second-order dogfooding only works if the two SDKs stay the same shape. If
@@ -218,6 +235,12 @@ fn rust_client_source() -> String {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     [
         "client.rs",
+        "client/connect.rs",
+        "client/controls.rs",
+        "client/events.rs",
+        "client/runtime.rs",
+        "client/sessions.rs",
+        "client/turn.rs",
         "client/rewind.rs",
         "client/session_tools.rs",
         "client/global_session_workers.rs",

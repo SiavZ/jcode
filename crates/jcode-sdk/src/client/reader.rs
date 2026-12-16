@@ -1,3 +1,10 @@
+// Purpose: Resolve pending requests and fan out unsolicited events on the reader thread.
+// Invariants: Expired request replies stay private. A disconnect publishes the reason before dropping waiters.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/client/reader.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/client.rs
+// └── external: std [runtime]
 use super::*;
 
 /// The reader thread: correlates replies, fans stream events out.

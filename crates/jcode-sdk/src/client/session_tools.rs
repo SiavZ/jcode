@@ -1,4 +1,13 @@
-// Purpose: Implement session tools behavior for Jcode.
+// Purpose: Configure session tools, inspect effective definitions and submit results from the application.
+// Invariants: Configuration and submissions require an Ok reply. The caller implements custom tools.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/client/session_tools.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── crates/jcode-sdk/src/client.rs
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/client/session_tools.rs
+// ├── crates/jcode-sdk/src/client.rs
+// └── crates/jcode-sdk/src/sdk_tests/parity.rs
 use super::*;
 
 impl JcodeClient {

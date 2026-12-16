@@ -1,3 +1,10 @@
+// Purpose: Replay assistant and session checkpoint restoration with a preceding history event.
+// Invariants: The completion reply carries the restored checkpoint after history delivery.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/rewind_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// └── crates/jcode-sdk/tests/client_behavior.rs
 use super::*;
 
 #[test]

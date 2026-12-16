@@ -1,3 +1,11 @@
+// Purpose: Count accepted sockets for repeated polls across origins, names and timeout configurations.
+// Invariants: Each poll carries its own authorization. The nonblocking listener hands blocking sockets to the request workers.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/cloud/transport_tests.rs
+// ├── crates/jcode-sdk/src/cloud.rs
+// ├── crates/jcode-sdk/src/cloud/transport.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Real loopback HTTP coverage for control-plane transport reuse.
 use super::*;
 use std::io::{Read, Write};
@@ -20,6 +28,8 @@ fn serve(count: usize, connect_delay: Duration) -> (String, std::thread::JoinHan
                 }
                 Err(error) => panic!("{error}"),
             };
+            // macOS inherits the listener's nonblocking mode. Workers must wait for the next request.
+            socket.set_nonblocking(false).unwrap();
             let requests = requests.clone();
             workers.push(std::thread::spawn(move || {
             socket.set_nodelay(true).unwrap();
@@ -90,6 +100,7 @@ fn control_plane_reuses_socket_without_retaining_authorization() {
         "do not repeat connection setup for every wake poll"
     );
     let requests: Vec<_> = connections[0].split("POST /host/connect").skip(1).collect();
+    assert_eq!(requests.len(), 4);
     for (request, key) in requests.iter().zip([
         "first-fixture-key",
         "second-fixture-key",

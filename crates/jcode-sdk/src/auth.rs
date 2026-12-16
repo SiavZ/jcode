@@ -1,3 +1,26 @@
+// Purpose: Drive cancellable CLI login exchanges and notify the native daemon after completion.
+// Invariants: Inputs travel over stdin. Cancellation closes the callback listener without revoking an issued credential.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/auth/callback.rs
+// ├── crates/jcode-sdk/src/auth/login.rs
+// ├── crates/jcode-sdk/src/auth/response.rs
+// ├── crates/jcode-sdk/src/auth/tests.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-sdk/src/process.rs
+// ├── crates/jcode-transport/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/auth/callback.rs
+// ├── crates/jcode-sdk/src/auth/login.rs
+// ├── crates/jcode-sdk/src/auth/tests.rs
+// ├── crates/jcode-sdk/src/auth/tests/processes.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! Local, native login control. This is not a chat or tool-call API.
 //!
 //! Run blocking flow methods on a worker thread and retain a clone for Cancel.
@@ -17,148 +40,14 @@ const OUTPUT_LIMIT: usize = 64 * 1024;
 
 mod callback;
 
-#[derive(Clone, Debug)]
-pub struct AuthOptions {
-    /// Trusted local executable. No shell is used.
-    pub binary: PathBuf,
-    /// Credential home. None inherits the current JCODE_HOME/default home.
-    pub jcode_home: Option<PathBuf>,
-    /// Native daemon socket, NOT the harness API socket.
-    pub socket: Option<PathBuf>,
-    /// Deadline per subprocess, including device-code polling.
-    pub timeout: Duration,
-}
-
-impl Default for AuthOptions {
-    fn default() -> Self {
-        Self {
-            binary: jcode_env::var_os("JCODE_BIN")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| "jcode".into()),
-            jcode_home: None,
-            socket: None,
-            timeout: Duration::from_secs(900),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoginMethod {
-    OAuth,
-    DeviceCode,
-    ApiKey,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoginProvider {
-    pub id: &'static str,
-    pub display_name: &'static str,
-    pub detail: &'static str,
-    pub method: LoginMethod,
-}
-
-fn supported(provider: LoginProviderDescriptor) -> Option<LoginProvider> {
-    use LoginProviderTarget::*;
-    let method = match provider.target {
-        Claude | OpenAi | Gemini | Antigravity | Google => LoginMethod::OAuth,
-        Copilot => LoginMethod::DeviceCode,
-        ClaudeApiKey | OpenAiApiKey | OpenRouter | Cursor | Jcode => LoginMethod::ApiKey,
-        // The harness key API currently supports only these catalog profiles.
-        OpenAiCompatible(profile) if profile.id == "gemini-api" => LoginMethod::ApiKey,
-        _ => return None,
-    };
-    Some(LoginProvider {
-        id: provider.id,
-        display_name: provider.display_name,
-        detail: provider.menu_detail,
-        method,
-    })
-}
-
-#[derive(Clone, Debug)]
-pub struct AuthClient {
-    options: AuthOptions,
-}
-
-impl AuthClient {
-    pub fn new(options: AuthOptions) -> Self {
-        Self { options }
-    }
-
-    /// Only methods implemented by the scriptable CLI or harness key API.
-    /// Jcode subscription is API-key-only here, not its interactive device flow.
-    pub fn providers(&self) -> Vec<LoginProvider> {
-        jcode_provider_metadata::cli_login_providers()
-            .into_iter()
-            .filter_map(supported)
-            .collect()
-    }
-
-    /// Resolve canonical IDs, shared aliases, or display names, then capability-filter.
-    pub fn resolve_provider(&self, input: &str) -> Option<LoginProvider> {
-        jcode_provider_metadata::resolve_login_provider_loose(input).and_then(supported)
-    }
-
-    /// Allocate a unique, cancellable login. Call `start` off the UI thread.
-    /// For API-key entries use `JcodeClient::set_api_key`, not this method.
-    pub fn begin(&self, provider: &str, account: Option<&str>) -> Result<AuthFlow> {
-        let provider = self
-            .resolve_provider(provider)
-            .ok_or_else(|| invalid("Unsupported native login provider"))?;
-        if provider.method == LoginMethod::ApiKey {
-            return Err(invalid(
-                "This provider uses the SDK API-key provisioning method",
-            ));
-        }
-        if self.options.timeout.is_zero() {
-            return Err(invalid("Login timeout must be greater than zero"));
-        }
-        if account.is_some_and(|s| s.is_empty() || s.len() > 128 || s.chars().any(char::is_control))
-        {
-            return Err(invalid("Invalid login account label"));
-        }
-        Ok(AuthFlow(Arc::new(FlowInner {
-            options: self.options.clone(),
-            provider: provider.id,
-            account: account.map(str::to_owned),
-            flow_id: uuid::Uuid::new_v4().simple().to_string(),
-            cancelled: AtomicBool::new(false),
-            finished: AtomicBool::new(false),
-            state: Mutex::new(State::Created),
-            child: Mutex::new(None),
-            callback: Mutex::new(None),
-        })))
-    }
-}
-
-impl Default for AuthClient {
-    fn default() -> Self {
-        Self::new(AuthOptions::default())
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AuthInputKind {
-    CallbackUrl,
-    AuthCode,
-    AuthCodeOrCallbackUrl,
-    DeviceCode,
-}
-
-/// Sensitive UI-only data. Deliberately not Debug or serializable.
-pub struct AuthPrompt {
-    pub auth_url: String,
-    pub input_kind: AuthInputKind,
-    pub user_code: Option<String>,
-    pub expires_at_ms: i64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AuthResult {
-    /// Credentials were stored but CLI post-login validation failed.
-    /// Do not retry the spent OAuth code. Refresh auth and offer model recovery.
-    pub validation_warning: bool,
-}
+mod login;
+mod response;
+pub use login::{
+    AuthClient, AuthInputKind, AuthOptions, AuthPrompt, AuthResult, LoginMethod, LoginProvider,
+};
+use response::{
+    Operation, cancelled, failed, invalid, login_process_failure, parse_login_response,
+};
 
 #[derive(Clone)]
 pub struct AuthFlow(Arc<FlowInner>);
@@ -180,80 +69,6 @@ struct FlowInner {
     state: Mutex<State>,
     child: Mutex<Option<Child>>,
     callback: Mutex<Option<Arc<callback::CallbackListener>>>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Operation {
-    Begin,
-    Callback,
-    Code,
-    Complete,
-    Cancel,
-}
-impl Operation {
-    fn flag(self) -> &'static str {
-        match self {
-            Self::Begin => "--print-auth-url",
-            Self::Callback => "--callback-url",
-            Self::Code => "--auth-code",
-            Self::Complete => "--complete",
-            Self::Cancel => "--cancel",
-        }
-    }
-}
-
-fn invalid(message: &'static str) -> Error {
-    Error::new(ErrorKind::InvalidOption, message)
-}
-fn failed(message: &'static str) -> Error {
-    Error::new(ErrorKind::Transport, message)
-}
-fn cancelled() -> Error {
-    failed("Login cancelled. Already issued credentials are not revoked.")
-}
-
-fn parse_login_response(bytes: &[u8], operation: Operation) -> Result<serde_json::Value> {
-    if let Ok(value) = serde_json::from_slice(bytes) {
-        return Ok(value);
-    }
-    // Older CLIs append a human auth-test report after the authenticated JSON
-    // line. Recover only this known completion shape, never search arbitrary
-    // child output for a success object or expose the trailing report.
-    if matches!(
-        operation,
-        Operation::Callback | Operation::Code | Operation::Complete
-    ) && let Some(newline) = bytes.iter().position(|byte| *byte == b'\n')
-        && bytes[newline + 1..].starts_with(b"=== auth-test: ")
-        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes[..newline])
-        && value["status"] == "authenticated"
-    {
-        return Ok(value);
-    }
-    Err(failed("Invalid login response. Update Jcode and retry."))
-}
-
-// Only fixed diagnostic messages cross the SDK boundary. Raw child output,
-// provider descriptions and callback query values stay private.
-fn login_process_failure(stderr: &[u8]) -> Error {
-    let text = String::from_utf8_lossy(stderr);
-    let message = if text.contains("OAuth state mismatch") {
-        "OAuth state mismatch. Start a new sign-in and use its latest callback URL."
-    } else if text.contains("login state expired") {
-        "The pending sign-in expired. Start a new sign-in."
-    } else if text.contains("No pending") && text.contains("login state") {
-        "The pending sign-in could not be found. Start a new sign-in."
-    } else if text.contains("Token exchange failed") {
-        "The provider rejected the authorization code during token exchange. Start a new sign-in."
-    } else if text.contains("unexpected argument") || text.contains("unrecognized option") {
-        "The installed Jcode executable does not support this login protocol. Update Jcode and retry."
-    } else if text.contains("Permission denied") {
-        "Jcode could not access its private login storage. Check local file permissions and retry."
-    } else if text.contains("error sending request") || text.contains("dns error") {
-        "Could not reach the authentication server. Check your connection and retry."
-    } else {
-        "The Jcode login process failed before completing authentication. Start a new sign-in or check your Jcode installation."
-    };
-    failed(message)
 }
 
 fn callback_provider_error(input: &str) -> Option<Error> {

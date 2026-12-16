@@ -1,3 +1,13 @@
+// Purpose: List stable rewind checkpoints and return the result of restoring one.
+// Invariants: A history broadcast cannot substitute for the correlated RewindComplete reply.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/client/rewind.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── crates/jcode-sdk/src/client.rs
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/client/rewind.rs
+// ├── crates/jcode-sdk/src/client.rs
+// └── crates/jcode-sdk/src/sdk_tests/parity.rs
 use super::*;
 
 impl JcodeClient {

@@ -1,3 +1,11 @@
+// Purpose: Exercise the additive session edit fields and local sidecar enrichment API.
+// Invariants: Do not replace authoritative API values or enrich malformed sidecars.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/edit_stats.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Exercise the public SDK surface used by the desktop, not private API internals.
 use jcode_sdk::{
     SessionEditStats, SessionInfo, enrich_sessions_from_edit_stats,

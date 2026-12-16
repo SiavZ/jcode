@@ -1,3 +1,30 @@
+// Purpose: Launch a private bridge, track its daemon and clean up resources after startup failure or last drop.
+// Invariants: Caller-owned homes survive cleanup. A failed launch preserves any daemon registered before launch.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-sdk/src/launch/options.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// ├── crates/jcode-sdk/src/launch/tests.rs
+// ├── crates/jcode-sdk/src/launch_credential_links.rs
+// ├── crates/jcode-sdk/src/launch_tests.rs
+// ├── crates/jcode-sdk/src/launch_upgrade.rs
+// ├── crates/jcode-sdk/src/process.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/client/connect.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// ├── crates/jcode-sdk/src/launch/tests.rs
+// ├── crates/jcode-sdk/src/launch_credential_links.rs
+// ├── crates/jcode-sdk/src/launch_tests.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! Runtime startup and private jcode instances.
 //!
 //! [`ensure_runtime`] attaches applications to the user's shared runtime.
@@ -21,118 +48,12 @@ use std::time::{Duration, Instant};
 #[path = "launch_upgrade.rs"]
 mod shared_upgrade;
 
-const CREDENTIAL_FILES: &[&str] = &[
-    "auth.json",
-    "openai-auth.json",
-    "antigravity_oauth.json",
-    "gemini_oauth.json",
-    "google_oauth.json",
-    "google_credentials.json",
-    "config.toml",
-];
-
-const EXTERNAL_CREDENTIAL_FILES: &[&str] = &[
-    ".claude/.credentials.json",
-    ".codex/auth.json",
-    ".gemini/oauth_creds.json",
-    ".cursor/auth.json",
-    ".config/cursor/auth.json",
-    "AppData/Roaming/Cursor/auth.json",
-    ".config/Cursor/User/globalStorage/state.vscdb",
-    ".config/cursor/User/globalStorage/state.vscdb",
-    "Library/Application Support/Cursor/User/globalStorage/state.vscdb",
-    "Library/Application Support/cursor/User/globalStorage/state.vscdb",
-    "AppData/Roaming/Cursor/User/globalStorage/state.vscdb",
-    "AppData/Roaming/cursor/User/globalStorage/state.vscdb",
-    ".config/github-copilot/hosts.json",
-    ".config/github-copilot/apps.json",
-    ".copilot/config.json",
-    ".hermes/auth.json",
-    ".pi/agent/auth.json",
-    ".openclaw/agent/auth.json",
-    ".openclaw/credentials/oauth.json",
-    ".local/share/opencode/auth.json",
-];
-
-/// Operator ownership mode for autonomous wake requests.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum WakeMode {
-    #[default]
-    Internal,
-    External,
-}
-
-impl WakeMode {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Internal => "internal",
-            Self::External => "external",
-        }
-    }
-}
-
-/// Options for starting a private jcode instance.
-pub struct LaunchOptions {
-    /// State directory for the instance. A temporary, drop-cleaned directory is
-    /// used when omitted; an explicit directory is persistent.
-    pub jcode_home: Option<PathBuf>,
-    /// Working directory inherited by sessions created in the instance.
-    pub working_dir: Option<PathBuf>,
-    /// Share the user's provider login files. Enabled by default.
-    pub inherit_logins: bool,
-    /// jcode executable. Defaults to `jcode` on `$PATH`.
-    pub binary: Option<PathBuf>,
-    /// Extra environment variables for the private instance.
-    pub env: HashMap<OsString, OsString>,
-    /// Default model for spawned swarm workers, unless overridden per spawn.
-    /// `inherit` defaults to the coordinator's model and auth route.
-    /// This is applied as the operator-level
-    /// `JCODE_SWARM_MODEL` override and takes precedence over `env`.
-    pub swarm_model: Option<String>,
-    /// Who executes autonomous wake requests. Applied as the operator-level
-    /// `JCODE_WAKE_MODE` override and takes precedence over `env`.
-    pub wake_mode: Option<WakeMode>,
-    /// How long to wait for the API socket to accept connections.
-    pub startup_timeout: Duration,
-    /// Forward the bridge's stderr instead of capturing it for startup errors.
-    pub inherit_stderr: bool,
-    /// Maximum time spent removing a temporary home which is still being
-    /// written by background work.
-    pub cleanup_timeout: Duration,
-    /// Client identity used by [`crate::JcodeClient::launch`].
-    pub client_name: String,
-    /// Request timeout used by [`crate::JcodeClient::launch`].
-    pub request_timeout: Option<Duration>,
-    /// Socket override used only by [`ensure_runtime`]. Kept here for backwards
-    /// compatibility with the original shared-runtime launcher.
-    pub api_socket: Option<PathBuf>,
-    /// Shared-runtime startup timeout used only by [`ensure_runtime`].
-    ///
-    /// This retains the original Rust SDK field while `startup_timeout` matches
-    /// private-instance launch terminology.
-    pub start_timeout: Duration,
-}
-
-impl Default for LaunchOptions {
-    fn default() -> Self {
-        Self {
-            jcode_home: None,
-            working_dir: None,
-            inherit_logins: true,
-            binary: None,
-            env: HashMap::new(),
-            swarm_model: None,
-            wake_mode: None,
-            startup_timeout: Duration::from_secs(30),
-            inherit_stderr: false,
-            cleanup_timeout: Duration::from_secs(30),
-            client_name: concat!("jcode-sdk-rs/", env!("CARGO_PKG_VERSION")).to_string(),
-            request_timeout: Some(Duration::from_secs(30)),
-            api_socket: None,
-            start_timeout: Duration::from_secs(30),
-        }
-    }
-}
+mod options;
+mod shared;
+pub use options::{LaunchOptions, Progress, WakeMode};
+#[cfg(test)]
+use shared::shared_bridge_launch;
+pub use shared::{ensure_runtime, socket_accepts, wait_for_socket};
 
 /// A running private instance. Dropping it stops both bridge and daemon, then
 /// removes an SDK-created temporary home. Caller-supplied homes are preserved.
@@ -371,21 +292,10 @@ pub fn launch_instance(options: &LaunchOptions) -> Result<LaunchedInstance> {
     ))
 }
 
-/// Resolve the user's normal jcode home before a private instance overrides it.
-pub fn user_jcode_home() -> PathBuf {
-    jcode_storage::jcode_dir().unwrap_or_else(|_| home_dir().join(".jcode"))
-}
-
 #[path = "launch_credential_links.rs"]
 mod credential_links;
-pub use credential_links::inherit_credentials;
-/// Progress while a shared runtime comes up.
-pub type Progress<'a> = dyn Fn(&str) + 'a;
-
-/// Whether anything is listening on a socket path.
-pub fn socket_accepts(path: &Path) -> bool {
-    jcode_transport::is_socket_path(path)
-}
+use credential_links::set_owner_only_dir;
+pub use credential_links::{inherit_credentials, user_app_config_dir, user_jcode_home};
 
 /// Locate a sibling executable next to our own, falling back to `$PATH`.
 fn sibling_exe(name: &str) -> PathBuf {
@@ -398,125 +308,6 @@ fn sibling_exe_next_to(current: Option<&Path>, name: &str) -> PathBuf {
         .and_then(|exe| exe.parent().map(|dir| dir.join(&name)))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
-}
-
-/// Start the user's shared daemon and API bridge if necessary.
-pub fn ensure_runtime(options: &LaunchOptions, progress: &Progress<'_>) -> Result<()> {
-    let api = options
-        .api_socket
-        .clone()
-        .unwrap_or_else(jcode_harness_api::api_socket_path);
-    let jcode = options
-        .binary
-        .clone()
-        .unwrap_or_else(|| sibling_exe("jcode"));
-    let legacy = jcode_harness_api::legacy_socket_path();
-    // A custom API socket may be a forwarded remote endpoint. Only the normal
-    // local shared runtime can be offered our explicit packaged companion. A
-    // PATH fallback is intentionally not an upgrade candidate.
-    #[cfg(unix)]
-    if shared_upgrade::is_local_shared(&api, &legacy, &jcode) && socket_accepts(&legacy) {
-        shared_upgrade::offer(&legacy, &jcode, options.start_timeout, progress);
-    }
-    if socket_accepts(&api) {
-        return Ok(());
-    }
-    if !socket_accepts(&legacy) {
-        progress("starting jcode runtime...");
-        spawn_detached(&jcode, &["serve"]).map_err(|error| {
-            Error::new(
-                ErrorKind::LaunchFailed,
-                format!("could not start the jcode runtime: {error}"),
-            )
-        })?;
-        wait_for_socket(&legacy, "jcode runtime", options.start_timeout)?;
-    }
-    progress("starting harness API bridge...");
-    let standalone_bridge = sibling_exe("jcode-harness-api-bridge");
-    let (bridge, bridge_args) = shared_bridge_launch(
-        &jcode,
-        &standalone_bridge,
-        options.binary.is_some(),
-        CLI_SERVES_API_BRIDGE,
-    );
-    spawn_detached(bridge, bridge_args).map_err(|error| {
-        Error::new(
-            ErrorKind::LaunchFailed,
-            format!("could not start the harness API bridge: {error}"),
-        )
-    })?;
-    wait_for_socket(&api, "harness API bridge", options.start_timeout)
-}
-
-/// Whether the `jcode` CLI on this platform has the `api-bridge` subcommand.
-/// It is compiled for Unix only, so elsewhere `jcode api-bridge` exits on an
-/// unknown subcommand and no API socket ever appears.
-const CLI_SERVES_API_BRIDGE: bool = cfg!(unix);
-
-/// Keep the bridge aligned with the selected runtime. An old standalone left
-/// beside Desktop must not silently disable newer routing and identity support.
-/// Standalone-only bundles remain supported when no CLI companion was selected.
-///
-/// Where the CLI cannot serve the bridge (Windows), the packaged standalone is
-/// the only bridge there is, so it wins whenever it exists. Preferring the CLI
-/// there left Desktop waiting for a socket that nothing was going to create.
-fn shared_bridge_launch<'a>(
-    jcode: &'a Path,
-    standalone: &'a Path,
-    explicit_runtime: bool,
-    cli_serves_bridge: bool,
-) -> (&'a Path, &'static [&'static str]) {
-    if !cli_serves_bridge && standalone.is_file() {
-        return (standalone, &[]);
-    }
-    if explicit_runtime || jcode.is_file() || !standalone.is_file() {
-        (jcode, &["api-bridge"])
-    } else {
-        (standalone, &[])
-    }
-}
-
-fn spawn_detached(program: &Path, args: &[&str]) -> std::io::Result<()> {
-    let mut command = jcode_env::command(program);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    // A GUI host (Jcode Desktop) has no console to share, so each
-    // console-subsystem child would open its own window. CREATE_NO_WINDOW
-    // gives the daemon a hidden console its own children inherit, and a new
-    // process group keeps the host's Ctrl+C or exit from reaching it.
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(CREATE_NEW_PROCESS_GROUP | crate::process::CREATE_NO_WINDOW);
-    }
-    command.spawn().map(drop)
-}
-
-/// Block until `path` accepts connections, or the timeout expires.
-pub fn wait_for_socket(path: &Path, what: &str, timeout: Duration) -> Result<()> {
-    let deadline = Instant::now() + timeout;
-    // Runtime startup normally takes only a few milliseconds after the first
-    // failed dial. A fixed 100ms sleep therefore imposed almost exactly 100ms
-    // of artificial latency on every cold desktop launch. Start aggressively,
-    // then back off so a genuinely broken runtime still costs little CPU while
-    // we wait for the diagnostic timeout.
-    let mut retry_delay = Duration::from_millis(2);
-    const MAX_RETRY_DELAY: Duration = Duration::from_millis(25);
-    while Instant::now() < deadline {
-        if socket_accepts(path) {
-            return Ok(());
-        }
-        std::thread::sleep(retry_delay.min(deadline.saturating_duration_since(Instant::now())));
-        retry_delay = (retry_delay * 2).min(MAX_RETRY_DELAY);
-    }
-    Err(Error::new(
-        ErrorKind::LaunchFailed,
-        format!("timed out waiting for the {what} at {}", path.display()),
-    ))
 }
 
 #[cfg(unix)]
@@ -673,58 +464,6 @@ fn stderr_suffix(stderr: &str) -> String {
     }
 }
 
-fn home_dir() -> PathBuf {
-    jcode_env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Resolve the user's platform jcode config directory.
-pub fn user_app_config_dir() -> PathBuf {
-    #[cfg(target_os = "macos")]
-    {
-        home_dir().join("Library/Application Support/jcode")
-    }
-    #[cfg(target_os = "windows")]
-    {
-        jcode_env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home_dir().join("AppData/Roaming"))
-            .join("jcode")
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        jcode_env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home_dir().join(".config"))
-            .join("jcode")
-    }
-}
-
-#[cfg(unix)]
-fn set_owner_only_dir(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(launch_io)
-}
-
-#[cfg(unix)]
-fn set_owner_only_file(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(launch_io)
-}
-
-#[cfg(not(unix))]
-fn set_owner_only_dir(_path: &Path) -> Result<()> {
-    // Windows access is controlled by inherited ACLs. std does not expose an
-    // owner-only ACL operation, and marking a path read-only is not equivalent.
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn set_owner_only_file(_path: &Path) -> Result<()> {
-    Ok(())
-}
-
 fn launch_io(error: std::io::Error) -> Error {
     Error::new(ErrorKind::LaunchFailed, error.to_string())
 }
@@ -756,311 +495,4 @@ fn write_fake_runtime(path: &Path, script: &str) {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    #[cfg(unix)]
-    #[test]
-    fn swarm_model_reaches_runtime_and_overrides_generic_environment() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let binary = sandbox.path().join("capture-env");
-        let captured = sandbox.path().join("swarm-model.txt");
-        write_fake_runtime(
-            &binary,
-            "printf '%s|%s' \"$JCODE_SWARM_MODEL\" \"$JCODE_GLOBAL_HOME\" > \"$CAPTURE_PATH\"\nexit 1",
-        );
-
-        let mut options = LaunchOptions {
-            jcode_home: Some(sandbox.path().join("instance")),
-            inherit_logins: false,
-            binary: Some(binary),
-            swarm_model: Some("inherit".to_string()),
-            startup_timeout: Duration::from_secs(2),
-            ..LaunchOptions::default()
-        };
-        options.env.insert(
-            OsString::from("CAPTURE_PATH"),
-            captured.as_os_str().to_owned(),
-        );
-        options.env.insert(
-            OsString::from("JCODE_SWARM_MODEL"),
-            OsString::from("unwanted-model"),
-        );
-        options.env.insert(
-            OsString::from("JCODE_GLOBAL_HOME"),
-            OsString::from("unwanted-home"),
-        );
-
-        assert!(
-            launch_instance(&options).is_err(),
-            "fake runtime should fail startup"
-        );
-        assert_eq!(
-            fs::read_to_string(captured).expect("captured model"),
-            format!(
-                "inherit|{}",
-                std::path::absolute(
-                    jcode_env::var_os("JCODE_GLOBAL_HOME")
-                        .map(PathBuf::from)
-                        .unwrap_or_else(user_jcode_home)
-                )
-                .unwrap()
-                .display()
-            )
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn wake_mode_reaches_runtime_and_overrides_generic_environment() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let binary = sandbox.path().join("capture-env");
-        let captured = sandbox.path().join("wake-mode.txt");
-        write_fake_runtime(
-            &binary,
-            "printf '%s' \"$JCODE_WAKE_MODE\" > \"$CAPTURE_PATH\"\nexit 1",
-        );
-        let mut options = LaunchOptions {
-            jcode_home: Some(sandbox.path().join("instance")),
-            inherit_logins: false,
-            binary: Some(binary),
-            wake_mode: Some(WakeMode::External),
-            startup_timeout: Duration::from_secs(2),
-            ..LaunchOptions::default()
-        };
-        options
-            .env
-            .insert("CAPTURE_PATH".into(), captured.as_os_str().to_owned());
-        options
-            .env
-            .insert("JCODE_WAKE_MODE".into(), "internal".into());
-        assert!(launch_instance(&options).is_err());
-        assert_eq!(fs::read_to_string(captured).unwrap(), "external");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn private_instances_disable_auto_update() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let binary = sandbox.path().join("capture-env");
-        let captured = sandbox.path().join("auto-update.txt");
-        write_fake_runtime(
-            &binary,
-            "printf '%s|%s' \"${JCODE_NO_AUTO_UPDATE-unset}\" \"$*\" > \"$CAPTURE_PATH\"\nexit 1",
-        );
-
-        let mut options = LaunchOptions {
-            jcode_home: Some(sandbox.path().join("instance")),
-            inherit_logins: false,
-            binary: Some(binary),
-            startup_timeout: Duration::from_secs(2),
-            ..LaunchOptions::default()
-        };
-        options.env.insert(
-            OsString::from("CAPTURE_PATH"),
-            captured.as_os_str().to_owned(),
-        );
-
-        assert!(
-            launch_instance(&options).is_err(),
-            "fake runtime should fail startup"
-        );
-        assert_eq!(
-            fs::read_to_string(captured).expect("captured bridge invocation"),
-            format!(
-                "1|--no-update api-bridge --api-socket {}",
-                sandbox.path().join("instance/run/jcode-api.sock").display()
-            )
-        );
-    }
-
-    #[test]
-    fn dropping_an_ephemeral_instance_stops_its_bridge_and_removes_its_home() {
-        let home = tempfile::Builder::new()
-            .prefix("jcode-sdk-instance-")
-            .tempdir()
-            .expect("temp home")
-            .keep();
-        let runtime_dir = home.join("run");
-        fs::create_dir(&runtime_dir).expect("runtime dir");
-        let child = jcode_env::command("sleep")
-            .arg("30")
-            .spawn()
-            .expect("sleep child");
-        let pid = child.id() as i32;
-        let instance = LaunchedInstance {
-            socket_path: runtime_dir.join("jcode-api.sock"),
-            jcode_home: home.clone(),
-            runtime_dir,
-            child: Mutex::new(Some(child)),
-            ephemeral: true,
-            cleanup_timeout: Duration::ZERO,
-            stopped: AtomicBool::new(false),
-        };
-
-        drop(instance);
-
-        assert!(!process_exists(pid), "owned bridge process survived Drop");
-        assert!(!home.exists(), "ephemeral instance home survived Drop");
-    }
-
-    /// A daemon owned by the test. Its reaper thread reaps the child as soon as it
-    /// exits, so a stopped daemon is never left as a zombie that still answers
-    /// `kill(pid, 0)`. The reaper runs on its own thread because `launch_instance`
-    /// stops daemons synchronously, before it returns to the test.
-    struct StandInDaemon {
-        pid: i32,
-        exited: std::sync::mpsc::Receiver<()>,
-    }
-
-    impl StandInDaemon {
-        fn spawn() -> Self {
-            let mut child = jcode_env::command("sleep")
-                .arg("30")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .expect("stand-in daemon");
-            let pid = child.id() as i32;
-            let (exited_tx, exited) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let deadline = Instant::now() + Duration::from_secs(10);
-                loop {
-                    match child.try_wait() {
-                        Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(Duration::from_millis(25));
-                        }
-                        Ok(Some(_)) => break,
-                        // Never leak the stand-in, even when nothing stopped it.
-                        _ => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            break;
-                        }
-                    }
-                }
-                let _ = exited_tx.send(());
-            });
-            Self { pid, exited }
-        }
-
-        fn is_running(&self) -> bool {
-            matches!(
-                self.exited.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
-            )
-        }
-
-        fn wait_for_exit(&self, timeout: Duration) -> bool {
-            self.exited.recv_timeout(timeout).is_ok()
-        }
-    }
-
-    impl Drop for StandInDaemon {
-        fn drop(&mut self) {
-            if self.is_running() {
-                // The reaper has not reaped the child yet, so this pid still names it.
-                let _ = jcode_sys::kill(self.pid, libc::SIGKILL);
-            }
-        }
-    }
-
-    /// Registers the stand-in daemon for this runtime, as a real bridge's daemon would.
-    const REGISTER_DAEMON: &str = r#"printf '{"x":{"socket":"%s","pid":%s}}' "$JCODE_RUNTIME_DIR/jcode.sock" "$DAEMON_PID" > "$JCODE_HOME/servers.json""#;
-
-    /// Launch a fake `jcode` whose body is `script`; `DAEMON_PID` names `daemon`.
-    fn launch_with_fake_runtime(
-        sandbox: &Path,
-        script: &str,
-        daemon: &StandInDaemon,
-        jcode_home: Option<PathBuf>,
-        startup_timeout: Duration,
-    ) -> Result<LaunchedInstance> {
-        let binary = sandbox.join("fake-jcode");
-        write_fake_runtime(&binary, script);
-        let mut options = LaunchOptions {
-            jcode_home,
-            inherit_logins: false,
-            binary: Some(binary),
-            startup_timeout,
-            ..LaunchOptions::default()
-        };
-        options.env.insert(
-            OsString::from("DAEMON_PID"),
-            OsString::from(daemon.pid.to_string()),
-        );
-        launch_instance(&options)
-    }
-
-    #[test]
-    fn failed_startup_stops_daemon_when_jcode_exits() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let daemon = StandInDaemon::spawn();
-        let error = launch_with_fake_runtime(
-            sandbox.path(),
-            &format!("{REGISTER_DAEMON}\nexit 1"),
-            &daemon,
-            None,
-            Duration::from_secs(5),
-        )
-        .err()
-        .expect("a runtime that exits should fail startup");
-        assert_eq!(error.kind, ErrorKind::StartupFailed);
-        assert!(
-            daemon.wait_for_exit(Duration::from_secs(2)),
-            "daemon registered by the failed runtime survived startup failure"
-        );
-    }
-
-    #[test]
-    fn failed_startup_stops_daemon_when_socket_never_appears() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let daemon = StandInDaemon::spawn();
-        let error = launch_with_fake_runtime(
-            sandbox.path(),
-            &format!("{REGISTER_DAEMON}\nexec sleep 30"),
-            &daemon,
-            None,
-            Duration::from_secs(2),
-        )
-        .err()
-        .expect("a runtime without an API socket should time out");
-        assert_eq!(error.kind, ErrorKind::StartupTimeout);
-        assert!(
-            daemon.wait_for_exit(Duration::from_secs(2)),
-            "daemon registered by the timed-out runtime survived startup failure"
-        );
-    }
-
-    #[test]
-    fn failed_startup_leaves_a_daemon_registered_before_the_launch_running() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let home = sandbox.path().join("instance");
-        let runtime_dir = home.join("run");
-        fs::create_dir_all(&runtime_dir).expect("runtime dir");
-        let daemon = StandInDaemon::spawn();
-        // A caller-supplied home can already register a daemon from an earlier run.
-        let registry = serde_json::json!({
-            "x": {
-                "socket": runtime_dir.join("jcode.sock").display().to_string(),
-                "pid": daemon.pid,
-            }
-        });
-        fs::write(home.join("servers.json"), registry.to_string()).expect("registry");
-        let error = launch_with_fake_runtime(
-            sandbox.path(),
-            "exit 1",
-            &daemon,
-            Some(home),
-            Duration::from_secs(5),
-        )
-        .err()
-        .expect("a runtime that exits should fail startup");
-        assert_eq!(error.kind, ErrorKind::StartupFailed);
-        assert!(
-            daemon.is_running(),
-            "failed launch stopped a daemon it did not start"
-        );
-    }
-}
+mod tests;

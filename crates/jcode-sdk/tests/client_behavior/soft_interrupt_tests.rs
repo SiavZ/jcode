@@ -1,3 +1,11 @@
+// Purpose: Compare image-bearing interrupts with the legacy text-only helper.
+// Invariants: Attachments retain their original bytes and ordering.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,16 @@
+// Purpose: Maintain ordered collections, optional instructions and unique session membership.
+// Invariants: Updates hold an advisory lock and replace the JSON store atomically. Corrupt input fails the read.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/collections.rs
+// ├── crates/jcode-sdk/src/launch_credential_links.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/collections.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! User-created collections of sessions, stored in `~/.jcode/collections.json`.
 //!
 //! A collection is a named group the user builds by hand, independent of the

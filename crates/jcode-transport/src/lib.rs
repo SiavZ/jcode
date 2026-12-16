@@ -8,6 +8,9 @@
 // Inbound consuming file tree:
 // crates/jcode-transport/src/lib.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
 // ├── crates/jcode-transport/tests/windows_sync_duplex.rs
 // └── crates/jcode-transport/tests/windows_sync_recovery.rs
 #![deny(unsafe_code)]

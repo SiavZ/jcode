@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-sdk/src/auth/tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "auth contract tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Check provider aliases, legacy response parsing and private diagnostics.",
+      "invariants": "Installed CLI compatibility runs only with explicit opt-in and temporary homes.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/auth/tests.rs"], "registrations": ["auth.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JCODE_AUTH_TEST_BINARY override"},
+        {"target": "crates/jcode-sdk/src/auth.rs", "kind": "static", "usage": "test", "evidence": "AuthFlow state and test scope"},
+        {"target": "crates/jcode-sdk/src/auth/login.rs", "kind": "static", "usage": "test", "evidence": "AuthClient catalog and begin"},
+        {"target": "crates/jcode-sdk/src/auth/response.rs", "kind": "static", "usage": "test", "evidence": "parse_login_response and login_process_failure"},
+        {"target": "crates/jcode-sdk/src/auth/tests/processes.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod processes", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "PathBuf and Duration for compatibility test"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated credential homes"}
+      ]
+    },
+    "crates/jcode-sdk/src/auth/tests/processes.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "login process and callback tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise login subprocess completion, callback validation, timeouts and cancellation.",
+      "invariants": "Use a fake CLI and loopback requests. Private fixture inputs must never appear in errors.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/auth/tests/processes.rs"], "registrations": ["auth/tests.rs Unix mod processes"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "prewarm the temporary fixture command"},
+        {"target": "crates/jcode-sdk/src/auth.rs", "kind": "static", "usage": "test", "evidence": "AuthFlow start, completion and cancellation"},
+        {"target": "crates/jcode-sdk/src/auth/callback.rs", "kind": "static", "usage": "test", "evidence": "listener behavior during callback waits"},
+        {"target": "crates/jcode-sdk/src/auth/login.rs", "kind": "static", "usage": "test", "evidence": "AuthClient and AuthOptions fixture"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "test", "evidence": "kill(pid, 0) checks child exit"},
+        {"target": "external: python3", "kind": "host-service", "usage": "test", "evidence": "fixture.py emulates the login CLI"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "read synthetic daemon messages"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "loopback TCP and process timing"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "temporary script and flow home"},
+        {"target": "external: url", "kind": "static", "usage": "test", "evidence": "test redirect query pairs"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "control plane contract tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise email and device sign-in, profile refresh, host polling and push lifecycle.",
+      "invariants": "A loopback server supplies scripted responses and captures request fields without cloud credentials.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/cloud/tests.rs"], "registrations": ["cloud.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/cloud.rs", "kind": "static", "usage": "test", "evidence": "CloudClient account and host operations"},
+        {"target": "crates/jcode-sdk/src/cloud/types.rs", "kind": "static", "usage": "test", "evidence": "CloudTarget validation and typed push payloads"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "reply fixture values"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "TcpListener and worker threads"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/timing_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "cloud timing regressions",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Verify latency labels for host polling, decode errors, cancellation and timeout.",
+      "invariants": "Events must exclude secrets, addresses, tokens and arbitrary request paths.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/cloud/timing_tests.rs"], "registrations": ["cloud.rs mod timing_tests"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/cloud.rs", "kind": "static", "usage": "test", "evidence": "wait_for_host_until and account operations"},
+        {"target": "crates/jcode-sdk/src/cloud/tests.rs", "kind": "static", "usage": "test", "evidence": "tests::serve supplies scripted exchanges"},
+        {"target": "crates/jcode-sdk/src/cloud/timing.rs", "kind": "static", "usage": "test", "evidence": "take_events and http_outcome"},
+        {"target": "crates/jcode-sdk/src/cloud/transport.rs", "kind": "static", "usage": "test", "evidence": "post_raw for unknown paths"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "request body fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "TcpListener and deadline controls"},
+        {"target": "external: ureq", "kind": "static", "usage": "test", "evidence": "synthetic timeout error"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/transport_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "HTTP reuse tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Count accepted sockets for repeated polls across origins, names and timeout configurations.",
+      "invariants": "Each poll carries its own authorization. The nonblocking listener hands blocking sockets to the request workers.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/cloud/transport_tests.rs"], "registrations": ["cloud.rs mod transport_tests"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/cloud.rs", "kind": "static", "usage": "test", "evidence": "CloudClient configuration"},
+        {"target": "crates/jcode-sdk/src/cloud/transport.rs", "kind": "static", "usage": "test", "evidence": "send_raw issues loopback HTTP calls"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "test request bodies"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "TcpListener, socket timeouts and worker counters"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch/tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "private process lifecycle tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Check environment precedence, shutdown and daemon cleanup on failed launch.",
+      "invariants": "A failed launch must leave the pre-existing registered process alive.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/launch/tests.rs"], "registrations": ["launch.rs Unix mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os and sleep subprocesses"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "test", "evidence": "launch_instance, LaunchedInstance and write_fake_runtime"},
+        {"target": "crates/jcode-sdk/src/launch/options.rs", "kind": "static", "usage": "test", "evidence": "WakeMode and LaunchOptions"},
+        {"target": "crates/jcode-sdk/src/launch_credential_links.rs", "kind": "static", "usage": "test", "evidence": "user_jcode_home fallback"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "test", "evidence": "kill cleans up the stand-in daemon"},
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "SIGKILL for fixture cleanup"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "servers.json fixture"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "reaping threads and deadline checks"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "sandbox home and executable"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "runtime discovery tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Check bundled bridge selection, executable suffixes and relative home resolution.",
+      "invariants": "Child working directory changes do not reinterpret a relative global home.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/launch_tests.rs"], "registrations": ["launch.rs mod executable_tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "child executable and private environment"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "test", "evidence": "sibling_exe_next_to and fake runtime"},
+        {"target": "crates/jcode-sdk/src/launch/shared.rs", "kind": "static", "usage": "test", "evidence": "shared_bridge_launch selection"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "filesystem and platform suffix constants"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "temporary bundle and directory layout"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch_upgrade_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "upgrade protocol tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Simulate busy, old, failing and replaced local runtimes on Unix sockets.",
+      "invariants": "Reconnect alone cannot confirm a version change. An unsupported request cannot trigger a restart.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/launch_upgrade_tests.rs"], "registrations": ["launch_upgrade.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "runtime_dir for local socket qualification"},
+        {"target": "crates/jcode-sdk/src/launch_upgrade.rs", "kind": "static", "usage": "test", "evidence": "request, confirm_reconnect and retry_until_idle"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "decode upgrade frames and build reply fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixListener and scripted peer thread"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "private socket directories"}
+      ]
+    },
+    "crates/jcode-sdk/src/native_ssh/tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "in-process transport tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise the native SSH handshake, pinned key matching and channel frame bridge.",
+      "invariants": "An untrusted key or certificate is rejected even when its subject key matches.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/native_ssh/tests.rs"], "registrations": ["native_ssh.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "HelloOk and ServerFrame"},
+        {"target": "crates/jcode-sdk/src/cloud/types.rs", "kind": "static", "usage": "test", "evidence": "synthetic CloudTarget"},
+        {"target": "crates/jcode-sdk/src/native_ssh.rs", "kind": "static", "usage": "test", "evidence": "PinnedHost, NativeSshKey, NativeSshOptions and NativeSshTransport"},
+        {"target": "external: rand", "kind": "static", "usage": "test", "evidence": "rng for fixture keys"},
+        {"target": "external: russh", "kind": "static", "usage": "test", "evidence": "server::Handler test peer and key material"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "encode and decode synthetic channel frames"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "worker thread, channels and deadlines"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "async test runtime and stream pair"}
+      ]
+    },
+    "crates/jcode-sdk/src/sdk_tests/parity.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "SDK capability parity",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Compare the public Rust and TypeScript client methods against a shared capability list.",
+      "invariants": "Every discovered method must be paired or explicitly documented as language-specific.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["lib.rs mod parity_tests"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client.rs"},
+        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/connect.rs"},
+        {"target": "crates/jcode-sdk/src/client/controls.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/controls.rs"},
+        {"target": "crates/jcode-sdk/src/client/events.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/events.rs"},
+        {"target": "crates/jcode-sdk/src/client/global_session_workers.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/global_session_workers.rs"},
+        {"target": "crates/jcode-sdk/src/client/rewind.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/rewind.rs"},
+        {"target": "crates/jcode-sdk/src/client/runtime.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/runtime.rs"},
+        {"target": "crates/jcode-sdk/src/client/session_tools.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/session_tools.rs"},
+        {"target": "crates/jcode-sdk/src/client/sessions.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/sessions.rs"},
+        {"target": "crates/jcode-sdk/src/client/turn.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads client/turn.rs"},
+        {"target": "crates/jcode-sdk/src/structured.rs", "kind": "static", "usage": "test", "evidence": "rust_client_source reads structured.rs"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs::read_to_string and BTreeSet comparisons"},
+        {"target": "sdk/typescript/src/client.ts", "kind": "static", "usage": "test", "evidence": "ts_client_source reads the public JcodeClient class"}
+      ]
+    },
+    "crates/jcode-sdk/src/sdk_tests/turn_retry.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "retry policy tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Replay wire events and provider errors against retry deadlines and attempt limits.",
+      "invariants": "Cancellation and permanent failures disarm pending work. Structured retry hints ignore unrelated numeric fields.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/sdk_tests/turn_retry.rs"], "registrations": ["turn_retry.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ApiEvent, ErrorCode and TurnStopReason fixtures"},
+        {"target": "crates/jcode-sdk/src/turn_retry.rs", "kind": "static", "usage": "test", "evidence": "RetryPolicy and TurnRetry event handling"},
+        {"target": "crates/jcode-sdk/src/turn_retry/failure.rs", "kind": "static", "usage": "test", "evidence": "classify_failure and FailureKind"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant and Duration for simulated timing"}
+      ]
+    },
+    "crates/jcode-sdk/src/shared_ssh_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "shared master lifecycle tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise weak ownership, cached startup failure, wait bounds and independent channels.",
+      "invariants": "The real master test is opt-in. A failed master cannot silently start a new connection.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/shared_ssh_tests.rs"], "registrations": ["ssh.rs Unix mod shared_tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "command creates temporary OpenSSH key and process fixtures"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "test ServerFrame events"},
+        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "static", "usage": "test", "evidence": "connect_with injects a fixture command"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "test", "evidence": "SharedSshTransport ownership and master state"},
+        {"target": "crates/jcode-sdk/src/ssh/options.rs", "kind": "static", "usage": "test", "evidence": "command_with_control validates channel arguments"},
+        {"target": "crates/jcode-sdk/src/ssh_integration_tests.rs", "kind": "static", "usage": "test", "evidence": "integration_tests::local_sshd for explicit acceptance"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "test", "evidence": "waitpid_nohang for reaping checks"},
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "ECHILD assertion"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serialize hello and pong replies"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "threads, permissions and deadlines"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "private master and key directory"}
+      ]
+    },
+    "crates/jcode-sdk/src/ssh/tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "subprocess transport tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Verify SSH argument handling, handshake deadlines, child reaping and disconnect diagnostics.",
+      "invariants": "Synthetic child commands stand in for remote hosts. Only the last client clone closes its transport.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/ssh/tests.rs"], "registrations": ["ssh.rs Unix mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "command prepares /bin/sh fixtures"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ServerFrame hello and pong responses"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient::over_ssh and cloned handles"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "test", "evidence": "SshTransport and SshProcess lifecycle"},
+        {"target": "crates/jcode-sdk/src/ssh/options.rs", "kind": "static", "usage": "test", "evidence": "command validation and quoting"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "test", "evidence": "waitpid_nohang checks the reaped child"},
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "ECHILD assertion"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serialize synthetic frames"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Unix process handles, pipes and deadlines"}
+      ]
+    },
+    "crates/jcode-sdk/src/ssh_integration_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "local OpenSSH acceptance",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Connect to an isolated loopback SSH daemon and exercise an installed CLI through its native harness.",
+      "invariants": "This test requires explicit selection and a CLI path. The temporary server uses its own keys and configuration.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/ssh_integration_tests.rs"], "registrations": ["ssh.rs Unix mod integration_tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JCODE_SSH_TEST_BINARY and daemon commands"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient::over_ssh"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "test", "evidence": "SshTransport::spawn_command"},
+        {"target": "crates/jcode-sdk/src/ssh/options.rs", "kind": "static", "usage": "test", "evidence": "SshConnectOptions::command arguments"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "test", "evidence": "kill_group on fixture drop"},
+        {"target": "external: OpenSSH", "kind": "host-service", "usage": "test", "evidence": "local_sshd, ssh-keygen and ssh subprocesses"},
+        {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "SIGKILL on cleanup"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "process group handles, filesystem and deadline checks"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "temporary server and client files"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "client protocol fixture",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Run client correlation, filtering and late-reply regressions against a socket-pair harness.",
+      "invariants": "Every connection negotiates Hello before the supplied callback receives requests. Notifications remain distinct from replies.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior.rs"], "registrations": ["Cargo integration test client_behavior on Unix"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "read_frame, write_frame and typed wire fixtures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ConnectOptions, JcodeClient, Transport and SearchTextOptions"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_the_handshake_reports_the_server_and_its_capabilities via additional_tests.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "kind": "declaration", "usage": "test", "evidence": "mod protocol_disconnect", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs", "kind": "declaration", "usage": "test", "evidence": "mod protocol_partial_disconnect", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/rewind_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs", "kind": "declaration", "usage": "test", "evidence": "mod runtime_and_files", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/session_options.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_options", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod soft_interrupt_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs", "kind": "declaration", "usage": "test", "evidence": "mod terminal_outcome", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/tools.rs", "kind": "declaration", "usage": "test", "evidence": "mod tools", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/client_behavior/turns.rs", "kind": "declaration", "usage": "test", "evidence": "mod turns", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/tests/turn-parity.json", "kind": "include", "usage": "test", "evidence": "include_str! embeds cross-SDK session isolation fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "deserialize parity events for the other_session case"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream pairs, mpsc and worker threads"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/additional_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "handshake and correlation tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Verify handshake capabilities, out-of-order replies and session-filtered replacement events.",
+      "invariants": "Concurrent callers receive replies only for their own request IDs.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/additional_tests.rs"], "registrations": ["client_behavior.rs via client_behavior/additional_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "conversation replacement events"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient capabilities and subscriptions"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness, push and reply"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "threads and receive timeouts"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "disconnect tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Close a connection or return a malformed frame with requests in flight.",
+      "invariants": "Pending clients must wake and retain the original protocol or disconnect reason.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs"], "registrations": ["client_behavior.rs via client_behavior/protocol_disconnect.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "read_frame and HelloOk fixtures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient and ErrorKind"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "PairTransport and client test imports"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream peers and worker threads"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "partial frame test",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "End a socket stream in the middle of a reply and inspect the disconnect reason.",
+      "invariants": "An incomplete transport frame must not be reported as a malformed complete message.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs"], "registrations": ["client_behavior.rs via client_behavior/protocol_partial_disconnect.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "wire handshake and request frames"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient and ErrorKind"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "PairTransport and shared handshake imports"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream pair and partial writes"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/rewind_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "rewind protocol tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Replay assistant and session checkpoint restoration with a preceding history event.",
+      "invariants": "The completion reply carries the restored checkpoint after history delivery.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/rewind_tests.rs"], "registrations": ["client_behavior.rs via client_behavior/rewind_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "History and RewindComplete events"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RewindTargetKind, RewindMode and typed checkpoints"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness, reply and push"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "runtime and file protocol tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Verify runtime command, file inspection and search request mappings.",
+      "invariants": "A missing capability or old bridge rejection must not cause a second runtime command.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs"], "registrations": ["client_behavior.rs via client_behavior/runtime_and_files.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RuntimeCommand and typed results"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "runtime_command, file and search methods"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness and reply"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "runtime command payloads"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc and atomic request counters"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/session_options.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "session configuration tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise prompt overrides, environment replacement and model switching with a fake harness.",
+      "invariants": "Preserve empty and omitted values separately and propagate model refusals as errors.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/session_options.rs"], "registrations": ["client_behavior.rs via client_behavior/session_options.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "model route and session responses"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CreateSessionOptions and model methods"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness, session, reply and push"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "check serialized request values"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "HashMap environment payloads"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "interrupt compatibility test",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Compare image-bearing interrupts with the legacy text-only helper.",
+      "invariants": "Attachments retain their original bytes and ordering.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs"], "registrations": ["client_behavior.rs via client_behavior/soft_interrupt_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SoftInterrupt payloads"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "soft_interrupt and soft_interrupt_with_images"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness and request channel"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "message channel for captured requests"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "abnormal outcome tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Replay stopped and failed turns across interleaved sessions.",
+      "invariants": "Expose the relevant structured stop before a legacy error reaches the caller.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs"], "registrations": ["client_behavior.rs via client_behavior/terminal_outcome.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TurnStopped, TurnDone and Error frames"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TurnStopReason, run and event callback"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness and push"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "shared event capture"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/tools.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "custom tool protocol tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Verify custom tool configuration, filtered invocation, ordered argument deltas and result submission.",
+      "invariants": "Reject unexpected replies and preserve the call ID on interleaved fragments.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/tools.rs"], "registrations": ["client_behavior.rs via client_behavior/tools.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ToolCall and ToolInputDelta fixtures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SessionToolDefinition, ToolConfiguration and tool methods"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness, push, reply and channel"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "tool schema and input assertions"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "mpsc coordination between client and harness"}
+      ]
+    },
+    "crates/jcode-sdk/tests/client_behavior/turns.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "turn collection tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Replay text, reasoning, tool output, usage, failure and retry retraction within one turn.",
+      "invariants": "Keep only the latest usage snapshot and remove retracted text from the final response.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/turns.rs"], "registrations": ["client_behavior.rs via client_behavior/turns.rs"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TextReplace, TokenUsage and TurnDone fixtures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "run and TurnResult fields"},
+        {"target": "crates/jcode-sdk/tests/client_behavior.rs", "kind": "static", "usage": "test", "evidence": "fake_harness and push"}
+      ]
+    },
+    "crates/jcode-sdk/tests/context_cap.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "context budget contract",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Set and clear a context cap over a socket pair and verify the returned effective budget.",
+      "invariants": "The client preserves correlated harness errors when a cap is refused.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/context_cap.rs"], "registrations": ["Cargo integration test context_cap"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SetContextCap and ContextCapChanged frames"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient::set_context_cap and Transport"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream pair and worker thread"}
+      ]
+    },
+    "crates/jcode-sdk/tests/edit_stats.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "edit statistics compatibility",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise the additive session edit fields and local sidecar enrichment API.",
+      "invariants": "Do not replace authoritative API values or enrich malformed sidecars.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/edit_stats.rs"], "registrations": ["Cargo integration test edit_stats"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SessionInfo and public edit-stat enrichment helpers"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "legacy session records and sidecars"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "filesystem fixture writes"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated sidecar directory"}
+      ]
+    },
+    "crates/jcode-sdk/tests/lifecycle_events.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "client lifecycle tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise global event discovery, session metadata, launch failure and credential inheritance.",
+      "invariants": "Bounded queues report overflow and temporary homes cannot alias the original credential store.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["Cargo integration test lifecycle_events"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "simulated list, attach and streaming replies"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "JcodeClient, launch_instance and inherit_credentials"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "legacy records and swarm state"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixListener and worker synchronization"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "session and socket sandboxes"}
+      ]
+    },
+    "crates/jcode-sdk/tests/structured_output.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "structured result protocol tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Exercise schema validation, bounded corrections, framed output and SDK parity events.",
+      "invariants": "An invalid schema sends no request. Interrupted or failed turns cannot prompt for a correction.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/structured_output.rs"], "registrations": ["Cargo integration test structured_output"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ApiEvent sequences served by the fake harness"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RunStructuredOptions, RunStructuredError and JcodeClient"},
+        {"target": "crates/jcode-sdk/tests/turn-parity.json", "kind": "include", "usage": "test", "evidence": "include_str! embeds cross-SDK termination fixtures"},
+        {"target": "external: serde", "kind": "static", "usage": "test", "evidence": "Deserialize for the typed summary"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "schema and serialized parity assertions"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "socket pair and synchronized request history"}
+      ]
+    },
+    "crates/jcode-sdk/tests/user_response_capability.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "handshake opt-in tests",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Capture the Hello frame with and without desktop response support.",
+      "invariants": "Advertise user response rendering only when the client explicitly opts in.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/user_response_capability.rs"], "registrations": ["Cargo integration test user_response_capability"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Hello feature negotiation"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ConnectOptions and custom Transport"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream handshake thread"}
+      ]
+    }
+  }
+}

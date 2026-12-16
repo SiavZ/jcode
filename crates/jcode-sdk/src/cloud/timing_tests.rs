@@ -1,3 +1,14 @@
+// Purpose: Verify latency labels for host polling, decode errors, cancellation and timeout.
+// Invariants: Events must exclude secrets, addresses, tokens and arbitrary request paths.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/cloud/timing_tests.rs
+// ├── crates/jcode-sdk/src/cloud.rs
+// ├── crates/jcode-sdk/src/cloud/tests.rs
+// ├── crates/jcode-sdk/src/cloud/timing.rs
+// ├── crates/jcode-sdk/src/cloud/transport.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: ureq [test]
 use super::*;
 
 fn account(base: String) -> Account {

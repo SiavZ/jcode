@@ -1,3 +1,10 @@
+// Purpose: Set and clear a context cap over a socket pair and verify the returned effective budget.
+// Invariants: The client preserves correlated harness errors when a cap is refused.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/context_cap.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// └── external: std [test]
 //! Context cap controls over the public SDK transport.
 #![cfg(unix)]
 

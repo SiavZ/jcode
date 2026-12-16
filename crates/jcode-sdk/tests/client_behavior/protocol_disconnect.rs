@@ -1,3 +1,11 @@
+// Purpose: Close a connection or return a malformed frame with requests in flight.
+// Invariants: Pending clients must wake and retain the original protocol or disconnect reason.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

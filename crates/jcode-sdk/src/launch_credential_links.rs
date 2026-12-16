@@ -1,4 +1,108 @@
+// Purpose: Resolve shared configuration paths and inherit selected files into an isolated instance.
+// Invariants: Mutable configuration is copied. Rotating login files are linked individually and the destination must be a distinct real directory.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/launch_credential_links.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-storage/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/launch_credential_links.rs
+// ├── crates/jcode-sdk/src/collections.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// └── crates/jcode-sdk/src/launch/tests.rs
 use super::*;
+
+const CREDENTIAL_FILES: &[&str] = &[
+    "auth.json",
+    "openai-auth.json",
+    "antigravity_oauth.json",
+    "gemini_oauth.json",
+    "google_oauth.json",
+    "google_credentials.json",
+    "config.toml",
+];
+
+const EXTERNAL_CREDENTIAL_FILES: &[&str] = &[
+    ".claude/.credentials.json",
+    ".codex/auth.json",
+    ".gemini/oauth_creds.json",
+    ".cursor/auth.json",
+    ".config/cursor/auth.json",
+    "AppData/Roaming/Cursor/auth.json",
+    ".config/Cursor/User/globalStorage/state.vscdb",
+    ".config/cursor/User/globalStorage/state.vscdb",
+    "Library/Application Support/Cursor/User/globalStorage/state.vscdb",
+    "Library/Application Support/cursor/User/globalStorage/state.vscdb",
+    "AppData/Roaming/Cursor/User/globalStorage/state.vscdb",
+    "AppData/Roaming/cursor/User/globalStorage/state.vscdb",
+    ".config/github-copilot/hosts.json",
+    ".config/github-copilot/apps.json",
+    ".copilot/config.json",
+    ".hermes/auth.json",
+    ".pi/agent/auth.json",
+    ".openclaw/agent/auth.json",
+    ".openclaw/credentials/oauth.json",
+    ".local/share/opencode/auth.json",
+];
+
+/// Resolve the user's normal jcode home before a private instance overrides it.
+pub fn user_jcode_home() -> PathBuf {
+    jcode_storage::jcode_dir().unwrap_or_else(|_| home_dir().join(".jcode"))
+}
+
+fn home_dir() -> PathBuf {
+    jcode_env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Resolve the user's platform jcode config directory.
+pub fn user_app_config_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        home_dir().join("Library/Application Support/jcode")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        jcode_env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join("AppData/Roaming"))
+            .join("jcode")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        jcode_env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".config"))
+            .join("jcode")
+    }
+}
+
+#[cfg(unix)]
+pub(super) fn set_owner_only_dir(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(launch_io)
+}
+
+#[cfg(unix)]
+fn set_owner_only_file(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(launch_io)
+}
+
+#[cfg(not(unix))]
+pub(super) fn set_owner_only_dir(_path: &Path) -> Result<()> {
+    // Windows access is controlled by inherited ACLs. std does not expose an
+    // owner-only ACL operation, and marking a path read-only is not equivalent.
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn set_owner_only_file(_path: &Path) -> Result<()> {
+    Ok(())
+}
 
 /// Share rotating login records with an instance and copy mutable config.
 /// Returns the instance-relative paths which were inherited.

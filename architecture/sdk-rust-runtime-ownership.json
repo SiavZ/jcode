@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-sdk/src/auth.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "local login lifecycle",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Drive cancellable CLI login exchanges and notify the native daemon after completion.",
+      "invariants": "Inputs travel over stdin. Cancellation closes the callback listener without revoking an issued credential.",
+      "public_api": ["AuthFlow", "start", "submit_callback", "submit_code", "complete_device", "has_callback_listener", "wait_for_callback", "wait_for_callback_with_progress", "cancel"],
+      "tests": ["crates/jcode-sdk/src/auth/tests.rs", "crates/jcode-sdk/src/auth/tests/processes.rs"], "registrations": ["lib.rs mod auth"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command launches the configured local executable"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "legacy_socket_path for local daemon notifications"},
+        {"target": "crates/jcode-sdk/src/auth/callback.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod callback", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/auth/login.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod login", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/auth/response.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod response", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/auth/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind and Result for state, subprocess and deadline errors"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "no_console_window on login subprocesses"},
+        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SyncStream::connect for the auth change notice"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "JSON login values and auth update notification"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "child stdio, mutexes, channels and deadlines"},
+        {"target": "external: url", "kind": "static", "usage": "runtime", "evidence": "Url::parse for authorization and callback inputs"}
+      ]
+    },
+    "crates/jcode-sdk/src/auth/callback.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "browser redirect listener",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Validate an OAuth redirect and wait for its matching local browser callback.",
+      "invariants": "Bind only a supported loopback redirect and leave manual submission available after timeout.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/auth/tests/processes.rs"], "registrations": ["auth.rs mod callback"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/auth.rs", "kind": "static", "usage": "runtime", "evidence": "FlowInner cancellation state and INPUT_LIMIT"},
+        {"target": "crates/jcode-sdk/src/auth/response.rs", "kind": "static", "usage": "runtime", "evidence": "cancelled and failed diagnostics"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind::Timeout for an expired callback"},
+        {"target": "external: socket2", "kind": "static", "usage": "runtime", "evidence": "IPv4 listener construction and Unix address reuse"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "TcpListener, TcpStream, Mutex and polling deadline"},
+        {"target": "external: url", "kind": "static", "usage": "runtime", "evidence": "Url query and redirect validation"}
+      ]
+    },
+    "crates/jcode-sdk/src/auth/login.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "native provider selection",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Filter the shared login catalog and initialize a distinct local flow for each login.",
+      "invariants": "Only scriptable methods appear. API-key providers cannot begin a browser or device login.",
+      "public_api": ["AuthClient", "AuthOptions", "AuthPrompt", "AuthInputKind", "AuthResult", "LoginProvider", "LoginMethod"],
+      "tests": ["crates/jcode-sdk/src/auth/tests.rs", "crates/jcode-sdk/src/auth/tests/processes.rs"], "registrations": ["auth.rs mod login"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var_os reads the JCODE_BIN override"},
+        {"target": "crates/jcode-provider-metadata/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "cli_login_providers and resolve_login_provider_loose"},
+        {"target": "crates/jcode-sdk/src/auth.rs", "kind": "static", "usage": "runtime", "evidence": "AuthFlow and FlowInner with independent cancellation state"},
+        {"target": "crates/jcode-sdk/src/auth/response.rs", "kind": "static", "usage": "runtime", "evidence": "invalid maps rejected options"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration, PathBuf, Arc, mutexes and atomic flags"},
+        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "Uuid::new_v4 for flow identifiers"}
+      ]
+    },
+    "crates/jcode-sdk/src/auth/response.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "login protocol decoder",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Map login operations to CLI flags and interpret JSON responses and process errors.",
+      "invariants": "Only a recognized completed login may include a legacy validation report. Diagnostics exclude raw process output.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/auth/tests.rs", "crates/jcode-sdk/src/auth/tests/processes.rs"], "registrations": ["auth.rs mod response"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Error::new for invalid options and transport failure"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_slice for complete and legacy responses"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "String::from_utf8_lossy for diagnostic matching"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "managed cloud operations",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Drive account sign-in, host wake and provisioning, device push requests and optional SSH connection.",
+      "invariants": "Authenticated operations use the account endpoint. Provisioning observes cancellation and a deadline.",
+      "public_api": ["CloudClient", "DEFAULT_API_BASE", "PROVISION_DEADLINE", "describe", "connect", "refresh_account_profile", "start_email_login", "verify_email_login", "start_device_login", "poll_device_login", "wait_for_device_login", "request_host_connect", "wait_for_host", "register_push_device", "unregister_push_device", "reset_push_badge", "send_push"],
+      "tests": ["crates/jcode-sdk/src/cloud/tests.rs", "crates/jcode-sdk/src/cloud/timing_tests.rs", "crates/jcode-sdk/src/cloud/transport_tests.rs"], "registrations": ["lib.rs cloud feature"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/cloud/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud/timing.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod timing", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud/timing_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod timing_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud/transport.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod transport", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud/transport_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod transport_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud/types.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod types", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "CloudAuth, Cancelled and transport errors"},
+        {"target": "crates/jcode-sdk/src/native_ssh.rs", "kind": "conditional", "usage": "runtime", "evidence": "ssh-native connect generates a key and calls connect_native_ssh"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Deserialize for LoginReply and shared wire values"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "JSON request construction and profile decoding"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Instant deadlines and cancellation polling"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/timing.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "cloud timing labels",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Record HTTP and polling latency using a fixed set of operation and outcome labels.",
+      "invariants": "Unknown request paths share one label. Raw request data and error messages stay out of timing fields.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/cloud/timing_tests.rs"], "registrations": ["cloud.rs mod timing"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "info writes the CLOUD_TIMING record"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Result and ErrorKind classify measured operations"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration and Instant for elapsed time"},
+        {"target": "external: ureq", "kind": "static", "usage": "runtime", "evidence": "Error::Timeout maps to the timeout label"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/transport.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "blocking cloud HTTP transport",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Pool HTTP clients, send request-specific authorization and decode typed cloud replies.",
+      "invariants": "Bound the agent cache to eight name and timeout combinations. Never cache account credentials or responses.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/cloud/tests.rs", "crates/jcode-sdk/src/cloud/timing_tests.rs", "crates/jcode-sdk/src/cloud/transport_tests.rs"], "registrations": ["cloud.rs mod transport"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/cloud.rs", "kind": "static", "usage": "runtime", "evidence": "CloudClient URL resolution and describe for failed replies"},
+        {"target": "crates/jcode-sdk/src/cloud/timing.rs", "kind": "static", "usage": "runtime", "evidence": "operation, record, http_outcome and measured"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Transport, ConnectFailed and UnexpectedReply errors"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Deserialize bound on typed post replies"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str and from_value decode response bodies"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "VecDeque, Mutex and Instant for cache and timing"},
+        {"target": "external: ureq", "kind": "static", "usage": "runtime", "evidence": "Agent and HTTP request execution"}
+      ]
+    },
+    "crates/jcode-sdk/src/cloud/types.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "cloud wire values",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Describe account, push, device login and host connection payloads and validate SSH target fields.",
+      "invariants": "Legacy accounts retain defaults. Only a ready host with usable pinned keys can become a CloudTarget.",
+      "public_api": ["DEFAULT_API_BASE", "Account", "PushDevice", "PushEnvironment", "PushKind", "PushNotification", "PushReceipt", "push_token_hex", "DeviceLogin", "ConnectReply", "CloudTarget"],
+      "tests": ["crates/jcode-sdk/src/cloud/tests.rs", "crates/jcode-sdk/src/cloud/timing_tests.rs"], "registrations": ["cloud.rs mod types"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Invalid target responses become SDK errors"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize and Deserialize for cloud values"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "IpAddr parsing and known_hosts formatting"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "private runtime lifecycle",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Launch a private bridge, track its daemon and clean up resources after startup failure or last drop.",
+      "invariants": "Caller-owned homes survive cleanup. A failed launch preserves any daemon registered before launch.",
+      "public_api": ["Progress", "LaunchedInstance", "launch_instance"],
+      "tests": ["crates/jcode-sdk/src/launch/tests.rs", "crates/jcode-sdk/src/launch_tests.rs", "crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["lib.rs mod launch"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command and JCODE_GLOBAL_HOME resolution"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind for startup failure and launch_io"},
+        {"target": "crates/jcode-sdk/src/launch/options.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod options", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch/shared.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod shared", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch/tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch_credential_links.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod credential_links via launch_credential_links.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod executable_tests via launch_tests.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch_upgrade.rs", "kind": "declaration", "usage": "runtime", "evidence": "Unix mod shared_upgrade via launch_upgrade.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "no_console_window for the API bridge"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "conditional", "usage": "runtime", "evidence": "kill_group and kill for owned process shutdown"},
+        {"target": "external: libc", "kind": "static", "usage": "runtime", "evidence": "Unix SIGTERM and SIGKILL constants"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Unix daemon registration read from servers.json"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Child, thread, filesystem, path and shutdown primitives"},
+        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "Builder for ephemeral instance homes"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch/options.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "instance launch settings",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Define runtime launch options, startup deadlines and wake ownership.",
+      "invariants": "Private startup and shared startup retain distinct timeout settings. Internal wake handling remains the default.",
+      "public_api": ["WakeMode", "LaunchOptions", "Progress"],
+      "tests": ["crates/jcode-sdk/src/launch/tests.rs", "crates/jcode-sdk/src/launch_tests.rs"], "registrations": ["launch.rs mod options"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap environment, OsString, PathBuf and timeout values"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch/shared.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "shared runtime startup",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Select and start the shared runtime and its bridge, then wait for the requested socket.",
+      "invariants": "Only the default local sockets and an absolute executable can trigger an upgrade offer. Readiness polling is bounded.",
+      "public_api": ["ensure_runtime", "socket_accepts", "wait_for_socket"],
+      "tests": ["crates/jcode-sdk/src/launch_tests.rs", "crates/jcode-sdk/src/launch_upgrade_tests.rs"], "registrations": ["launch.rs mod shared"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command for detached runtime processes"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "api_socket_path and legacy_socket_path"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "LaunchFailed on readiness timeout"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "runtime", "evidence": "sibling_exe locates bundled binaries"},
+        {"target": "crates/jcode-sdk/src/launch/options.rs", "kind": "static", "usage": "runtime", "evidence": "LaunchOptions starts the selected runtime"},
+        {"target": "crates/jcode-sdk/src/launch_upgrade.rs", "kind": "conditional", "usage": "runtime", "evidence": "shared_upgrade::is_local_shared and offer on Unix"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "conditional", "usage": "runtime", "evidence": "Windows detached launch includes CREATE_NO_WINDOW"},
+        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "is_socket_path used by socket_accepts"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Command arguments, Stdio, Path and Instant"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch_credential_links.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "instance home preparation",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Resolve shared configuration paths and inherit selected files into an isolated instance.",
+      "invariants": "Mutable configuration is copied. Rotating login files are linked individually and the destination must be a distinct real directory.",
+      "public_api": ["user_jcode_home", "user_app_config_dir", "inherit_credentials"],
+      "tests": ["crates/jcode-sdk/src/launch_tests.rs", "crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["launch.rs mod credential_links"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var_os for HOME, APPDATA and XDG_CONFIG_HOME"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "InvalidInstanceHome on unsafe destinations"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "runtime", "evidence": "launch_io translates filesystem errors"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir for the default home"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fs operations, path components and platform symlinks"}
+      ]
+    },
+    "crates/jcode-sdk/src/launch_upgrade.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "runtime upgrade negotiation",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Offer a local runtime upgrade, confirm reconnection and retry busy responses.",
+      "invariants": "Negotiation is time and size bounded. Failure never sends a reload request.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/launch_upgrade_tests.rs"], "registrations": ["Unix launch.rs mod shared_upgrade"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "runtime_dir identifies local shared sockets"},
+        {"target": "crates/jcode-sdk/src/launch/options.rs", "kind": "static", "usage": "runtime", "evidence": "Progress callback supplied by ensure_runtime"},
+        {"target": "crates/jcode-sdk/src/launch_upgrade_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via launch_upgrade_tests.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "poll_readable bounds frame reads"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "upgrade_runtime requests and JSON response frames"},
+        {"target": "external: socket2", "kind": "static", "usage": "runtime", "evidence": "Unix socket with a connect timeout"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "UnixStream, Instant, retry threads and pending keys"}
+      ]
+    },
+    "crates/jcode-sdk/src/native_ssh.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "in-process SSH adapter",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Establish a pinned SSH channel and bridge asynchronous packets to the blocking harness client.",
+      "invariants": "Verify the host key before authentication and keep private key material out of Debug output.",
+      "public_api": ["NativeSshKey", "NativeSshOptions", "NativeSshTransport", "connect_native_ssh"],
+      "tests": ["crates/jcode-sdk/src/native_ssh/tests.rs"], "registrations": ["lib.rs ssh-native feature"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "static", "usage": "runtime", "evidence": "JcodeClient::connect_with completes the API handshake"},
+        {"target": "crates/jcode-sdk/src/cloud/types.rs", "kind": "static", "usage": "runtime", "evidence": "CloudTarget carries address, user and pinned host keys"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind for startup and host verification failures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Transport, ConnectOptions and JcodeClient"},
+        {"target": "crates/jcode-sdk/src/native_ssh/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/ssh/options.rs", "kind": "static", "usage": "runtime", "evidence": "shell_quote escapes the remote executable name"},
+        {"target": "external: rand", "kind": "static", "usage": "runtime", "evidence": "rng for fresh Ed25519 keys"},
+        {"target": "external: russh", "kind": "static", "usage": "runtime", "evidence": "client::Handler and key authentication"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "thread, mpsc and blocking Read and Write adapters"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "runtime, channels and SSH I/O"}
+      ]
+    },
+    "crates/jcode-sdk/src/ssh.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "system OpenSSH transport",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Manage OpenSSH child pipes, run remote scripts and lease a shared master to independent channels on Unix.",
+      "invariants": "Only the final owner shuts down the master. The remote shared daemon survives channel shutdown.",
+      "public_api": ["SshConnectOptions::run_script", "SharedSshTransport", "WeakSharedSshTransport"],
+      "tests": ["crates/jcode-sdk/src/ssh/tests.rs", "crates/jcode-sdk/src/shared_ssh_tests.rs", "crates/jcode-sdk/src/ssh_integration_tests.rs"], "registrations": ["lib.rs mod ssh"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Transport and startup deadline failures"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Transport trait used by the process-backed socket"},
+        {"target": "crates/jcode-sdk/src/shared_ssh_tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod shared_tests via shared_ssh_tests.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/ssh/options.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod options", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/ssh/tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/ssh_integration_tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod integration_tests via ssh_integration_tests.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "conditional", "usage": "runtime", "evidence": "Unix kill_group for the SSH child"},
+        {"target": "external: OpenSSH", "kind": "host-service", "usage": "runtime", "evidence": "spawn_command starts the foreground ssh process"},
+        {"target": "external: libc", "kind": "static", "usage": "runtime", "evidence": "SIGKILL for Unix process groups"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Child, pipe workers, deadlines and shared ownership"},
+        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "Unix shared master directory"}
+      ]
+    },
+    "crates/jcode-sdk/src/ssh/options.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "OpenSSH command builder",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Validate SSH targets and construct commands for independent connections, shared channels and remote scripts.",
+      "invariants": "Reject invalid host and user forms before spawning. Explicit identities and known-host files are passed as SSH options.",
+      "public_api": ["SshConnectOptions"],
+      "tests": ["crates/jcode-sdk/src/ssh/tests.rs", "crates/jcode-sdk/src/shared_ssh_tests.rs", "crates/jcode-sdk/src/ssh_integration_tests.rs"], "registrations": ["ssh.rs mod options"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command constructs the ssh process"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "ConnectOptions::default for client identity and timeout"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "InvalidOption for unsupported target settings"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "no_console_window on ssh"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "to_string bounds serialized client_name"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Command, PathBuf and connection deadlines"}
+      ]
+    }
+  }
+}

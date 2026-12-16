@@ -1,3 +1,18 @@
+// Purpose: Exercise weak ownership, cached startup failure, wait bounds and independent channels.
+// Invariants: The real master test is opt-in. A failed master cannot silently start a new connection.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/shared_ssh_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/client/connect.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/src/ssh/options.rs
+// ├── crates/jcode-sdk/src/ssh_integration_tests.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Real OpenSSH multiplexing tests with a tiny deterministic API fixture, no CLI/daemon.
 use super::*;
 use std::os::unix::fs::PermissionsExt;

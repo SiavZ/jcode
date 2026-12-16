@@ -1,3 +1,45 @@
+// Purpose: Export the blocking client, launch and account APIs, policy helpers and protocol types.
+// Invariants: Cloud and native SSH remain optional. Each client owns its transport independently of the shared daemon.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/cloud.rs
+// ├── crates/jcode-sdk/src/collections.rs
+// ├── crates/jcode-sdk/src/diagnostics.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/native_ssh.rs
+// ├── crates/jcode-sdk/src/process.rs
+// ├── crates/jcode-sdk/src/sdk_tests/parity.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/src/structured.rs
+// ├── crates/jcode-sdk/src/turn_retry.rs
+// ├── crates/jcode-sdk/src/worktrees.rs
+// └── crates/jcode-todo-policy/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/examples/ssh_prompt.rs
+// ├── crates/jcode-sdk/src/native_ssh.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// ├── crates/jcode-sdk/tests/client_behavior/additional_tests.rs
+// ├── crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs
+// ├── crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs
+// ├── crates/jcode-sdk/tests/client_behavior/rewind_tests.rs
+// ├── crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs
+// ├── crates/jcode-sdk/tests/client_behavior/session_options.rs
+// ├── crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs
+// ├── crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs
+// ├── crates/jcode-sdk/tests/client_behavior/tools.rs
+// ├── crates/jcode-sdk/tests/client_behavior/turns.rs
+// ├── crates/jcode-sdk/tests/context_cap.rs
+// ├── crates/jcode-sdk/tests/edit_stats.rs
+// ├── crates/jcode-sdk/tests/lifecycle_events.rs
+// ├── crates/jcode-sdk/tests/structured_output.rs
+// └── crates/jcode-sdk/tests/user_response_capability.rs
 #![deny(unsafe_code)]
 //! Rust SDK for the jcode harness.
 //!

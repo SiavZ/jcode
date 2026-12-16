@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-sdk/examples/ssh_prompt.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "SSH prompt example",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Demonstrate a single remote session and prompt using explicit OpenSSH files.",
+      "invariants": "Subscribe before submission and bound the read loop to three minutes.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/ssh_integration_tests.rs"], "registrations": ["Cargo example ssh_prompt"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiEvent text and stop events"},
+        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "JcodeClient and SshConnectOptions"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "env::args and Instant deadline"}
+      ]
+    },
+    "crates/jcode-sdk/src/client.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "connection lifecycle and request router",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Own the transport, correlate replies and manage cloned client handles and filtered subscriptions.",
+      "invariants": "Requests use odd IDs and notifications use even IDs. The last client handle initiates shutdown.",
+      "public_api": ["JcodeClient", "Transport", "UnixTransport", "EventStream", "connect_ssh", "shared_ssh_transport", "request", "notify", "events", "supports", "ping", "socket_path", "disconnect_reason", "is_closed"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["lib.rs mod client"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiRequest, ApiEvent, ServerFrame and write_frame"},
+        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod connect", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/controls.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod controls", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/events.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod events", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/reader.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod reader", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/rewind.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rewind", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/runtime.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod runtime", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/session_tools.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod session_tools", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/sessions.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod sessions", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/turn.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod turn", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod types", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind, Error and Result for connection and frame failures"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "runtime", "evidence": "LaunchedInstance retained across clones"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "runtime", "evidence": "SshTransport::spawn, SshProcess::startup_deadline and process diagnostics"},
+        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SyncStream backs UnixTransport on Unix and Windows"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "request_name reads the serialized req field"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BufRead and Write halves, atomic handles, request map and channels"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/connect.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "transport handshake",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Connect local, caller-supplied and shared SSH channels and negotiate harness capabilities.",
+      "invariants": "The reader starts before Hello. Only HelloOk yields an initialized client.",
+      "public_api": ["launch", "connect", "connect_with", "SharedSshTransport::connect"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "crates/jcode-sdk/tests/lifecycle_events.rs", "crates/jcode-sdk/tests/user_response_capability.rs", "crates/jcode-sdk/src/shared_ssh_tests.rs"], "registrations": ["client.rs mod connect"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "API_VERSION_MAJOR, Hello and HelloOk frames"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "Inner, UnixTransport, request_with_timeout and over_ssh"},
+        {"target": "crates/jcode-sdk/src/client/reader.rs", "kind": "static", "usage": "runtime", "evidence": "spawn_reader starts frame dispatch"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "ConnectOptions provides identity and deadlines"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "runtime", "evidence": "launch_instance owns private runtime startup"},
+        {"target": "crates/jcode-sdk/src/launch/shared.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_runtime prepares a shared endpoint"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "runtime", "evidence": "SharedSshTransport::open_channel and SshProcess"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc and atomic counters initialize client ownership"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/controls.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "session control requests",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Apply model, context, environment, retention, applet and background tool controls.",
+      "invariants": "Context cap changes return the effective budget. Targeted cancellation preserves client IDs.",
+      "public_api": ["set_model", "set_context_cap", "set_reasoning_effort", "compact", "rename_session", "set_session_env", "set_session_saved", "applet_action", "close_applet", "rewind_undo", "cancel_soft_interrupts", "cancel_soft_interrupts_by_id", "cancel_soft_interrupt", "background_tool", "background_tool_result"],
+      "tests": ["crates/jcode-sdk/tests/context_cap.rs", "crates/jcode-sdk/tests/client_behavior/session_options.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["client.rs mod controls"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Action passed to applet_action"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SetContextCap, ContextCapChanged and control replies"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok and unexpected"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "applet_action state payload"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap for environment replacement"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/events.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "cross-session event stream",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Expose bounded event subscriptions spanning all discovered sessions.",
+      "invariants": "Global shutdown wakes discovery and drops child clients outside the subscriber lock.",
+      "public_api": ["GlobalEventStream", "GlobalEventsOptions", "global_events"],
+      "tests": ["crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["client.rs mod events"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiEvent values carried by bounded subscriptions"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "JcodeClient clone and disconnect_error"},
+        {"target": "crates/jcode-sdk/src/client/global_session_workers.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod global_session_workers via adjacent file", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "sync_channel, Condvar and thread handles"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/global_session_workers.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "session discovery workers",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Discover persisted sessions and attach a dedicated event pump for each.",
+      "invariants": "Each pump subscribes before attachment. A full event queue terminates the stream with a reported error.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["events.rs mod global_session_workers"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ListSessions and UnknownSession handling"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok, shared_ssh_transport, events and connect_ssh"},
+        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "static", "usage": "runtime", "evidence": "JcodeClient::connect and SharedSshTransport::connect"},
+        {"target": "crates/jcode-sdk/src/client/events.rs", "kind": "static", "usage": "runtime", "evidence": "GlobalEventControl and stop_global_stream"},
+        {"target": "crates/jcode-sdk/src/client/sessions.rs", "kind": "static", "usage": "runtime", "evidence": "attach_session for each discovered session"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "try_send and worker threads"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/reader.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "incoming frame dispatcher",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Resolve pending requests and fan out unsolicited events on the reader thread.",
+      "invariants": "Expired request replies stay private. A disconnect publishes the reason before dropping waiters.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs"], "registrations": ["client.rs mod reader"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "read_frame::<_, ServerFrame> and ApiEvent::session_id"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "Inner pending, subscribers, disconnect_reason and shutdown"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "thread::spawn and atomic close flag"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/rewind.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "checkpoint operations",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "List stable rewind checkpoints and return the result of restoring one.",
+      "invariants": "A history broadcast cannot substitute for the correlated RewindComplete reply.",
+      "public_api": ["list_rewind_checkpoints", "rewind_checkpoint"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/rewind_tests.rs"], "registrations": ["client.rs mod rewind"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ListRewindCheckpoints, RewindCheckpoint and RewindComplete"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok and unexpected"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/runtime.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "runtime and workspace requests",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Read model routes, runtime information, files and todos and forward account configuration.",
+      "invariants": "Runtime commands preserve correlated errors and never replay a rejected request.",
+      "public_api": ["list_models", "runtime_command", "get_runtime_info", "set_api_key", "notify_auth_changed", "invalidate_usage", "clear_api_key", "read_file", "find_files", "search_text", "todo_state", "ack_todo_follow_up", "file_status"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["client.rs mod runtime"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "RuntimeCommand, RuntimeCommandOutput and file replies"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok and unexpected"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "RuntimeInfo, FileContent, FileStatus and SearchTextOptions"},
+        {"target": "crates/jcode-todo-policy/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "TodoSnapshot and TodoEffects passed across the harness"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/session_tools.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "custom tool protocol",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Configure session tools, inspect effective definitions and submit results from the application.",
+      "invariants": "Configuration and submissions require an Ok reply. The caller implements custom tools.",
+      "public_api": ["configure_tools", "list_tools", "submit_tool_result"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/tools.rs"], "registrations": ["client.rs mod session_tools"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolConfiguration, SessionToolDefinition and tool requests"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok and unexpected"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/sessions.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "session and message requests",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Manage session lifecycle, message submission, interruptions, history and permission replies.",
+      "invariants": "Send and interrupt notifications preserve session identity. History operations validate their response variant.",
+      "public_api": ["list_sessions", "list_sessions_limited", "archive_session", "restore_session", "set_retention_policy", "create_session", "create_session_with_options", "attach_session", "transfer_session", "fork_session", "detach_session", "send_system_reminder", "send_message", "send_message_with_reminder", "cancel", "soft_interrupt", "soft_interrupt_with_images", "soft_interrupt_with_id", "get_history", "get_history_with_images", "peek_session", "clear", "rewind", "respond_to_permission"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/client_behavior/session_options.rs", "crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs", "crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["client.rs mod sessions"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "session lifecycle requests, HistoryMessage and RenderedImage replies"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "request_ok, notify and unexpected"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "CreateSessionOptions carries optional prompt and tool policy"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Instant for optional message acceptance deadlines"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/turn.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "blocking turn collector",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Collect framed assistant text, reasoning, tool output and usage for one session.",
+      "invariants": "Only TurnDone completes collection. Replacements can retract text and a disconnect fails the turn.",
+      "public_api": ["run"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/turns.rs", "crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs", "crates/jcode-sdk/tests/structured_output.rs"], "registrations": ["client.rs mod turn"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "TextReplace, TurnStopped, TurnDone and other ApiEvent frames"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "static", "usage": "runtime", "evidence": "events subscribes before submission and disconnect_error reports early EOF"},
+        {"target": "crates/jcode-sdk/src/client/sessions.rs", "kind": "static", "usage": "runtime", "evidence": "send_message and respond_to_permission"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "RunOptions, TurnResult, AssistantTextMessage, ToolCall and Usage"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap of output fragments by tool call ID"}
+      ]
+    },
+    "crates/jcode-sdk/src/client/types.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "client argument and result contracts",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Define connection, session, turn, runtime and file operation values.",
+      "invariants": "An omitted system prompt preserves normal assembly. Turn usage describes the latest provider call.",
+      "public_api": ["ConnectOptions", "CreateSessionOptions", "RunOptions", "RuntimeInfo", "FileContent", "SearchTextOptions", "FileStatus", "TurnResult", "AssistantTextMessage", "ToolCall", "Usage"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs", "crates/jcode-sdk/tests/client_behavior/session_options.rs", "crates/jcode-sdk/tests/client_behavior/turns.rs"], "registrations": ["client.rs mod types"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiEvent callback, ModelRouteInfo and TurnStopReason"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration and PathBuf in connection options"}
+      ]
+    },
+    "crates/jcode-sdk/src/collections.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "session collection store",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Maintain ordered collections, optional instructions and unique session membership.",
+      "invariants": "Updates hold an advisory lock and replace the JSON store atomically. Corrupt input fails the read.",
+      "public_api": ["Collection", "Collections", "path", "load", "load_from", "update", "update_at"],
+      "tests": ["crates/jcode-sdk/src/collections.rs"], "registrations": ["lib.rs pub mod collections"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/launch_credential_links.rs", "kind": "static", "usage": "runtime", "evidence": "user_jcode_home resolves collections.json"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context and bail for validation and filesystem errors"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize and Deserialize for stored records"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_slice and to_writer_pretty"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "File lock, BTreeMap, paths and timestamp generation"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for storage round trips"}
+      ]
+    },
+    "crates/jcode-sdk/src/diagnostics.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "disconnect diagnostics",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Describe a disconnect using the connection stage, elapsed time and socket state.",
+      "invariants": "An unrecognized failure retains its original message.",
+      "public_api": ["Stage", "SocketState", "describe_disconnect", "explain", "human_duration"],
+      "tests": ["crates/jcode-sdk/src/diagnostics.rs"], "registrations": ["lib.rs mod diagnostics"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/launch/shared.rs", "kind": "static", "usage": "runtime", "evidence": "SocketState::probe calls socket_accepts"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path and Duration for probes and elapsed times"}
+      ]
+    },
+    "crates/jcode-sdk/src/errors.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "SDK errors",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Translate frame and harness failures into typed errors and stable machine-readable codes.",
+      "invariants": "Truncated transport frames and malformed JSON remain distinguishable.",
+      "public_api": ["Error", "ErrorKind", "Result"],
+      "tests": ["crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs"], "registrations": ["lib.rs mod errors"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorCode and From<FrameError> conversion"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fmt::Display and io::ErrorKind"}
+      ]
+    },
+    "crates/jcode-sdk/src/lib.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "Rust harness SDK facade",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Export the blocking client, launch and account APIs, policy helpers and protocol types.",
+      "invariants": "Cloud and native SSH remain optional. Each client owns its transport independently of the shared daemon.",
+      "public_api": ["JcodeClient", "AuthClient", "ConnectOptions", "LaunchOptions", "SshConnectOptions", "NativeSshOptions", "api", "applet", "todo", "cloud", "collections", "turn_retry", "worktrees"],
+      "tests": ["crates/jcode-sdk/src/lib.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs", "crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/lifecycle_events.rs", "crates/jcode-sdk/tests/structured_output.rs"], "registrations": ["jcode-sdk library target"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "pub use jcode_applet_types as applet"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "api and typed event, session, usage and checkpoint exports"},
+        {"target": "crates/jcode-sdk/src/auth.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod auth", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/client.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/cloud.rs", "kind": "declaration", "usage": "runtime", "evidence": "cloud feature exposes pub mod cloud", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/collections.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod collections", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/diagnostics.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod diagnostics", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod errors", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod launch", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/native_ssh.rs", "kind": "declaration", "usage": "runtime", "evidence": "ssh-native feature enables mod native_ssh", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod process", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/sdk_tests/parity.rs", "kind": "declaration", "usage": "test", "evidence": "mod parity_tests via sdk_tests/parity.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod ssh", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/structured.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod structured", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/turn_retry.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod turn_retry", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/worktrees.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod worktrees", "relation": "module-declaration"},
+        {"target": "crates/jcode-todo-policy/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "pub use jcode_todo_policy as todo"}
+      ]
+    },
+    "crates/jcode-sdk/src/process.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "process startup configuration",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Apply hidden-console flags to SDK child processes on Windows.",
+      "invariants": "Other platforms return the original command unchanged.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/launch/tests.rs", "crates/jcode-sdk/src/ssh/tests.rs", "crates/jcode-sdk/src/worktrees.rs"], "registrations": ["lib.rs mod process"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Command and cfg(windows) CommandExt::creation_flags"}
+      ]
+    },
+    "crates/jcode-sdk/src/structured.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "structured output orchestration",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Run schema-constrained turns and construct bounded corrective prompts.",
+      "invariants": "Compile schemas before submission and reject abnormal termination before validation or retry.",
+      "public_api": ["run_structured", "RunStructuredError", "RunStructuredOptions", "StructuredEventCallback", "StructuredOutputAttempt", "StructuredOutputError", "StructuredOutputSchema", "StructuredSchemaError", "StructuredTurnResult", "StructuredValidationIssue"],
+      "tests": ["crates/jcode-sdk/src/structured.rs", "crates/jcode-sdk/tests/structured_output.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["lib.rs mod structured"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/client/turn.rs", "kind": "static", "usage": "runtime", "evidence": "JcodeClient::run for each attempt"},
+        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "static", "usage": "runtime", "evidence": "RunOptions and TurnResult preserve turn metadata"},
+        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "Error and ErrorKind for client failures"},
+        {"target": "crates/jcode-sdk/src/structured/validation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod validation", "relation": "module-declaration"},
+        {"target": "external: jsonschema", "kind": "static", "usage": "runtime", "evidence": "validator_for compiles the schema once"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "DeserializeOwned result constraint"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value for sorted schema rendering"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc callbacks and fmt error descriptions"}
+      ]
+    },
+    "crates/jcode-sdk/src/structured/validation.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "response validation",
+      "build_identity": "jcode-sdk", "reusable": false,
+      "purpose": "Extract candidate JSON, validate it against the supplied schema and deserialize the requested type.",
+      "invariants": "Validation reports preserve issue paths and keyword details. Quoted delimiters do not terminate nested JSON.",
+      "public_api": [],
+      "tests": ["crates/jcode-sdk/src/structured.rs", "crates/jcode-sdk/tests/structured_output.rs"], "registrations": ["structured.rs mod validation"],
+      "outbound": [
+        {"target": "crates/jcode-sdk/src/structured.rs", "kind": "static", "usage": "runtime", "evidence": "StructuredValidationIssue result values"},
+        {"target": "external: jsonschema", "kind": "static", "usage": "runtime", "evidence": "Validator::iter_errors and ValidationErrorKind"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "DeserializeOwned result type"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str, from_value and normalized issue parameters"}
+      ]
+    },
+    "crates/jcode-sdk/src/turn_retry.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "turn retry state machine",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Interpret failure and close events and schedule bounded continuation attempts.",
+      "invariants": "User cancellation disarms pending retries. Rate-limit waits above the configured ceiling are declined.",
+      "public_api": ["CONTINUATION_REMINDER", "RetryPolicy", "RetryDecision", "TurnRetry", "FailureKind", "MAX_RATE_LIMIT_WAIT", "classify_failure"],
+      "tests": ["crates/jcode-sdk/src/sdk_tests/turn_retry.rs"], "registrations": ["lib.rs pub mod turn_retry"],
+      "outbound": [
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiEvent, ErrorCode and TurnStopReason drive transitions"},
+        {"target": "crates/jcode-sdk/src/sdk_tests/turn_retry.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via sdk_tests/turn_retry.rs", "relation": "module-declaration"},
+        {"target": "crates/jcode-sdk/src/turn_retry/failure.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod failure", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration and Instant for backoff and close grace"}
+      ]
+    },
+    "crates/jcode-sdk/src/turn_retry/failure.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "provider failure classifier",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "Classify provider messages and parse explicit retry delays in text or JSON.",
+      "invariants": "A permanent failure or a consent request takes precedence over transient phrases.",
+      "public_api": ["FailureKind", "MAX_RATE_LIMIT_WAIT", "classify_failure"],
+      "tests": ["crates/jcode-sdk/src/sdk_tests/turn_retry.rs"], "registrations": ["turn_retry.rs mod failure"],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Deserializer scans bounded candidates for retry_after_seconds"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration for wait units and caps"}
+      ]
+    },
+    "crates/jcode-sdk/src/worktrees.rs": {
+      "owner": "phase01-command-kernel", "kind": "first-party", "role": "Git workspace operations",
+      "build_identity": "jcode-sdk", "reusable": true,
+      "purpose": "List local worktrees and create new branches from the caller’s HEAD.",
+      "invariants": "Creation rejects collisions and leaves dirty edits in the original worktree.",
+      "public_api": ["Worktree", "list", "create"],
+      "tests": ["crates/jcode-sdk/src/worktrees.rs"], "registrations": ["lib.rs pub mod worktrees"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command prepares git"},
+        {"target": "crates/jcode-sdk/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "no_console_window for Git children"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "ensure and Context validate Git outcomes"},
+        {"target": "external: git", "kind": "host-service", "usage": "runtime", "evidence": "worktree list and worktree add subprocesses"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path checks and filesystem operations"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir_in for local fixture repositories"}
+      ]
+    }
+  }
+}

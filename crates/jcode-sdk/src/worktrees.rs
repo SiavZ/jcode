@@ -1,3 +1,16 @@
+// Purpose: List local worktrees and create new branches from the caller’s HEAD.
+// Invariants: Creation rejects collisions and leaves dirty edits in the original worktree.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/worktrees.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sdk/src/process.rs
+// ├── external: anyhow [runtime]
+// ├── external: git [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/worktrees.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! Blocking local Git worktree operations. Run these on a background thread in a UI.
 //!
 //! Creation checks out a new branch from the invoking worktree's HEAD, without

@@ -1,6 +1,68 @@
+// Purpose: Define connection, session, turn, runtime and file operation values.
+// Invariants: An omitted system prompt preserves normal assembly. Turn usage describes the latest provider call.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/client/types.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/client/types.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/client/connect.rs
+// ├── crates/jcode-sdk/src/client/runtime.rs
+// ├── crates/jcode-sdk/src/client/sessions.rs
+// ├── crates/jcode-sdk/src/client/turn.rs
+// ├── crates/jcode-sdk/src/ssh/options.rs
+// └── crates/jcode-sdk/src/structured.rs
 //! Public client operation options and response types.
 
 use super::*;
+
+/// How a client reaches the harness.
+pub struct ConnectOptions {
+    /// Defaults to the resolved harness API socket path.
+    pub socket_path: Option<std::path::PathBuf>,
+    /// Client identity sent in the handshake, e.g. "my-app/1.0".
+    pub client_name: String,
+    /// How long a request waits for its reply. `None` disables the timeout.
+    pub request_timeout: Option<Duration>,
+    /// Start the daemon and bridge if they are not already listening.
+    ///
+    /// On by default: an app that only works once the user has launched two
+    /// daemons by hand is indistinguishable from a broken one.
+    pub ensure_runtime: bool,
+    /// Desktop inline Markdown response renderer. Other clients leave false.
+    pub supports_user_response: bool,
+}
+
+impl Default for ConnectOptions {
+    fn default() -> Self {
+        Self {
+            socket_path: None,
+            client_name: concat!("jcode-sdk-rs/", env!("CARGO_PKG_VERSION")).to_string(),
+            request_timeout: Some(Duration::from_secs(30)),
+            ensure_runtime: true,
+            supports_user_response: false,
+        }
+    }
+}
+
+/// Options fixed when a session is created.
+#[derive(Clone, Debug, Default)]
+pub struct CreateSessionOptions {
+    /// Working directory for the new session. Omit to use the runtime default.
+    pub working_dir: Option<String>,
+    /// Replace the entire assembled system prompt, not just its base text.
+    ///
+    /// This bypasses the default prompt and assembled instruction/context additions.
+    /// `None` keeps normal prompt assembly. `Some(String::new())` explicitly
+    /// overrides it with an empty prompt. Immutable after creation and persisted
+    /// by the runtime for resume.
+    pub system_prompt: Option<String>,
+    /// Restrict this session to the trusted inspection tools.
+    pub read_only: bool,
+    /// Exact tool names permitted. Empty permits no tools.
+    pub tool_allowlist: Option<Vec<String>>,
+}
 
 /// Options for a one-shot turn.
 #[derive(Default)]

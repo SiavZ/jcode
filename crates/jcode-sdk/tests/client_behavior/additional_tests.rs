@@ -1,3 +1,11 @@
+// Purpose: Verify handshake capabilities, out-of-order replies and session-filtered replacement events.
+// Invariants: Concurrent callers receive replies only for their own request IDs.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/additional_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// └── external: std [test]
 use super::*;
 
 /// The handshake populates the server identity and capabilities, which is how

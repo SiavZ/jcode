@@ -1,3 +1,13 @@
+// Purpose: Validate an OAuth redirect and wait for its matching local browser callback.
+// Invariants: Bind only a supported loopback redirect and leave manual submission available after timeout.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/auth/callback.rs
+// ├── crates/jcode-sdk/src/auth.rs
+// ├── crates/jcode-sdk/src/auth/response.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── external: socket2 [runtime]
+// ├── external: std [runtime]
+// └── external: url [runtime]
 //! Bounded local OAuth redirect receiver. No credential or URL is logged.
 use super::*;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};

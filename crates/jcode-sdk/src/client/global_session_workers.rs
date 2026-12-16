@@ -1,3 +1,13 @@
+// Purpose: Discover persisted sessions and attach a dedicated event pump for each.
+// Invariants: Each pump subscribes before attachment. A full event queue terminates the stream with a reported error.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/client/global_session_workers.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/client/connect.rs
+// ├── crates/jcode-sdk/src/client/events.rs
+// ├── crates/jcode-sdk/src/client/sessions.rs
+// └── external: std [runtime]
 use super::*;
 
 pub(super) fn discover_global_sessions(

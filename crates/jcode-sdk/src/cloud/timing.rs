@@ -1,3 +1,16 @@
+// Purpose: Record HTTP and polling latency using a fixed set of operation and outcome labels.
+// Invariants: Unknown request paths share one label. Raw request data and error messages stay out of timing fields.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/cloud/timing.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-sdk/src/errors.rs
+// ├── external: std [runtime]
+// └── external: ureq [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sdk/src/cloud/timing.rs
+// ├── crates/jcode-sdk/src/cloud.rs
+// ├── crates/jcode-sdk/src/cloud/timing_tests.rs
+// └── crates/jcode-sdk/src/cloud/transport.rs
 //! Timing fields are closed labels, never request data or error messages.
 use crate::{ErrorKind, Result};
 use std::time::{Duration, Instant};

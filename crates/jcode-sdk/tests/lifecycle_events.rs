@@ -1,3 +1,12 @@
+// Purpose: Exercise global event discovery, session metadata, launch failure and credential inheritance.
+// Invariants: Bounded queues report overflow and temporary homes cannot alias the original credential store.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/lifecycle_events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Lifecycle and all-session event behavior which cannot be exercised by the
 //! protocol-only socket-pair tests.
 

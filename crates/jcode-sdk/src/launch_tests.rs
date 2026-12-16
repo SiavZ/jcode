@@ -1,3 +1,12 @@
+// Purpose: Check bundled bridge selection, executable suffixes and relative home resolution.
+// Invariants: Child working directory changes do not reinterpret a relative global home.
+// Outbound module/file tree:
+// crates/jcode-sdk/src/launch_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/shared.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

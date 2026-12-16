@@ -1,3 +1,12 @@
+// Purpose: Verify runtime command, file inspection and search request mappings.
+// Invariants: A missing capability or old bridge rejection must not cause a second runtime command.
+// Outbound module/file tree:
+// crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sdk/src/lib.rs
+// ├── crates/jcode-sdk/tests/client_behavior.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]
