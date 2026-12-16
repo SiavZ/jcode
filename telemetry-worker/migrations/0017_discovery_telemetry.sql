@@ -1,3 +1,8 @@
+-- Purpose: Store sponsored discovery outcomes, timing and selection details.
+-- Invariants: Request IDs are unique and query and reason content are represented only by presence flags.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0017_discovery_telemetry.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Dedicated detail table for privacy-safe sponsored-discovery telemetry.
 -- The parent events table is intentionally left unchanged because it is near
 -- D1's 100-column cap.

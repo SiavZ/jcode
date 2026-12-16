@@ -1,3 +1,8 @@
+-- Purpose: Deduplicate response receipts and roll up legacy and v2 usage separately.
+-- Invariants: Each versioned insert trigger updates its own daily totals and clears transient counters in the same statement.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0031_usage_report_receipts.sql
+-- └── external: Cloudflare D1 [runtime]
 CREATE TABLE IF NOT EXISTS daily_model_usage_v2 (
     usage_date TEXT NOT NULL,
     source TEXT NOT NULL,

@@ -1,3 +1,8 @@
+-- Purpose: Extend events with response timings, tool results, feature use and login context.
+-- Invariants: Missing latency measurements remain nullable while feature counters default to zero.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0003_usage_expansion.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Safe to run against an already-migrated database: duplicate-column errors
 -- indicate the column is already present.
 

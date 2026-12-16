@@ -1,3 +1,11 @@
+-- Purpose: Estimate daily list-price value, coverage and distinct installations over 60 days.
+-- Invariants: Only non-CI session ends contribute and inclusive providers have cached tokens removed from input before pricing.
+-- Outbound module/file tree:
+-- telemetry-worker/token-value-daily.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/token-value-daily.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Legacy session_end list-price-equivalent estimate, not authoritative usage.
 -- Usage: npm run token-value:daily
 -- Requires migration 0023 and npm run sync:model-prices.

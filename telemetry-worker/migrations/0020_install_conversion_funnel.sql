@@ -1,3 +1,8 @@
+-- Purpose: Connect website intent to installer and first-run stages by conversion ID.
+-- Invariants: Conversion IDs remain nullable and their partial indexes omit rows without attribution.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0020_install_conversion_funnel.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Privacy-safe website -> installer -> first-run conversion attribution.
 -- The opaque conversion_id contains no browsing or account information and is
 -- nulled after 90 days by the worker retention job.

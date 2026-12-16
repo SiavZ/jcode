@@ -1,3 +1,8 @@
+-- Purpose: Trace website visits through install intent, installer outcomes and first launch.
+-- Invariants: Funnel stages collapse retries by conversion ID while the failure breakdown counts attempts.
+-- Outbound module/file tree:
+-- telemetry-worker/conversion.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Website visit -> successful first Jcode launch funnel, last 30 days.
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=conversion.sql

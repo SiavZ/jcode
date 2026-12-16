@@ -1,3 +1,8 @@
+-- Purpose: Persist todo lifecycle counts and confidence summaries per session.
+-- Invariants: Each event links to one unique correlation ID and the detail table has no persistent installation column.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0024_todo_session_aggregates.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Privacy-safe per-session todo lifecycle and confidence aggregates.
 --
 -- The parent events.telemetry_id value for `todo_session` events is the same

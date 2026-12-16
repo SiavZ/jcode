@@ -1,3 +1,11 @@
+-- Purpose: Report monthly v2 response usage and list-price value by source.
+-- Invariants: Non-CI token buckets are disjoint and a missing rate for any used bucket leaves the row unpriced.
+-- Outbound module/file tree:
+-- telemetry-worker/model-usage.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/model-usage.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Authoritative contract-v2 per-response usage rollup (migration 0031), CI excluded.
 -- Pre-v2 daily_model_usage has mixed native cache semantics and is not combined.
 -- usage_report normalizes input to UNCACHED/disjoint tokens before ingestion.

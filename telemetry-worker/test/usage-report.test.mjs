@@ -1,3 +1,17 @@
+// Purpose: Verify usage validation, deduplication, model attribution, trigger upgrades and receipt expiry.
+// Invariants: Retries count once and failed rollups leave no durable receipt that could suppress a retry.
+// Outbound module/file tree:
+// telemetry-worker/test/usage-report.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:sqlite [test]
+// ├── external: node:test [test]
+// ├── telemetry-worker/migrations/0031_usage_report_receipts.sql
+// ├── telemetry-worker/migrations/0032_usage_model_attribution.sql
+// ├── telemetry-worker/migrations/0033_daily_user_model_usage.sql
+// ├── telemetry-worker/schema.sql
+// ├── telemetry-worker/src/worker.js
+// └── telemetry-worker/test/nightly-fixture.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";

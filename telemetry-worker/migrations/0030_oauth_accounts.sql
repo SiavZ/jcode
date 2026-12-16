@@ -1,3 +1,8 @@
+-- Purpose: Store provider email links separately from event analytics.
+-- Invariants: Installation, allowed provider and lowercase hexadecimal digest form the account key.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0030_oauth_accounts.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Identifiable provider OAuth email telemetry, private and separate from events.
 -- No tokens, credentials, JWTs, raw provider responses, or Firehose copies.
 CREATE TABLE IF NOT EXISTS oauth_accounts (

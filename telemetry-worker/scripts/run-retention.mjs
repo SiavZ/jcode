@@ -1,4 +1,13 @@
 #!/usr/bin/env node
+// Purpose: Check remote health and optionally run one hourly cleanup against both D1 bindings.
+// Invariants: Only --apply runs cleanup and the hourly cron identity excludes nightly jobs.
+// Outbound module/file tree:
+// telemetry-worker/scripts/run-retention.mjs
+// ├── external: Cloudflare D1 [runtime]
+// ├── external: node:fs [runtime]
+// ├── external: telemetry.jcode.sh [runtime]
+// ├── telemetry-worker/src/worker.js
+// └── telemetry-worker/wrangler.toml
 // Run the same bounded hourly retention pass as production, without waiting
 // for cron. Defaults to read-only health. --apply expires only data covered by
 // the worker's existing retention policy. Never VACUUM or shorten retention.

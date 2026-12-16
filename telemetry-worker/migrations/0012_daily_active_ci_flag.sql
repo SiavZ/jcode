@@ -1,3 +1,8 @@
+-- Purpose: Index daily activity by CI status and flag recent automated traffic.
+-- Invariants: Any matching CI lifecycle or turn event in the last 35 days sets both flags for that ID and date.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0012_daily_active_ci_flag.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Add CI / dev-environment attribution to the daily active-user rollup so the
 -- headline DAU/WAU/MAU metrics can exclude automated CI traffic cheaply.
 --

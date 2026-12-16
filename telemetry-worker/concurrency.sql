@@ -1,3 +1,12 @@
+-- Purpose: Measure 30-day observation coverage and peak concurrency by session and installation.
+-- Invariants: Only trusted non-CI ends contribute peaks, grouped by installation and runtime session ID.
+-- Outbound module/file tree:
+-- telemetry-worker/concurrency.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/concurrency.sql
+-- ├── telemetry-worker/scripts/run-dashboard.mjs
+-- └── telemetry-worker/test/concurrency.test.mjs
 -- Reliable concurrency, last 30 days by SERVER RECEIPT time (UTC).
 -- db: jcode-telemetry-bulk
 -- session_concurrency rows live in the bulk DB since the 2026-10 split.

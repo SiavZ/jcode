@@ -1,3 +1,8 @@
+-- Purpose: Record agent work, idle time, task outcomes and session stop reasons.
+-- Invariants: First-action latencies remain nullable and the fallback turn_details definition preserves existing tables.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0008_agent_time_and_churn.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Agent-time, autonomy, and churn/pain attribution telemetry.
 
 -- Session-level agent-hours and pain/churn attribution.

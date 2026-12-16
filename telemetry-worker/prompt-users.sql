@@ -1,3 +1,11 @@
+-- Purpose: Compare daily, weekly and monthly prompt activity with prior periods.
+-- Invariants: Observable counts include prompt and turn events while durable counts require a prompted session end or crash.
+-- Outbound module/file tree:
+-- telemetry-worker/prompt-users.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/prompt-users.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Users who ran at least one prompt.
 -- Since the 2026-10 split, raw prompt_submitted rows live in
 -- jcode-telemetry-bulk, so here prompt users come from turn_end and

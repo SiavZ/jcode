@@ -1,3 +1,8 @@
+-- Purpose: Create the daily installation rollup for active-user reports.
+-- Invariants: The date and telemetry ID jointly identify each row of activity flags and lifecycle counts.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0010_daily_active_users.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Materialized daily active-user rollup for cheap, accurate DAU/WAU/MAU queries.
 -- One row per UTC day and anonymous telemetry_id. Counters are incremented only
 -- after the raw event row is inserted, so duplicate event_id retries are ignored.

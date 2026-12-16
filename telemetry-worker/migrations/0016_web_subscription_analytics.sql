@@ -1,3 +1,8 @@
+-- Purpose: Link subscription events to accounts and keep website dimensions in web_details.
+-- Invariants: Account ID and tier extend events while visitor and campaign fields join by event_id.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0016_web_subscription_analytics.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Website analytics + token subscription plan events (migration 0016).
 --
 -- New event types:

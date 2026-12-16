@@ -1,4 +1,21 @@
 #!/usr/bin/env node
+// Purpose: Execute a SQL dashboard through Wrangler and render its first result set as a table or JSON.
+// Invariants: A db comment selects the database and Wrangler returns results through --command.
+// Outbound module/file tree:
+// telemetry-worker/scripts/run-dashboard.mjs
+// ├── external: node:child_process [runtime]
+// ├── external: node:fs [runtime]
+// ├── external: wrangler [runtime]
+// ├── telemetry-worker/concurrency.sql
+// ├── telemetry-worker/dau.sql
+// ├── telemetry-worker/desktop-fleet.sql
+// ├── telemetry-worker/health.sql
+// ├── telemetry-worker/model-usage.sql
+// ├── telemetry-worker/opt-outs.sql
+// ├── telemetry-worker/prompt-users.sql
+// ├── telemetry-worker/token-value-daily.sql
+// ├── telemetry-worker/token-value.sql
+// └── telemetry-worker/users.sql
 // Render a dashboard .sql file as a readable table.
 //
 // Why this exists: `wrangler d1 execute --file=...` uses D1's *import* path,

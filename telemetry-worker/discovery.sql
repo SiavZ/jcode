@@ -1,3 +1,8 @@
+-- Purpose: Summarize sponsor setup fetches, category funnels and failure reasons.
+-- Invariants: All three queries exclude benchmarks and successful selections measure setup fetches only.
+-- Outbound module/file tree:
+-- telemetry-worker/discovery.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Sponsored-discovery funnel: browse -> select per sponsor.
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=discovery.sql

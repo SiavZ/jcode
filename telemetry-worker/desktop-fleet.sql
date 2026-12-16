@@ -1,3 +1,11 @@
+-- Purpose: Measure Desktop version adoption, updater outcomes and time to half of daily installs.
+-- Invariants: Version share uses the latest non-CI desktop_active event per installation in the past seven days.
+-- Outbound module/file tree:
+-- telemetry-worker/desktop-fleet.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/desktop-fleet.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Jcode Desktop fleet update reach dashboard.
 -- Usage:
 --   npm run desktop-fleet

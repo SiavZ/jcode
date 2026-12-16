@@ -1,3 +1,8 @@
+-- Purpose: Seed daily activity from the last 35 days of lifecycle and turn events.
+-- Invariants: Conflicts keep the strongest activity flags and replace counts with the grouped totals.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0011_backfill_daily_active_recent.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Backfill recent daily active-user rollups from canonical raw events.
 -- Limited to the last 35 days to keep D1 work bounded while making DAU/WAU/MAU
 -- dashboards immediately useful after the rollup table is introduced.

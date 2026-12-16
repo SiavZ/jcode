@@ -1,4 +1,8 @@
 -- Purpose: Add the per-telemetry-id daily model usage rollup for v2 usage reports.
+-- Invariants: Only v2 receipts with a nonempty ID feed the installation rollup and both triggers clear the receipt ID.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0033_daily_user_model_usage.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Add per-telemetry_id daily model usage rollup for v2 usage reports.
 -- Enables per-user spend attribution (e.g. separating founder/internal usage from
 -- external users and measuring spend distribution) without storing raw per-response rows.

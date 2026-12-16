@@ -1,4 +1,16 @@
 #!/usr/bin/env node
+// Purpose: Resolve observed model labels against the catalog and report coverage before upserting D1 prices.
+// Invariants: Dry runs read remote data but skip upserts. Usage queries propagate errors other than missing tables.
+// Outbound module/file tree:
+// telemetry-worker/scripts/sync-model-prices.mjs
+// ├── external: models.dev [runtime]
+// ├── external: node:child_process [runtime]
+// ├── external: node:fs [runtime]
+// ├── external: node:os [runtime]
+// ├── external: node:path [runtime]
+// ├── external: wrangler [runtime]
+// ├── telemetry-worker/scripts/model-price-report.mjs
+// └── telemetry-worker/src/model-pricing.js
 // Sync list prices into the D1 `model_prices` table (migration 0023).
 //
 // Why this exists: the telemetry DB records per-session token counts and the

@@ -1,3 +1,8 @@
+-- Purpose: Index consented transcript uploads by installation and creation time.
+-- Invariants: The database holds a unique object key, consent version and sizes while the body stays in private storage.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0025_transcript_uploads.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Metadata only. The consented transcript body is stored in the private R2
 -- TRANSCRIPTS bucket and removed by its lifecycle policy.
 CREATE TABLE IF NOT EXISTS transcript_uploads (

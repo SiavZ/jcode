@@ -1,3 +1,12 @@
+// Purpose: Check installation-scoped provider email membership and store validated OAuth account links.
+// Invariants: Origin-bearing requests are rejected and uploads hash normalized addresses before deduplicating within an installation and provider.
+// Outbound module/file tree:
+// telemetry-worker/src/oauth-account.js
+// ├── external: Cloudflare D1 [runtime]
+// └── external: Web Crypto [runtime]
+// Inbound consuming file tree:
+// telemetry-worker/src/oauth-account.js
+// └── none
 // Private model-provider OAuth account telemetry. Never forward to analytics or logs.
 const PROVIDERS = new Set(["anthropic", "openai", "gemini", "copilot", "antigravity"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

@@ -1,3 +1,8 @@
+-- Purpose: Store raw concurrency observations and expose quality and trusted views.
+-- Invariants: Trusted rows require consistent v2 runtime counts and non-CI flags on both event and detail.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0026_concurrency_tracking.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Additive only. No backfill or rewrite of legacy events/session_details.
 -- Separate table keeps the nearly-full events table below D1's column cap.
 CREATE TABLE IF NOT EXISTS concurrency_details (

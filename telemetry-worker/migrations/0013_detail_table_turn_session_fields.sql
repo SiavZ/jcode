@@ -1,3 +1,8 @@
+-- Purpose: Put turn outcomes, token counts and session cadence in detail tables.
+-- Invariants: Only turn_details and session_details grow, preserving headroom on events.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0013_detail_table_turn_session_fields.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Move schema-v5 per-turn and session-cadence fields into the detail tables.
 --
 -- Production D1 `events` is at 96 columns and D1 caps tables at 100 columns,

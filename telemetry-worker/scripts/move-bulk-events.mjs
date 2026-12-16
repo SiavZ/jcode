@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+// Purpose: Copy prompt, todo and concurrency events from primary to bulk D1 with family checkpoints.
+// Invariants: Dry runs skip database writes. Live transfers check the destination event count before deleting source rows.
+// Outbound module/file tree:
+// telemetry-worker/scripts/move-bulk-events.mjs
+// ├── external: Cloudflare D1 [runtime]
+// └── external: node:fs [runtime]
 // One-off mover: copy BULK_EVENTS rows (and their detail rows) from the main
 // telemetry D1 into jcode-telemetry-bulk, then delete them from main.
 // Resumable: progress is keyed by the main-DB events.id cursor per family, and

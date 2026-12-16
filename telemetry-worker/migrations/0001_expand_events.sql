@@ -1,3 +1,8 @@
+-- Purpose: Record prompt, response, tool and resume activity on early session events.
+-- Invariants: Activity flags and counters default to zero while end_reason stays nullable.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0001_expand_events.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Expand early telemetry schema to match the current worker/client payload.
 -- Safe to run against an already-migrated database: duplicate-column errors
 -- indicate the column is already present.

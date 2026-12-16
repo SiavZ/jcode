@@ -1,3 +1,21 @@
+// Purpose: Exercise runtime classification, intake, detail durability, retention and measured peaks.
+// Invariants: Invalid samples remain visible in coverage and only trusted non-CI ends count toward peaks.
+// Outbound module/file tree:
+// telemetry-worker/test/concurrency.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:child_process [test]
+// ├── external: node:fs [test]
+// ├── external: node:sqlite [test]
+// ├── external: node:test [test]
+// ├── external: python3 [test]
+// ├── external: python:json [test]
+// ├── external: python:sqlite3 [test]
+// ├── external: python:sys [test]
+// ├── telemetry-worker/concurrency.sql
+// ├── telemetry-worker/migrations/0026_concurrency_tracking.sql
+// ├── telemetry-worker/schema.sql
+// ├── telemetry-worker/src/concurrency.js
+// └── telemetry-worker/src/worker.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";

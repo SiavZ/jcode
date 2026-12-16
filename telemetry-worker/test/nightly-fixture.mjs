@@ -7,7 +7,9 @@
 // └── telemetry-worker/src/worker.js
 // Inbound consuming file tree:
 // telemetry-worker/test/nightly-fixture.mjs
-// └── none
+// ├── telemetry-worker/test/model-pricing.test.mjs
+// ├── telemetry-worker/test/oauth-account.test.mjs
+// └── telemetry-worker/test/usage-report.test.mjs
 import assert from "node:assert/strict";
 import { CATALOG_URL } from "../src/model-pricing.js";
 import worker from "../src/worker.js";

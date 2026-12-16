@@ -1,3 +1,8 @@
+-- Purpose: Add web vital measurements and error categories to web_details.
+-- Invariants: Error records have a kind field without columns for raw messages or stack traces.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0018_web_quality_telemetry.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Privacy-safe website performance and error classifications.
 --
 -- web_vital stores only a bounded standard metric name/value/rating tuple.

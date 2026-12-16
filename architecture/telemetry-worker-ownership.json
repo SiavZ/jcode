@@ -1,0 +1,969 @@
+{
+  "version": 1,
+  "files": {
+    "telemetry-worker/concurrency.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "runtime concurrency dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Measure 30-day observation coverage and peak concurrency by session and installation.",
+      "invariants": "Only trusted non-CI ends contribute peaks, grouped by installation and runtime session ID.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": ["npm run concurrency"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Bulk database views concurrency_event_quality and trusted_concurrency_events"}
+      ]
+    },
+    "telemetry-worker/conversion.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "installation funnel",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Trace website visits through install intent, installer outcomes and first launch.",
+      "invariants": "Funnel stages collapse retries by conversion ID while the failure breakdown counts attempts.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run conversion"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join events with web_details and install_details over the last 30 days"}
+      ]
+    },
+    "telemetry-worker/dau.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "daily activity dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Compare current UTC activity, rolling 24-hour participation and same-hour release traffic.",
+      "invariants": "Today uses daily_active_users while the rolling headline counts distinct non-CI IDs with meaningful release activity.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run dau"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Read daily_active_users and join events to turn_details"}
+      ]
+    },
+    "telemetry-worker/desktop-fleet.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "desktop rollout dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Measure Desktop version adoption, updater outcomes and time to half of daily installs.",
+      "invariants": "Version share uses the latest non-CI desktop_active event per installation in the past seven days.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run desktop-fleet"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Read desktop_active events and join desktop_update_details by event_id"}
+      ]
+    },
+    "telemetry-worker/discovery.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "sponsored discovery report",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Summarize sponsor setup fetches, category funnels and failure reasons.",
+      "invariants": "All three queries exclude benchmarks and successful selections measure setup fetches only.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["wrangler d1 execute jcode-telemetry --remote --file=discovery.sql"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Read discovery_details and join successful requests to events"}
+      ]
+    },
+    "telemetry-worker/geo.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "country activity report",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Break down installations, active use, pageviews and event trends by country.",
+      "invariants": "Installation counts use distinct IDs per country while country_daily supplies aggregate event volumes.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run geo"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Group daily_active_users by last_country and country_daily by country"}
+      ]
+    },
+    "telemetry-worker/health.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event health dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Measure lifecycle completeness, identity gaps, CI noise, outliers and authentication failures.",
+      "invariants": "Authentication impact counts affected sessions and distinct IDs so repeated failures cannot inflate those counts.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run health"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Scan events through both dashboard indexes and join turn_details"}
+      ]
+    },
+    "telemetry-worker/migrations/0001_expand_events.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "session activity migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Record prompt, response, tool and resume activity on early session events.",
+      "invariants": "Activity flags and counters default to zero while end_reason stays nullable.",
+      "public_api": ["events"],
+      "tests": [],
+      "registrations": ["npm run migrate:expand"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events adds had_user_prompt through end_reason"}
+      ]
+    },
+    "telemetry-worker/migrations/0002_transport_metrics.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "transport counts migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Count event traffic by transport and WebSocket reuse.",
+      "invariants": "Fresh and reused persistent connections have separate zero-default counters.",
+      "public_api": ["events"],
+      "tests": [],
+      "registrations": ["npm run migrate:transport"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events adds six transport counters"}
+      ]
+    },
+    "telemetry-worker/migrations/0003_usage_expansion.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "usage and latency migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Extend events with response timings, tool results, feature use and login context.",
+      "invariants": "Missing latency measurements remain nullable while feature counters default to zero.",
+      "public_api": ["events"],
+      "tests": [],
+      "registrations": ["npm run migrate:usage"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events adds duration_secs through from_version"}
+      ]
+    },
+    "telemetry-worker/migrations/0004_telemetry_phase123.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "session detail migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Introduce event identity, build context, onboarding fields and session analytics.",
+      "invariants": "The event_id index enforces uniqueness and session_details references that key.",
+      "public_api": ["events", "session_details", "idx_events_event_id"],
+      "tests": [],
+      "registrations": ["npm run migrate:phase123"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE UNIQUE INDEX idx_events_event_id and CREATE TABLE session_details"}
+      ]
+    },
+    "telemetry-worker/migrations/0005_workflow_turn_telemetry.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "turn detail migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Capture session cadence and turn timing alongside per-turn tool and workflow metrics.",
+      "invariants": "Timing fields extend events while turn_details references the parent by event_id.",
+      "public_api": ["events", "turn_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:workflow"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events and CREATE TABLE turn_details"}
+      ]
+    },
+    "telemetry-worker/migrations/0006_token_usage.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "token counters migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Track input, output, cache reads, cache creation and total tokens on events.",
+      "invariants": "Each counter defaults to zero and the total is stored independently.",
+      "public_api": ["events"],
+      "tests": [],
+      "registrations": ["npm run migrate:tokens"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events adds five token counters"}
+      ]
+    },
+    "telemetry-worker/migrations/0007_dashboard_indexes.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "dashboard indexes migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Index event lookups by time range and installation.",
+      "invariants": "Both indexes start with event and place created_at and telemetry_id in opposite orders.",
+      "public_api": ["idx_events_event_created_telemetry", "idx_events_event_telemetry_created"],
+      "tests": [],
+      "registrations": ["npm run migrate:dashboard-indexes"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE INDEX on events for range scans and distinct installations"}
+      ]
+    },
+    "telemetry-worker/migrations/0008_agent_time_and_churn.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "agent activity migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Record agent work, idle time, task outcomes and session stop reasons.",
+      "invariants": "First-action latencies remain nullable and the fallback turn_details definition preserves existing tables.",
+      "public_api": ["events", "turn_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:agent-time"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events adds agent timing and task fields, then CREATE TABLE IF NOT EXISTS turn_details"}
+      ]
+    },
+    "telemetry-worker/migrations/0009_feedback_text.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "feedback text migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store optional written feedback alongside event ratings.",
+      "invariants": "Adding nullable feedback_text leaves earlier events without a comment.",
+      "public_api": ["events.feedback_text"],
+      "tests": [],
+      "registrations": ["npm run migrate:feedback-text"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events ADD COLUMN feedback_text TEXT"}
+      ]
+    },
+    "telemetry-worker/migrations/0010_daily_active_users.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "daily activity migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Create the daily installation rollup for active-user reports.",
+      "invariants": "The date and telemetry ID jointly identify each row of activity flags and lifecycle counts.",
+      "public_api": ["daily_active_users"],
+      "tests": [],
+      "registrations": ["npm run migrate:daily-active"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE daily_active_users with date and release indexes"}
+      ]
+    },
+    "telemetry-worker/migrations/0011_backfill_daily_active_recent.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "recent activity backfill migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Seed daily activity from the last 35 days of lifecycle and turn events.",
+      "invariants": "Conflicts keep the strongest activity flags and replace counts with the grouped totals.",
+      "public_api": ["daily_active_users"],
+      "tests": [],
+      "registrations": ["npm run migrate:daily-active-backfill"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "INSERT from events INDEXED BY idx_events_event_created_telemetry with a date and ID upsert"}
+      ]
+    },
+    "telemetry-worker/migrations/0012_daily_active_ci_flag.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "CI attribution migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Index daily activity by CI status and flag recent automated traffic.",
+      "invariants": "Any matching CI lifecycle or turn event in the last 35 days sets both flags for that ID and date.",
+      "public_api": ["daily_active_users.ci_active", "daily_active_users.last_is_ci", "idx_daily_active_date_ci"],
+      "tests": [],
+      "registrations": ["npm run migrate:daily-active-ci"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE daily_active_users and UPDATE from the indexed events history"}
+      ]
+    },
+    "telemetry-worker/migrations/0013_detail_table_turn_session_fields.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "detail column migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Put turn outcomes, token counts and session cadence in detail tables.",
+      "invariants": "Only turn_details and session_details grow, preserving headroom on events.",
+      "public_api": ["turn_details", "session_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:detail-fields"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE turn_details and session_details adds schema-v5 fields"}
+      ]
+    },
+    "telemetry-worker/migrations/0014_full_history_dau_backfill.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "historical activity backfill migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Recover daily activity and CI attribution across all retained lifecycle and turn history.",
+      "invariants": "Session ends and crashes determine meaningful work and conflict updates preserve existing counts.",
+      "public_api": ["daily_active_users"],
+      "tests": [],
+      "registrations": ["npm run migrate:dau-full-backfill"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Group indexed events by date and telemetry_id for INSERT ON CONFLICT"}
+      ]
+    },
+    "telemetry-worker/migrations/0015_auth_failure_reason.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "login diagnostics migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Retain the classified failure reason for onboarding authentication attempts.",
+      "invariants": "The new reason is nullable and historical events receive no inferred classification.",
+      "public_api": ["events.auth_failure_reason"],
+      "tests": [],
+      "registrations": ["npm run migrate:auth-failure-reason"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events ADD COLUMN auth_failure_reason TEXT"}
+      ]
+    },
+    "telemetry-worker/migrations/0016_web_subscription_analytics.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "web and subscription migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Link subscription events to accounts and keep website dimensions in web_details.",
+      "invariants": "Account ID and tier extend events while visitor and campaign fields join by event_id.",
+      "public_api": ["events.account_id", "events.tier", "web_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:web-subscription"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE events and CREATE TABLE web_details with visitor, path and CTA indexes"}
+      ]
+    },
+    "telemetry-worker/migrations/0017_discovery_telemetry.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "discovery detail migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store sponsored discovery outcomes, timing and selection details.",
+      "invariants": "Request IDs are unique and query and reason content are represented only by presence flags.",
+      "public_api": ["discovery_details", "idx_discovery_request_id"],
+      "tests": [],
+      "registrations": ["npm run migrate:discovery"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE discovery_details references events and indexes request_id uniquely"}
+      ]
+    },
+    "telemetry-worker/migrations/0018_web_quality_telemetry.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "website quality migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Add web vital measurements and error categories to web_details.",
+      "invariants": "Error records have a kind field without columns for raw messages or stack traces.",
+      "public_api": ["web_details.metric_name", "web_details.metric_value", "web_details.rating", "web_details.error_kind"],
+      "tests": [],
+      "registrations": ["npm run migrate:web-quality"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE web_details adds four nullable quality fields"}
+      ]
+    },
+    "telemetry-worker/migrations/0019_discovery_benchmark_runs.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "discovery benchmarks migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Separate benchmark requests from organic discovery traffic.",
+      "invariants": "The indexed benchmark_run flag is non-null and defaults to zero on existing rows.",
+      "public_api": ["discovery_details.benchmark_run", "idx_discovery_benchmark_run"],
+      "tests": [],
+      "registrations": ["D1 migration 0019"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE discovery_details and CREATE INDEX on benchmark_run"}
+      ]
+    },
+    "telemetry-worker/migrations/0020_install_conversion_funnel.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "install attribution migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Connect website intent to installer and first-run stages by conversion ID.",
+      "invariants": "Conversion IDs remain nullable and their partial indexes omit rows without attribution.",
+      "public_api": ["web_details", "install_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:install-conversion"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE web_details and CREATE TABLE install_details with event_id foreign key"}
+      ]
+    },
+    "telemetry-worker/migrations/0021_todo_telemetry.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "todo counters migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Capture todo tool use and four quality gate counts per session and turn.",
+      "invariants": "Both detail tables receive matching zero-default columns without widening events.",
+      "public_api": ["session_details", "turn_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:todo-telemetry"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE session_details and turn_details adds tool_cat_todo and related counters"}
+      ]
+    },
+    "telemetry-worker/migrations/0022_geo_country.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "country rollup migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Track the last observed country per active day and aggregate traffic by country.",
+      "invariants": "Country totals group by date, country, event and CI status without an installation identifier.",
+      "public_api": ["daily_active_users.last_country", "country_daily"],
+      "tests": [],
+      "registrations": ["npm run migrate:geo-country"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE daily_active_users and CREATE TABLE country_daily"}
+      ]
+    },
+    "telemetry-worker/migrations/0023_model_prices.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "price reference migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store model list rates and catalog provenance for token valuation.",
+      "invariants": "The telemetry label keys each price and nullable rates distinguish missing prices from zero.",
+      "public_api": ["model_prices"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["npm run migrate:model-prices"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE model_prices and index price_kind"}
+      ]
+    },
+    "telemetry-worker/migrations/0024_todo_session_aggregates.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "todo session migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Persist todo lifecycle counts and confidence summaries per session.",
+      "invariants": "Each event links to one unique correlation ID and the detail table has no persistent installation column.",
+      "public_api": ["todo_session_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:todo-session-aggregates"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE todo_session_details with unique correlation_id and completion indexes"}
+      ]
+    },
+    "telemetry-worker/migrations/0025_transcript_uploads.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "transcript metadata migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Index consented transcript uploads by installation and creation time.",
+      "invariants": "The database holds a unique object key, consent version and sizes while the body stays in private storage.",
+      "public_api": ["transcript_uploads"],
+      "tests": [],
+      "registrations": ["npm run migrate:transcript-uploads"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE transcript_uploads and index telemetry_id and created_at"}
+      ]
+    },
+    "telemetry-worker/migrations/0026_concurrency_tracking.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "concurrency quality migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store raw concurrency observations and expose quality and trusted views.",
+      "invariants": "Trusted rows require consistent v2 runtime counts and non-CI flags on both event and detail.",
+      "public_api": ["concurrency_details", "concurrency_event_quality", "trusted_concurrency_events"],
+      "tests": ["telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": ["npm run migrate:concurrency"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE concurrency_details with cascading deletion and two views over events"}
+      ]
+    },
+    "telemetry-worker/migrations/0027_daily_model_usage.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "legacy model usage migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Aggregate response counts and token buckets by day and model route.",
+      "invariants": "Source, provider, model, build channel and CI status partition each day without storing installation IDs.",
+      "public_api": ["daily_model_usage"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["npm run migrate:model-usage"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE daily_model_usage with a six-column key and usage_date index"}
+      ]
+    },
+    "telemetry-worker/migrations/0028_drop_unused_event_indexes.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "event index retirement migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Reduce event write costs by dropping eleven obsolete indexes.",
+      "invariants": "Conditional drops retain event ID uniqueness and both composite dashboard indexes.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run migrate:drop-unused-indexes"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "DROP INDEX IF EXISTS on the redundant event, session, feedback, subscription and turn indexes"}
+      ]
+    },
+    "telemetry-worker/migrations/0029_desktop_fleet.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "desktop updates migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store Desktop installation kind, update outcome and failure stage.",
+      "invariants": "Update details reference a single event and leave the parent table width unchanged.",
+      "public_api": ["desktop_update_details"],
+      "tests": [],
+      "registrations": ["npm run migrate:desktop-fleet"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE desktop_update_details with an install_kind and update_outcome index"}
+      ]
+    },
+    "telemetry-worker/migrations/0030_oauth_accounts.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "private OAuth accounts migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Store provider email links separately from event analytics.",
+      "invariants": "Installation, allowed provider and lowercase hexadecimal digest form the account key.",
+      "public_api": ["oauth_accounts", "idx_daily_active_telemetry_id"],
+      "tests": ["telemetry-worker/test/oauth-account.test.mjs"],
+      "registrations": ["npm run migrate:oauth-accounts"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "CREATE TABLE oauth_accounts and index created_at and daily_active_users.telemetry_id"}
+      ]
+    },
+    "telemetry-worker/migrations/0031_usage_report_receipts.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "usage receipts migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Deduplicate response receipts and roll up legacy and v2 usage separately.",
+      "invariants": "Each versioned insert trigger updates its own daily totals and clears transient counters in the same statement.",
+      "public_api": ["usage_report_ledger", "daily_model_usage_v2", "usage_report_rollup", "usage_report_rollup_v2"],
+      "tests": ["telemetry-worker/test/token-value.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["D1 migration 0031"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Create receipt triggers targeting daily_model_usage and daily_model_usage_v2"}
+      ]
+    },
+    "telemetry-worker/migrations/0032_usage_model_attribution.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "model attribution migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Record requested and resolved model labels alongside usage totals.",
+      "invariants": "Both receipt triggers conditionally aggregate attribution and clear transient labels without rewriting history.",
+      "public_api": ["usage_report_ledger", "daily_model_attribution_v1", "usage_report_rollup", "usage_report_rollup_v2"],
+      "tests": ["telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["D1 migration 0032"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "ALTER TABLE usage_report_ledger and replace both rollup triggers"}
+      ]
+    },
+    "telemetry-worker/migrations/0033_daily_user_model_usage.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "installation usage migration",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Add the per-telemetry-id daily model usage rollup for v2 usage reports.",
+      "invariants": "Only v2 receipts with a nonempty ID feed the installation rollup and both triggers clear the receipt ID.",
+      "public_api": ["usage_report_ledger", "daily_user_model_usage_v2", "usage_report_rollup", "usage_report_rollup_v2"],
+      "tests": ["telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["D1 migration 0033"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Add telemetry_id to usage_report_ledger and replace the usage and attribution triggers"}
+      ]
+    },
+    "telemetry-worker/model-usage.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "response valuation report",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Report monthly v2 response usage and list-price value by source.",
+      "invariants": "Non-CI token buckets are disjoint and a missing rate for any used bucket leaves the row unpriced.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["npm run model-usage"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join daily_model_usage_v2 to model_prices by model"}
+      ]
+    },
+    "telemetry-worker/opt-outs.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "opt-out dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Count explicit in-app opt-outs over all time and the last 30 days, week and day.",
+      "invariants": "Each window counts distinct non-CI IDs with a telemetry_opt_out event.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run opt-outs"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Filter events by telemetry_opt_out and is_ci"}
+      ]
+    },
+    "telemetry-worker/prompt-users.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "prompt activity dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Compare daily, weekly and monthly prompt activity with prior periods.",
+      "invariants": "Observable counts include prompt and turn events while durable counts require a prompted session end or crash.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run prompt-users"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Count distinct non-CI telemetry IDs in events over rolling and calendar windows"}
+      ]
+    },
+    "telemetry-worker/repair-daily-active.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "daily activity repair",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Restore missing daily activity rows from the previous UTC day of retained events.",
+      "invariants": "INSERT OR IGNORE preserves existing counters for each date and installation.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run repair:daily-active"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Group events by date and telemetry_id into daily_active_users"}
+      ]
+    },
+    "telemetry-worker/scripts/model-price-report.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "pricing coverage calculator",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Measure raw token coverage and rank unresolved model labels across providers.",
+      "invariants": "Invalid token counts fail and an empty volume yields null coverage while zero input rates count as priced.",
+      "public_api": ["buildModelPriceReport"],
+      "tests": ["telemetry-worker/test/model-price-report.test.mjs"],
+      "registrations": ["Imported by sync-model-prices.mjs"],
+      "outbound": []
+    },
+    "telemetry-worker/scripts/move-bulk-events.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "bulk database transfer",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Copy prompt, todo and concurrency events from primary to bulk D1 with family checkpoints.",
+      "invariants": "Dry runs skip database writes. Live transfers check the destination event count before deleting source rows.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["node scripts/move-bulk-events.mjs [--dry-run]"],
+      "outbound": [
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "Read local settings and persist per-family progress"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "POST paginated reads, chunked inserts, verification and deletes to the D1 query API"}
+      ]
+    },
+    "telemetry-worker/scripts/run-dashboard.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "dashboard CLI",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Execute a SQL dashboard through Wrangler and render its first result set as a table or JSON.",
+      "invariants": "A db comment selects the database and Wrangler returns results through --command.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["node scripts/run-dashboard.mjs <file.sql> [--json]"],
+      "outbound": [
+        {"target": "external: node:child_process", "kind": "static", "usage": "runtime", "evidence": "execFileSync invokes npx"},
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "readFileSync loads the SQL argument"},
+        {"target": "external: wrangler", "kind": "host-service", "usage": "runtime", "evidence": "npx wrangler d1 execute --remote --json with --command"},
+        {"target": "telemetry-worker/health.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script health supplies health.sql"},
+        {"target": "telemetry-worker/dau.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script dau supplies dau.sql"},
+        {"target": "telemetry-worker/users.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script users supplies users.sql"},
+        {"target": "telemetry-worker/prompt-users.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script prompt-users supplies prompt-users.sql"},
+        {"target": "telemetry-worker/concurrency.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script concurrency supplies concurrency.sql"},
+        {"target": "telemetry-worker/desktop-fleet.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script desktop-fleet supplies desktop-fleet.sql"},
+        {"target": "telemetry-worker/opt-outs.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script opt-outs supplies opt-outs.sql"},
+        {"target": "telemetry-worker/token-value.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script token-value supplies token-value.sql"},
+        {"target": "telemetry-worker/token-value-daily.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script token-value:daily supplies token-value-daily.sql"},
+        {"target": "telemetry-worker/model-usage.sql", "kind": "dynamic", "usage": "runtime", "evidence": "package.json script model-usage supplies model-usage.sql"}
+      ]
+    },
+    "telemetry-worker/scripts/run-retention.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "retention CLI",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Check remote health and optionally run one hourly cleanup against both D1 bindings.",
+      "invariants": "Only --apply runs cleanup and the hourly cron identity excludes nightly jobs.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/run-retention.test.mjs"],
+      "registrations": ["node scripts/run-retention.mjs [--apply]"],
+      "outbound": [
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "readFileSync reads the binding configuration and optional Wrangler settings"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "runtime", "evidence": "Call worker.scheduled and await its waitUntil jobs"},
+        {"target": "telemetry-worker/wrangler.toml", "kind": "dynamic", "usage": "runtime", "evidence": "Read DB and DB_BULK database bindings on --apply"},
+        {"target": "external: telemetry.jcode.sh", "kind": "host-service", "usage": "runtime", "evidence": "Fetch /v1/health before and after the requested cleanup"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Execute prepared statements via the D1 query API with bounded overload retries"}
+      ]
+    },
+    "telemetry-worker/scripts/sync-model-prices.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "price synchronization CLI",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Resolve observed model labels against the catalog and report coverage before upserting D1 prices.",
+      "invariants": "Dry runs read remote data but skip upserts. Usage queries propagate errors other than missing tables.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run sync:model-prices"],
+      "outbound": [
+        {"target": "external: node:child_process", "kind": "static", "usage": "runtime", "evidence": "execFileSync runs Wrangler commands"},
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "mkdtempSync and writeFileSync stage SQL and write optional reports"},
+        {"target": "external: node:os", "kind": "static", "usage": "runtime", "evidence": "tmpdir locates scratch space for the batch"},
+        {"target": "external: node:path", "kind": "static", "usage": "runtime", "evidence": "join builds the temporary SQL path"},
+        {"target": "telemetry-worker/scripts/model-price-report.mjs", "kind": "static", "usage": "runtime", "evidence": "buildModelPriceReport measures raw token coverage"},
+        {"target": "telemetry-worker/src/model-pricing.js", "kind": "static", "usage": "runtime", "evidence": "Import catalog URL, price index, label queries, resolver and upsert guard"},
+        {"target": "external: models.dev", "kind": "host-service", "usage": "runtime", "evidence": "fetch(CATALOG_URL) reads the price catalog"},
+        {"target": "external: wrangler", "kind": "host-service", "usage": "runtime", "evidence": "npx wrangler d1 execute reads labels with --command and applies upserts with --file"}
+      ]
+    },
+    "telemetry-worker/src/concurrency.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "runtime concurrency validation",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Classify concurrency observations and prepare raw and typed fields for storage.",
+      "invariants": "Trust requires v2 runtime scope, available tracking, valid identities and consistent safe integer counts.",
+      "public_api": ["CONCURRENCY_EVENTS", "CONCURRENCY_COUNTS", "CONCURRENCY_FIELDS", "classifyConcurrency", "rawConcurrency", "rawConcurrencyScalar", "concurrencyEntries"],
+      "tests": ["telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": ["src/worker.js imports CONCURRENCY_EVENTS, concurrencyEntries and rawConcurrencyScalar"],
+      "outbound": []
+    },
+    "telemetry-worker/src/oauth-account.js": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "private account handler",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Check installation-scoped provider email membership and store validated OAuth account links.",
+      "invariants": "Origin-bearing requests are rejected and uploads hash normalized addresses before deduplicating within an installation and provider.",
+      "public_api": ["oauthAccount"],
+      "tests": ["telemetry-worker/test/oauth-account.test.mjs"],
+      "registrations": ["src/worker.js routes /v1/oauth-account and /v1/oauth-account/check"],
+      "outbound": [
+        {"target": "external: Web Crypto", "kind": "host-service", "usage": "runtime", "evidence": "crypto.subtle.digest computes SHA-256 over the normalized email"},
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "env.DB checks events, daily_active_users and oauth_accounts and inserts account links"}
+      ]
+    },
+    "telemetry-worker/test/concurrency.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "concurrency ingestion and reporting tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise runtime classification, intake, detail durability, retention and measured peaks.",
+      "invariants": "Invalid samples remain visible in coverage and only trusted non-CI ends count toward peaks.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/concurrency.test.mjs"],
+      "registrations": ["node --test test/concurrency.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert concurrency ingestion and reporting behavior"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "DatabaseSync executes in-memory SQL"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads SQL fixtures"},
+        {"target": "external: node:child_process", "kind": "static", "usage": "test", "evidence": "spawnSync launches the compound SELECT limit check"},
+        {"target": "external: python3", "kind": "host-service", "usage": "test", "evidence": "Run the embedded compound SELECT limit check when available"},
+        {"target": "external: python:sqlite3", "kind": "static", "usage": "test", "evidence": "The embedded script sets SQLITE_LIMIT_COMPOUND_SELECT to five"},
+        {"target": "external: python:json", "kind": "static", "usage": "test", "evidence": "The embedded script reads the dashboard and schema from JSON"},
+        {"target": "external: python:sys", "kind": "static", "usage": "test", "evidence": "The embedded script reads stdin and exits with 77 when setlimit is unavailable"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "Exercise worker.fetch and scheduled retention against local bindings"},
+        {"target": "telemetry-worker/src/concurrency.js", "kind": "static", "usage": "test", "evidence": "Import classifyConcurrency, concurrencyEntries and CONCURRENCY_COUNTS"},
+        {"target": "telemetry-worker/schema.sql", "kind": "dynamic", "usage": "test", "evidence": "Initialize SQLite with the fresh worker schema"},
+        {"target": "telemetry-worker/migrations/0026_concurrency_tracking.sql", "kind": "dynamic", "usage": "test", "evidence": "Check repeatable view and detail creation and cascading deletes"},
+        {"target": "telemetry-worker/concurrency.sql", "kind": "dynamic", "usage": "test", "evidence": "Run the dashboard against valid, missing and corrupt observations"}
+      ]
+    },
+    "telemetry-worker/test/model-price-report.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "pricing coverage tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Check unresolved label aggregation, ordering and token coverage across providers.",
+      "invariants": "Zero rates count as priced, empty usage has unknown coverage and invalid token counts throw.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/model-price-report.test.mjs"],
+      "registrations": ["node --test test/model-price-report.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert pricing coverage behavior"},
+        {"target": "telemetry-worker/scripts/model-price-report.mjs", "kind": "static", "usage": "test", "evidence": "Call buildModelPriceReport with observed rows and price maps"}
+      ]
+    },
+    "telemetry-worker/test/model-pricing.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "model pricing tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Verify route resolution, price precedence, usage discovery and scheduled synchronization.",
+      "invariants": "Synthetic catalogs and SQLite exercise guarded updates and the single overload retry without live pricing requests.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs"],
+      "registrations": ["node --test test/model-pricing.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert model pricing behavior"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "DatabaseSync executes in-memory SQL"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads SQL fixtures"},
+        {"target": "telemetry-worker/src/model-pricing.js", "kind": "static", "usage": "test", "evidence": "Exercise label normalization, index construction, resolution, sync and pricing SQL"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "Check syncModelPricesWithRetry overload handling"},
+        {"target": "telemetry-worker/test/nightly-fixture.mjs", "kind": "static", "usage": "test", "evidence": "Use opus, fetchCatalog and runNightly for deterministic pricing"},
+        {"target": "telemetry-worker/migrations/0023_model_prices.sql", "kind": "dynamic", "usage": "test", "evidence": "Exercise price upsert precedence against model_prices"},
+        {"target": "telemetry-worker/migrations/0027_daily_model_usage.sql", "kind": "dynamic", "usage": "test", "evidence": "Check discovery of delayed daily_model_usage reports"}
+      ]
+    },
+    "telemetry-worker/test/oauth-account.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "private account tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise provider email checks, validation, deduplication, migration and expiry.",
+      "invariants": "Cross-installation probes reveal no email membership and storage errors expose no private values.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/oauth-account.test.mjs"],
+      "registrations": ["node --test test/oauth-account.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert private account behavior"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "DatabaseSync executes in-memory SQL"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads SQL fixtures"},
+        {"target": "external: node:crypto", "kind": "static", "usage": "test", "evidence": "createHash derives expected SHA-256 email digests"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "Route uploads and membership checks through worker.fetch"},
+        {"target": "telemetry-worker/test/nightly-fixture.mjs", "kind": "static", "usage": "test", "evidence": "runNightly supplies an offline catalog and waits for scheduled jobs"},
+        {"target": "telemetry-worker/schema.sql", "kind": "dynamic", "usage": "test", "evidence": "Initialize SQLite with the fresh worker schema"},
+        {"target": "telemetry-worker/migrations/0030_oauth_accounts.sql", "kind": "dynamic", "usage": "test", "evidence": "Compare repeated OAuth table creation with the fresh schema"}
+      ]
+    },
+    "telemetry-worker/test/run-retention.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "retention CLI tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Exercise read-only and apply modes with simulated health responses and D1 failures.",
+      "invariants": "Child processes replace fetch and timers before importing the runner and verify bounded retries and failure exits.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/run-retention.test.mjs"],
+      "registrations": ["node --test test/run-retention.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert retention CLI behavior"},
+        {"target": "external: node:child_process", "kind": "static", "usage": "test", "evidence": "spawnSync runs isolated Node processes"},
+        {"target": "telemetry-worker/scripts/run-retention.mjs", "kind": "dynamic", "usage": "test", "evidence": "Import the runner in the child after installing mock responses"}
+      ]
+    },
+    "telemetry-worker/test/usage-report.test.mjs": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "usage receipts tests",
+      "build_identity": "jcode-telemetry",
+      "reusable": false,
+      "purpose": "Verify usage validation, deduplication, model attribution, trigger upgrades and receipt expiry.",
+      "invariants": "Retries count once and failed rollups leave no durable receipt that could suppress a retry.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["node --test test/usage-report.test.mjs"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "Register test cases with test()"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Assert usage receipts behavior"},
+        {"target": "external: node:sqlite", "kind": "static", "usage": "test", "evidence": "DatabaseSync executes in-memory SQL"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads SQL fixtures"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "Exercise worker.fetch, normalizeUsageReportEvent and FIREHOSE_USAGE_SCHEMA"},
+        {"target": "telemetry-worker/test/nightly-fixture.mjs", "kind": "static", "usage": "test", "evidence": "runNightly supplies an offline catalog and waits for scheduled jobs"},
+        {"target": "telemetry-worker/schema.sql", "kind": "dynamic", "usage": "test", "evidence": "Initialize SQLite with the fresh worker schema"},
+        {"target": "telemetry-worker/migrations/0031_usage_report_receipts.sql", "kind": "dynamic", "usage": "test", "evidence": "Create the initial receipt ledger and exercise repeat application"},
+        {"target": "telemetry-worker/migrations/0032_usage_model_attribution.sql", "kind": "dynamic", "usage": "test", "evidence": "Upgrade receipts with requested and resolved model attribution"},
+        {"target": "telemetry-worker/migrations/0033_daily_user_model_usage.sql", "kind": "dynamic", "usage": "test", "evidence": "Compare upgraded per-installation rollup triggers with the fresh schema"}
+      ]
+    },
+    "telemetry-worker/token-value-daily.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "daily session valuation",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Estimate daily list-price value, coverage and distinct installations over 60 days.",
+      "invariants": "Only non-CI session ends contribute and inclusive providers have cached tokens removed from input before pricing.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["npm run token-value:daily"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join session_end events to model_prices on model_end and group by day"}
+      ]
+    },
+    "telemetry-worker/token-value.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "session valuation dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Estimate daily and per-model token value, rolling totals and projected monthly spend at list prices.",
+      "invariants": "Non-CI session totals use the final model and provider-specific cache accounting. Missing required rates leave a session unpriced.",
+      "public_api": [],
+      "tests": ["telemetry-worker/test/token-value.test.mjs"],
+      "registrations": ["npm run token-value"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Join session_end events to model_prices for daily, model and summary panels"}
+      ]
+    },
+    "telemetry-worker/users.sql": {
+      "owner": "phase00-telemetry-worker",
+      "kind": "first-party",
+      "role": "installation reach dashboard",
+      "build_identity": "jcode-telemetry",
+      "reusable": true,
+      "purpose": "Report total users from install events and meaningful daily activity.",
+      "invariants": "The headline counts each non-CI ID once across install events and meaningful activity.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["npm run users"],
+      "outbound": [
+        {"target": "external: Cloudflare D1", "kind": "host-service", "usage": "runtime", "evidence": "Read install events via idx_events_event_telemetry_created and union IDs from daily_active_users"}
+      ]
+    }
+  }
+}

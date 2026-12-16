@@ -1,3 +1,8 @@
+-- Purpose: Break down installations, active use, pageviews and event trends by country.
+-- Invariants: Installation counts use distinct IDs per country while country_daily supplies aggregate event volumes.
+-- Outbound module/file tree:
+-- telemetry-worker/geo.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Where are our users? Coarse country breakdown (migration 0022).
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=geo.sql

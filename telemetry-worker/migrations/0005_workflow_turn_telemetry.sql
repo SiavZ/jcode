@@ -1,3 +1,8 @@
+-- Purpose: Capture session cadence and turn timing alongside per-turn tool and workflow metrics.
+-- Invariants: Timing fields extend events while turn_details references the parent by event_id.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0005_workflow_turn_telemetry.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Workflow cadence and per-turn telemetry expansion.
 -- Safe to re-run against a partially migrated database: duplicate-column errors
 -- indicate the column already exists.

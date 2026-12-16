@@ -1,3 +1,8 @@
+-- Purpose: Track the last observed country per active day and aggregate traffic by country.
+-- Invariants: Country totals group by date, country, event and CI status without an installation identifier.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0022_geo_country.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Coarse geographic dimension: 2-letter country code only.
 --
 -- Motivation: "where are our users?" was unanswerable because the worker never

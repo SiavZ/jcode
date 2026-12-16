@@ -1,3 +1,8 @@
+-- Purpose: Introduce event identity, build context, onboarding fields and session analytics.
+-- Invariants: The event_id index enforces uniqueness and session_details references that key.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0004_telemetry_phase123.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Phase 1/2/3 telemetry enrichment using a split schema.
 -- Keep the core `events` table compact enough for D1, and store the
 -- wider Phase 2/3 per-session analytics in `session_details` keyed by event_id.

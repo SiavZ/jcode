@@ -1,3 +1,8 @@
+-- Purpose: Store Desktop installation kind, update outcome and failure stage.
+-- Invariants: Update details reference a single event and leave the parent table width unchanged.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0029_desktop_fleet.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Jcode Desktop fleet telemetry (desktop_active, desktop_upgrade, desktop_update).
 -- Rows go into `events` (version = Desktop version, from_version for upgrades
 -- and updates). Production `events` is at 99 of D1's 100-column cap, so the

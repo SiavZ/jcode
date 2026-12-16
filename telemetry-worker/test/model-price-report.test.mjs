@@ -1,3 +1,10 @@
+// Purpose: Check unresolved label aggregation, ordering and token coverage across providers.
+// Invariants: Zero rates count as priced, empty usage has unknown coverage and invalid token counts throw.
+// Outbound module/file tree:
+// telemetry-worker/test/model-price-report.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// └── telemetry-worker/scripts/model-price-report.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildModelPriceReport } from "../scripts/model-price-report.mjs";

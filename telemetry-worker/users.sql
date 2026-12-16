@@ -1,3 +1,11 @@
+-- Purpose: Report total users from install events and meaningful daily activity.
+-- Invariants: The headline counts each non-CI ID once across install events and meaningful activity.
+-- Outbound module/file tree:
+-- telemetry-worker/users.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/users.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Canonical "total users" definitions for jcode telemetry.
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=users.sql

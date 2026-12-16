@@ -1,3 +1,11 @@
+-- Purpose: Estimate daily and per-model token value, rolling totals and projected monthly spend at list prices.
+-- Invariants: Non-CI session totals use the final model and provider-specific cache accounting. Missing required rates leave a session unpriced.
+-- Outbound module/file tree:
+-- telemetry-worker/token-value.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/token-value.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Token value dashboard: list-price dollar value of the token flow through jcode.
 --
 -- Usage:

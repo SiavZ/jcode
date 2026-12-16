@@ -1,3 +1,8 @@
+-- Purpose: Aggregate response counts and token buckets by day and model route.
+-- Invariants: Source, provider, model, build channel and CI status partition each day without storing installation IDs.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0027_daily_model_usage.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Per-day, per-model token usage rollup fed by `usage_report` events.
 --
 -- `usage_report` is emitted once per provider response with the model that

@@ -1,3 +1,8 @@
+-- Purpose: Capture todo tool use and four quality gate counts per session and turn.
+-- Invariants: Both detail tables receive matching zero-default columns without widening events.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0021_todo_telemetry.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Todo tool telemetry: dedicated tool category, feature flag, and quality-gate
 -- counters (ownership, hill-climbability, completion-confidence, confidence
 -- spike). The `events` table sits at D1's 100-column cap, so all new columns

@@ -1,3 +1,11 @@
+-- Purpose: Count explicit in-app opt-outs over all time and the last 30 days, week and day.
+-- Invariants: Each window counts distinct non-CI IDs with a telemetry_opt_out event.
+-- Outbound module/file tree:
+-- telemetry-worker/opt-outs.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/opt-outs.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Explicit in-app telemetry opt-outs. Environment variables, endpoint blocks,
 -- and offline users are intentionally unobservable and are not included.
 SELECT

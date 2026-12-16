@@ -1,3 +1,16 @@
+// Purpose: Verify route resolution, price precedence, usage discovery and scheduled synchronization.
+// Invariants: Synthetic catalogs and SQLite exercise guarded updates and the single overload retry without live pricing requests.
+// Outbound module/file tree:
+// telemetry-worker/test/model-pricing.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:sqlite [test]
+// ├── external: node:test [test]
+// ├── telemetry-worker/migrations/0023_model_prices.sql
+// ├── telemetry-worker/migrations/0027_daily_model_usage.sql
+// ├── telemetry-worker/src/model-pricing.js
+// ├── telemetry-worker/src/worker.js
+// └── telemetry-worker/test/nightly-fixture.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

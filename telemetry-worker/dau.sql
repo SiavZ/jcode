@@ -1,3 +1,11 @@
+-- Purpose: Compare current UTC activity, rolling 24-hour participation and same-hour release traffic.
+-- Invariants: Today uses daily_active_users while the rolling headline counts distinct non-CI IDs with meaningful release activity.
+-- Outbound module/file tree:
+-- telemetry-worker/dau.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/dau.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Current UTC-day and trailing-24h DAU dashboard.
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=dau.sql

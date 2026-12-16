@@ -1,3 +1,11 @@
+-- Purpose: Measure lifecycle completeness, identity gaps, CI noise, outliers and authentication failures.
+-- Invariants: Authentication impact counts affected sessions and distinct IDs so repeated failures cannot inflate those counts.
+-- Outbound module/file tree:
+-- telemetry-worker/health.sql
+-- └── external: Cloudflare D1 [runtime]
+-- Inbound consuming file tree:
+-- telemetry-worker/health.sql
+-- └── telemetry-worker/scripts/run-dashboard.mjs
 -- Telemetry health dashboard query.
 -- Usage:
 --   wrangler d1 execute jcode-telemetry --remote --file=health.sql

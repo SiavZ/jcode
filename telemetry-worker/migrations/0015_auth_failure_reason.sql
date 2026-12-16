@@ -1,3 +1,8 @@
+-- Purpose: Retain the classified failure reason for onboarding authentication attempts.
+-- Invariants: The new reason is nullable and historical events receive no inferred classification.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0015_auth_failure_reason.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Add auth_failure_reason to events.
 --
 -- The client has sent `auth_failure_reason` on `auth_failed` onboarding_step

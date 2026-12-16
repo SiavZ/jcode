@@ -1,3 +1,16 @@
+// Purpose: Exercise provider email checks, validation, deduplication, migration and expiry.
+// Invariants: Cross-installation probes reveal no email membership and storage errors expose no private values.
+// Outbound module/file tree:
+// telemetry-worker/test/oauth-account.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:crypto [test]
+// ├── external: node:fs [test]
+// ├── external: node:sqlite [test]
+// ├── external: node:test [test]
+// ├── telemetry-worker/migrations/0030_oauth_accounts.sql
+// ├── telemetry-worker/schema.sql
+// ├── telemetry-worker/src/worker.js
+// └── telemetry-worker/test/nightly-fixture.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";

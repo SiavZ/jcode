@@ -1,3 +1,8 @@
+-- Purpose: Reduce event write costs by dropping eleven obsolete indexes.
+-- Invariants: Conditional drops retain event ID uniqueness and both composite dashboard indexes.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0028_drop_unused_event_indexes.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Cut D1 billed row writes. Every events INSERT (and every retention DELETE)
 -- also writes one row into each index on the table, and D1 bills each of those
 -- as a row write. In Sept-Oct 2026 the events table carried 13 indexes, so a

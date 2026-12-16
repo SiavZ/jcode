@@ -1,3 +1,11 @@
+// Purpose: Classify concurrency observations and prepare raw and typed fields for storage.
+// Invariants: Trust requires v2 runtime scope, available tracking, valid identities and consistent safe integer counts.
+// Outbound module/file tree:
+// telemetry-worker/src/concurrency.js
+// └── none
+// Inbound consuming file tree:
+// telemetry-worker/src/concurrency.js
+// └── telemetry-worker/test/concurrency.test.mjs
 // Version 2 measures live runtime Agent incarnations, not the historical
 // process-global lifecycle singleton. Never coerce, clip, or infer missing data.
 export const CONCURRENCY_EVENTS = [

@@ -1,3 +1,12 @@
+// Purpose: Measure raw token coverage and rank unresolved model labels across providers.
+// Invariants: Invalid token counts fail and an empty volume yields null coverage while zero input rates count as priced.
+// Outbound module/file tree:
+// telemetry-worker/scripts/model-price-report.mjs
+// └── none
+// Inbound consuming file tree:
+// telemetry-worker/scripts/model-price-report.mjs
+// ├── telemetry-worker/scripts/sync-model-prices.mjs
+// └── telemetry-worker/test/model-price-report.test.mjs
 // Coverage uses the raw reported token counters, not normalized billable tokens.
 // Keep unresolved identities visible. An absent price is never evidence of $0.
 export function buildModelPriceReport(observed, prices) {

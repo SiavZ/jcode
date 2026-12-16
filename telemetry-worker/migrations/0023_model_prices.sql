@@ -1,3 +1,8 @@
+-- Purpose: Store model list rates and catalog provenance for token valuation.
+-- Invariants: The telemetry label keys each price and nullable rates distinguish missing prices from zero.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0023_model_prices.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Model price reference table (migration 0023).
 --
 -- Turns out we already collect everything needed to put a dollar figure on the

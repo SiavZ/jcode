@@ -1,3 +1,11 @@
+// Purpose: Exercise read-only and apply modes with simulated health responses and D1 failures.
+// Invariants: Child processes replace fetch and timers before importing the runner and verify bounded retries and failure exits.
+// Outbound module/file tree:
+// telemetry-worker/test/run-retention.test.mjs
+// ├── external: node:assert/strict [test]
+// ├── external: node:child_process [test]
+// ├── external: node:test [test]
+// └── telemetry-worker/scripts/run-retention.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,3 +1,8 @@
+-- Purpose: Recover daily activity and CI attribution across all retained lifecycle and turn history.
+-- Invariants: Session ends and crashes determine meaningful work and conflict updates preserve existing counts.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0014_full_history_dau_backfill.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Backfill the daily_active_users rollup across ALL history, not just the
 -- 35-day window used by 0011, and extend CI attribution the same way.
 --

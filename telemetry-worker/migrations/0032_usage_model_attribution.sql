@@ -1,3 +1,8 @@
+-- Purpose: Record requested and resolved model labels alongside usage totals.
+-- Invariants: Both receipt triggers conditionally aggregate attribution and clear transient labels without rewriting history.
+-- Outbound module/file tree:
+-- telemetry-worker/migrations/0032_usage_model_attribution.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Add response-observed attribution without rewriting historical usage or session_end.
 -- Apply once via D1 migrations before deploying the updated worker.
 -- All metadata is rolled up coarsely then cleared from receipt rows atomically.

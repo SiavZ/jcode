@@ -1,3 +1,8 @@
+-- Purpose: Restore missing daily activity rows from the previous UTC day of retained events.
+-- Invariants: INSERT OR IGNORE preserves existing counters for each date and installation.
+-- Outbound module/file tree:
+-- telemetry-worker/repair-daily-active.sql
+-- └── external: Cloudflare D1 [runtime]
 -- Repair missing daily_active_users rows from the retained canonical event log.
 -- This is intentionally insert-only: existing rows already contain richer
 -- counters and must not be incremented a second time during a repair.
