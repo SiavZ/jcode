@@ -1,49 +1,108 @@
+// Purpose: Check swarm plan retention on history refresh and cleanup on session switch or clear.
+// Invariants: Only same-session history retains the plan. Both clear commands also release the pinned diagram.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/navigation_diagram_fit.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
+use super::rewind_recovery::empty_history;
+use super::*;
+use crate::tui::backend::RemoteConnection;
+use crate::tui::mermaid;
+
+fn seed_swarm_plan(app: &mut App, remote: &mut RemoteConnection) {
+    remote.mark_history_loaded();
+    app.handle_server_event(
+        crate::protocol::ServerEvent::SwarmPlan {
+            swarm_id: "test-swarm".into(),
+            version: 3,
+            items: vec![crate::plan::PlanItem {
+                id: "haiku-1".into(),
+                content: "write a haiku".into(),
+                status: "running".into(),
+                priority: "high".into(),
+                subsystem: None,
+                file_scope: vec![],
+                blocked_by: vec![],
+                assigned_to: None,
+            }],
+            participants: vec![],
+            reason: None,
+            summary: None,
+        },
+        remote,
+    );
+    assert_eq!(app.swarm_plan_items.len(), 1);
+    assert_eq!(app.swarm_plan_version, Some(3));
+    assert_eq!(app.swarm_plan_swarm_id.as_deref(), Some("test-swarm"));
+}
+
+fn assert_plan_cleared(app: &App) {
+    assert!(app.swarm_plan_items.is_empty());
+    assert_eq!(app.swarm_plan_version, None);
+    assert_eq!(app.swarm_plan_swarm_id, None);
+}
+
 #[test]
-fn test_history_session_change_clears_swarm_plan_state_and_plan_graph_does_not_reappear() {
-    // Wiring-audit claim 3: the History server event clears swarm_plan_items
-    // (server_events.rs ~1637) on session change and the plan-graph chat
-    // message does not reappear from the restored history.
+fn test_history_keeps_swarm_plan_only_for_the_same_session() {
+    let _render_lock = scroll_render_test_lock();
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
+    let mut remote = RemoteConnection::dummy();
+    app.is_remote = true;
+    app.remote_session_id = Some("session_same".into());
+    seed_swarm_plan(&mut app, &mut remote);
+    let items = app.swarm_plan_items.clone();
 
-    app.remote_session_id = Some("session_same".to_string());
-    app.handle_server_event(
-        swarm_plan_event(3, vec![swarm_plan_graph_item("haiku-1", "write a haiku")]),
-        &mut remote,
-    );
-    assert!(!app.swarm_plan_items.is_empty());
-    assert_eq!(plan_graph_titles(&app).len(), 1);
+    // Same-session history refresh keeps the plan snapshot.
+    app.handle_server_event(empty_history(1, "session_same"), &mut remote);
+    assert_eq!(remote.session_id(), Some("session_same"));
+    assert_eq!(app.swarm_plan_items, items);
+    assert_eq!(app.swarm_plan_version, Some(3));
+    assert_eq!(app.swarm_plan_swarm_id.as_deref(), Some("test-swarm"));
 
-    // Same-session history refresh does NOT clear the plan snapshot or the
-    // inline diagram (the clearing block is scoped to session_changed).
-    app.handle_server_event(history_event_for_session("session_same"), &mut remote);
-    assert!(
-        !app.swarm_plan_items.is_empty(),
-        "same-session history refresh keeps swarm_plan_items"
-    );
-    assert_eq!(
-        plan_graph_titles(&app).len(),
-        1,
-        "same-session history refresh keeps the inline plan graph message"
-    );
+    // Session-changing history clears the snapshot without restoring a diagram.
+    app.handle_server_event(empty_history(2, "session_other"), &mut remote);
+    assert_eq!(app.remote_session_id.as_deref(), Some("session_other"));
+    assert_plan_cleared(&app);
+    assert!(app.display_messages().iter().all(|message| {
+        !message
+            .title
+            .as_deref()
+            .is_some_and(|title| title.starts_with("Plan graph · "))
+    }));
+}
 
-    // Session-changing history clears the plan snapshot and the diagram does
-    // not come back from the (empty) restored history.
-    app.handle_server_event(history_event_for_session("session_other"), &mut remote);
-    assert!(
-        app.swarm_plan_items.is_empty(),
-        "session-change history must clear swarm_plan_items"
-    );
-    assert_eq!(app.swarm_plan_version, None);
-    assert_eq!(app.swarm_plan_swarm_id, None);
-    assert!(
-        plan_graph_titles(&app).is_empty(),
-        "plan graph message must not reappear after history restore: {:?}",
-        plan_graph_titles(&app)
-    );
+fn seed_pinned_diagram(app: &mut App) {
+    // Plans no longer render inline. Seed an independent transcript diagram.
+    app.diagram_mode = crate::config::DiagramDisplayMode::Pinned;
+    app.diagram_pane_enabled = true;
+    mermaid::clear_active_diagrams();
+    mermaid::register_active_diagram(0x444, 320, 240, None);
+    app.sync_diagram_fit_context();
+    assert_eq!(app.last_visible_diagram_hash, Some(0x444));
+}
+
+fn assert_full_discard(app: &mut App) {
+    assert_plan_cleared(app);
+    assert!(mermaid::get_active_diagrams().is_empty());
+    app.sync_diagram_fit_context();
+    assert_eq!(app.last_visible_diagram_hash, None);
 }
 
 /// Path 1: local `/clear` (commands.rs -> reset_current_session at
@@ -54,25 +113,16 @@ fn test_history_session_change_clears_swarm_plan_state_and_plan_graph_does_not_r
 #[test]
 fn test_local_clear_command_clears_active_diagrams_and_swarm_plan_state() {
     let _render_lock = scroll_render_test_lock();
-    let _mode_guard = DiagramModeOverrideGuard::pinned();
     let mut app = create_test_app();
-    app.diagram_mode = crate::config::DiagramDisplayMode::Pinned;
-    app.diagram_pane_enabled = true;
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
+    let mut remote = RemoteConnection::dummy();
+    seed_swarm_plan(&mut app, &mut remote);
+    seed_pinned_diagram(&mut app);
 
-    let _stale_hash = seed_rendered_plan_graph(&mut app, &mut remote);
+    assert!(commands::handle_session_command(&mut app, "/clear"));
 
-    assert!(super::commands::handle_session_command(&mut app, "/clear"));
-
-    assert_full_discard_clears_diagrams_and_plan_state(
-        &mut app,
-        "local /clear (reset_current_session)",
-    );
-
-    crate::tui::mermaid::clear_active_diagrams();
+    assert_full_discard(&mut app);
 }
 
 /// Path 4: remote `/clear` (remote/key_handling.rs). A full transcript
@@ -81,17 +131,13 @@ fn test_local_clear_command_clears_active_diagrams_and_swarm_plan_state() {
 #[test]
 fn test_remote_clear_command_clears_active_diagrams_and_swarm_plan_state() {
     let _render_lock = scroll_render_test_lock();
-    let _mode_guard = DiagramModeOverrideGuard::pinned();
     let mut app = create_test_app();
-    app.diagram_mode = crate::config::DiagramDisplayMode::Pinned;
-    app.diagram_pane_enabled = true;
     app.is_remote = true;
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
-    let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    remote.mark_history_loaded();
-
-    let _stale_hash = seed_rendered_plan_graph(&mut app, &mut remote);
+    let mut remote = RemoteConnection::dummy();
+    seed_swarm_plan(&mut app, &mut remote);
+    seed_pinned_diagram(&mut app);
 
     app.input = "/clear".to_string();
     app.cursor_pos = app.input.len();
@@ -103,7 +149,5 @@ fn test_remote_clear_command_clears_active_diagrams_and_swarm_plan_state() {
         "remote /clear path executed"
     );
 
-    assert_full_discard_clears_diagrams_and_plan_state(&mut app, "remote /clear");
-
-    crate::tui::mermaid::clear_active_diagrams();
+    assert_full_discard(&mut app);
 }

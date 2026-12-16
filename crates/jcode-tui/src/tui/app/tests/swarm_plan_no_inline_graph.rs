@@ -7,6 +7,8 @@
 // ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/streaming_commit.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
 // ├── crates/jcode-tui/src/tui/backend.rs
 // └── external: tokio [test]
 #[test]
@@ -56,3 +58,9 @@ fn swarm_plan_updates_state_without_adding_an_inline_diagram() {
             .is_some_and(|title| title.starts_with("Plan graph · "))
     }));
 }
+
+#[path = "swarm_plan_graph_inline/streaming_commit.rs"]
+mod streaming_commit;
+
+#[path = "swarm_plan_reset_tests.rs"]
+mod swarm_plan_reset_tests;
