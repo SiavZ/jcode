@@ -1,3 +1,14 @@
+// Purpose: Exercise persistent homes, disabled login inheritance, environment overrides and startup deadlines.
+// Invariants: Reopen the named home and peek by session ID. A slow executable must fail with startup_timeout within the test bound.
+// Outbound module/file tree:
+// sdk/typescript/test/live-options.mjs
+// ├── external: bash [test]
+// ├── external: jcode [test]
+// ├── external: node:fs [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// ├── external: sleep [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Every `launch()` option the README documents should do what it says.
  *

@@ -1,3 +1,20 @@
+// Purpose: Compare SDK tags, runtime commands, no_reply, version constants and socket names with the Rust API.
+// Invariants: Compare sorted variant sets without Unknown and stop parsing each enum at its own closing brace.
+// Outbound module/file tree:
+// sdk/typescript/test/schema-parity.test.ts
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-harness-api/src/requests.rs
+// ├── crates/jcode-harness-api/src/runtime_commands.rs
+// ├── crates/jcode-harness-api/src/sockets.rs
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:path [test]
+// ├── external: node:test [test]
+// ├── external: node:url [test]
+// ├── sdk/typescript/src/index.ts
+// ├── sdk/typescript/src/protocol.ts
+// └── sdk/typescript/src/sockets.ts
 /**
  * Schema parity: the SDK's tag sets must match the Rust API crate.
  *

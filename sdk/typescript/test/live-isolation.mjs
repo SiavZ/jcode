@@ -1,3 +1,13 @@
+// Purpose: Verify that a private instance can read its own saved history without exposing unrelated transcripts.
+// Invariants: Foreign session identifiers and paths outside the session directory must return no messages. Check cleanup after close.
+// Outbound module/file tree:
+// sdk/typescript/test/live-isolation.mjs
+// ├── external: jcode [test]
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Isolation and path-safety checks for a launched instance.
  *

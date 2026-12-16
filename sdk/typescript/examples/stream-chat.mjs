@@ -1,3 +1,9 @@
+// Purpose: Send one prompt to a running bridge and print text, tool progress and usage.
+// Invariants: Consume events for the new session, allow permission requests and close on turn_done.
+// Outbound module/file tree:
+// sdk/typescript/examples/stream-chat.mjs
+// ├── external: jcode api-bridge [runtime]
+// └── sdk/typescript/src/index.ts
 /**
  * Streaming chat example.
  *

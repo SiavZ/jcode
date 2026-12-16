@@ -1,0 +1,680 @@
+{
+  "version": 1,
+  "files": {
+    "sdk/typescript/examples/demo-app/index.mjs": {
+      "owner": "phase00-sdk-jcode-sdk-demo-app", "kind": "first-party", "role": "standalone npm consumer",
+      "build_identity": "jcode-sdk-demo-app", "reusable": false,
+      "purpose": "Launch a private SDK session and stream a command-line prompt with tool notifications.",
+      "invariants": "The demo enables automatic approval and closes the client in finally.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["sdk/typescript/examples/demo-app/package.json starts index.mjs"],
+      "outbound": [
+        {"target": "external: @1jehuang/jcode-sdk", "kind": "static", "usage": "runtime", "evidence": "JcodeClient is imported from the published dependency in the demo package"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "runtime", "evidence": "JCODE_BINARY optionally selects the executable for JcodeClient.launch"}
+      ]
+    },
+    "sdk/typescript/examples/stream-chat.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "bridge streaming example",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Send one prompt to a running bridge and print text, tool progress and usage.",
+      "invariants": "Consume events for the new session, allow permission requests and close on turn_done.",
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "runtime", "evidence": "../dist/index.js exports JcodeClient for connect and events"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "runtime", "evidence": "JcodeClient.connect uses an existing harness socket"}
+      ]
+    },
+    "sdk/typescript/src/binary.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "optional runtime lookup",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Find the optional jcode executable for the current Node platform and architecture.",
+      "invariants": "Unsupported platforms and missing packages return undefined. Other resolution errors propagate.",
+      "public_api": ["platformBinaryPackage", "bundledJcodeBinary"],
+      "tests": ["sdk/typescript/test/launch.test.ts"],
+      "registrations": ["src/index.ts exports both lookup functions"],
+      "outbound": [
+        {"target": "external: node:module", "kind": "static", "usage": "runtime", "evidence": "createRequire binds require.resolve to the SDK module"},
+        {"target": "external: node:path", "kind": "static", "usage": "runtime", "evidence": "dirname and join locate bin/jcode or bin/jcode.exe beside the package manifest"},
+        {"target": "external: @1jehuang/jcode-linux-x64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps linux-x64 to the optional package resolved by manifest name"},
+        {"target": "external: @1jehuang/jcode-linux-arm64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps linux-arm64 to the optional package resolved by manifest name"},
+        {"target": "external: @1jehuang/jcode-darwin-x64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps darwin-x64 to the optional package resolved by manifest name"},
+        {"target": "external: @1jehuang/jcode-darwin-arm64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps darwin-arm64 to the optional package resolved by manifest name"},
+        {"target": "external: @1jehuang/jcode-win32-x64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps win32-x64 to the optional package resolved by manifest name"},
+        {"target": "external: @1jehuang/jcode-win32-arm64", "kind": "conditional", "usage": "runtime", "evidence": "PLATFORM_PACKAGES maps win32-arm64 to the optional package resolved by manifest name"}
+      ]
+    },
+    "sdk/typescript/src/client-events.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "client event subscriptions",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Match message acknowledgements and stream buffered events from one connection or discovered sessions.",
+      "invariants": "Listen before notifying. Drain received session events on close and stop global discovery and child connections on abort, overflow or return.",
+      "public_api": ["GlobalEventsOptions", "SendMessageOptions", "notifyMessage", "sessionEvents", "globalEvents"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["JcodeClient sends messages and supplies the parent event source and child connection factory"],
+      "outbound": [
+        {"target": "external: node:events", "kind": "static", "usage": "build", "evidence": "Type the source of event and close notifications"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "build", "evidence": "Type messages and stream frames, including session ownership of attachments"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Reject invalid discovery options, overflow and concurrent reads with HarnessError"}
+      ]
+    },
+    "sdk/typescript/src/client.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "public harness client",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Connect to a bridge, manage private instances and expose typed session, runtime, tool and turn operations.",
+      "invariants": "Complete the version handshake before returning a client. Subscribe before sending a turn and shut down owned instances on connection failure or close.",
+      "public_api": ["JcodeClient", "HarnessError", "unixSocketTransport", "ConnectOptions", "Transport", "GlobalEventsOptions", "CreateSessionOptions", "FileContent", "FileStatus", "RuntimeInfo", "RunOptions", "RunStructuredOptions", "SendMessageOptions", "StructuredTurnResult", "TurnResult", "AssistantTextMessage"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/launch.test.ts", "sdk/typescript/test/runtime-commands.test.ts", "sdk/typescript/test/session-env.test.ts", "sdk/typescript/test/session-presence.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/user-response-capability.test.ts", "sdk/typescript/test/error-docs.test.ts", "crates/jcode-sdk/src/sdk_tests/parity.rs"],
+      "registrations": ["src/index.ts exports the client, socket transport and public contracts", "Rust ts_public_methods reads JcodeClient declarations in this file"],
+      "outbound": [
+        {"target": "external: node:events", "kind": "static", "usage": "runtime", "evidence": "JcodeClient extends EventEmitter for generic, per-kind and close notifications"},
+        {"target": "sdk/typescript/src/sockets.ts", "kind": "static", "usage": "runtime", "evidence": "apiSocketPath supplies the default bridge endpoint"},
+        {"target": "sdk/typescript/src/launch.ts", "kind": "static", "usage": "runtime", "evidence": "launchInstance starts the private bridge whose shutdown is tied to close"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export HarnessError and reject unexpected handshake replies"},
+        {"target": "sdk/typescript/src/tools.ts", "kind": "static", "usage": "build", "evidence": "SessionToolsOptions and ToolResult type the callback configuration and response methods"},
+        {"target": "sdk/typescript/src/connection.ts", "kind": "static", "usage": "runtime", "evidence": "Connection correlates requests and manages callbacks. Re-export unixSocketTransport and transport types"},
+        {"target": "sdk/typescript/src/client-events.ts", "kind": "static", "usage": "runtime", "evidence": "Subscribe to session or global events and match message acknowledgements"},
+        {"target": "sdk/typescript/src/turn.ts", "kind": "static", "usage": "runtime", "evidence": "Collect streamed replies and run schema validation with corrective retries"},
+        {"target": "sdk/typescript/src/session-payloads.ts", "kind": "static", "usage": "runtime", "evidence": "Prepare session policy and map file status, runtime and background tool replies"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "runtime", "evidence": "Negotiate API_VERSION_MAJOR and type requests, events and session payloads"}
+      ]
+    },
+    "sdk/typescript/src/connection.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "harness transport and request correlation",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Dial the harness, route incoming frames and manage pending requests and tool callbacks on one connection.",
+      "invariants": "Odd reply IDs settle pending requests only. Install handlers synchronously on acknowledgement and reject pending requests on disconnect.",
+      "public_api": ["Transport", "ConnectOptions", "unixSocketTransport", "Connection"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/user-response-capability.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["JcodeClient creates one Connection per transport and re-exports the socket helper and types"],
+      "outbound": [
+        {"target": "external: node:net", "kind": "static", "usage": "runtime", "evidence": "createConnection dials the resolved Unix socket or Windows named pipe"},
+        {"target": "external: node:events", "kind": "static", "usage": "build", "evidence": "Type the client event emitter used for incoming frames and close notifications"},
+        {"target": "sdk/typescript/src/framing.ts", "kind": "static", "usage": "runtime", "evidence": "NdjsonDecoder buffers incoming bytes and encodeFrame serializes requests and notifications"},
+        {"target": "sdk/typescript/src/sockets.ts", "kind": "static", "usage": "runtime", "evidence": "transportEndpoint maps the bridge path to the native endpoint"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Report socket, reply, timeout and configuration failures as HarnessError"},
+        {"target": "sdk/typescript/src/tools.ts", "kind": "static", "usage": "runtime", "evidence": "prepareTools validates a new policy and ToolCallbacks handles dispatch and cancellation"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "runtime", "evidence": "Stamp API_VERSION_MAJOR on frames and narrow replies against ApiEvent"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "runtime", "evidence": "unixSocketTransport opens a local connection to the harness socket or named pipe"}
+      ]
+    },
+    "sdk/typescript/src/errors.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "shared SDK failure type",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Expose stable error codes to the client and launcher without coupling those modules.",
+      "invariants": "HarnessError stores the code separately and prefixes the message with the same code.",
+      "public_api": ["HarnessError"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/launch.test.ts", "sdk/typescript/test/runtime-commands.test.ts", "sdk/typescript/test/structured.test.ts"],
+      "registrations": ["src/index.ts exports HarnessError"],
+      "outbound": []
+    },
+    "sdk/typescript/src/framing.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "NDJSON transport codec",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Decode incremental UTF-8 frames and encode newline-delimited JSON for the harness socket.",
+      "invariants": "Keep partial byte sequences and lines across chunks, skip blank lines and parse only complete records.",
+      "public_api": ["NdjsonDecoder", "encodeFrame"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/user-response-capability.test.ts"],
+      "registrations": ["src/index.ts re-exports framing.js", "src/connection.ts uses both directions of the codec"],
+      "outbound": [
+        {"target": "external: node:string_decoder", "kind": "static", "usage": "runtime", "evidence": "StringDecoder buffers incomplete UTF-8 characters"}
+      ]
+    },
+    "sdk/typescript/src/index.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "npm package entry point",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Expose the harness protocol, transport, launch helpers and client through one SDK entry point.",
+      "invariants": "Re-export the shared error classes and expose tool callback contracts as types only.",
+      "public_api": ["protocol.*", "sockets.*", "framing.*", "HarnessError", "launchInstance", "inheritCredentials", "userJcodeHome", "userAppConfigDir", "LaunchOptions", "LaunchedInstance", "bundledJcodeBinary", "platformBinaryPackage", "JcodeClient", "unixSocketTransport", "SdkTool", "SessionToolsOptions", "ToolExecutionContext", "ToolResult", "AssistantTextMessage", "ConnectOptions", "CreateSessionOptions", "FileContent", "FileStatus", "GlobalEventsOptions", "RunOptions", "RunStructuredOptions", "RuntimeInfo", "SendMessageOptions", "StructuredTurnResult", "Transport", "TurnResult", "StructuredOutputError", "StructuredOutputAttempt", "StructuredOutputSchema", "StructuredValidationIssue"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/launch.test.ts", "sdk/typescript/test/schema-parity.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/pipe-name.test.ts"],
+      "registrations": ["sdk/typescript/package.json maps the package root to dist/index.js and dist/index.d.ts"],
+      "outbound": [
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export all wire types, versions, tag lists and usage ordering"},
+        {"target": "sdk/typescript/src/sockets.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export socket and named pipe resolution"},
+        {"target": "sdk/typescript/src/framing.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export the NDJSON decoder and encoder"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export HarnessError"},
+        {"target": "sdk/typescript/src/launch.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export launchInstance, login and path helpers, and launch types"},
+        {"target": "sdk/typescript/src/binary.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export bundledJcodeBinary and platformBinaryPackage"},
+        {"target": "sdk/typescript/src/client.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export JcodeClient, unixSocketTransport and client option and result types"},
+        {"target": "sdk/typescript/src/tools.ts", "kind": "static", "usage": "build", "evidence": "Type-only export of SdkTool, SessionToolsOptions, ToolExecutionContext and ToolResult"},
+        {"target": "sdk/typescript/src/structured.ts", "kind": "static", "usage": "runtime", "evidence": "Re-export StructuredOutputError and the structured output schema, attempt and issue types"}
+      ]
+    },
+    "sdk/typescript/src/instance-process.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "private instance lifecycle",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Start the private API bridge, wait for its socket and manage daemon and bridge shutdown.",
+      "invariants": "Look up the daemon by its instance socket. Recursive cleanup accepts only temporary SDK homes and unlinks symlinks without descending into them.",
+      "public_api": ["WakeMode", "LaunchOptions", "LaunchedInstance", "waitForDaemonPidForTest", "removeInstanceHomeForTest", "startInstanceProcess"],
+      "tests": ["sdk/typescript/test/launch.test.ts", "sdk/typescript/test/error-docs.test.ts", "sdk/typescript/test/live-launch.mjs", "sdk/typescript/test/live-options.mjs"],
+      "registrations": ["src/launch.ts starts the process after home preparation", "process.once registers reapOnExit until startup fails or shutdown begins"],
+      "outbound": [
+        {"target": "external: node:child_process", "kind": "static", "usage": "runtime", "evidence": "spawn starts the bridge and ChildProcess types the running instance"},
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "Read servers.json, poll for the API socket and remove temporary files with lstat checks"},
+        {"target": "external: node:os", "kind": "static", "usage": "runtime", "evidence": "tmpdir bounds the cleanup root"},
+        {"target": "external: node:path", "kind": "static", "usage": "runtime", "evidence": "Join registry and socket names and resolve the temporary home guard"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "HarnessError identifies missing executables, early exits and startup timeouts"},
+        {"target": "sdk/typescript/src/binary.ts", "kind": "static", "usage": "runtime", "evidence": "platformBinaryPackage identifies a missing optional runtime in the launch diagnostic"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "runtime", "evidence": "spawn invokes the selected binary with --no-update api-bridge --api-socket"}
+      ]
+    },
+    "sdk/typescript/src/launch.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "private instance setup",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Prepare a private home and runtime directory, optionally inherit logins and start the bridge.",
+      "invariants": "Reject identical inheritance roots, link individual login files, copy config.toml and clear stale sockets before startup.",
+      "public_api": ["WakeMode", "LaunchOptions", "LaunchedInstance", "userJcodeHome", "userAppConfigDir", "inheritCredentials", "launchInstance", "removeInstanceHomeForTest", "waitForDaemonPidForTest"],
+      "tests": ["sdk/typescript/test/launch.test.ts", "sdk/typescript/test/error-docs.test.ts", "sdk/typescript/test/live-launch.mjs", "sdk/typescript/test/live-options.mjs", "crates/jcode-harness-api/src/harness_api_tests/capability_coverage.rs"],
+      "registrations": ["src/client.ts calls launchInstance", "src/index.ts exports public launch helpers and option types"],
+      "outbound": [
+        {"target": "external: node:fs", "kind": "static", "usage": "runtime", "evidence": "Prepare directories, replace stale links, copy configuration and unlink stale sockets"},
+        {"target": "external: node:os", "kind": "static", "usage": "runtime", "evidence": "homedir resolves user paths and tmpdir hosts ephemeral instances"},
+        {"target": "external: node:path", "kind": "static", "usage": "runtime", "evidence": "Resolve instance paths and check relative credential paths"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "HarnessError reports invalid instance homes"},
+        {"target": "sdk/typescript/src/binary.ts", "kind": "static", "usage": "runtime", "evidence": "bundledJcodeBinary provides the optional default executable"},
+        {"target": "sdk/typescript/src/instance-process.ts", "kind": "static", "usage": "runtime", "evidence": "Call startInstanceProcess and re-export launch types and the two cleanup test helpers"}
+      ]
+    },
+    "sdk/typescript/src/protocol-payloads.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "harness payload contracts",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Describe the data carried by session, history, model, tool and applet frames and rank model usage.",
+      "invariants": "Preserve optional fields for older bridges. Rank turns by count and recency before using selection count and recency.",
+      "public_api": ["RewindMode", "RewindTargetKind", "RewindCheckpoint", "RewindResult", "SessionEditStats", "SessionInfo", "ModelUsage", "compareModelUsage", "ModelRouteInfo", "TextMatch", "TodoSnapshot", "TodoEffects", "ResponseStats", "HistoryMessage", "HistoryTool", "RenderedImageSource", "RenderedImageAnchor", "RenderedImage", "ImageAttachment", "SessionToolDefinition", "ToolConfiguration", "SidePanelPageFormat", "SidePanelPageSource", "SidePanelPage", "AppletAction", "AppletInstance", "AgentApplets", "SidePanelSnapshot"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/session-presence.test.ts", "sdk/typescript/test/model-usage.test.ts", "sdk/typescript/test/turn-parity.test.ts"],
+      "registrations": ["src/protocol.ts re-exports all payload definitions"],
+      "outbound": []
+    },
+    "sdk/typescript/src/protocol.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "harness v1 frame schema",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Define request and event unions, protocol versions and the recognized harness tags.",
+      "invariants": "Requests use req and events use ev. Unknown events stay outside the discriminated union until isKnownEvent checks the tag.",
+      "public_api": ["protocol-payloads.*", "API_VERSION_MAJOR", "API_VERSION_MINOR", "RuntimeCommand", "PermissionDecision", "ErrorCode", "ApiRequest", "ApiEvent", "UnknownApiEvent", "AnyApiEvent", "ApiEventKind", "ClientFrame", "ServerFrame", "KNOWN_EVENT_KINDS", "KNOWN_REQUEST_KINDS", "isKnownEvent", "TurnStopReason"],
+      "tests": ["sdk/typescript/test/schema-parity.test.ts", "sdk/typescript/test/client.test.ts", "crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs"],
+      "registrations": ["src/index.ts re-exports protocol.js", "src/client.ts imports the protocol version and frame types"],
+      "outbound": [
+        {"target": "sdk/typescript/src/protocol-payloads.ts", "kind": "static", "usage": "runtime", "evidence": "Import the payload types used by the unions and re-export all payloads and compareModelUsage"}
+      ]
+    },
+    "sdk/typescript/src/session-payloads.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session request and response mapping",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Validate session creation options and map harness replies to runtime, file status and background tool results.",
+      "invariants": "Validate tool policy before creating a session. Preserve optional file metadata and report legacy background acknowledgements as moved false.",
+      "public_api": ["RuntimeInfo", "FileContent", "FileStatus", "CreateSessionOptions", "runtimeInfo", "backgroundResult", "requireSessionTools", "sessionRequest", "fileStatus"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["JcodeClient maps session requests and responses and re-exports public option and result types"],
+      "outbound": [
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "runtime", "evidence": "Read API_VERSION_MAJOR and constrain request and reply shapes with the wire unions"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Reject unsupported policies and missing session tool support"},
+        {"target": "sdk/typescript/src/tools.ts", "kind": "static", "usage": "runtime", "evidence": "prepareTools validates callbacks and schemas before sending create_session"}
+      ]
+    },
+    "sdk/typescript/src/structured.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "structured output validation",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Build schema prompts, parse assistant JSON and preserve validation failures across attempts.",
+      "invariants": "Validate without coercion, defaults or property removal. Retry counts must be nonnegative safe integers.",
+      "public_api": ["StructuredOutputSchema", "StructuredValidationIssue", "StructuredOutputAttempt", "StructuredOutputError", "compileStructuredSchema", "StructuredValidationResult", "validateStructuredText", "buildStructuredPrompt", "buildStructuredCorrectionPrompt", "assertRetryCount", "formatIssue"],
+      "tests": ["sdk/typescript/test/structured.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["src/turn.ts uses the prompt and validation helpers in structuredTurn", "src/index.ts exports the error and structured output contracts"],
+      "outbound": [
+        {"target": "external: ajv", "kind": "static", "usage": "runtime", "evidence": "Ajv compiles JSON Schema validators and supplies typed validation errors"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "StructuredOutputError extends HarnessError and invalid schemas and retry counts raise HarnessError"}
+      ]
+    },
+    "sdk/typescript/src/tools.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session tool callbacks",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Validate custom tool definitions and dispatch calls to callbacks on the registering connection.",
+      "invariants": "Keep callbacks off the wire, deduplicate calls by session and ID until reset, and suppress late results after cancellation.",
+      "public_api": ["ToolExecutionContext", "ToolResult", "SdkTool", "SessionToolsOptions", "PreparedTools", "prepareTools", "ToolCallbacks"],
+      "tests": ["sdk/typescript/test/tools.test.ts", "sdk/typescript/test/live-tools.mjs"],
+      "registrations": ["src/session-payloads.ts validates session tools and src/connection.ts installs and dispatches callbacks", "src/index.ts exports the public callback types"],
+      "outbound": [
+        {"target": "external: ajv", "kind": "static", "usage": "runtime", "evidence": "Ajv compiles synchronous object schema validators for custom tools"},
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "HarnessError rejects invalid options before registration"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "build", "evidence": "Import SessionToolDefinition and ToolConfiguration as types for the wire policy"}
+      ]
+    },
+    "sdk/typescript/src/turn.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "turn assembly and structured retries",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Collect text, reasoning, tool output and usage and validate structured replies across bounded retries.",
+      "invariants": "Keep message corrections keyed by ID and fall back to aggregate text without framing. Stopped structured turns fail before validation or retry.",
+      "public_api": ["RunOptions", "RunStructuredOptions", "TurnResult", "AssistantTextMessage", "StructuredTurnResult", "collectTurn", "structuredTurn"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["JcodeClient.run collects events and runStructured supplies the single-turn callback"],
+      "outbound": [
+        {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Report harness errors, disconnection before completion and abnormal structured stops"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "build", "evidence": "Type the discriminated event stream, images and stop reasons"},
+        {"target": "sdk/typescript/src/structured.ts", "kind": "static", "usage": "runtime", "evidence": "Compile the schema, build prompts, validate final text and retain failures in StructuredOutputError"}
+      ]
+    },
+    "sdk/typescript/test/client-sessions.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session API and event stream regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise session and file requests, global event discovery, recovery, reminders and context limits.",
+      "invariants": "Global streams release child connections on return or abort and report overflow. Session filters keep other turns out of results.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/client-sessions.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers session API and event stream regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check request fields, result mappings, stream failures and context cap validation"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient, HarnessError and unixSocketTransport"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness records requests and counts connections during global event discovery"}
+      ]
+    },
+    "sdk/typescript/test/client.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "client transport and turn regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise framing, handshakes, correlated replies, turns, checkpoints and interrupt handling over local sockets.",
+      "invariants": "Preserve byte-split Unicode, isolate session events and retain legacy request shapes when optional fields are absent.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/client.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers client transport and turn regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Compare decoded frames, replies, streamed turns and connection failures"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient, HarnessError, NdjsonDecoder and rewind types"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness provides replies, interleaved events and disconnects"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the missing and stale socket fixtures"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join forms paths for failed connection attempts"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "writeFileSync creates a stale endpoint and rmSync removes it"}
+      ]
+    },
+    "sdk/typescript/test/error-docs.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "error reference parity",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Compare documented error codes with literal SDK failures and the Rust ErrorCode variants.",
+      "invariants": "Convert Rust variants to snake case and require each discovered code in backticks in the SDK README.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/error-docs.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers error reference parity cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Verify the Rust enum exists and the list of missing codes is empty"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads the SDK documentation and source text"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "dirname, join and resolve locate source files from the test directory"},
+        {"target": "external: node:url", "kind": "static", "usage": "test", "evidence": "fileURLToPath resolves import.meta.url relative to the test"},
+        {"target": "sdk/typescript/README.md", "kind": "include", "usage": "test", "evidence": "readFileSync reads the public error reference"},
+        {"target": "sdk/typescript/src/client.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads client HarnessError calls"},
+        {"target": "sdk/typescript/src/launch.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads home preparation errors"},
+        {"target": "sdk/typescript/src/instance-process.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads process startup errors"},
+        {"target": "sdk/typescript/src/structured.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads structured output errors and super calls"},
+        {"target": "crates/jcode-harness-api/src/events.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads the ErrorCode enum"},
+        {"target": "sdk/typescript/src/connection.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads HarnessError calls in connection.ts"},
+        {"target": "sdk/typescript/src/client-events.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads HarnessError calls in client-events.ts"},
+        {"target": "sdk/typescript/src/session-payloads.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads HarnessError calls in session-payloads.ts"},
+        {"target": "sdk/typescript/src/turn.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads HarnessError calls in turn.ts"}
+      ]
+    },
+    "sdk/typescript/test/launch.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "private launch regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise platform package selection, login inheritance, home cleanup, registry timing and launch environment overrides.",
+      "invariants": "Use temporary homes and fixture executables. Cleanup must preserve linked targets and a missing binary must reject without leaking a home.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/launch.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers private launch regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check links, contents, launch errors, process arguments and captured environment values"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Create disposable homes, file links, registry fixtures and executable scripts"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir hosts launch fixtures"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join constructs fixture paths and isAbsolute checks the user home"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports inheritCredentials, userAppConfigDir and userJcodeHome, with dynamic imports for platformBinaryPackage, JcodeClient and HarnessError"},
+        {"target": "sdk/typescript/src/launch.ts", "kind": "dynamic", "usage": "test", "evidence": "Dynamic imports of ../dist/launch.js load removal and PID test helpers and launchInstance"},
+        {"target": "external: sh", "kind": "conditional", "usage": "test", "evidence": "Non-Windows capture-env scripts use #!/bin/sh to record launch arguments and environment"}
+      ]
+    },
+    "sdk/typescript/test/live-capabilities.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live bridge capabilities",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise model selection, reasoning effort, session renaming, interrupt cancellation, rewind and compaction.",
+      "invariants": "Check broadcasts and catalog state after changes, reject unknown models and require attachment for session controls.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-capabilities.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-capabilities.mjs"],
+      "outbound": [
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and HarnessError for live capability calls and refusals"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "test", "evidence": "JcodeClient.connect uses an existing harness socket"}
+      ]
+    },
+    "sdk/typescript/test/live-control.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live session controls",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Drive attachment, cancellation, soft interrupts, history controls and detachment against a running bridge.",
+      "invariants": "Subscribe before sending the cancellable turn and verify that unknown session failures leave the connection usable.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-control.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-control.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check session identity, cancellation, transcript state and unknown_session replies"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for concurrent bridge connections"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "test", "evidence": "JcodeClient.connect uses an existing harness socket"}
+      ]
+    },
+    "sdk/typescript/test/live-isolation.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live transcript isolation",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Verify that a private instance can read its own saved history without exposing unrelated transcripts.",
+      "invariants": "Foreign session identifiers and paths outside the session directory must return no messages. Check cleanup after close.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-isolation.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-isolation.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check peekSession results for foreign, invalid and local identifiers"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Locate nonempty user session fixtures and check instance home removal"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "Static node:os import, unused in the test body"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join resolves the session directory and record filenames"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and userJcodeHome for comparing session stores"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "The binary argument selects the private instance executable"}
+      ]
+    },
+    "sdk/typescript/test/live-launch.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live private instance lifecycle",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check a launched instance for session isolation, model access and cleanup after close or process exit.",
+      "invariants": "Expect a separate home and an empty initial session list. Recheck home removal after shutdown and compare daemon counts across child exit.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-launch.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-launch.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Verify session counts, home separation, file mode, model response and cleanup"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Check the home, inherited auth file mode and delayed cleanup"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join locates the inherited auth file"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and userJcodeHome, and the child script imports JcodeClient from the same build"},
+        {"target": "external: node:child_process", "kind": "dynamic", "usage": "test", "evidence": "Dynamic import supplies execFileSync for the exiting Node consumer and execSync for daemon counts"},
+        {"target": "external: node", "kind": "host-service", "usage": "test", "evidence": "execFileSync runs process.execPath with a consumer that exits without close"},
+        {"target": "external: pgrep", "kind": "host-service", "usage": "test", "evidence": "execSync counts matching daemon processes before and after the child exits"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "The binary argument selects the private instance executable"},
+        {"target": "external: jcode api-bridge", "kind": "conditional", "usage": "test", "evidence": "Optional connection checks the shared bridge for leaked sessions"}
+      ]
+    },
+    "sdk/typescript/test/live-options.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live launch options",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise persistent homes, disabled login inheritance, environment overrides and startup deadlines.",
+      "invariants": "Reopen the named home and peek by session ID. A slow executable must fail with startup_timeout within the test bound.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-options.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-options.mjs"],
+      "outbound": [
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for launch, close and transcript readback"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Create and remove the slow fixture and inspect the named home and auth file"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir hosts the fixed home and slow executable"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join constructs both temporary paths"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "The binary argument selects the private instance executable"},
+        {"target": "external: bash", "kind": "host-service", "usage": "test", "evidence": "The startup timeout fixture uses /usr/bin/env bash"},
+        {"target": "external: sleep", "kind": "host-service", "usage": "test", "evidence": "The slow fixture waits 60 seconds without opening a socket"}
+      ]
+    },
+    "sdk/typescript/test/live-session-env.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "isolated daemon environment controls",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check session environment validation, clearing and saved state through a private daemon and bridge.",
+      "invariants": "Use dedicated sockets, require invalid maps to reject and stop the spawned children in reverse order without requesting a model turn.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-session-env.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: node:child_process", "kind": "static", "usage": "test", "evidence": "spawn starts the private server and bridge"},
+        {"target": "external: node:fs/promises", "kind": "static", "usage": "test", "evidence": "access checks the binary, mkdir and mkdtemp prepare the home and stat polls sockets"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "homedir supplies the default scratch root"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join builds scratch and socket paths"},
+        {"target": "external: node:url", "kind": "static", "usage": "test", "evidence": "fileURLToPath resolves the default selfdev binary"},
+        {"target": "external: node:timers/promises", "kind": "static", "usage": "test", "evidence": "delay spaces socket readiness polls"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Require an internal HarnessError for each invalid map"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and HarnessError for session controls"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "Launch serve and api-bridge on isolated sockets with JCODE_BIN or the selfdev build"}
+      ]
+    },
+    "sdk/typescript/test/live-soft-interrupt-ids.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live interrupt correlation",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check delivery order, targeted cancellation, background tool reporting and pending counts during live turns.",
+      "invariants": "Correlate injected IDs with tool completion and reply text. Cancelled IDs must stay out of both delivery events and history.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-soft-interrupt-ids.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-soft-interrupt-ids.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check event order, cancellation receipts, history, moved tool identity and pending counts"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports launchInstance and JcodeClient for the private bridge and observing attachment"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "The binary argument selects the private instance executable"},
+        {"target": "external: bash", "kind": "host-service", "usage": "test", "evidence": "The turn prompts request a slow bash tool to keep the turn active"}
+      ]
+    },
+    "sdk/typescript/test/live-text-framing.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live message and history regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check framed narration and a final answer while probing history during a real tool call.",
+      "invariants": "Require unique message IDs, both messages in aggregate text and timely history reads before the tool finishes.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-text-framing.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check message boundaries, tool output, history latency, persistence and cleanup"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Manage the working directory and read private log tails on failure"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the fallback scratch directory"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "Resolve the executable and join scratch and log paths"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for launch, run and concurrent getHistory calls"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "The binary argument selects the private instance executable"},
+        {"target": "external: bash", "kind": "host-service", "usage": "test", "evidence": "The provider must run the requested bash tool and return TOOL_OK"}
+      ]
+    },
+    "sdk/typescript/test/live-tools.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live tool policy and callbacks",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check a custom tool and a replacement for read against a private provider session.",
+      "invariants": "Require one invocation per requested callback, enforce deny precedence and restore built-in tools after clearing the policy.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-tools.mjs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Verify tool lists, callback inputs, invocation counts and echoed results"},
+        {"target": "external: node:fs/promises", "kind": "static", "usage": "test", "evidence": "mkdtemp and rm manage the test root"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join names the scratch root and private home"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the fallback scratch directory"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for launch and tool policy changes"},
+        {"target": "external: jcode", "kind": "host-service", "usage": "test", "evidence": "JCODE_SDK_TEST_BINARY selects the required private runtime"}
+      ]
+    },
+    "sdk/typescript/test/live-turn.mjs": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "live bridge smoke test",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Verify a handshake, ping, session discovery, streamed turn and history readback on a running bridge.",
+      "invariants": "Require the created session in the list, a message acknowledgement, the requested reply marker and positive output usage.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/live-turn.mjs"],
+      "registrations": ["scripts/test_sdk_e2e.sh runs test/live-turn.mjs"],
+      "outbound": [
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check handshake identity, session listing, response content, events, usage and history"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for a complete connected turn"},
+        {"target": "external: jcode api-bridge", "kind": "host-service", "usage": "test", "evidence": "JcodeClient.connect uses an existing harness socket"}
+      ]
+    },
+    "sdk/typescript/test/mock-harness.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "local harness fixture",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": true,
+      "purpose": "Serve a temporary NDJSON socket for SDK tests with customizable replies and broadcast events.",
+      "invariants": "Each connection gets its own decoder. Handle hello before delegating requests and destroy connected sockets on close.",
+      "public_api": ["MockOptions", "MockServer", "startMockHarness"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/tools.test.ts"],
+      "registrations": ["SDK tests import startMockHarness from ./mock-harness.ts"],
+      "outbound": [
+        {"target": "external: node:net", "kind": "static", "usage": "test", "evidence": "createServer accepts SDK connections and Socket tracks connected clients"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the socket directory root"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join constructs the temporary socket path"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Temporary socket directory creation and removal"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports NdjsonDecoder to decode requests"}
+      ]
+    },
+    "sdk/typescript/test/model-usage.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "usage ordering regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check the model ranking comparator with tracked turns, legacy selections and missing usage.",
+      "invariants": "Turn counts outrank selections and newer timestamps break ties within each group.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/model-usage.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers usage ordering regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check sort order, equality, timestamp ties and undefined usage"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports compareModelUsage and the ModelUsage type"}
+      ]
+    },
+    "sdk/typescript/test/runtime-commands.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "runtime command regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise runtime commands when the bridge advertises no capabilities at handshake.",
+      "invariants": "Send each command once and preserve the original rejection and upgrade advice from older bridges.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/runtime-commands.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers runtime command regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check command arguments, response data, request count and HarnessError details"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and HarnessError"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness answers commands after advertising an empty capability list"}
+      ]
+    },
+    "sdk/typescript/test/schema-parity.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "Rust harness schema parity",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Compare SDK tags, runtime commands, no_reply, version constants and socket names with the Rust API.",
+      "invariants": "Compare sorted variant sets without Unknown and stop parsing each enum at its own closing brace.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/schema-parity.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers Rust harness schema parity cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check variant sets, fields, protocol versions and resolver literals"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync loads Rust and TypeScript source for parity checks"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "dirname, join and resolve locate source files from the test directory"},
+        {"target": "external: node:url", "kind": "static", "usage": "test", "evidence": "fileURLToPath resolves import.meta.url relative to the test"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports API_VERSION_MAJOR, API_VERSION_MINOR, KNOWN_EVENT_KINDS and KNOWN_REQUEST_KINDS"},
+        {"target": "crates/jcode-harness-api/src/requests.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads ApiRequest variants and the SendMessage no_reply field"},
+        {"target": "crates/jcode-harness-api/src/events.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads ApiEvent variants"},
+        {"target": "crates/jcode-harness-api/src/runtime_commands.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads RuntimeCommand variants"},
+        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads the major and minor protocol constants"},
+        {"target": "crates/jcode-harness-api/src/sockets.rs", "kind": "include", "usage": "test", "evidence": "readFileSync reads Rust socket override names and the API socket filename"},
+        {"target": "sdk/typescript/src/protocol.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads the RuntimeCommand union and optional no_reply field"},
+        {"target": "sdk/typescript/src/sockets.ts", "kind": "include", "usage": "test", "evidence": "readFileSync reads SDK socket override names and the API socket filename"}
+      ]
+    },
+    "sdk/typescript/test/session-env.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session environment regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise environment replacement, clearing and recovery after a rejected map.",
+      "invariants": "A rejection belongs to its request and the same connection must accept the next valid map.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/session-env.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers session environment regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check correlated errors and exact replacement maps including empty values"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and HarnessError"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness rejects invalid keys and records set_session_env frames"}
+      ]
+    },
+    "sdk/typescript/test/session-presence.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session presence regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check user presence returned by listSessions and attachSession.",
+      "invariants": "Preserve the distinction between an absent legacy field and explicit false or true.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/session-presence.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers session presence regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Compare session objects, user_connected values and property presence"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and the SessionInfo type"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness returns matching sessions and attached frames"}
+      ]
+    },
+    "sdk/typescript/test/structured.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "structured response regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise schema validation of fenced JSON, corrective retries and exhausted attempts.",
+      "invariants": "Preserve raw text and per-attempt issues, and stop at the configured retry limit.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/structured.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers structured response regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check parsed data, correction prompt content and StructuredOutputError details"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and StructuredOutputError"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness streams synthetic turns in response to send_message"}
+      ]
+    },
+    "sdk/typescript/test/system-prompt.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "session creation regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check createSession prompt serialization for option objects and legacy directory arguments.",
+      "invariants": "Preserve empty and Unicode prompts, omit undefined prompts and send only snake_case wire keys.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/system-prompt.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers session creation regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Inspect the number and exact shape of create_session requests"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and the CreateSessionOptions type"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness captures session creation and returns an attached session"}
+      ]
+    },
+    "sdk/typescript/test/text-framing.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "assistant message framing regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Verify streamed message boundaries, corrections, tool output assembly and final structured answers.",
+      "invariants": "Keep legacy aggregate text, correlate interleaved chunks by ID and validate the final framed answer separately.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/text-framing.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers assistant message framing regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Compare message order, text, reasoning, tool output and structured attempts"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient for run and runStructured"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness injects interleaved and legacy turn frames"}
+      ]
+    },
+    "sdk/typescript/test/tools.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "tool callback regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Exercise session tool configuration, validation, execution, cancellation and reconfiguration races.",
+      "invariants": "Callbacks stay local and execute once per call. Failed updates retain prior handlers and ambiguous timeouts close the connection.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/tools.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers tool callback regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check wire policy, invocation counts, abort signals and submitted results"},
+        {"target": "external: node:timers/promises", "kind": "static", "usage": "test", "evidence": "delay bounds polling and allows late callbacks to settle"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and the SdkTool type"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness acknowledges configuration, broadcasts calls and captures tool_result"}
+      ]
+    },
+    "sdk/typescript/test/user-response-capability.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "user response handshake regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Capture hello frames for default and opted-in inline user responses.",
+      "invariants": "Only an explicit opt-in advertises support and each case closes its socket and removes its fixture.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/user-response-capability.test.ts"],
+      "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers user response handshake regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Check the hello request and supports_user_response flag"},
+        {"target": "external: node:net", "kind": "static", "usage": "test", "evidence": "createServer intercepts the initial handshake"},
+        {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the socket directory root"},
+        {"target": "external: node:path", "kind": "static", "usage": "test", "evidence": "join constructs the temporary socket path"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "Temporary socket directory creation and removal"},
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient and NdjsonDecoder for both sides of the handshake"}
+      ]
+    }
+  }
+}

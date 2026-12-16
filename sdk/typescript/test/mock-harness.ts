@@ -1,3 +1,24 @@
+// Purpose: Serve a temporary NDJSON socket for SDK tests with customizable replies and broadcast events.
+// Invariants: Each connection gets its own decoder. Handle hello before delegating requests and destroy connected sockets on close.
+// Outbound module/file tree:
+// sdk/typescript/test/mock-harness.ts
+// ├── external: node:fs [test]
+// ├── external: node:net [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// └── sdk/typescript/src/index.ts
+// Inbound consuming file tree:
+// sdk/typescript/test/mock-harness.ts
+// ├── sdk/typescript/test/client-sessions.test.ts
+// ├── sdk/typescript/test/client.test.ts
+// ├── sdk/typescript/test/runtime-commands.test.ts
+// ├── sdk/typescript/test/session-env.test.ts
+// ├── sdk/typescript/test/session-presence.test.ts
+// ├── sdk/typescript/test/structured.test.ts
+// ├── sdk/typescript/test/system-prompt.test.ts
+// ├── sdk/typescript/test/text-framing.test.ts
+// ├── sdk/typescript/test/tools.test.ts
+// └── sdk/typescript/test/turn-parity.test.ts
 /**
  * In-process mock harness server for SDK tests.
  *

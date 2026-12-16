@@ -1,3 +1,11 @@
+// Purpose: Exercise runtime commands when the bridge advertises no capabilities at handshake.
+// Invariants: Send each command once and preserve the original rejection and upgrade advice from older bridges.
+// Outbound module/file tree:
+// sdk/typescript/test/runtime-commands.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient, HarnessError } from "../dist/index.js";

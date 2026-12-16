@@ -1,3 +1,12 @@
+// Purpose: Exercise session tool configuration, validation, execution, cancellation and reconfiguration races.
+// Invariants: Callbacks stay local and execute once per call. Failed updates retain prior handlers and ambiguous timeouts close the connection.
+// Outbound module/file tree:
+// sdk/typescript/test/tools.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── external: node:timers/promises [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";

@@ -1,3 +1,16 @@
+// Purpose: Validate custom tool definitions and dispatch calls to callbacks on the registering connection.
+// Invariants: Keep callbacks off the wire, deduplicate calls by session and ID until reset, and suppress late results after cancellation.
+// Outbound module/file tree:
+// sdk/typescript/src/tools.ts
+// ├── external: ajv [runtime]
+// ├── sdk/typescript/src/errors.ts
+// └── sdk/typescript/src/protocol.ts
+// Inbound consuming file tree:
+// sdk/typescript/src/tools.ts
+// ├── sdk/typescript/src/client.ts
+// ├── sdk/typescript/src/connection.ts
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/src/session-payloads.ts
 import { Ajv, type ValidateFunction } from "ajv";
 import { HarnessError } from "./errors.js";
 import type { SessionToolDefinition, ToolConfiguration } from "./protocol.js";

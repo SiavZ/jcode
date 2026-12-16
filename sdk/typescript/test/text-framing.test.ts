@@ -1,3 +1,11 @@
+// Purpose: Verify streamed message boundaries, corrections, tool output assembly and final structured answers.
+// Invariants: Keep legacy aggregate text, correlate interleaved chunks by ID and validate the final framed answer separately.
+// Outbound module/file tree:
+// sdk/typescript/test/text-framing.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient } from "../dist/index.js";

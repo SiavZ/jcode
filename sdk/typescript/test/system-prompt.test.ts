@@ -1,3 +1,11 @@
+// Purpose: Check createSession prompt serialization for option objects and legacy directory arguments.
+// Invariants: Preserve empty and Unicode prompts, omit undefined prompts and send only snake_case wire keys.
+// Outbound module/file tree:
+// sdk/typescript/test/system-prompt.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient, type CreateSessionOptions } from "../dist/index.js";

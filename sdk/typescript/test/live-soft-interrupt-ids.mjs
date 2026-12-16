@@ -1,3 +1,11 @@
+// Purpose: Check delivery order, targeted cancellation, background tool reporting and pending counts during live turns.
+// Invariants: Correlate injected IDs with tool completion and reply text. Cancelled IDs must stay out of both delivery events and history.
+// Outbound module/file tree:
+// sdk/typescript/test/live-soft-interrupt-ids.mjs
+// ├── external: bash [test]
+// ├── external: jcode [test]
+// ├── external: node:assert/strict [test]
+// └── sdk/typescript/src/index.ts
 /**
  * End-to-end check for observable, cancellable mid-turn messages (#1778).
  *

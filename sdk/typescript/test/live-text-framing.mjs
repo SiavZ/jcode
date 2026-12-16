@@ -1,3 +1,14 @@
+// Purpose: Check framed narration and a final answer while probing history during a real tool call.
+// Invariants: Require unique message IDs, both messages in aggregate text and timely history reads before the tool finishes.
+// Outbound module/file tree:
+// sdk/typescript/test/live-text-framing.mjs
+// ├── external: bash [test]
+// ├── external: jcode [test]
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Opt-in acceptance check using the real SDK, private daemon, bridge, provider,
  * and bash tool. Requires a working provider login. No mocks or shared daemon.

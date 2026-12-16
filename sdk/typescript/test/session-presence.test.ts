@@ -1,3 +1,11 @@
+// Purpose: Check user presence returned by listSessions and attachSession.
+// Invariants: Preserve the distinction between an absent legacy field and explicit false or true.
+// Outbound module/file tree:
+// sdk/typescript/test/session-presence.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient, type SessionInfo } from "../dist/index.js";

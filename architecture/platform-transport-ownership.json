@@ -105,7 +105,7 @@
       "invariants": "Explicit socket overrides win. Unix paths pass through and Windows names use a sanitized stem and normalized path hash.",
       "public_api": ["runtimeDir", "transportEndpoint", "apiSocketPath", "legacySocketPath"],
       "tests": ["sdk/typescript/test/pipe-name.test.ts", "crates/jcode-transport/src/windows/tests.rs"],
-      "registrations": ["sdk/typescript/src/index.ts re-exports ./sockets.js", "sdk/typescript/src/client.ts imports apiSocketPath and transportEndpoint"],
+      "registrations": ["sdk/typescript/src/index.ts re-exports ./sockets.js", "sdk/typescript/src/client.ts imports apiSocketPath", "sdk/typescript/src/connection.ts imports transportEndpoint"],
       "outbound": [
         {"target": "external: node:crypto", "kind": "static", "usage": "runtime", "evidence": "createHash computes the SHA-256 pipe suffix"},
         {"target": "external: node:os", "kind": "static", "usage": "runtime", "evidence": "os.tmpdir fallback for runtimeDir"},

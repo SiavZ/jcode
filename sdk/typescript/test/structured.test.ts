@@ -1,3 +1,11 @@
+// Purpose: Exercise schema validation of fenced JSON, corrective retries and exhausted attempts.
+// Invariants: Preserve raw text and per-attempt issues, and stop at the configured retry limit.
+// Outbound module/file tree:
+// sdk/typescript/test/structured.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient, StructuredOutputError } from "../dist/index.js";

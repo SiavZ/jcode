@@ -1,3 +1,10 @@
+// Purpose: Drive attachment, cancellation, soft interrupts, history controls and detachment against a running bridge.
+// Invariants: Subscribe before sending the cancellable turn and verify that unknown session failures leave the connection usable.
+// Outbound module/file tree:
+// sdk/typescript/test/live-control.mjs
+// ├── external: jcode api-bridge [test]
+// ├── external: node:assert/strict [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Coverage check for the SDK methods a smoke test does not reach.
  *

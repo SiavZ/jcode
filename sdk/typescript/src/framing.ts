@@ -1,3 +1,12 @@
+// Purpose: Decode incremental UTF-8 frames and encode newline-delimited JSON for the harness socket.
+// Invariants: Keep partial byte sequences and lines across chunks, skip blank lines and parse only complete records.
+// Outbound module/file tree:
+// sdk/typescript/src/framing.ts
+// └── external: node:string_decoder [runtime]
+// Inbound consuming file tree:
+// sdk/typescript/src/framing.ts
+// ├── sdk/typescript/src/connection.ts
+// └── sdk/typescript/src/index.ts
 /** NDJSON line framing over a byte stream. */
 
 import { StringDecoder } from "node:string_decoder";

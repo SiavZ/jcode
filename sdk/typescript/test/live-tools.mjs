@@ -1,3 +1,13 @@
+// Purpose: Check a custom tool and a replacement for read against a private provider session.
+// Invariants: Require one invocation per requested callback, enforce deny precedence and restore built-in tools after clearing the policy.
+// Outbound module/file tree:
+// sdk/typescript/test/live-tools.mjs
+// ├── external: jcode [test]
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs/promises [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// └── sdk/typescript/src/index.ts
 /** Opt-in real daemon/provider test: JCODE_SDK_TEST_BINARY=/absolute/jcode node test/live-tools.mjs */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";

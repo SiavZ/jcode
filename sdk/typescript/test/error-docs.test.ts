@@ -1,3 +1,22 @@
+// Purpose: Compare documented error codes with literal SDK failures and the Rust ErrorCode variants.
+// Invariants: Convert Rust variants to snake case and require each discovered code in backticks in the SDK README.
+// Outbound module/file tree:
+// sdk/typescript/test/error-docs.test.ts
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:path [test]
+// ├── external: node:test [test]
+// ├── external: node:url [test]
+// ├── sdk/typescript/README.md
+// ├── sdk/typescript/src/client-events.ts
+// ├── sdk/typescript/src/client.ts
+// ├── sdk/typescript/src/connection.ts
+// ├── sdk/typescript/src/instance-process.ts
+// ├── sdk/typescript/src/launch.ts
+// ├── sdk/typescript/src/session-payloads.ts
+// ├── sdk/typescript/src/structured.ts
+// └── sdk/typescript/src/turn.ts
 /** Keep the public error reference in sync with client and server code. */
 
 import { test } from "node:test";
@@ -15,7 +34,10 @@ function snakeCase(variant: string): string {
 }
 
 function clientErrorCodes(): string[] {
-  const source = ["client.ts", "launch.ts", "structured.ts"]
+  const source = [
+    "client.ts", "connection.ts", "client-events.ts", "session-payloads.ts", "turn.ts",
+    "launch.ts", "instance-process.ts", "structured.ts",
+  ]
     .map((file) => fs.readFileSync(path.join(sdkRoot, "src", file), "utf8"))
     .join("\n");
   const codes = new Set<string>();

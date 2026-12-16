@@ -1,3 +1,14 @@
+// Purpose: Build schema prompts, parse assistant JSON and preserve validation failures across attempts.
+// Invariants: Validate without coercion, defaults or property removal. Retry counts must be nonnegative safe integers.
+// Outbound module/file tree:
+// sdk/typescript/src/structured.ts
+// ├── external: ajv [runtime]
+// └── sdk/typescript/src/errors.ts
+// Inbound consuming file tree:
+// sdk/typescript/src/structured.ts
+// ├── sdk/typescript/src/index.ts
+// ├── sdk/typescript/src/turn.ts
+// └── sdk/typescript/test/error-docs.test.ts
 import {
   Ajv,
   type AnySchema,

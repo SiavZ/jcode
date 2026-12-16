@@ -1,3 +1,16 @@
+// Purpose: Check a launched instance for session isolation, model access and cleanup after close or process exit.
+// Invariants: Expect a separate home and an empty initial session list. Recheck home removal after shutdown and compare daemon counts across child exit.
+// Outbound module/file tree:
+// sdk/typescript/test/live-launch.mjs
+// ├── external: jcode [test]
+// ├── external: jcode api-bridge [test]
+// ├── external: node [test]
+// ├── external: node:assert/strict [test]
+// ├── external: node:child_process [test]
+// ├── external: node:fs [test]
+// ├── external: node:path [test]
+// ├── external: pgrep [test]
+// └── sdk/typescript/src/index.ts
 /**
  * End-to-end check for `JcodeClient.launch()`: a private instance.
  *

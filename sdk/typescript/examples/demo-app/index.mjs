@@ -1,3 +1,9 @@
+// Purpose: Launch a private SDK session and stream a command-line prompt with tool notifications.
+// Invariants: The demo enables automatic approval and closes the client in finally.
+// Outbound module/file tree:
+// sdk/typescript/examples/demo-app/index.mjs
+// ├── external: @1jehuang/jcode-sdk [runtime]
+// └── external: jcode [runtime]
 import { JcodeClient } from "@1jehuang/jcode-sdk";
 
 const prompt = process.argv.slice(2).join(" ") || "Describe this directory in one sentence.";

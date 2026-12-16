@@ -1,3 +1,10 @@
+// Purpose: Verify a handshake, ping, session discovery, streamed turn and history readback on a running bridge.
+// Invariants: Require the created session in the list, a message acknowledgement, the requested reply marker and positive output usage.
+// Outbound module/file tree:
+// sdk/typescript/test/live-turn.mjs
+// ├── external: jcode api-bridge [test]
+// ├── external: node:assert/strict [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Live turn check, driven by `scripts/test_sdk_e2e.sh`.
  *

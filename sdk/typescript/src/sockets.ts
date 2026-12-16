@@ -7,7 +7,10 @@
 // └── external: node:path [runtime]
 // Inbound consuming file tree:
 // sdk/typescript/src/sockets.ts
-// └── none
+// ├── sdk/typescript/src/client.ts
+// ├── sdk/typescript/src/connection.ts
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/schema-parity.test.ts
 /**
  * Socket path resolution, mirroring `jcode-harness-api::sockets`.
  *

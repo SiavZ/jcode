@@ -1,3 +1,20 @@
+// Purpose: Find the optional jcode executable for the current Node platform and architecture.
+// Invariants: Unsupported platforms and missing packages return undefined. Other resolution errors propagate.
+// Outbound module/file tree:
+// sdk/typescript/src/binary.ts
+// ├── external: @1jehuang/jcode-darwin-arm64 [runtime]
+// ├── external: @1jehuang/jcode-darwin-x64 [runtime]
+// ├── external: @1jehuang/jcode-linux-arm64 [runtime]
+// ├── external: @1jehuang/jcode-linux-x64 [runtime]
+// ├── external: @1jehuang/jcode-win32-arm64 [runtime]
+// ├── external: @1jehuang/jcode-win32-x64 [runtime]
+// ├── external: node:module [runtime]
+// └── external: node:path [runtime]
+// Inbound consuming file tree:
+// sdk/typescript/src/binary.ts
+// ├── sdk/typescript/src/index.ts
+// ├── sdk/typescript/src/instance-process.ts
+// └── sdk/typescript/src/launch.ts
 import { createRequire } from "node:module";
 import path from "node:path";
 

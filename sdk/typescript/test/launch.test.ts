@@ -1,3 +1,15 @@
+// Purpose: Exercise platform package selection, login inheritance, home cleanup, registry timing and launch environment overrides.
+// Invariants: Use temporary homes and fixture executables. Cleanup must preserve linked targets and a missing binary must reject without leaking a home.
+// Outbound module/file tree:
+// sdk/typescript/test/launch.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// ├── external: node:test [test]
+// ├── external: sh [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/src/launch.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

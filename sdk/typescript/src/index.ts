@@ -1,3 +1,45 @@
+// Purpose: Expose the harness protocol, transport, launch helpers and client through one SDK entry point.
+// Invariants: Re-export the shared error classes and expose tool callback contracts as types only.
+// Outbound module/file tree:
+// sdk/typescript/src/index.ts
+// ├── sdk/typescript/src/binary.ts
+// ├── sdk/typescript/src/client.ts
+// ├── sdk/typescript/src/errors.ts
+// ├── sdk/typescript/src/framing.ts
+// ├── sdk/typescript/src/launch.ts
+// ├── sdk/typescript/src/protocol.ts
+// ├── sdk/typescript/src/sockets.ts
+// ├── sdk/typescript/src/structured.ts
+// └── sdk/typescript/src/tools.ts
+// Inbound consuming file tree:
+// sdk/typescript/src/index.ts
+// ├── sdk/typescript/examples/stream-chat.mjs
+// ├── sdk/typescript/test/client-sessions.test.ts
+// ├── sdk/typescript/test/client.test.ts
+// ├── sdk/typescript/test/launch.test.ts
+// ├── sdk/typescript/test/live-capabilities.mjs
+// ├── sdk/typescript/test/live-control.mjs
+// ├── sdk/typescript/test/live-isolation.mjs
+// ├── sdk/typescript/test/live-launch.mjs
+// ├── sdk/typescript/test/live-options.mjs
+// ├── sdk/typescript/test/live-session-env.mjs
+// ├── sdk/typescript/test/live-soft-interrupt-ids.mjs
+// ├── sdk/typescript/test/live-text-framing.mjs
+// ├── sdk/typescript/test/live-tools.mjs
+// ├── sdk/typescript/test/live-turn.mjs
+// ├── sdk/typescript/test/mock-harness.ts
+// ├── sdk/typescript/test/model-usage.test.ts
+// ├── sdk/typescript/test/pipe-name.test.ts
+// ├── sdk/typescript/test/runtime-commands.test.ts
+// ├── sdk/typescript/test/schema-parity.test.ts
+// ├── sdk/typescript/test/session-env.test.ts
+// ├── sdk/typescript/test/session-presence.test.ts
+// ├── sdk/typescript/test/structured.test.ts
+// ├── sdk/typescript/test/system-prompt.test.ts
+// ├── sdk/typescript/test/text-framing.test.ts
+// ├── sdk/typescript/test/tools.test.ts
+// ├── sdk/typescript/test/turn-parity.test.ts
+// └── sdk/typescript/test/user-response-capability.test.ts
 /**
  * TypeScript SDK for the jcode harness API.
  *

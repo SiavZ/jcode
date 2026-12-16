@@ -1,3 +1,11 @@
+// Purpose: Exercise environment replacement, clearing and recovery after a rejected map.
+// Invariants: A rejection belongs to its request and the same connection must accept the next valid map.
+// Outbound module/file tree:
+// sdk/typescript/test/session-env.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JcodeClient, HarnessError } from "../dist/index.js";

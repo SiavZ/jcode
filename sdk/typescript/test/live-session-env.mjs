@@ -1,3 +1,16 @@
+// Purpose: Check session environment validation, clearing and saved state through a private daemon and bridge.
+// Invariants: Use dedicated sockets, require invalid maps to reject and stop the spawned children in reverse order without requesting a model turn.
+// Outbound module/file tree:
+// sdk/typescript/test/live-session-env.mjs
+// ├── external: jcode [test]
+// ├── external: node:assert/strict [test]
+// ├── external: node:child_process [test]
+// ├── external: node:fs/promises [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// ├── external: node:timers/promises [test]
+// ├── external: node:url [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Isolated end-to-end regression for #2049, with no model requests.
  * Run after building the SDK and TUI: node test/live-session-env.mjs

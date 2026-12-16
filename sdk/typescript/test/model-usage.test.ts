@@ -1,3 +1,10 @@
+// Purpose: Check the model ranking comparator with tracked turns, legacy selections and missing usage.
+// Invariants: Turn counts outrank selections and newer timestamps break ties within each group.
+// Outbound module/file tree:
+// sdk/typescript/test/model-usage.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:test [test]
+// └── sdk/typescript/src/index.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareModelUsage, type ModelUsage } from "../dist/index.js";

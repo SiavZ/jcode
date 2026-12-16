@@ -1,3 +1,14 @@
+// Purpose: Capture hello frames for default and opted-in inline user responses.
+// Invariants: Only an explicit opt-in advertises support and each case closes its socket and removes its fixture.
+// Outbound module/file tree:
+// sdk/typescript/test/user-response-capability.test.ts
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:net [test]
+// ├── external: node:os [test]
+// ├── external: node:path [test]
+// ├── external: node:test [test]
+// └── sdk/typescript/src/index.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";

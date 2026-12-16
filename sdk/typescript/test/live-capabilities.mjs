@@ -1,3 +1,9 @@
+// Purpose: Exercise model selection, reasoning effort, session renaming, interrupt cancellation, rewind and compaction.
+// Invariants: Check broadcasts and catalog state after changes, reject unknown models and require attachment for session controls.
+// Outbound module/file tree:
+// sdk/typescript/test/live-capabilities.mjs
+// ├── external: jcode api-bridge [test]
+// └── sdk/typescript/src/index.ts
 /**
  * Live coverage for the seven capabilities added to close the API gaps.
  *
