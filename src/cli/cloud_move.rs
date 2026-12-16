@@ -2034,61 +2034,54 @@ fn merge_back(
         .context("cannot find a merge base with the cloud work")?;
     let staging = tempfile::tempdir()?;
     let ours = snapshot_worktree_tree(root, staging.path())?;
-    let merged = git(
-        root,
-        &[
+    // The departure snapshot can include uncommitted work, so HEAD is not
+    // necessarily the base. Make two unreferenced children of that snapshot
+    // for Git versions that support merge-tree --write-tree but not --merge-base.
+    let identity = identity_env(root);
+    let child = |tree: &str| {
+        git_env(
+            root,
+            &[
+                "commit-tree",
+                tree,
+                "-p",
+                &base,
+                "-m",
+                "jcode cloud merge input",
+            ],
+            &identity,
+        )
+    };
+    let local_input = child(&ours)?;
+    let cloud_input = child(&format!("{cloud_snapshot}^{{tree}}"))?;
+    let output = jcode_env::command("git")
+        .arg("-C")
+        .arg(root)
+        .args([
             "merge-tree",
             "--write-tree",
             "--name-only",
             "--no-messages",
-            &format!("--merge-base={base}"),
-            &ours,
-            &cloud_snapshot,
-        ],
-    );
-    let (tree, conflicts) = match merged {
-        Ok(out) => (
-            out.lines().next().unwrap_or_default().to_string(),
-            Vec::new(),
-        ),
-        Err(_) => {
-            // merge-tree exits 1 on conflicts but still prints the tree.
-            let output = jcode_env::command("git")
-                .arg("-C")
-                .arg(root)
-                .args([
-                    "merge-tree",
-                    "--write-tree",
-                    "--name-only",
-                    "--no-messages",
-                    &format!("--merge-base={base}"),
-                    &ours,
-                    &cloud_snapshot,
-                ])
-                .output()?;
-            let text = String::from_utf8_lossy(&output.stdout).to_string();
-            let mut lines = text.lines();
-            let tree = lines.next().unwrap_or_default().to_string();
-            let files: Vec<String> = lines
-                .filter(|l| !l.is_empty())
-                .map(str::to_string)
-                .collect();
-            if tree.is_empty() {
-                bail!(
-                    "git merge-tree failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
-            (tree, files)
-        }
-    };
-
-    if !conflicts.is_empty() {
-        // Do not write conflict markers into the user's files automatically.
-        // Keep everything as refs and let the agent/user resolve.
+            "-z",
+            &local_input,
+            &cloud_input,
+        ])
+        .output()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut fields = text.split_terminator('\0');
+    let tree = fields.next().unwrap_or_default();
+    if tree.is_empty() || !matches!(output.status.code(), Some(0 | 1)) {
+        bail!(
+            "git merge-tree failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    // Exit 1 means conflict even when Git reports no individual file names.
+    // Leave the checkout and index alone and keep the cloud work in its ref.
+    if !output.status.success() {
         return Ok(MergeOutcome::Conflicts {
             cloud_snapshot,
-            files: conflicts,
+            files: fields.map(str::to_string).collect(),
         });
     }
 
@@ -2116,7 +2109,7 @@ fn merge_back(
     // it against the worktree (which equals `ours`) so two-way read-tree can
     // update files safely.
     let _ = git_env(root, &["update-index", "-q", "--refresh"], &env);
-    git_env(root, &["read-tree", "-m", "-u", &ours, &tree], &env)?;
+    git_env(root, &["read-tree", "-m", "-u", &ours, tree], &env)?;
     // Real index: reflect new HEAD, keep changes unstaged like before.
     git(root, &["reset", "--quiet", "--mixed", &new_head])?;
     // Files deleted by the merge that were untracked locally are handled by

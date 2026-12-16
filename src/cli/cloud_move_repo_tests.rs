@@ -29,6 +29,56 @@ pub(super) fn repository() -> (tempfile::TempDir, tempfile::TempDir, RepoManifes
 }
 
 #[test]
+fn return_merges_against_dirty_departure_and_preserves_local_conflicts() {
+    let (dir, _stage, repo) = repository();
+    let root = dir.path();
+    let file = root.join("file.txt");
+    let departure = tempfile::tempdir().unwrap();
+    std::fs::write(&file, "first\nmiddle\nlast\n").unwrap();
+    let base = snapshot_repo(root, "dirty", departure.path())
+        .unwrap()
+        .unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    std::fs::write(&file, "first\nmiddle\ncloud\n").unwrap();
+    let remote = snapshot_repo(root, "dirty", stage.path()).unwrap().unwrap();
+    let merge = || {
+        merge_back(
+            root,
+            "dirty",
+            &remote,
+            &stage.path().join("repo.bundle"),
+            Some(&base.snapshot),
+            false,
+        )
+        .unwrap()
+    };
+
+    std::fs::write(&file, "first\nmiddle\nlocal\n").unwrap();
+    git(root, &["add", "file.txt"]).unwrap();
+    let index = root.join(".git/index");
+    let before = std::fs::read(&index).unwrap();
+    assert!(matches!(merge(), MergeOutcome::Conflicts { files, .. } if files == ["file.txt"]));
+    assert_eq!(std::fs::read(&index).unwrap(), before);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "first\nmiddle\nlocal\n"
+    );
+    assert_eq!(git(root, &["rev-parse", "HEAD"]).unwrap(), repo.head);
+    assert_eq!(
+        git(root, &["rev-parse", "refs/jcode-cloud/dirty/cloud"]).unwrap(),
+        remote.snapshot
+    );
+
+    std::fs::write(&file, "local\nmiddle\nlast\n").unwrap();
+    assert!(matches!(merge(), MergeOutcome::Applied { .. }));
+    assert_eq!(
+        std::fs::read_to_string(file).unwrap(),
+        "local\nmiddle\ncloud\n"
+    );
+    assert_eq!(git(root, &["rev-parse", "HEAD"]).unwrap(), repo.head);
+}
+
+#[test]
 fn snapshot_index_copy_errors_are_reported_without_mutating_real_index() {
     let (root, _stage, _) = repository();
     let scratch = tempfile::tempdir().unwrap();
