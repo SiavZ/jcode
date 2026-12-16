@@ -210,12 +210,7 @@ fn sandboxed_jcode_home_is_detected_without_hiding_explicit_env_credentials() {
 #[test]
 fn test_process_redirects_the_real_jcode_home_into_a_sandbox() {
     let _lock = crate::storage::lock_test_env();
-    // Match storage's OS home even when the test runner redirects HOME.
-    #[cfg(unix)]
-    let home = jcode_sys::passwd_home_dir(jcode_sys::getuid());
-    #[cfg(not(unix))]
-    let home = dirs::home_dir();
-    let real_home = home.unwrap().join(".jcode");
+    let real_home = crate::storage::test_os_home().unwrap().join(".jcode");
     let _home = EnvVarGuard::set("JCODE_HOME", &real_home);
 
     // A test never resolves the live home, so it never reads the Keychain either.

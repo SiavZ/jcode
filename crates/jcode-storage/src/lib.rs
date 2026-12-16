@@ -1085,7 +1085,13 @@ mod env_file_tests {
     fn test_process_never_resolves_the_real_jcode_home() {
         let _guard = crate::test_jcode_home_lock();
         let previous = jcode_env::var_os("JCODE_HOME");
-        let real = passwd_home_dir().map(|home| home.join(".jcode"));
+        let home = passwd_home_dir();
+        // Exercise the real-home fallback even when the runner supplied a private HOME.
+        #[cfg(unix)]
+        let _home = home
+            .as_ref()
+            .map(|path| jcode_env::EnvVarGuard::set("HOME", path));
+        let real = home.map(|home| home.join(".jcode"));
         let mut resolved = Vec::new();
         for value in [None, real.clone()] {
             match &value {

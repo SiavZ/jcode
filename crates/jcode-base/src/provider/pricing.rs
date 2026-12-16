@@ -507,7 +507,7 @@ mod tests {
             None => env::remove_var("JCODE_OPENROUTER_CACHE_NAMESPACE"),
         }
         assert!(landed, "endpoint cache must be written under the jcode dir");
-        if let Some(home) = jcode_env::home_dir() {
+        if let Some(home) = crate::storage::test_os_home() {
             assert!(!written.starts_with(home.join(".jcode")));
             assert!(!home.join(".jcode/cache").join(&cache_file).exists());
         }

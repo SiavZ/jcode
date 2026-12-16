@@ -60,5 +60,14 @@ pub fn test_env_locked_by_current_thread() -> bool {
         )
 }
 
+/// Mirror storage's OS home even when the test runner redirects HOME.
+#[cfg(test)]
+pub(crate) fn test_os_home() -> Option<std::path::PathBuf> {
+    #[cfg(unix)]
+    return jcode_sys::passwd_home_dir(jcode_sys::getuid());
+    #[cfg(not(unix))]
+    dirs::home_dir()
+}
+
 #[cfg(test)]
 mod tests;
