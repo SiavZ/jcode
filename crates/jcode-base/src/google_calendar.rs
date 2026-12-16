@@ -197,15 +197,8 @@ impl CalendarClient {
     }
 
     pub async fn list_calendars(&self) -> Result<Vec<Value>> {
-        let resp = self
-            .request(
-                reqwest::Method::GET,
-                "/users/me/calendarList",
-                &[("maxResults", "250".to_string())],
-                None,
-            )
-            .await?;
-        Ok(items(resp))
+        self.list_pages("/users/me/calendarList", vec![("maxResults", "250".into())])
+            .await
     }
 
     /// The calendar's default IANA time zone.
@@ -248,24 +241,24 @@ impl CalendarClient {
         if let Some(q) = query {
             params.push(("q", q.to_string()));
         }
-        let mut events = Vec::new();
+        self.list_pages(&format!("/calendars/{}/events", enc(calendar_id)), params)
+            .await
+    }
+
+    async fn list_pages(&self, path: &str, mut params: Vec<(&str, String)>) -> Result<Vec<Value>> {
+        let mut results = Vec::new();
         let mut seen = std::collections::HashSet::new();
         loop {
             let resp = self
-                .request(
-                    reqwest::Method::GET,
-                    &format!("/calendars/{}/events", enc(calendar_id)),
-                    &params,
-                    None,
-                )
+                .request(reqwest::Method::GET, path, &params, None)
                 .await?;
             let next = resp
                 .get("nextPageToken")
                 .and_then(Value::as_str)
                 .filter(|token| !token.is_empty())
                 .map(str::to_owned);
-            events.extend(items(resp));
-            let Some(next) = next else { return Ok(events) };
+            results.extend(items(resp));
+            let Some(next) = next else { return Ok(results) };
             anyhow::ensure!(
                 seen.insert(next.clone()),
                 "Calendar pagination repeated a page token"

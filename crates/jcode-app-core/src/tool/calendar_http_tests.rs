@@ -120,6 +120,30 @@ fn query(request: &str) -> std::collections::BTreeMap<String, String> {
 }
 
 #[tokio::test]
+async fn calendars_counts_every_page() {
+    let fake = Fake::new(vec![
+        (
+            200,
+            json!({"items":[{"summary":"First"}],"nextPageToken":"a +/&"}),
+        ),
+        (200, json!({"items":[{"summary":"Second"}]})),
+    ])
+    .await;
+    let output = fake
+        .tool()
+        .execute(json!({"action":"calendars"}), ctx())
+        .await
+        .unwrap()
+        .output;
+    assert!(output.contains("Calendars (2)") && output.contains("Second"));
+    let requests = fake.finish().await;
+    assert!(requests[1].0.starts_with("GET /users/me/calendarList?"));
+    let mut params = query(&requests[1].0);
+    assert_eq!(params.remove("pageToken").as_deref(), Some("a +/&"));
+    assert_eq!(params, query(&requests[0].0));
+}
+
+#[tokio::test]
 async fn list_traverses_empty_and_short_pages_with_identical_filters() {
     let fake = Fake::new(vec![
         (
