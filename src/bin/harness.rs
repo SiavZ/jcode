@@ -1,9 +1,9 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use jcode::id::new_id;
 use jcode::message::{Message, ToolDefinition};
 use jcode::provider::{EventStream, Provider};
-use jcode::tool::{Registry, ToolContext, ToolExecutionMode};
+use jcode::tool::{Registry, ToolContext, ToolExecutionMode, ToolOutput};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -80,7 +80,7 @@ async fn main() -> Result<()> {
         session_id: session_id.clone(),
         message_id: session_id.clone(),
         tool_call_id: String::new(),
-        working_dir: Some(workspace.clone()),
+        working_dir: Some(std::env::current_dir()?),
         stdin_request_tx: None,
         graceful_shutdown_signal: None,
         execution_mode: ToolExecutionMode::Direct,
@@ -124,9 +124,9 @@ async fn main() -> Result<()> {
         input: json!({"patch_text": "*** Begin Patch\n*** Add File: added.txt\n+added\n*** End Patch\n"}),
     });
     cases.push(ToolCase {
-        name: "ls",
-        label: "ls .",
-        input: json!({"path": "."}),
+        name: "bash",
+        label: "bash ls",
+        input: json!({"command": "ls"}),
     });
     cases.push(ToolCase {
         name: "bash",
@@ -150,10 +150,10 @@ async fn main() -> Result<()> {
     });
     cases.push(ToolCase {
         name: "batch",
-        label: "batch ls + read",
+        label: "batch read added.txt + sample.txt",
         input: json!({
             "tool_calls": [
-                {"tool": "ls", "parameters": {"path": "."}},
+                {"tool": "read", "parameters": {"file_path": "added.txt"}},
                 {"tool": "read", "parameters": {"file_path": "sample.txt"}}
             ]
         }),
@@ -178,20 +178,59 @@ async fn main() -> Result<()> {
             ..base_ctx.clone()
         };
         println!("\n== {} ({}) ==", case.name, case.label);
-        match registry.execute(case.name, case.input.clone(), ctx).await {
-            Ok(output) => {
-                if let Some(title) = output.title {
-                    println!("[title] {}", title);
-                }
-                println!("{}", output.output);
-            }
-            Err(err) => {
-                println!("[error] {}", err);
-            }
-        }
+        let result = registry.execute(case.name, case.input.clone(), ctx).await;
+        check_tool_result(case.name, result).context(case.label)?;
     }
 
     Ok(())
+}
+
+fn check_tool_result(name: &str, result: Result<ToolOutput>) -> Result<()> {
+    if name == "invalid" {
+        let err = result.err().context("the invalid tool must be rejected")?;
+        anyhow::ensure!(err.to_string().starts_with("Unknown tool: invalid."), err);
+        println!("[expected error] {err}");
+        return Ok(());
+    }
+
+    let output = result?;
+    if let Some(title) = output.title {
+        println!("[title] {title}");
+    }
+    println!("{}", output.output);
+    if name == "bash"
+        && let Some(code) = output.metadata.as_ref().and_then(|m| m.get("exit_code"))
+    {
+        anyhow::ensure!(code == 0, "shell exited with {code}");
+    }
+    if name == "batch" {
+        // shortcut: batch only exposes its summary as text, use structured counts when available.
+        anyhow::ensure!(
+            output.output.ends_with(", 0 failed"),
+            "batch subcall failed"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn only_expected_tool_rejection_exits_successfully() {
+    use std::process::{ExitCode, Termination};
+    let missing = || Err(anyhow::anyhow!("Unknown tool: invalid."));
+    assert_eq!(
+        check_tool_result("invalid", missing()).report(),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(
+        check_tool_result("read", missing()).report(),
+        ExitCode::FAILURE
+    );
+    assert!(check_tool_result("invalid", Err(anyhow::anyhow!("blocked"))).is_err());
+    assert!(check_tool_result("invalid", Ok(ToolOutput::new(""))).is_err());
+    let shell = ToolOutput::new("").with_metadata(json!({"exit_code": 1}));
+    assert!(check_tool_result("bash", Ok(shell)).is_err());
+    let batch = ToolOutput::new("Completed: 1 succeeded, 1 failed");
+    assert!(check_tool_result("batch", Ok(batch)).is_err());
 }
 
 fn create_temp_workspace() -> Result<PathBuf> {

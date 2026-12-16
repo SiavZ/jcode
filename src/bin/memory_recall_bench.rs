@@ -35,12 +35,6 @@ const MIN_KEEP: usize = 1;
 // Memory agent context window (memory_prompt.rs constants are private; the
 // production path calls format_context_for_relevance over the full message list).
 
-// Cost accounting for LLM configs, written by the rerank precompute and read
-// when emitting the result JSON. 0 for no-LLM configs.
-static LLM_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static LLM_PROMPT_TOK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static LLM_OUTPUT_TOK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 fn bench_root() -> PathBuf {
     jcode_env::var("MEMORY_BENCH_DIR")
         .map(PathBuf::from)
@@ -1013,6 +1007,35 @@ fn alt_dense_rank(
     scored
 }
 
+// Samples per query exclude transport retries. Character totals already include all samples.
+fn llm_cost_per_turn(
+    queries: usize,
+    samples: usize,
+    prompt_chars: usize,
+    output_chars: usize,
+) -> (usize, usize, usize) {
+    if queries == 0 {
+        return (0, 0, 0);
+    }
+    (
+        samples,
+        prompt_chars / queries / 4,
+        output_chars / queries / 4,
+    )
+}
+
+#[test]
+fn ensemble_cost_counts_each_sample_once_per_query() {
+    for samples in [1, 3] {
+        let queries = 5;
+        let calls = queries * samples;
+        let (per_turn, prompt, output) = llm_cost_per_turn(queries, samples, calls * 80, calls * 8);
+        assert_eq!(per_turn * queries, calls);
+        assert_eq!((prompt, output), (20 * samples, 2 * samples));
+    }
+    assert_eq!(llm_cost_per_turn(0, 3, 0, 0), (0, 0, 0));
+}
+
 fn cmd_metrics(args: &[String]) -> Result<()> {
     let opts = parse_kv(args);
     let graph_file = opts.get("corpus").cloned().unwrap_or_else(|| {
@@ -1170,6 +1193,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         .map(|m| (m.id.clone(), m.content.clone()))
         .collect();
 
+    let mut llm_cost = (0, 0, 0);
     // For `llm_rerank`: pre-compute a listwise LLM reranking of the hybrid
     // top-N pool for every judged query (concurrently), cached qid -> ranked
     // ids, so the sync scoring loop just looks it up. Reuses the Sidecar judge
@@ -1392,18 +1416,15 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
 
         // Cost accounting (1 LLM call per judged query). Char proxy / 4 ~= tokens.
         {
-            let nq = raw.len().max(1);
             let total_prompt: usize = raw.iter().map(|(_, _, _, p, _)| *p).sum();
             let total_out: usize = raw.iter().map(|(_, _, n, _, _)| n.len()).sum();
+            llm_cost = llm_cost_per_turn(raw.len(), 1, total_prompt, total_out);
             eprintln!(
                 "{config}: {} LLM calls | avg prompt ~{} tok, avg output ~{} tok (1 call/turn)",
                 raw.len(),
-                total_prompt / nq / 4,
-                total_out / nq / 4,
+                llm_cost.1,
+                llm_cost.2,
             );
-            LLM_CALLS.store(raw.len(), std::sync::atomic::Ordering::Relaxed);
-            LLM_PROMPT_TOK.store(total_prompt / nq / 4, std::sync::atomic::Ordering::Relaxed);
-            LLM_OUTPUT_TOK.store(total_out / nq / 4, std::sync::atomic::Ordering::Relaxed);
         }
 
         raw.into_iter()
@@ -1534,18 +1555,15 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                 .collect::<Vec<_>>()
                 .await
         });
-        let nq = raw.len().max(1);
         let tp: usize = raw.iter().map(|(_, _, p, _)| *p).sum();
         let to: usize = raw.iter().map(|(_, _, _, o)| *o).sum();
+        llm_cost = llm_cost_per_turn(raw.len(), 1, tp, to);
         eprintln!(
             "llm_scored: {} LLM calls | avg prompt ~{} tok, avg output ~{} tok (1 call/turn)",
             raw.len(),
-            tp / nq / 4,
-            to / nq / 4
+            llm_cost.1,
+            llm_cost.2
         );
-        LLM_CALLS.store(raw.len(), std::sync::atomic::Ordering::Relaxed);
-        LLM_PROMPT_TOK.store(tp / nq / 4, std::sync::atomic::Ordering::Relaxed);
-        LLM_OUTPUT_TOK.store(to / nq / 4, std::sync::atomic::Ordering::Relaxed);
         let map: HashMap<String, Vec<(String, f32)>> =
             raw.into_iter().map(|(q, s, _, _)| (q, s)).collect();
         let path = bench_root().join("results/llm_score_map.json");
@@ -1560,7 +1578,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
             )
         })?;
         // Cached llm_scored runs ran the LLM, so report 1 call/turn for cost.
-        LLM_CALLS.store(1, std::sync::atomic::Ordering::Relaxed);
+        llm_cost = (1, 0, 0);
         serde_json::from_str(&txt)?
     } else if config == "llm_ensemble" {
         // ENSEMBLE voting: run the gold-judge selector `--ensemble=N` times per
@@ -1674,19 +1692,16 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                 .collect::<Vec<_>>()
                 .await
         });
-        let nq = raw.len().max(1);
         let tp: usize = raw.iter().map(|(_, _, p, _)| *p).sum();
         let to: usize = raw.iter().map(|(_, _, _, o)| *o).sum();
+        llm_cost = llm_cost_per_turn(raw.len(), n_ens, tp, to);
         eprintln!(
             "llm_ensemble: {} queries | {} calls/turn | avg prompt ~{} tok, avg output ~{} tok",
             raw.len(),
-            n_ens,
-            tp / nq / 4,
-            to / nq / 4
+            llm_cost.0,
+            llm_cost.1,
+            llm_cost.2
         );
-        LLM_CALLS.store(n_ens, std::sync::atomic::Ordering::Relaxed);
-        LLM_PROMPT_TOK.store(tp / nq / 4, std::sync::atomic::Ordering::Relaxed);
-        LLM_OUTPUT_TOK.store(to / nq / 4, std::sync::atomic::Ordering::Relaxed);
         let map: HashMap<String, Vec<(String, f32)>> =
             raw.into_iter().map(|(q, s, _, _)| (q, s)).collect();
         let path = bench_root().join("results/llm_score_map.json");
@@ -2091,9 +2106,9 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         "mrr": mrr / n,
         "ndcg@10": ndcg / n,
         "avg_injected": total_injected as f32 / n,
-        "llm_calls_per_turn": if LLM_CALLS.load(std::sync::atomic::Ordering::Relaxed) > 0 { 1 } else { 0 },
-        "llm_prompt_tok": LLM_PROMPT_TOK.load(std::sync::atomic::Ordering::Relaxed),
-        "llm_output_tok": LLM_OUTPUT_TOK.load(std::sync::atomic::Ordering::Relaxed),
+        "llm_calls_per_turn": llm_cost.0,
+        "llm_prompt_tok": llm_cost.1,
+        "llm_output_tok": llm_cost.2,
         // Bloat metrics on EMPTY-gold queries (should inject 0). Only meaningful
         // for query-adaptive configs; 0 counts when not measured.
         "empty_gold_queries": empty_q,
