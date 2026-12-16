@@ -495,6 +495,35 @@ fn favorite_cycle_reaches_every_favorite_across_fresh_picker_sorts() {
 }
 
 #[test]
+fn model_picker_tab_completes_only_whole_original_characters() {
+    for (filter, names, expected) in [
+        ("q", ["q東A", "q東B"], "q東"),
+        ("東", ["東西A", "東西B"], "東西"),
+        ("g", ["GPT-A", "gpt-B"], "GPT-"),
+        ("q", ["qİXA", "qi\u{307}xB"], "qİX"),
+        ("q", ["qİA", "qiB"], "q"),
+        ("qİ", ["qİA", "qiB"], "qİ"),
+    ] {
+        let mut picker = InlineInteractiveState {
+            kind: PickerKind::Model,
+            filtered: vec![0, 1],
+            entries: names
+                .iter()
+                .map(|name| picker_entry(name, "OpenAI", 0))
+                .collect(),
+            selected: 0,
+            column: 0,
+            filter: filter.into(),
+            preview: false,
+            scoped_route_restore: Vec::new(),
+            effort_step: None,
+        };
+        App::tab_complete_inline_interactive_filter(&mut picker);
+        assert_eq!(picker.filter, expected, "{names:?}");
+    }
+}
+
+#[test]
 fn model_picker_fuzzy_filter_prefers_previously_selected_route() {
     let mut picker = InlineInteractiveState {
         kind: PickerKind::Model,

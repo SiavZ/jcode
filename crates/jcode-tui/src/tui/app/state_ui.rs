@@ -1836,8 +1836,8 @@ pub(super) fn handle_info_command(app: &mut App, trimmed: &str) -> bool {
         info.push_str(&format!("Version: {}\n", version));
         info.push_str(&format!(
             "Session: {} ({})\n",
-            app.session.short_name.as_deref().unwrap_or("unnamed"),
-            &app.session.id[..8]
+            app.session_display_name().as_deref().unwrap_or("unnamed"),
+            app.active_client_session_id().unwrap_or("unknown")
         ));
         info.push_str(&format!(
             "Duration: {} ({} turns)\n",

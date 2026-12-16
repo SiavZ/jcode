@@ -763,6 +763,27 @@ fn every_help_overlay_command_is_in_native_catalog() {
 }
 
 #[test]
+fn info_command_identifies_the_active_session() {
+    let mut app = create_test_app();
+    for remote in [false, true] {
+        let (id, name) = crate::id::new_memorable_session_id();
+        app.is_remote = remote;
+        if remote {
+            app.remote_session_id = Some(id.clone());
+        } else {
+            app.session.id = id.clone();
+            app.session.short_name = Some(name.clone());
+        }
+        assert!(super::state_ui::handle_info_command(&mut app, "/info"));
+        let content = &app.display_messages().last().unwrap().content;
+        assert!(
+            content.contains(&format!("Session: {name} ({id})")),
+            "{content}"
+        );
+    }
+}
+
+#[test]
 fn id_command_shows_and_copies_server_client_and_session_identity() {
     let mut app = create_test_app();
     app.is_remote = true;

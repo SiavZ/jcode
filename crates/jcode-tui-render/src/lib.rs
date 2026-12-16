@@ -6,6 +6,7 @@ pub mod swarm_gallery;
 pub mod swarm_tiles;
 
 use ratatui::prelude::{Line, Span, Style};
+use unicode_width::UnicodeWidthStr;
 
 pub fn render_rounded_box(
     title: &str,
@@ -70,44 +71,36 @@ pub fn render_rounded_box(
 }
 
 pub fn truncate_line_to_width(line: &Line<'static>, width: usize) -> Line<'static> {
-    if width == 0 {
-        return Line::from("");
-    }
-
     let mut spans: Vec<Span<'static>> = Vec::new();
     let mut remaining = width;
     for span in &line.spans {
         if remaining == 0 {
             break;
         }
-        let text = span.content.as_ref();
-        let span_width = unicode_width::UnicodeWidthStr::width(text);
+        let span_width = span.width();
         if span_width <= remaining {
             spans.push(span.clone());
             remaining -= span_width;
         } else {
             let mut clipped = String::new();
-            let mut used = 0;
-            for ch in text.chars() {
-                let cw = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-                if used + cw > remaining {
+            for grapheme in span.styled_graphemes(Style::default()) {
+                let cells = grapheme.symbol.width();
+                if cells > remaining {
                     break;
                 }
-                clipped.push(ch);
-                used += cw;
+                clipped.push_str(grapheme.symbol);
+                remaining -= cells;
             }
             if !clipped.is_empty() {
                 spans.push(Span::styled(clipped, span.style));
             }
-            remaining = 0;
+            break;
         }
     }
 
-    if spans.is_empty() {
-        Line::from("")
-    } else {
-        Line::from(spans)
-    }
+    let mut truncated = Line::from(spans).style(line.style);
+    truncated.alignment = line.alignment;
+    truncated
 }
 
 pub fn truncate_line_with_ellipsis_to_width(line: &Line<'static>, width: usize) -> Line<'static> {
@@ -117,46 +110,10 @@ pub fn truncate_line_with_ellipsis_to_width(line: &Line<'static>, width: usize) 
     if line.width() <= width {
         return line.clone();
     }
-    if width == 1 {
-        return Line::from(Span::raw("…")).style(line.style);
-    }
 
-    let mut spans: Vec<Span<'static>> = Vec::new();
-    let mut remaining = width.saturating_sub(1);
-    let mut ellipsis_style = Style::default();
-
-    for span in &line.spans {
-        if remaining == 0 {
-            break;
-        }
-        let text = span.content.as_ref();
-        let span_width = unicode_width::UnicodeWidthStr::width(text);
-        if span_width <= remaining {
-            spans.push(span.clone());
-            remaining -= span_width;
-            ellipsis_style = span.style;
-        } else {
-            let mut clipped = String::new();
-            let mut used = 0;
-            for ch in text.chars() {
-                let cw = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-                if used + cw > remaining {
-                    break;
-                }
-                clipped.push(ch);
-                used += cw;
-            }
-            if !clipped.is_empty() {
-                spans.push(Span::styled(clipped, span.style));
-                ellipsis_style = span.style;
-            }
-            break;
-        }
-    }
-
-    spans.push(Span::styled("…", ellipsis_style));
-    let mut truncated = Line::from(spans).style(line.style);
-    truncated.alignment = line.alignment;
+    let mut truncated = truncate_line_to_width(line, width - 1);
+    let style = truncated.spans.last().map(|s| s.style).unwrap_or_default();
+    truncated.spans.push(Span::styled("…", style));
     truncated
 }
 
@@ -200,4 +157,33 @@ pub fn line_plain_text(line: &Line<'_>) -> String {
         .iter()
         .map(|span| span.content.as_ref())
         .collect::<String>()
+}
+
+#[test]
+fn compact_rows_clip_whole_graphemes_at_every_width() {
+    for cluster in ["❤️", "👨‍👩‍👧‍👦", "東", "é"] {
+        let line = Line::from(format!("{cluster}abc"));
+        for width in 0..=line.width() {
+            for ellipsis in [false, true] {
+                let clipped = if ellipsis {
+                    truncate_line_with_ellipsis_to_width(&line, width)
+                } else {
+                    truncate_line_to_width(&line, width)
+                };
+                let suffix = if ellipsis && width > 0 && width < line.width() {
+                    "…"
+                } else {
+                    ""
+                };
+                let budget = width - suffix.width();
+                let expected = if budget >= cluster.width() {
+                    format!("{cluster}{}{suffix}", &"abc"[..budget - cluster.width()])
+                } else {
+                    suffix.to_string()
+                };
+                assert_eq!(line_plain_text(&clipped), expected, "{cluster} at {width}");
+                assert!(clipped.width() <= width);
+            }
+        }
+    }
 }
