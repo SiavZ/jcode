@@ -1,11 +1,13 @@
-//! Purpose: Carry swarm discovery, member lifecycle and live activity snapshots.
-//! Invariants: Optional telemetry remains absent for legacy producers and tool correlation IDs never serialize.
-//! Outbound module/file tree:
-//! crates/jcode-protocol/src/swarm_status.rs
-//! └── external: serde [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-protocol/src/swarm_status.rs
-//! └── crates/jcode-protocol/src/lib.rs
+// Purpose: Carry swarm discovery, member lifecycle and live activity snapshots.
+// Invariants: Optional telemetry remains absent for legacy producers and tool correlation IDs never serialize.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/swarm_status.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
+// └── crates/jcode-tui/src/tui/ui_tests/prepare/swarm.rs
 
 use serde::{Deserialize, Serialize};
 

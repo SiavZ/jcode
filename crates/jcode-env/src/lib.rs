@@ -79,6 +79,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
 // ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_live_worker_lane_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare/thinking.rs
 // ├── src/cli/cloud_move/handoff.rs
 // ├── src/cli/commands/tests/session_routing.rs
 // ├── src/cli/dispatch/server_lifecycle.rs

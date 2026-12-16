@@ -6,7 +6,9 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-batch-types/src/lib.rs
-// └── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
+// └── crates/jcode-tui/src/tui/ui_tests/prepare/frame_layout.rs
 #![deny(unsafe_code)]
 use jcode_message_types::ToolCall;
 use serde::{Deserialize, Serialize};
