@@ -240,10 +240,23 @@ class ArchitectureTests(unittest.TestCase):
     def test_renderer_preserves_body_and_refuses_license(self):
         text = '//! Old reviewed prose\nfn run() {}\n'
         rendered = render_headers.render(text, 'a.rs', node(), [])
-        self.assertTrue(rendered.endswith('fn run() {}\n'))
+        self.assertEqual(rendered, source('a.rs', node(), prefix='//! ') + text)
         self.assertEqual(headers.verify(rendered, 'rust', 'a.rs', node(), []), [])
         with self.assertRaises(ValueError):
             render_headers.render('//! Copyright owner\nfn run() {}', 'a.rs', node(), [])
+
+    def test_renderer_replaces_only_generated_trees(self):
+        for path, prefix in [('a.rs', '//! '), ('a.rs', '// '), ('a.py', '# ')]:
+            with self.subTest(path=path, prefix=prefix):
+                body = prefix + 'Module overview.\n' + prefix.rstrip() + '\n' + prefix + 'Details.\n'
+                old = source(path, node(outbound=[{'target': 'b'}, {'target': 'c'}]), ['x', 'y'], prefix)
+                leaf = node(reusable=False, purpose='Updated purpose.')
+                updated = render_headers.render(old + body, path, leaf, [])
+                self.assertEqual(updated, source(path, leaf, prefix=prefix) + body)
+                self.assertEqual(render_headers.render(updated, path, leaf, []), updated)
+                restored = render_headers.render(updated, path, node(), [])
+                self.assertEqual(restored, source(path, node(), prefix=prefix) + body)
+                self.assertEqual(render_headers.render(restored, path, node(), []), restored)
 
     def test_declarations_and_test_edges_preserve_reference_graph(self):
         declaration = {'target': 'child.rs', 'kind': 'declaration', 'usage': 'runtime',
