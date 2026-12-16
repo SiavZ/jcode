@@ -15,7 +15,7 @@
 //!   pool     - run retrievers over queries -> emit candidate pool (labels/pool.jsonl)
 //!   metrics  - read cached gold labels -> emit recall@k/MRR/nDCG (results/*.json)
 //!
-//! Run via: cargo run --profile selfdev --features dev-bins --bin memory_recall_bench -- <subcmd> ...
+//! `cargo run --profile selfdev --features dev-bins,embeddings --bin memory_recall_bench -- <subcmd> ...`
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
