@@ -1,3 +1,22 @@
+// Purpose: Measure printable ASCII directly and account for visible text in terminal hyperlinks.
+// Invariants: Use one cell per printable ASCII byte and retain Unicode width for non-ASCII text and malformed hyperlinks.
+// Outbound module/file tree:
+// vendor/ratatui-jcode/ratatui-core/src/fast.rs
+// ├── external: alloc [test]
+// ├── external: unicode_segmentation [test]
+// ├── external: unicode_width [runtime]
+// ├── vendor/ratatui-jcode/ratatui-core/src/buffer.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/layout.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/style.rs
+// └── vendor/ratatui-jcode/ratatui-core/src/text.rs
+// Inbound consuming file tree:
+// vendor/ratatui-jcode/ratatui-core/src/fast.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/buffer/buffer.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/lib.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/terminal/terminal.rs
+// ├── vendor/ratatui-jcode/ratatui-core/src/text/span.rs
+// ├── vendor/ratatui-jcode/ratatui-widgets/src/paragraph.rs
+// └── vendor/ratatui-jcode/ratatui-widgets/src/reflow.rs
 //! ratatui-jcode: fast paths for the per-frame hot loops.
 //!
 //! Terminal transcripts are overwhelmingly printable ASCII. For such text every
