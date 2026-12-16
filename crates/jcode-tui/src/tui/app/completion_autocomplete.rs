@@ -1,12 +1,14 @@
-//! Purpose: replace active completion spans and cycle suggestions with undo preservation.
-//! Invariants: Completion preserves draft suffixes and never dispatches commands.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-//! ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
-//! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
-//! Inbound consuming file tree:
-//! crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-//! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// Purpose: replace active completion spans and cycle suggestions with undo preservation.
+// Invariants: Completion preserves draft suffixes and never dispatches commands.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/plugin_commands.rs
+// └── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
 use super::*;
 impl App {
     pub fn autocomplete(&mut self) -> bool {

@@ -1,12 +1,13 @@
-//! Purpose: retain TUI embedded-command recognition and completion compatibility.
-//! Invariants: The adapter preserves legacy scanning and does not enable leading-only parsing.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/slash_command_parser.rs
-//! └── crates/jcode-protocol/src/command/legacy.rs
-//! Inbound consuming file tree:
-//! crates/jcode-tui/src/tui/app/slash_command_parser.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-//! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// Purpose: retain TUI embedded-command recognition and completion compatibility.
+// Invariants: The adapter preserves legacy scanning and does not enable leading-only parsing.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// └── crates/jcode-protocol/src/command/legacy.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
 
 pub(super) use crate::protocol::command::legacy::{
     SlashCommandMatch, active_token_before_cursor, find_known_commands,

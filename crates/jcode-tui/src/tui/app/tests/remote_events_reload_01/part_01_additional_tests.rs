@@ -1,3 +1,14 @@
+// Purpose: Deliver another session’s dictation completion to both bus handlers.
+// Invariants: Foreign completions leave the draft and the active dictation flag unchanged.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01_additional_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

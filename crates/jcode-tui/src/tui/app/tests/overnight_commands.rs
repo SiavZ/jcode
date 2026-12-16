@@ -1,3 +1,12 @@
+// Purpose: Exercise overnight help, status and campaign startup in local and remote modes.
+// Invariants: Local starts are visible and remote starts queue work without leaving a sending indicator.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/overnight_commands.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 #[test]
 fn test_help_topic_shows_overnight_command_details() {
     let mut app = create_test_app();

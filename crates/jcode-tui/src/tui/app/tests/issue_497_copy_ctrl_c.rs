@@ -1,3 +1,21 @@
+// Purpose: Exercise local and remote copy-mode shortcuts with and without a selection.
+// Invariants: Ctrl+C copies an active selection before quit handling. An empty selection allows normal handling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_497_copy_ctrl_c.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: tokio [test]
 // Issue #497: Ctrl+C while a copy-mode selection is active must copy the
 // selection, not fall through to the global interrupt/quit handler (which
 // closed jcode and lost the very error the user was trying to copy).

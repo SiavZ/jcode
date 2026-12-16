@@ -1,4 +1,19 @@
-// Purpose: Check that deliberate /resume selections survive the App's cached-to-fresh reload.
+// Purpose: Replace cached resume rows with a fresh project list after keyboard interaction.
+// Invariants: Deliberate selection survives refresh while untouched rows follow the fresh project scope.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/resume_selection_intent.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: std [test]
 use crate::tui::session_picker;
 
 fn resume_intent_session(id: &str, working_dir: &str, age: i64) -> session_picker::SessionInfo {

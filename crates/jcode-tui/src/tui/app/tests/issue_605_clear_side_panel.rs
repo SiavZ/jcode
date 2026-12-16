@@ -1,3 +1,11 @@
+// Purpose: Check panel cleanup through the shared reset helper and local session reset.
+// Invariants: The new session inherits neither pages nor focus from the discarded session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_605_clear_side_panel.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // Issue #605: `/clear` must drop the discarded session's side panel pages.
 //
 // There are two `/clear` implementations. The one users actually hit in the

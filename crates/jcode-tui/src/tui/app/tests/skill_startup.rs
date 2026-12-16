@@ -1,3 +1,26 @@
+// Purpose: Check skill completion before history loads and after SSH history arrives.
+// Invariants: Project overlays stay separate and remote history replaces warmed suggestions without leaking local skills.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/skill_startup.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 fn with_skill_startup_home(f: impl FnOnce(&std::path::Path)) {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();

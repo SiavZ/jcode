@@ -1,3 +1,15 @@
+// Purpose: Click expansion controls on a run of direct messages.
+// Invariants: One badge expands the full run and any expanded badge collapses it.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_03/grouped_dm_badge.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: ratatui [test]
 use super::*;
 
 #[test]

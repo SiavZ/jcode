@@ -1,4 +1,20 @@
-//! Purpose: Check that remote feedback roles reach the Split wire without client model overrides.
+// Purpose: Check that remote feedback roles reach the Split wire without client model overrides.
+// Invariants: Review and judge roles leave model choice to the host. Ordinary splits retain their wire format.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_feedback_roles.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::protocol::Request;
 use tokio::io::{AsyncBufReadExt, BufReader};

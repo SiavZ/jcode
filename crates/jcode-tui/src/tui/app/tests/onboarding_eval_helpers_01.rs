@@ -1,4 +1,9 @@
-// Purpose: Keep onboarding eval helpers in bounded source units.
+// Purpose: Check each scored onboarding signal against a concrete change in its metric.
+// Invariants: Every scored registry entry needs a demonstrated effect on the score.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs
+// └── external: std [test]
 
 
 /// Layer B liveness binding: every signal the registry marks `Scored` must

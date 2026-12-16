@@ -1,3 +1,33 @@
+// Purpose: Exercise account-specific actions and rename prompts with several saved identities.
+// Invariants: Actions retain the chosen label, including spaces, and remote renames never become chat turns.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_add_replace.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// └── none
 // Inspect emitted actions without starting OAuth or changing saved credentials.
 fn assert_accounts_overlay_actions(app: &mut App, providers: &[&str]) {
     use crate::tui::account_picker::{AccountPickerCommand, AccountProviderKind, OverlayAction};

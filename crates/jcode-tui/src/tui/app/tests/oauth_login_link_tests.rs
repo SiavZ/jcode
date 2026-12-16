@@ -1,4 +1,15 @@
-//! Purpose: resolve every wrapped OAuth URL row to its owning card's complete target.
+// Purpose: resolve every wrapped OAuth URL row to its owning card's complete target.
+// Invariants: Refresh and removal retire stale targets. Terminal controls and non-HTTP schemes are rejected.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/oauth_login_link_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// └── external: unicode_width [test]
 use super::*;
 use ratatui::backend::Backend;
 

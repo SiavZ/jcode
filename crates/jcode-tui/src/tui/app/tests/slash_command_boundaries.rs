@@ -1,3 +1,15 @@
+// Purpose: Check dispatch and completion around whitespace, Unicode, quotes and fenced code.
+// Invariants: Only active command tokens dispatch in order and completion preserves surrounding text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 #[test]
 fn known_slash_commands_dispatch_locally_without_starting_a_turn() {
     for (input, expected) in [

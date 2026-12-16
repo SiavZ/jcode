@@ -1,3 +1,9 @@
+// Purpose: Drive configured scroll keys from the live tail to both viewport limits.
+// Invariants: Upward motion clamps at the top and reaching the bottom resumes automatic scrolling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_03_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
 use super::*;
 
 #[test]

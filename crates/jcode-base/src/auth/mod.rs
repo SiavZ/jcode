@@ -1,68 +1,77 @@
-//! Purpose: Expose authentication modules and status APIs, select browser behavior and resolve login targets to provider states.
-//! Invariants: OAuth and API key login targets report their own availability. Browser suppression honors explicit settings, test isolation and environment probes.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/auth/mod.rs
-//! ├── crates/jcode-base/src/auth/account_control.rs
-//! ├── crates/jcode-base/src/auth/account_pin_tests.rs
-//! ├── crates/jcode-base/src/auth/account_pins.rs
-//! ├── crates/jcode-base/src/auth/account_pool.rs
-//! ├── crates/jcode-base/src/auth/account_selectors.rs
-//! ├── crates/jcode-base/src/auth/account_store.rs
-//! ├── crates/jcode-base/src/auth/active_method.rs
-//! ├── crates/jcode-base/src/auth/antigravity.rs
-//! ├── crates/jcode-base/src/auth/api_key_login.rs
-//! ├── crates/jcode-base/src/auth/azure.rs
-//! ├── crates/jcode-base/src/auth/claude.rs
-//! ├── crates/jcode-base/src/auth/claude_cli_completion.rs
-//! ├── crates/jcode-base/src/auth/claude_code.rs
-//! ├── crates/jcode-base/src/auth/codex.rs
-//! ├── crates/jcode-base/src/auth/commands.rs
-//! ├── crates/jcode-base/src/auth/copilot.rs
-//! ├── crates/jcode-base/src/auth/credential_signal.rs
-//! ├── crates/jcode-base/src/auth/credential_sources.rs
-//! ├── crates/jcode-base/src/auth/cursor.rs
-//! ├── crates/jcode-base/src/auth/doctor.rs
-//! ├── crates/jcode-base/src/auth/env_facts.rs
-//! ├── crates/jcode-base/src/auth/external.rs
-//! ├── crates/jcode-base/src/auth/gemini.rs
-//! ├── crates/jcode-base/src/auth/google.rs
-//! ├── crates/jcode-base/src/auth/google_oauth.rs
-//! ├── crates/jcode-base/src/auth/grok_build.rs
-//! ├── crates/jcode-base/src/auth/integration.rs
-//! ├── crates/jcode-base/src/auth/lifecycle.rs
-//! ├── crates/jcode-base/src/auth/login_diagnostics.rs
-//! ├── crates/jcode-base/src/auth/login_ui.rs
-//! ├── crates/jcode-base/src/auth/muse.rs
-//! ├── crates/jcode-base/src/auth/oauth.rs
-//! ├── crates/jcode-base/src/auth/refresh_coordinator.rs
-//! ├── crates/jcode-base/src/auth/refresh_state.rs
-//! ├── crates/jcode-base/src/auth/router_transfer.rs
-//! ├── crates/jcode-base/src/auth/status_assessment.rs
-//! ├── crates/jcode-base/src/auth/status_cache.rs
-//! ├── crates/jcode-base/src/auth/status_detail.rs
-//! ├── crates/jcode-base/src/auth/status_probes.rs
-//! ├── crates/jcode-base/src/auth/status_types.rs
-//! ├── crates/jcode-base/src/auth/test_harness.rs
-//! ├── crates/jcode-base/src/auth/test_sandbox.rs
-//! ├── crates/jcode-base/src/auth/tests.rs
-//! ├── crates/jcode-base/src/auth/transfer.rs
-//! ├── crates/jcode-base/src/auth/validation.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── crates/jcode-base/src/provider/bedrock.rs
-//! ├── crates/jcode-base/src/provider_catalog.rs
-//! ├── crates/jcode-base/src/storage.rs
-//! ├── crates/jcode-base/src/subscription_catalog.rs
-//! ├── external: jcode_env [runtime]
-//! ├── external: jcode_provider_core [runtime]
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-base/src/auth/mod.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-//! ├── crates/jcode-base/src/auth/account_control.rs
-//! ├── crates/jcode-base/src/auth/status_assessment.rs
-//! ├── crates/jcode-base/src/auth/status_cache.rs
-//! ├── crates/jcode-base/src/lib.rs
-//! └── src/cli/dispatch/server_lifecycle.rs
+// Purpose: Expose authentication modules and status APIs, select browser behavior and resolve login targets to provider states.
+// Invariants: OAuth and API key login targets report their own availability. Browser suppression honors explicit settings, test isolation and environment probes.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/account_control.rs
+// ├── crates/jcode-base/src/auth/account_pin_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/active_method.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/auth/api_key_login.rs
+// ├── crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/commands.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/credential_signal.rs
+// ├── crates/jcode-base/src/auth/credential_sources.rs
+// ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/env_facts.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/google.rs
+// ├── crates/jcode-base/src/auth/google_oauth.rs
+// ├── crates/jcode-base/src/auth/grok_build.rs
+// ├── crates/jcode-base/src/auth/integration.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/login_diagnostics.rs
+// ├── crates/jcode-base/src/auth/login_ui.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/refresh_coordinator.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/router_transfer.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_detail.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/test_harness.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: jcode_env [runtime]
+// ├── external: jcode_provider_core [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-base/src/auth/account_control.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
+// ├── crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/provider_route_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/out_of_credit_tests.rs
+// └── src/cli/dispatch/server_lifecycle.rs
 pub mod account_control;
 pub mod account_pins;
 pub mod account_pool;

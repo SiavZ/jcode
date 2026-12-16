@@ -1,3 +1,11 @@
+// Purpose: Scroll the side pane against its last rendered bounds.
+// Invariants: Upward movement leaves automatic following and stale offsets clamp to the rendered maximum.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/side_pane_extent.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── crates/jcode-tui/src/tui/ui.rs
 use super::*;
 
 #[test]

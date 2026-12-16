@@ -1,3 +1,14 @@
+// Purpose: Exercise unfamiliar chords, hint expiry and key release through the input handler.
+// Invariants: Repeated hints are rate limited and ordinary typing produces no shortcut feedback.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/hotkey_feedback_e2e.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: std [test]
 // End-to-end tests for inline hotkey feedback: rare-hotkey notes and
 // unknown-chord near-miss suggestions, driven through App::handle_key.
 

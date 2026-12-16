@@ -1,4 +1,25 @@
-// Purpose: Keep live peer recall and deferred display attached to the acknowledged owner.
+// Purpose: Track peer prompts and deferred display through pending, rejected and completed session changes.
+// Invariants: Only the acknowledged owner receives recall entries. Rejecting a switch restores deferred source prompts once.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 fn peer_history(session: &str, prompts: &[&str]) -> crate::protocol::ServerEvent {
     delta_history_event(
         session,

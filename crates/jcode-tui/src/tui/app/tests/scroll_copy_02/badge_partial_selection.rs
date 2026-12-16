@@ -1,3 +1,21 @@
+// Purpose: Copy ranges across rendered code, quotations, errors, tools and math.
+// Invariants: Partial drags return highlighted text and omit decorative borders even across wrapped lines.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/latex_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/math_selection.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: unicode_width [test]
 /// Drag-select `needle` inside the rendered chat (press, drag, release) and
 /// return what reached the clipboard.
 fn drag_copy_needle_in_chat(

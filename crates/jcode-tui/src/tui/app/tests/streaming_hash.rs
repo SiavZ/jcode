@@ -1,3 +1,15 @@
+// Purpose: Compare cached hashes with actual content across mutations, cloning and reasoning boundaries.
+// Invariants: Unchanged frames reuse the hash and even equal-length replacements invalidate it.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/streaming_hash.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/ui.rs
 fn assert_streaming_hash_matches_content(app: &App) {
     assert_eq!(
         crate::tui::TuiState::streaming_text_hash(app),

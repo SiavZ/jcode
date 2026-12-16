@@ -1,3 +1,20 @@
+// Purpose: Check merge and merge-with-release prompts through local and remote submission.
+// Invariants: Busy turns queue the same prompt after interruption and release requires a verified merge.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/merge_command.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_release_prompts.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[test]
 fn merge_command_starts_synthetic_turn() {
     let mut app = create_test_app();

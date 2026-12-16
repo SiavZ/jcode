@@ -1,4 +1,25 @@
-// Purpose: Keep remote events reload 04 helpers in bounded source units.
+// Purpose: Check model acknowledgements, network waits, resumed drafts and repeated turn notices.
+// Invariants: A resumed turn withdraws only an unedited restored draft and same-model updates stay quiet.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_events_reload_04_helpers_01.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_changed_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 
 
 /// An OAuth -> API-key route switch must update the auth badge immediately,

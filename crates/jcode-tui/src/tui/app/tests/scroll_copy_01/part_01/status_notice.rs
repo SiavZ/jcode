@@ -1,3 +1,12 @@
+// Purpose: Retire a timed status notice across successive redraw checks.
+// Invariants: Only the first check after expiry requests a redraw and clears the notice.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/status_notice.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

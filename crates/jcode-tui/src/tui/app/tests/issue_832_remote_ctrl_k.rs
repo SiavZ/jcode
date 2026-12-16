@@ -1,3 +1,15 @@
+// Purpose: Route Ctrl+K and Ctrl+Shift+K with and without a live station connection.
+// Invariants: The unshifted chord edits the draft and the shifted chord scrolls chat.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_832_remote_ctrl_k.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 #[test]
 fn issue_832_remote_ctrl_k_kills_draft_but_ctrl_shift_k_scrolls() {
     let _render_lock = scroll_render_test_lock();

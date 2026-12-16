@@ -1,3 +1,13 @@
+// Purpose: Apply route details after receiving only remote model names.
+// Invariants: Detailed entries replace placeholder routes and request a redraw.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/detailed_catalog.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 /// A names-only catalog (what the server sends when the fully-routed frame is
 /// oversized) leaves placeholder routes in place. The detailed catalog that
 /// follows carries the same model names, so the no-op fast path must still

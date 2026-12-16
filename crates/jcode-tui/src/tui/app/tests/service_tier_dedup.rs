@@ -1,3 +1,15 @@
+// Purpose: Apply automatic reports and repeated confirmations during a remote session.
+// Invariants: Automatic reports preserve outstanding confirmation and duplicate acknowledgements stay quiet.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/service_tier_dedup.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 #[test]
 fn test_service_tier_auto_reports_do_not_flood_or_consume_confirmation() {
     let rt = tokio::runtime::Runtime::new().unwrap();

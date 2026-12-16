@@ -1,3 +1,19 @@
+// Purpose: Exercise session prompt recording, disk limits and reverse search after transcript truncation.
+// Invariants: Repeated prompts move to the front, login input stays private and Escape preserves the draft.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/prompt_history_cross_session.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: tempfile [test]
 // Session-local prompt journal + Ctrl+R reverse search tests
 // ====================================================================
 

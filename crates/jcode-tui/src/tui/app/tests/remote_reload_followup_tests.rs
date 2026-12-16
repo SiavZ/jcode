@@ -1,4 +1,18 @@
-// Purpose: check resumed turn follow-ups and peer user rendering.
+// Purpose: Check gate digests, peer prompts and recovery of held drafts after reload.
+// Invariants: Digests require opt-in and run once. Restoring a held payload preserves newer composer text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_reload_followup_tests.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
 #[test]
 fn test_gate_digest_is_disabled_at_turn_end() {
     with_temp_jcode_home(|| {

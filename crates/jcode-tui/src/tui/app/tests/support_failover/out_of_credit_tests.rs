@@ -1,3 +1,19 @@
+// Purpose: Drive automatic and manual credit exhaustion through expiry, cancellation and resend.
+// Invariants: Escape cancels the switch, manual mode only explains it and expiry rechecks the local pool.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/support_failover/out_of_credit_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 fn remote_profile_failover_prompt() -> crate::provider::ProviderFailoverPrompt {

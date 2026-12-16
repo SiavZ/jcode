@@ -1,4 +1,18 @@
-// Purpose: Keep onboarding flow helpers in bounded source units.
+// Purpose: Drive individual login choices and seed a prior serverless decision for later onboarding steps.
+// Invariants: Enter toggles the chosen import row and the decision timer stays paused during selection.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/external_auth.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs
+// └── none
 
 #[test]
 fn import_less_enter_on_row_toggles_instead_of_committing() {

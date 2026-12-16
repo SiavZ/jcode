@@ -1,3 +1,16 @@
+// Purpose: Check plugin argument errors, completion and SSH restrictions.
+// Invariants: Invalid arguments stay in the TUI without starting a turn or opening a dialog.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/plugin_commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

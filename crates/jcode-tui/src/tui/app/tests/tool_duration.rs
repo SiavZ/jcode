@@ -1,3 +1,15 @@
+// Purpose: Compare remote, local and replay timing with late native search input.
+// Invariants: Live durations include execution and retain the late query. Replay ignores playback time.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/tool_duration.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,29 @@
+// Purpose: Exercise the rendered jump control, configured shortcuts and debug captures.
+// Invariants: Only a visible target accepts clicks. Jumping resumes tail following and clears the bookmark.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/jump_to_bottom.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: unicode_width [test]
 // "Jump to bottom" pill + scroll_to_bottom hotkey.
 
 fn assert_cell_capture_keeps_live_pill_clickable(command: &str) {

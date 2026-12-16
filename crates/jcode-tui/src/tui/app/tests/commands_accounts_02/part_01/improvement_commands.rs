@@ -1,3 +1,15 @@
+// Purpose: Exercise focused planning, status, stop and resume for improvement runs.
+// Invariants: Resume requires saved mode and uses current todos. Stopping clears active mode.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/improvement_commands.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 
 #[test]

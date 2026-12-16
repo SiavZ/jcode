@@ -1,4 +1,14 @@
-// Purpose: Test local compact mode status and fast mode messages while processing.
+// Purpose: Check local compaction status and fast-mode changes during generation.
+// Invariants: Status reflects the active compactor. A fast-mode change applies to the next request.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01_runtime_mode_status.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,20 @@
+// Purpose: Derive edited paths from transcript tools and render changes from a temporary Git repository.
+// Invariants: Edit targets populate the widget and unrelated tool paths stay out of the edited set.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/git_widgets.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers_environment.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: git [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

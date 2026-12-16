@@ -1,3 +1,18 @@
+// Purpose: Exercise continuation ownership and slash controls with daemon poking enabled.
+// Invariants: Client follow-ups stay idle and an explicit local overnight campaign survives.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/daemon_poke.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

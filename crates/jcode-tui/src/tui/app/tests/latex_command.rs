@@ -1,3 +1,25 @@
+// Purpose: Exercise LaTeX mode changes, persistence failures, overrides and transcript redraws.
+// Invariants: Valid changes rerender existing math and failed saves surface an error.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/latex_command.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/latex_command.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
 // Keep the process environment pinned and restore it even when an assertion fails.
 struct LatexCommandEnv {
     home: Option<std::ffi::OsString>,

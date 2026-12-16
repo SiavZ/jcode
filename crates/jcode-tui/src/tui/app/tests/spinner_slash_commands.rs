@@ -1,3 +1,16 @@
+// Purpose: Exercise slash navigation and redraw deadlines while a response streams.
+// Invariants: Focused input remains navigable and only unfocused processing holds server events.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/spinner_slash_commands.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[test]
 fn slash_palette_remains_navigable_while_streaming_spinner_is_active() {
     let mut app = create_test_app();

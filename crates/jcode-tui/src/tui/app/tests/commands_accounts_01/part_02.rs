@@ -1,3 +1,24 @@
+// Purpose: Exercise saved fast mode, alignment, compact notices and inline usage requests.
+// Invariants: Saved settings survive reload and typing a usage command alone opens no picker.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_02.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
 #[test]
 fn test_fast_default_on_saves_config_and_updates_session() {
     let _guard = crate::storage::lock_test_env();

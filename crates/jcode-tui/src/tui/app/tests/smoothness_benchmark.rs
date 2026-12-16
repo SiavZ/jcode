@@ -1,3 +1,21 @@
+// Purpose: Measure anchor movement during simulated streaming, plain-text commit and mid-transcript growth.
+// Invariants: Streaming stays within the reposition budget and committing plain text preserves the live viewport.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/smoothness_benchmark.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// └── external: tokio [test]
 // Deterministic anchor-stability (smoothness) benchmark over a simulated
 // streaming turn.
 //

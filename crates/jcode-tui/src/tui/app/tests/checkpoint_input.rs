@@ -1,3 +1,11 @@
+// Purpose: Exercise rewind boundaries for queued images and synthetic reminders.
+// Invariants: An image-only human prompt gets a checkpoint. Automatic reminders create neither checkpoints nor binding errors.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/checkpoint_input.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 
 #[test]

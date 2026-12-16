@@ -1,3 +1,16 @@
+// Purpose: Exercise rate-limit delays, connection failures and offline recovery within one turn.
+// Invariants: Retry hints are capped, offline probes preserve the budget and exhaustion restores the draft.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_1685_bounded_auto_resume.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Issue #1685: rate-limit and provider connection auto-resumes must be
 // bounded per turn, then pause with the draft restored.
 

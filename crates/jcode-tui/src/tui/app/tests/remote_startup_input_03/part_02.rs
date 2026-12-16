@@ -1,3 +1,22 @@
+// Purpose: Restore interleaves and soft interrupts across initial history and reload progress events.
+// Invariants: Acknowledged prompts stay out of the replay queue and progress updates share one message.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_02.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 
 
 

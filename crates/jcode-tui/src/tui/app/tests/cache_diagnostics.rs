@@ -1,3 +1,15 @@
+// Purpose: Check timing, prefix evidence and provider-specific cache miss diagnostics.
+// Invariants: Idle time ends at request start. Missing telemetry cannot prove expiry or a prefix change.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/cache_diagnostics.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app_cache_prefix.rs
+// └── external: std [test]
 #[test]
 fn kv_cache_diagnostics_expiry_uses_observed_start_not_completion() {
     let (mut app, mut request) = cache_diagnostic_fixture();

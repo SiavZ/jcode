@@ -1,3 +1,18 @@
+// Purpose: Feed per-call usage, tool execution, connection phases and completion into remote streaming.
+// Invariants: Late usage counts once, tool execution pauses throughput timing and completion flushes paced output.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/token_usage_streaming.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[test]
 fn test_handle_server_event_token_usage_uses_per_call_deltas() {
     let mut app = create_test_app();

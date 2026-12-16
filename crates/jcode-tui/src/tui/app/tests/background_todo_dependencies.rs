@@ -1,3 +1,21 @@
+// Purpose: Distinguish blocked todos from work the client can advance.
+// Invariants: Only live dependencies pause their own work. Terminal or stale tasks release the wait.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 // A dependency wake is delivered by the todo tool, never synthesized by the TUI.
 fn waiting_dependency_test_app() -> App {
     let mut app = create_test_app();

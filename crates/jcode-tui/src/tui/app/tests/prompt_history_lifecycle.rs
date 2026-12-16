@@ -1,3 +1,16 @@
+// Purpose: Follow recall through session changes, reconnects, rewinds and history backfill.
+// Invariants: Pending switches hide prior prompts. Replay preserves known recency and large Unicode submissions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/prompt_history_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
 // Lifecycle regressions for the transcript-independent, session-local journal.
 
 #[test]

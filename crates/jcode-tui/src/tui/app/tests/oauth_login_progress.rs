@@ -1,3 +1,29 @@
+// Purpose: Drive login disclosure, callback entry, cancellation and device fallback in the TUI.
+// Invariants: Login input stays out of model requests and failures remove sensitive callback text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// └── external: unicode_width [test]
 #[test]
 fn oauth_login_progress_disclosure_and_success_preserve_history() {
     let mut app = create_test_app();

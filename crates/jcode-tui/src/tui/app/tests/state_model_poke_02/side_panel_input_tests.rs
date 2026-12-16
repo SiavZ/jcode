@@ -1,4 +1,15 @@
-// Purpose: check side-panel pan and zoom input without changing focus.
+// Purpose: Exercise keyboard and pointer controls over tool side panels.
+// Invariants: Horizontal wheel events pan without stealing focus and Ctrl+wheel adjusts image zoom.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_02/side_panel_input_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 #[test]
 fn test_tool_side_panel_focus_supports_horizontal_pan_keys() {
     let mut app = create_test_app();

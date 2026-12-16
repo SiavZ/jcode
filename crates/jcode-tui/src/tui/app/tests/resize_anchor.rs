@@ -1,3 +1,23 @@
+// Purpose: Resize a paused transcript during reflow, history prepends and live output.
+// Invariants: The same message remains visible unless user scrolling or tail following supersedes the anchor.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/resize_anchor.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// └── external: std [test]
 // The persistent half of bug #1412: a resize while the reader is parked in
 // history used to reinterpret the stored wrapped-line index against the new
 // wrap width, landing them on unrelated messages. The position is now captured

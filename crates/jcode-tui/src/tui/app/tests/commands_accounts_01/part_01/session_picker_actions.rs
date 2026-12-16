@@ -1,3 +1,15 @@
+// Purpose: Exercise the session picker’s separate resume and Enter actions.
+// Invariants: Enter keeps the catch-up picker open and queues a local resume from the resume picker.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_picker_actions.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

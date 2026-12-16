@@ -1,3 +1,10 @@
+// Purpose: Add unfinished work after the completion gate has disarmed automatic follow-ups.
+// Invariants: Open work rearms the scheduler and permits a new poke.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_03_additional_tests.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 
 /// Regression: the completion-gate circuit breaker clears

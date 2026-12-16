@@ -1,4 +1,21 @@
-// Purpose: Persist selected saved-account identities from local model and fallback choices.
+// Purpose: Check local model and fallback selections against persisted account routes.
+// Invariants: A selection updates the matching account pin and preserves pins for other routes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: crossterm [test]
+// └── external: std [test]
 struct AccountRouteTestProvider {
     name: &'static str,
     route: std::sync::RwLock<crate::provider::RouteSelection>,

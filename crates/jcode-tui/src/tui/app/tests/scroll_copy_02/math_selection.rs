@@ -1,3 +1,23 @@
+// Purpose: Copy display and inline formulas by selection and badge.
+// Invariants: Complete selections recover LaTeX source while partial selections preserve visible characters.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_02/math_selection.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: unicode_width [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_02/math_selection.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
 fn create_math_copy_test_app() -> (App, ratatui::Terminal<ratatui::backend::TestBackend>) {
     let mut app = create_test_app();
     app.display_messages = vec![

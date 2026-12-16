@@ -1,3 +1,21 @@
+// Purpose: Drive held messages through bootstrap, route confirmation, failed writes and disconnects.
+// Invariants: Exhausted retries restore the draft and images. Recovery logs contain correlation fields without payloads.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Held retries must remain dispatchable across reconnect and local send failures.
 #[test]
 fn recovery_log_snapshot_correlates_state_without_payloads() {

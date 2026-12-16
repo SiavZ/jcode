@@ -1,3 +1,21 @@
+// Purpose: Exercise status updates, transcript replacement and swarm completion notices.
+// Invariants: Only exact durable prefixes qualify for deduplication and replacing text starts a new undo step.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_04.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 #[test]
 fn test_handle_server_event_updates_status_detail() {
     let mut app = create_test_app();

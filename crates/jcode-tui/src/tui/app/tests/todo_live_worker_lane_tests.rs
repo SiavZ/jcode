@@ -1,4 +1,18 @@
-//! Purpose: retain bounded pinned todo cards and live worker lane ownership.
+// Purpose: retain bounded pinned todo cards and live worker lane ownership.
+// Invariants: Rows fit the cell budget, expanded lists scroll and plan details preserve background task visibility.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/todo_live_worker_lane_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

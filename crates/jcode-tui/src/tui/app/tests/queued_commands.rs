@@ -1,3 +1,26 @@
+// Purpose: Queue slash and shell commands and drive recall, reload, interruption and idle dispatch.
+// Invariants: Queued commands precede ordinary prompts, preserve the draft and disappear on clear.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/queued_commands.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 // Ctrl+Enter on a slash or shell command while a turn runs queues the command
 // and runs it as a real command once the turn ends, instead of running it now
 // or sending its text to the model.

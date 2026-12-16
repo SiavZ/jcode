@@ -1,3 +1,22 @@
+// Purpose: Open and dismiss panel images with local clicks and remote keys.
+// Invariants: Missing images and tiny terminals remain dismissible and session reset removes the preview.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #[test]
 fn test_panel_image_preview_click_render_dismiss_and_restore() {
     let _lock = scroll_render_test_lock();

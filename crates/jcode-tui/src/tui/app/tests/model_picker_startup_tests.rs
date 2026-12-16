@@ -1,3 +1,18 @@
+// Purpose: Exercise preview navigation, missing routes and large remote catalogs during startup.
+// Invariants: The picker waits for session data and caches large lists built off the UI thread.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/model_picker_startup_tests.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── external: crossterm [test]
+// └── external: std [test]
 #[test]
 fn test_model_picker_preview_arrow_keys_navigate() {
     let mut app = create_test_app();

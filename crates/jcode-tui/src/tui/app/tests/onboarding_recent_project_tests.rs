@@ -1,3 +1,15 @@
+// Purpose: Prepare and launch the initial review of a recent Git project.
+// Invariants: The bounded review prompt requires approval for changes and starts as a visible turn.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_recent_project_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs
+// ├── external: git [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 fn seed_onboarding_git_project(app: &mut App) -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("temporary project");
     let status = jcode_env::command("git")

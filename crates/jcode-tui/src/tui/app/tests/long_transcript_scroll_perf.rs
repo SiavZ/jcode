@@ -1,3 +1,24 @@
+// Purpose: Measure scroll, prepend and streaming costs and check reuse of visible history.
+// Invariants: An older page missing tool timings must preserve the timed tail already on screen.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/long_transcript_scroll_perf.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 // Scroll-frame cost over a very long transcript. Run with
 // `-- long_transcript_scroll_perf --ignored --nocapture` to print timings.
 

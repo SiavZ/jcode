@@ -1,3 +1,15 @@
+// Purpose: Toggle a favorite and set a default from the remote model preview.
+// Invariants: Ctrl+N and Ctrl+O act on the preview row and report the change.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_model_picker_hotkeys.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 // Regression tests for issue #438: in remote sessions, the runtime model
 // picker preview advertises Ctrl+N (toggle favorite) and Ctrl+O (set default),
 // but the remote key path never routed those chords to

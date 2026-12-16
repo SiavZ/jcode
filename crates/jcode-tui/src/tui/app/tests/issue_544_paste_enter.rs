@@ -1,3 +1,13 @@
+// Purpose: Distinguish a trailing paste Enter from submission and explicit line continuation.
+// Invariants: Only an unescaped final backslash requests continuation. Immediate paste Enter preserves the draft.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_544_paste_enter.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: crossterm [test]
 // Issue #544: stray Enter after a bracketed paste must not submit.
 #[test]
 fn bare_enter_immediately_after_paste_does_not_submit() {

@@ -1,3 +1,10 @@
+// Purpose: Exercise favorite cycling and refresh a visible picker when route details arrive.
+// Invariants: An unmatched placeholder cannot confirm a switch and fresh routes replace the visible placeholders.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 #[test]
 fn test_favorite_hotkey_does_not_confirm_remote_placeholder_without_matching_favorite() {
     with_temp_jcode_home(|| {

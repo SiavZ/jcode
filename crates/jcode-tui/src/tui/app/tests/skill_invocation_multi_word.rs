@@ -1,3 +1,12 @@
+// Purpose: Invoke a registered skill whose name contains spaces.
+// Invariants: The full skill name activates without an unknown-skill error.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/skill_invocation_multi_word.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 #[test]
 fn skill_invocation_matches_a_multi_word_skill_name() {
     let mut app = create_test_app();

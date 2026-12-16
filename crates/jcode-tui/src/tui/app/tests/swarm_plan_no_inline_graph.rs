@@ -1,3 +1,14 @@
+// Purpose: Apply a remote plan event and inspect both plan state and chat.
+// Invariants: The client retains plan identity, version and items without inserting a transcript diagram.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/swarm_plan_no_inline_graph.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 #[test]
 fn swarm_plan_updates_state_without_adding_an_inline_diagram() {
     let mut app = create_test_app();

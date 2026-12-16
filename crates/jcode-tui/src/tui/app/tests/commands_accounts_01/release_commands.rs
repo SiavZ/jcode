@@ -1,3 +1,12 @@
+// Purpose: Check release aliases, build instructions and help text against the selected workflow.
+// Invariants: Release prompts require metadata CI before tagging or staging and help calls out publication checks.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_01/release_commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_release_prompts.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 #[test]
 fn test_fast_release_command_starts_synthetic_user_turn() {
     let mut app = create_test_app();

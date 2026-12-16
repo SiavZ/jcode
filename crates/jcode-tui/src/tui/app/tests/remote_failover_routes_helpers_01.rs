@@ -1,4 +1,16 @@
-// Purpose: Keep remote failover routes helpers in bounded source units.
+// Purpose: Drive an Antigravity individual quota error with and without route API metadata.
+// Invariants: Immediate failover schedules the alternate route and resend without a rate-limit hold.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_failover_routes_helpers_01.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 
 
 #[test]

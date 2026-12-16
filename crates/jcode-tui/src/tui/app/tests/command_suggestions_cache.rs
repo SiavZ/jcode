@@ -1,3 +1,13 @@
+// Purpose: Compare memoized slash suggestions with fresh results during editing.
+// Invariants: Draft edits, prompt changes and frame epochs invalidate cached suggestions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/command_suggestions_cache.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
 // Tests for the per-frame `command_suggestions()` memo.
 //
 // The memo exists purely as a performance measure: the suggestion list is read

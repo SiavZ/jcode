@@ -1,3 +1,21 @@
+// Purpose: Render reset balances and incremental usage reports at different terminal widths.
+// Invariants: Loading and progress update a display-only card without capturing typing or adding provider messages.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/usage_cards.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/misc_ui.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// └── external: unicode_width [test]
 use super::*;
 
 #[test]

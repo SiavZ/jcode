@@ -1,3 +1,29 @@
+// Purpose: Compare provisional session facts with confirmed model and account acknowledgements.
+// Invariants: Failed switches preserve identity, newer targets survive older replies and initial confirmation stays quiet.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 // First-frame session facts seeded from the last launch (`remote_header_hint`).
 
 #[test]

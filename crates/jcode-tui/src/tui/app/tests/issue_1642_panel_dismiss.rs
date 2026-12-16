@@ -1,3 +1,21 @@
+// Purpose: Click rendered dismiss and restore targets and check their visibility window.
+// Invariants: Dismissal preserves pages for reopening and an unrenderable panel exposes no dismiss target.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_1642_panel_dismiss.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/panel_controls.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 #[test]
 fn test_side_panel_dismiss_rendered_click_preserves_pages_and_reopens() {
     let _lock = scroll_render_test_lock();

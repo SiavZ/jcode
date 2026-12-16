@@ -1,3 +1,19 @@
+// Purpose: Check cache lifetime and warning thresholds when provider routes change.
+// Invariants: The request captures its route at start. Estimates and missing read counts cannot prove a miss.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/cache_retention_routes.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: async_trait [test]
+// └── external: std [test]
 #[test]
 fn cache_timer_snapshots_retention_at_request_start() {
     let _guard = crate::storage::lock_test_env();

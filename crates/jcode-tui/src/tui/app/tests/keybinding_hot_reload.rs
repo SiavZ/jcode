@@ -1,3 +1,16 @@
+// Purpose: Edit the bookmark binding on disk and dispatch the next keystroke.
+// Invariants: After the cache interval the next key press picks up the new binding.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/keybinding_hot_reload.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 // Editing `[keybindings]` in config.toml must take effect on the very next
 // keystroke, without a restart and without waiting for an idle tick (which can
 // be as slow as the 5s deep-idle cadence).

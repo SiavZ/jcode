@@ -1,3 +1,12 @@
+// Purpose: Exercise todo polling after resume, loss of focus and server pushes.
+// Invariants: Local snapshots keep polling, background polling slows and authoritative pushes end periodic refresh.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/todo_card_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

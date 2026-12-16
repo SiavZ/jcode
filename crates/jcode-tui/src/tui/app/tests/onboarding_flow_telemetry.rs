@@ -1,3 +1,19 @@
+// Purpose: Exercise telemetry settings, back navigation and recent-project prefetch.
+// Invariants: Choosing no telemetry disables collection and the start screen prepares the project before Enter.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
+// ├── crates/jcode-base/src/external_auth.rs
+// ├── crates/jcode-base/src/import.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: std [test]
 // Onboarding flow: telemetry settings page and recent-project prefetch.
 
 fn age_telemetry_page(app: &mut App) {

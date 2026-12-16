@@ -1,33 +1,57 @@
-//! Purpose: coordinate command completion while preserving composer state and host boundaries.
-//! Invariants: SSH gates precede local data access; pending authentication permits cancel only; completion does not execute commands.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
-//! ├── crates/jcode-base/src/auth/status_types.rs
-//! ├── crates/jcode-protocol/src/command/native.rs
-//! ├── crates/jcode-tui/src/tui/app.rs
-//! ├── crates/jcode-tui/src/tui/app/command_registry_tests.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_accounts.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_agents.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_connection.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_session.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_arguments_settings.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_candidates.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_models.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
-//! ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
-//! ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
-//! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs
-//! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding_state.rs
-//! ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
-//! ├── crates/jcode-tui/src/tui/fuzzy.rs
-//! └── crates/jcode-tui/src/tui/mod.rs
-//! Inbound consuming file tree:
-//! crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-//! ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
-//! └── crates/jcode-tui/src/tui/app/tests/completion_contract_boundaries.rs
+// Purpose: coordinate command completion while preserving composer state and host boundaries.
+// Invariants: SSH gates precede local data access; pending authentication permits cancel only; completion does not execute commands.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-protocol/src/command/native.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/command_registry_tests.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_accounts.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_agents.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_connection.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_session.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_settings.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/completion_candidates.rs
+// ├── crates/jcode-tui/src/tui/app/completion_models.rs
+// ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding_state.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/fuzzy.rs
+// └── crates/jcode-tui/src/tui/mod.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/command_suggestions_cache.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/usage_cards.rs
+// ├── crates/jcode-tui/src/tui/app/tests/completion_contract_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_496_input_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_497_copy_ctrl_c.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_544_paste_enter.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_832_remote_ctrl_k.rs
+// ├── crates/jcode-tui/src/tui/app/tests/merge_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_picker_startup_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/tests/plugin_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/queued_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/paste_ownership_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_04.rs
+// ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
+// ├── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/spinner_slash_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+// └── crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
 #[path = "state_ui_input_helpers_onboarding_state.rs"]
 mod onboarding_state;
 

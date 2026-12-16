@@ -1,3 +1,11 @@
+// Purpose: Open resume and active-session pickers and exercise the filter shortcut.
+// Invariants: Resume starts in search, active sessions keep shortcut focus and Ctrl+S cycles the filter.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/resume_search_first.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 // `/resume` opens the session picker search-first: the search box is focused,
 // so typing a word like "quota" filters instead of hitting the `q` shortcut.
 // Other picker modes keep shortcut-first focus.

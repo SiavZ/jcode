@@ -1,4 +1,32 @@
-// Purpose: check remote account navigation and host-owned command routing.
+// Purpose: Exercise local daemon and SSH account pickers, previews and switch requests.
+// Invariants: Preview leaves the active account unchanged. Remote switches preserve drafts and use host inventory.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/usage_cards.rs
+// ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
 fn remote_account_fixture(label: &str) -> crate::protocol::AccountUsageSnapshot {
     crate::protocol::AccountUsageSnapshot {
         additional_windows: Vec::new(),

@@ -1,3 +1,13 @@
+// Purpose: Toggle prompt history from the remote key handler.
+// Invariants: Alt+E changes history visibility without inserting text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_03/prompt_history_keys.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

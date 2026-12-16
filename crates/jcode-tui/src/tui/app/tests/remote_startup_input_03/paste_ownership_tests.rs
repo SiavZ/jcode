@@ -1,4 +1,14 @@
-// Purpose: check collapsed paste ownership, repeated paste expansion, and submission.
+// Purpose: Exercise repeated pastes, edited placeholders and expansion on submission.
+// Invariants: Only the newest intact marker for identical text expands in place.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/paste_ownership_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: crossterm [test]
 #[test]
 fn test_handle_paste_multi_line() {
     let mut app = create_test_app();

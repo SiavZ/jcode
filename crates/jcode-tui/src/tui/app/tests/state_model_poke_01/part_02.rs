@@ -1,3 +1,23 @@
+// Purpose: Render tool panels and diffs through scrolling, focus changes and fullscreen layout.
+// Invariants: Mouse scrolling leaves typing in chat and split panes share the left divider.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_02.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 #[test]
 fn test_mouse_scroll_over_tool_side_panel_keeps_typing_in_chat() {
     let mut app = create_test_app();

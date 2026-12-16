@@ -1,3 +1,19 @@
+// Purpose: Check viewport placement on single resizes and the last frame of a resize burst.
+// Invariants: Following readers snap to the new bottom immediately while paused readers stay in history.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/resize_viewport.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// └── external: std [test]
 // Resize must not let the tail-follow viewport animate (epic #1411 phase 2,
 // bug #1412).
 //

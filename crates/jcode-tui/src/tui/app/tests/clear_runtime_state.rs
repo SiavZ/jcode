@@ -1,3 +1,19 @@
+// Purpose: Seed stale usage, image and plan state and check local and remote clears.
+// Invariants: Clearing a session removes its streaming counts, image references and swarm plan.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/clear_runtime_state.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 fn seed_stale_clear_usage(app: &mut App) {
     app.streaming.streaming_input_tokens = 40_000;
     app.streaming.streaming_output_tokens = 2_000;

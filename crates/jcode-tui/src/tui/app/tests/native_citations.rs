@@ -1,3 +1,12 @@
+// Purpose: Apply corrected citation text while streamed output is still paced.
+// Invariants: Corrections flush pending text, preserve reasoning and ignore stale replacements.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/native_citations.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 #[test]
 fn native_citation_suffix_correction_flushes_pacing_and_preserves_message_boundaries() {
     use crate::protocol::ServerEvent;

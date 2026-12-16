@@ -1,3 +1,30 @@
+// Purpose: Drive effort selection with local and remote account catalogs.
+// Invariants: Remote effort metadata takes precedence over local choices and survives an empty client catalog.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: async_trait [test]
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 // Regression: ChatGPT web models offered no reasoning levels in the model
 // picker, /effort or the effort hotkeys, so picking "gpt-6[web]" always sent
 // effort=none and the account catalog's ladder (Instant ... Pro) was

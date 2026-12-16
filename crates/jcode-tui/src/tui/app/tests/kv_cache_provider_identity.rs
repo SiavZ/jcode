@@ -1,3 +1,18 @@
+// Purpose: Compare a named profile’s display label with its cache retention key.
+// Invariants: TTL lookup uses the canonical provider family while the user sees the profile label.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/kv_cache_provider_identity.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 /// The KV-cache baseline must keep the canonical provider family: the TTL and
 /// expiry classifier recognises families such as `openrouter`, not profile

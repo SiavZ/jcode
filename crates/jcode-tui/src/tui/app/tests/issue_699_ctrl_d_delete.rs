@@ -1,3 +1,13 @@
+// Purpose: Exercise Ctrl+D at Unicode character boundaries in local and remote drafts.
+// Invariants: Only an empty draft permits quit. End-of-line delete leaves nonempty text intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_699_ctrl_d_delete.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 // Issue #699: Ctrl+D must forward-delete a character while the input line has
 // text (readline/terminal convention), and only quit on an empty input line.
 

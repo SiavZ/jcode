@@ -1,3 +1,18 @@
+// Purpose: Exercise provider defaults, saved work modes, planning and turn failure recovery.
+// Invariants: Planning uses a plan-only prompt and a failed turn can restore its prompt only into an empty draft.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_02.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 #[test]
 fn test_account_openai_compatible_settings_renders_provider_settings() {
     let mut app = create_test_app();

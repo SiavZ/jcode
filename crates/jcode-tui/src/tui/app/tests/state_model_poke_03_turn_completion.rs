@@ -1,4 +1,12 @@
-// Purpose: Test auto-poke and confidence checks at turn completion.
+// Purpose: Finish turns with follow-up work and different confidence changes.
+// Invariants: A queued poke preserves the visible start time and moderate or unrecorded changes trigger no challenge.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_03_turn_completion.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

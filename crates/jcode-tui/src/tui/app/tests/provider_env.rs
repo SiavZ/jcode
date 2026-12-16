@@ -1,3 +1,16 @@
+// Purpose: Clear provider overrides temporarily for callers holding the test environment lock.
+// Invariants: Dropping the guard restores both unset and populated variables, including during unwinding.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/provider_env.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/provider_env.rs
+// └── none
 // Test-only provider isolation. Callers must hold storage::lock_test_env().
 pub(super) struct ProviderEnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
 

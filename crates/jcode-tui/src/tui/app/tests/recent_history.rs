@@ -1,3 +1,26 @@
+// Purpose: Exercise recent-window bootstrap, older pages and delta updates during live appends.
+// Invariants: An incompatible page cannot replace visible rows and a missing delta prefix requests full history.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/recent_history.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 fn recent_history_test_app() -> App {
     let mut app = create_test_app();
     app.is_remote = true;

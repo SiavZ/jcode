@@ -1,3 +1,17 @@
+// Purpose: Decode Enter sequences through a pseudo-terminal and exercise setup commands and tips.
+// Invariants: Shift+Enter inserts a newline and the backslash fallback shows setup guidance only once.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/terminal_setup.rs
+// ├── external: crossterm [test]
+// ├── external: libc [test]
+// └── external: std [test]
 // Shift+Enter must insert a newline, on every terminal.
 //
 // Terminals send a bare 0x0d for Enter, Shift+Enter, and Ctrl+Enter alike, so

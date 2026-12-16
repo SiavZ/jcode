@@ -1,3 +1,17 @@
+// Purpose: Inspect interleave consumers and exercise both remote queue shortcuts.
+// Invariants: Every staged message take has a matching image take and queued drafts retain attachments.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/interleave_images_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/tests/checkpoint_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 /// Every place that consumes a staged interleave message must also carry its
 /// staged images.
 ///

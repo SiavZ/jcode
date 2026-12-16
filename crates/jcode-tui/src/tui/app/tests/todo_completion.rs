@@ -1,3 +1,16 @@
+// Purpose: Check persisted completion reports across cycles and explicit remote rendering.
+// Invariants: Full evidence survives compact display and rendering a report starts no continuation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/todo_completion.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/todo_completion.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── external: serde_json [test]
 fn completion_report_messages(app: &App) -> Vec<&DisplayMessage> {
     app.display_messages
         .iter()

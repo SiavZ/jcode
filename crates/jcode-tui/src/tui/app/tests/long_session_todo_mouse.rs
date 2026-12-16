@@ -1,3 +1,18 @@
+// Purpose: Click the pinned todo expansion control as a long transcript grows.
+// Invariants: The active mouse target follows the rendered control after history changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/long_session_todo_mouse.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 #[test]
 fn pinned_todo_click_targets_follow_long_history_growth() {
     use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};

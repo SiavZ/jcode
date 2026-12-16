@@ -1,3 +1,12 @@
+// Purpose: Select a Copilot model through the keyboard picker.
+// Invariants: Selection closes the picker and any pending switch carries the Copilot prefix.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: crossterm [test]
 use super::*;
 
 #[test]

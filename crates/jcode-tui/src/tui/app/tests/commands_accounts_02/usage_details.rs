@@ -1,3 +1,18 @@
+// Purpose: Check account usage labels and switching from the details view.
+// Invariants: Local usage distinguishes missing data from cost estimates and leaves account selection available.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider_activity.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: crossterm [test]
 #[test]
 fn test_openai_account_usage_details_are_discoverable_and_keep_switching() {
     with_temp_jcode_home(|| {

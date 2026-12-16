@@ -1,3 +1,15 @@
+// Purpose: Route cancel and stop commands during active turns, retry waits and key entry.
+// Invariants: Cancellation clears pending retries. A login prompt suppresses the palette and rejects menu numbers.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/issue_496_input_routing.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
 // Issue #496: input routing on interactive prompts.
 //
 // 1. `/cancel` typed at top level must never fall through to skill parsing

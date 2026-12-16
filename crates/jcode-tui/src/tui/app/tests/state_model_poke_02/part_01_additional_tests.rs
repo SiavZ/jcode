@@ -1,3 +1,13 @@
+// Purpose: Inspect the rendered edge and position label of a pinned diagram.
+// Invariants: The left edge uses the split divider and the pane identifies its position in the pinned set.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01_additional_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── external: ratatui [test]
 use super::*;
 
 #[test]

@@ -1,4 +1,20 @@
-// Purpose: check cache attribution and warning persistence across idle and sent turns.
+// Purpose: Exercise cache signatures, idle expiry, warning persistence and harness-induced misses.
+// Invariants: Unsent metadata cannot break the prefix and a new write rearms the idle warning.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
+// ├── crates/jcode-base/src/cache_invalidation.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: chrono [test]
+// └── external: std [test]
 #[test]
 fn kv_cache_signature_ignores_non_transmitted_message_metadata() {
     use crate::message::{ContentBlock, Message, Role};

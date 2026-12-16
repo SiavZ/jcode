@@ -1,3 +1,12 @@
+// Purpose: Check held modifier feedback and the image shortcut on text-only frames.
+// Invariants: Releasing a modifier clears its highlight and a missing image makes the shortcut inert.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── external: crossterm [test]
 use super::*;
 
 #[test]

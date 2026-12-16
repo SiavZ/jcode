@@ -1,3 +1,22 @@
+// Purpose: Drive the first-run simulator from its shortcut through login import and restart.
+// Invariants: Rehearsal leaves telemetry preferences unsaved and AltGr typing cannot start a simulation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/external_auth.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// └── external: std [test]
 // Tests for the onboarding rehearsal (Alt+5 restart, Cmd+5 toggle, and
 // `/onboarding-sim`): the real first-run flow, run as if jcode were new.
 //

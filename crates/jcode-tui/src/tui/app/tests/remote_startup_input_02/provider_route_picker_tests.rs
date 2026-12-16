@@ -1,4 +1,15 @@
-// Purpose: check model route discovery and provider-specific selections.
+// Purpose: Select Cursor and Bedrock entries and refresh remote placeholder routes.
+// Invariants: Switches preserve provider prefixes and a Bedrock ARN cannot become an OpenRouter route.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/provider_route_picker_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: crossterm [test]
 #[test]
 fn test_model_picker_cursor_models_have_cursor_route() {
     let mut app = create_test_app();

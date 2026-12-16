@@ -1,3 +1,22 @@
+// Purpose: Exercise local and remote reset timers for user turns and server-initiated work.
+// Invariants: Local retries stop after three stale resets. A server notice preserves the user’s retry budget.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/usage_limit_resume.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 // A usage limit on a turn the server started (scheduled task, swarm wake,
 // DM) is resumed by the server. A usage limit on a turn the user typed is
 // held and resent at the reset by the client, in remote and local mode.

@@ -1,3 +1,23 @@
+// Purpose: Drive task progress, completion and shell output through local and remote handlers.
+// Invariants: Silent tasks update rows without transcript cards and repeated progress avoids duplicate notices.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_02.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[test]
 fn test_silent_background_lifecycle_updates_local_and_remote_without_transcript() {
     let rt = tokio::runtime::Runtime::new().unwrap();

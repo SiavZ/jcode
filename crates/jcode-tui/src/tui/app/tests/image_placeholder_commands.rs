@@ -1,3 +1,21 @@
+// Purpose: Exercise image previews, deletion, undo and slash dispatch in drafts with attachments.
+// Invariants: Deleting a marker detaches its image. A leading image keeps following slash text in the user turn.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: crossterm [test]
 // Pins how `[image N]` placeholders in the input buffer interact with
 // slash-command parsing in submit_input (crates/jcode-tui/src/tui/app/input.rs).
 //

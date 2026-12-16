@@ -1,3 +1,20 @@
+// Purpose: Exercise goal delivery, countdowns and peer follow-ups across reloads.
+// Invariants: Actionable goals rearm the budget. Peer reminders and finished work suppress duplicate prompts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 #[test]
 fn default_auto_poke_rechecks_undelivered_goal_but_not_completed_confidence() {
     with_temp_jcode_home(|| {

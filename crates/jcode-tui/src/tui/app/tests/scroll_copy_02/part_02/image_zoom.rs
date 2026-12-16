@@ -1,3 +1,17 @@
+// Purpose: Send Ctrl+wheel events over the rendered image region.
+// Invariants: Zoom changes the targeted image and stops at the limits without wrapping.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_zoom.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

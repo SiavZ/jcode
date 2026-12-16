@@ -1,4 +1,16 @@
-// Purpose: Implement guardrail reroute behavior for Jcode.
+// Purpose: Exercise offered model changes after a provider stops a response.
+// Invariants: An offer retains the original payload, prefers native Anthropic and requires a distinct available Opus route.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/guardrail_reroute.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

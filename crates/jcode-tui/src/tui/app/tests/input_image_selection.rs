@@ -1,3 +1,31 @@
+// Purpose: Edit and restore drafts containing real clipboard images and Unicode text.
+// Invariants: Selection edits keep marker numbers and payload order together. Undo recovers removed images.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: base64 [test]
+// ├── external: crossterm [test]
+// ├── external: image [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// └── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
 // Real clipboard images must track their visible selection through edits and undo.
 include!("input_image_provenance.rs");
 fn paste_selection_test_png(app: &mut App, value: u8) -> String {

@@ -1,3 +1,20 @@
+// Purpose: Check whether a completed turn still needs a final response after compaction or interruption.
+// Invariants: Only a complete answer to the latest request suppresses the follow-up.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 fn completed_response_test_app() -> App {
     let mut app = create_test_app();
     app.is_remote = true;

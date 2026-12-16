@@ -1,3 +1,16 @@
+// Purpose: Compare the fast-mode command and info widget after remote history loads.
+// Invariants: Both views reflect the tier reported by history, including an explicit off value.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_events_reload_04_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

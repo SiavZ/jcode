@@ -1,3 +1,13 @@
+// Purpose: Compare processing state and elapsed time before and after the split launch timeout.
+// Invariants: A pending launch briefly shows Sending and expiry returns the UI to idle without a timer.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: std [test]
 use super::*;
 
 #[test]
