@@ -41,6 +41,7 @@ toml = "0.8"
 # CLI
 
 # File operations
+same-file = "1"
 similar = "2"            # diffing for edits
 
 # Utilities

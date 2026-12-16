@@ -53,6 +53,15 @@ enum PatchHunk {
     },
 }
 
+fn check_move(source: &Path, destination: &Path) -> Result<()> {
+    let same = source == destination
+        || (source.try_exists()?
+            && destination.try_exists()?
+            && same_file::is_same_file(source, destination)?);
+    anyhow::ensure!(!same, "Cannot move {} onto itself", source.display());
+    Ok(())
+}
+
 /// A unified diff has `---`/`+++` file headers and no Codex patch envelope.
 fn is_unified_diff(text: &str) -> bool {
     if text.lines().any(|line| line.trim() == "*** Begin Patch") {
@@ -127,6 +136,12 @@ impl Tool for ApplyPatchTool {
                 PatchHunk::AddFile { path, .. } | PatchHunk::DeleteFile { path } => (path, None),
                 PatchHunk::UpdateFile { path, move_to, .. } => (path, move_to.as_ref()),
             };
+            if let Some(dest) = destination {
+                check_move(
+                    &ctx.resolve_path(Path::new(path)),
+                    &ctx.resolve_path(Path::new(dest)),
+                )?;
+            }
             for path in std::iter::once(path).chain(destination) {
                 if !before.contains_key(path) {
                     let resolved = ctx.resolve_path(Path::new(path));
@@ -236,6 +251,8 @@ impl Tool for ApplyPatchTool {
                                 if let Some(parent) = dest_resolved.parent() {
                                     tokio::fs::create_dir_all(parent).await?;
                                 }
+                                // Earlier hunks or newly created parent directories can resolve aliases.
+                                check_move(&resolved, &dest_resolved)?;
                                 let dest_existed = dest_resolved.exists();
                                 let dest_old = tokio::fs::read_to_string(&dest_resolved).await.ok();
                                 crate::file_history::tracked_write(
@@ -244,32 +261,34 @@ impl Tool for ApplyPatchTool {
                                     new_contents.as_bytes(),
                                 )
                                 .await?;
-                                if crate::file_history::tracked_remove(&ctx.session_id, &resolved)
-                                    .await
-                                    .is_ok()
+                                if let Err(error) =
+                                    crate::file_history::tracked_remove(&ctx.session_id, &resolved)
+                                        .await
                                 {
-                                    super::edit_stats::record(
-                                        &ctx,
-                                        &old_contents,
-                                        &new_contents,
-                                        false,
-                                    )
-                                    .await;
-                                    if dest_existed {
-                                        super::edit_stats::record(
-                                            &ctx,
-                                            dest_old.as_deref().unwrap_or(""),
-                                            "",
-                                            dest_old.is_none(),
-                                        )
-                                        .await;
-                                    }
-                                } else {
                                     super::edit_stats::record(
                                         &ctx,
                                         dest_old.as_deref().unwrap_or(""),
                                         &new_contents,
                                         dest_existed && dest_old.is_none(),
+                                    )
+                                    .await;
+                                    return Err(error.context(format!(
+                                        "Wrote {dest} but failed to remove {path}"
+                                    )));
+                                }
+                                super::edit_stats::record(
+                                    &ctx,
+                                    &old_contents,
+                                    &new_contents,
+                                    false,
+                                )
+                                .await;
+                                if dest_existed {
+                                    super::edit_stats::record(
+                                        &ctx,
+                                        dest_old.as_deref().unwrap_or(""),
+                                        "",
+                                        dest_old.is_none(),
                                     )
                                     .await;
                                 }
@@ -714,10 +733,11 @@ fn parse_apply_patch(input: &str) -> Result<Vec<PatchHunk>> {
                 if current.starts_with("*** ") {
                     break;
                 }
-                if let Some(added) = current.strip_prefix('+') {
-                    contents.push_str(added);
-                    contents.push('\n');
-                }
+                let Some(added) = current.strip_prefix('+') else {
+                    anyhow::bail!("Expected '+' in Add File at line {}", i + 1);
+                };
+                contents.push_str(added);
+                contents.push('\n');
                 i += 1;
             }
             hunks.push(PatchHunk::AddFile { path, contents });
@@ -779,7 +799,6 @@ fn parse_apply_patch(input: &str) -> Result<Vec<PatchHunk>> {
                 let mut old_lines = Vec::new();
                 let mut new_lines = Vec::new();
                 let mut is_end_of_file = false;
-                let mut had_diff_lines = false;
 
                 while i < lines.len() {
                     let cl = lines[i];
@@ -797,36 +816,34 @@ fn parse_apply_patch(input: &str) -> Result<Vec<PatchHunk>> {
                     if let Some(content) = cl.strip_prefix(' ') {
                         old_lines.push(content.to_string());
                         new_lines.push(content.to_string());
-                        had_diff_lines = true;
                     } else if let Some(content) = cl.strip_prefix('+') {
                         new_lines.push(content.to_string());
-                        had_diff_lines = true;
                     } else if let Some(content) = cl.strip_prefix('-') {
                         old_lines.push(content.to_string());
-                        had_diff_lines = true;
                     } else if cl.is_empty() {
                         old_lines.push(String::new());
                         new_lines.push(String::new());
-                        had_diff_lines = true;
                     } else {
-                        if had_diff_lines {
-                            break;
-                        }
-                        i += 1;
-                        continue;
+                        anyhow::bail!("Invalid update line {}", i + 1);
                     }
 
                     i += 1;
                 }
 
-                if had_diff_lines || change_context.is_some() {
-                    chunks.push(UpdateFileChunk {
-                        change_context,
-                        old_lines,
-                        new_lines,
-                        is_end_of_file,
-                    });
-                }
+                // Consecutive named headers narrow the search to nested contexts.
+                anyhow::ensure!(
+                    !old_lines.is_empty()
+                        || !new_lines.is_empty()
+                        || (change_context.is_some()
+                            && lines.get(i).is_some_and(|line| line.starts_with("@@"))),
+                    "Empty update chunk for '{path}'"
+                );
+                chunks.push(UpdateFileChunk {
+                    change_context,
+                    old_lines,
+                    new_lines,
+                    is_end_of_file,
+                });
 
                 is_first_chunk = false;
             }
@@ -843,9 +860,31 @@ fn parse_apply_patch(input: &str) -> Result<Vec<PatchHunk>> {
             continue;
         }
 
+        anyhow::ensure!(line.is_empty(), "Invalid patch directive at line {}", i + 1);
         i += 1;
     }
 
+    anyhow::ensure!(i < lines.len(), "Patch must contain *** End Patch");
+    let mut trailer = lines[i + 1..]
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty());
+    if let Some(close) = trailer.next() {
+        let wrapper = lines[..start]
+            .iter()
+            .rev()
+            .map(|line| line.trim())
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
+        let heredoc = wrapper
+            .rsplit_once("<<")
+            .map(|(_, delimiter)| delimiter.trim().trim_matches(['\'', '"']));
+        anyhow::ensure!(
+            trailer.next().is_none()
+                && (heredoc == Some(close) || (wrapper.starts_with("```") && close == "```")),
+            "Unexpected content after *** End Patch"
+        );
+    }
     if hunks.is_empty() {
         anyhow::bail!("No valid patch directives found");
     }

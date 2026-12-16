@@ -227,10 +227,119 @@ fn test_parse_no_begin() {
 }
 
 #[test]
+fn nested_context_headers_remain_valid() {
+    let patch =
+        "*** Begin Patch\n*** Update File: f\n@@ class C\n@@ method\n-old\n+new\n*** End Patch";
+    let hunks = parse_apply_patch(patch).unwrap();
+    let PatchHunk::UpdateFile { chunks, .. } = &hunks[0] else {
+        panic!()
+    };
+    assert_eq!(chunks.len(), 2);
+}
+
+fn patch_context(working_dir: &Path) -> ToolContext {
+    ToolContext {
+        session_id: "patch-validation".into(),
+        message_id: "m".into(),
+        tool_call_id: "c".into(),
+        working_dir: Some(working_dir.into()),
+        stdin_request_tx: None,
+        graceful_shutdown_signal: None,
+        execution_mode: crate::tool::ToolExecutionMode::Direct,
+    }
+}
+
+#[tokio::test]
+async fn invalid_patch_never_mutates_earlier_files_or_move_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("file");
+    std::fs::write(&source, "old\n").unwrap();
+    std::fs::create_dir(dir.path().join("nested")).unwrap();
+    std::fs::hard_link(&source, dir.path().join("linked")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&source, dir.path().join("alias")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("alias-dir")).unwrap();
+    let invalid = [
+        "*** Add File: file\n+partial",
+        "*** Update File: file\n@@\n-old\n+partial",
+        "*** Delete File: file\n",
+        "*** End Patch\n*** Add File: file\n+partial",
+        "*** End Patch\n*** Delete File: file\n*** End Patch",
+        "*** Add File: file\nmissing plus\n*** End Patch",
+        "*** Add File: file\n+partial\nmissing plus\n*** End Patch",
+        "*** Bad directive: file\n*** End Patch",
+        "*** Update File: file\n@@\n-old\nmalformed\n*** End Patch",
+        "*** Update File: file\n@@\n-old\n+partial\n@@\n*** End Patch",
+        "*** Update File: file\n*** Move to: file\n@@\n-old\n+new\n*** End Patch",
+        "*** Update File: file\n*** Move to: ./file\n@@\n-old\n+new\n*** End Patch",
+        "*** Update File: file\n*** Move to: nested/../file\n@@\n-old\n+new\n*** End Patch",
+        "*** Update File: file\n*** Move to: linked\n@@\n-old\n+new\n*** End Patch",
+        #[cfg(unix)]
+        "*** Update File: file\n*** Move to: alias\n@@\n-old\n+new\n*** End Patch",
+        #[cfg(unix)]
+        "*** Update File: file\n*** Move to: alias-dir/file\n@@\n-old\n+new\n*** End Patch",
+    ];
+    for tail in invalid {
+        let patch = format!("*** Begin Patch\n*** Add File: earlier\n+sentinel\n{tail}");
+        let result = ApplyPatchTool
+            .execute(json!({"patch_text":patch}), patch_context(dir.path()))
+            .await;
+        assert!(result.is_err(), "{tail:?} returned {result:?}");
+        assert!(!dir.path().join("earlier").exists(), "{tail:?}");
+        assert_eq!(std::fs::read(&source).unwrap(), b"old\n", "{tail:?}");
+    }
+}
+
+#[test]
+fn case_only_move_respects_filesystem_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("file");
+    let destination = dir.path().join("FILE");
+    std::fs::write(&source, "old\n").unwrap();
+    assert_eq!(
+        check_move(&source, &destination).is_err(),
+        destination.exists()
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn move_reports_failed_source_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("readonly");
+    let source = parent.join("file");
+    std::fs::create_dir(&parent).unwrap();
+    std::fs::write(&source, "old\n").unwrap();
+    let original = parent.metadata().unwrap().permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    std::fs::set_permissions(&parent, readonly).unwrap();
+    if std::fs::write(parent.join("probe"), "").is_ok() {
+        // Privileged test runners can still remove the source.
+        std::fs::set_permissions(&parent, original).unwrap();
+        return;
+    }
+    let patch = "*** Begin Patch\n*** Update File: readonly/file\n*** Move to: moved\n@@\n-old\n+new\n*** End Patch";
+    let result = ApplyPatchTool
+        .execute(json!({"patch_text":patch}), patch_context(dir.path()))
+        .await;
+    std::fs::set_permissions(&parent, original).unwrap();
+    assert!(result.unwrap_err().to_string().contains("failed to remove"));
+    assert_eq!(std::fs::read(source).unwrap(), b"old\n");
+    assert_eq!(std::fs::read(dir.path().join("moved")).unwrap(), b"new\n");
+}
+
+#[test]
 fn test_parse_heredoc_wrapper() {
     let patch = "<<'EOF'\n*** Begin Patch\n*** Add File: test.txt\n+hello\n*** End Patch\nEOF";
     let hunks = parse_apply_patch(patch).unwrap();
     assert_eq!(hunks.len(), 1);
+    assert!(parse_apply_patch(&format!("{patch}\n*** Delete File: file")).is_err());
+    assert!(
+        parse_apply_patch("```diff\n*** Begin Patch\n*** Delete File: file\n*** End Patch\n```")
+            .is_ok()
+    );
 }
 
 #[test]
