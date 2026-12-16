@@ -78,8 +78,8 @@ def main():
     sub_id = g.send(type="subscribe", working_dir=args.working_dir)
     subscribed = False
     for ev in g.events(time.time() + 20):
-        if ev.get("type") == "done" and ev.get("id") == sub_id:
-            subscribed = True
+        if ev.get("id") == sub_id and ev.get("type") in ("done", "error"):
+            subscribed = ev["type"] == "done"
             break
     check("subscribe acknowledged", subscribed)
 
@@ -87,10 +87,12 @@ def main():
     hist_id = g.send(type="get_history")
     history = None
     for ev in g.events(time.time() + 20):
+        if ev.get("id") != hist_id:
+            continue
         if ev.get("type") == "history":
             history = ev
             break
-        if ev.get("type") == "done" and ev.get("id") == hist_id:
+        if ev.get("type") in ("done", "error"):
             break
     check("get_history -> history", history is not None,
           "" if history is None else
@@ -98,17 +100,29 @@ def main():
           f"{len(history.get('available_models') or [])} models")
 
     t0 = time.time()
-    g.send(type="message", content=args.prompt)
+    msg_id = g.send(type="message", content=args.prompt)
     text, tools, saw_done = "", [], False
     for ev in g.events(time.time() + args.timeout):
         kind = ev.get("type")
+        # Text is normally untagged. Tool IDs belong to individual tool calls.
+        if kind != "tool_done" and ev.get("id", msg_id) != msg_id:
+            continue
         if kind == "text_delta":
             text += ev.get("text", "")
+        elif kind == "text_replace":
+            text = ev["text"]
+        elif kind == "text_suffix_replace":
+            old = ev["old_text"]
+            if old and text.endswith(old):
+                text = text[:-len(old)] + ev["new_text"]
+        elif kind == "retry_rollback":
+            text = ""
         elif kind == "tool_done":
             tools.append(ev.get("name"))
-        elif kind == "error":
+        elif kind in ("error", "interrupted", "turn_stopped"):
             check("no error event", False, json.dumps(ev)[:200])
-        elif kind == "done":
+            break
+        elif kind == "done" and ev.get("id") == msg_id:
             saw_done = True
             break
     check("agent turn completed", saw_done, f"{time.time() - t0:.1f}s")

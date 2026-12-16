@@ -307,7 +307,12 @@ impl AcpRuntime {
                 match &event {
                     ServerEvent::TextDelta { text } => plan.push_str(text),
                     ServerEvent::TextReplace { text } => plan.clone_from(text),
-                    ServerEvent::ToolStart { .. } => plan.clear(),
+                    ServerEvent::TextSuffixReplace { old_text, new_text } => {
+                        crate::message::replace_text_suffix(&mut plan, old_text, new_text);
+                    }
+                    ServerEvent::ToolStart { .. } | ServerEvent::RetryRollback { .. } => {
+                        plan.clear()
+                    }
                     _ => {}
                 }
             }

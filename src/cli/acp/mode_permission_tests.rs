@@ -269,7 +269,15 @@ async fn plan_mode_asks_for_a_plan_and_reports_it_as_a_plan_update() {
             name: "read".into(),
         },
         ServerEvent::TextDelta {
-            text: "1. Cache the catalog.\n".into(),
+            text: "Discard this plan.".into(),
+        },
+        ServerEvent::RetryRollback { attempt: 1, max: 3 },
+        ServerEvent::TextDelta {
+            text: "1. Cache the draft.".into(),
+        },
+        ServerEvent::TextSuffixReplace {
+            old_text: "draft.".into(),
+            new_text: "catalog.\n".into(),
         },
         ServerEvent::Done { id: prompt_id },
     ] {
