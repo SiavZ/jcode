@@ -181,7 +181,7 @@ pub(in crate::tui::app) fn handle_server_event(
     // run, but never let an unscoped terminal settle an identity-aware turn.
     if identity.is_none()
         && app.remote_turn_fence.scoped()
-        && let (ServerEvent::Done { id } | ServerEvent::Error { id, .. }) = &event
+        && let ServerEvent::Done { id } | ServerEvent::Error { id, .. } = &event
     {
         if matches!(&event, ServerEvent::Error { .. })
             && app.pending_agent_model_request_id == Some(*id)
