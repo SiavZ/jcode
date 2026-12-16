@@ -1,3 +1,16 @@
+// Purpose: Describe source builds, activation, canary testing and reload recovery, and expose client mode and checkout helpers.
+// Invariants: Build targets reject unknown names. Canary status accepts legacy capitalized names and older activation records can omit the shared server version.
+// Outbound module/file tree:
+// crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/desktop.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-selfdev-types/src/lib.rs
+// └── crates/jcode-protocol/src/lib.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 use chrono::{DateTime, Utc};

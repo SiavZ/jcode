@@ -1,3 +1,11 @@
+// Purpose: Represent paired devices and temporary pairing codes for the gateway.
+// Invariants: Device records carry a token hash and omit absent APNs tokens. Pairing code creation and expiry are separate timestamps.
+// Outbound module/file tree:
+// crates/jcode-gateway-types/src/lib.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-gateway-types/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

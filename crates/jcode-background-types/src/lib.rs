@@ -1,3 +1,12 @@
+// Purpose: Describe progress, stalls and completion for background tasks and format progress for display.
+// Invariants: Normalization prefers counts with a positive total over a reported percentage. A stall leaves task status unchanged.
+// Outbound module/file tree:
+// crates/jcode-background-types/src/lib.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-background-types/src/lib.rs
+// └── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

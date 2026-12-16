@@ -1,3 +1,12 @@
+// Purpose: Represent user and ambient token usage alongside provider rate limits.
+// Invariants: Token totals widen both counts to u64 before addition. Limit and reset fields can be absent.
+// Outbound module/file tree:
+// crates/jcode-ambient-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-ambient-types/src/lib.rs
+// └── crates/jcode-app-core/src/ambient/scheduler.rs
 #![deny(unsafe_code)]
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

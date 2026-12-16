@@ -1,3 +1,13 @@
+// Purpose: Share queued messages, tool and shutdown signals, and stream errors across agent tasks.
+// Invariants: Waiters register before checking the flag. A reset for an older epoch must preserve a newer interrupt.
+// Outbound module/file tree:
+// crates/jcode-agent-runtime/src/lib.rs
+// ├── external: std [runtime]
+// ├── external: thiserror [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-agent-runtime/src/lib.rs
+// └── crates/jcode-tool-core/src/lib.rs
 #![deny(unsafe_code)]
 use std::sync::Arc;
 

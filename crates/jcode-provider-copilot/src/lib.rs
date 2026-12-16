@@ -1,3 +1,17 @@
+// Purpose: Represent cached Copilot models and convert Jcode messages, tools and token limits into chat request fields.
+// Invariants: Use sanitized IDs to pair calls and results, supply missing outputs and normalize tool schemas with the OpenRouter dialect.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-copilot/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 use jcode_message_types::{
     ContentBlock, Message as ChatMessage, Role, TOOL_OUTPUT_MISSING_TEXT, ToolDefinition,

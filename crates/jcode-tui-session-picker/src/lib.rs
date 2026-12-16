@@ -1,3 +1,14 @@
+// Purpose: Describe picker rows, previews, resume targets and source filters for local and imported sessions.
+// Invariants: The filter cycle places Cloud immediately after All and excludes the onboarding-only ExternalClis filter.
+// Outbound module/file tree:
+// crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-session-picker/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 use chrono::{DateTime, Utc};
 use jcode_message_types::ToolCall;

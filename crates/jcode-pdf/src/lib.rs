@@ -1,3 +1,13 @@
+// Purpose: Extract text from a PDF and turn parser panics into ordinary extraction errors.
+// Invariants: Successful text passes through unchanged. Both parser errors and caught unwinds return Err.
+// Outbound module/file tree:
+// crates/jcode-pdf/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: pdf-extract [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-pdf/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 use anyhow::{Result, anyhow};
 use std::panic::AssertUnwindSafe;

@@ -1,3 +1,11 @@
+// Purpose: Test script results, host calls, store reuse, error reporting, cancellation and resource limits.
+// Invariants: EchoHost supplies deterministic tool behavior, including delayed and stalled calls, without using the application registry.
+// Outbound module/file tree:
+// crates/jcode-codemode/src/tests.rs
+// ├── crates/jcode-codemode/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};

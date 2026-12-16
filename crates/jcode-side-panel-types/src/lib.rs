@@ -1,3 +1,12 @@
+// Purpose: Separate saved page metadata from live side panel snapshots containing Markdown and optional PDF data.
+// Invariants: Missing format and source default to managed Markdown. Focus lookup returns a page only when its ID matches the focused ID.
+// Outbound module/file tree:
+// crates/jcode-side-panel-types/src/lib.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-side-panel-types/src/lib.rs
+// ├── crates/jcode-base/src/artifacts/migration.rs
+// └── crates/jcode-protocol/src/lib.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

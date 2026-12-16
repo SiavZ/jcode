@@ -1,3 +1,15 @@
+//! Purpose: Expose the script host, execution limits, output values and platform-specific Codemode entry point.
+//! Invariants: FreeBSD returns an unavailable error with the original store. Tool text is decoded only for valid JSON objects and arrays.
+//! Outbound module/file tree:
+//! crates/jcode-codemode/src/lib.rs
+//! ├── crates/jcode-codemode/src/engine.rs
+//! ├── crates/jcode-codemode/src/tests.rs
+//! ├── external: futures [runtime]
+//! ├── external: serde_json [runtime]
+//! └── external: std [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-codemode/src/lib.rs
+//! └── crates/jcode-codemode/src/tests.rs
 //! Embedded QuickJS sandbox for Jcode's opt-in Codemode.
 //!
 //! Codemode lets the model write a short JavaScript program that orchestrates

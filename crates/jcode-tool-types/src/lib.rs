@@ -1,3 +1,11 @@
+// Purpose: Build tool results with optional metadata and images and resolve provider aliases to registry names.
+// Invariants: Strip a leading functions. namespace before matching aliases. Preserve unrecognized names after that step.
+// Outbound module/file tree:
+// crates/jcode-tool-types/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tool-types/src/lib.rs
+// └── crates/jcode-tool-core/src/lib.rs
 #![deny(unsafe_code)]
 #[derive(Debug, Clone)]
 pub struct ToolOutput {

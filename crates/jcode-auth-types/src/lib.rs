@@ -1,3 +1,11 @@
+// Purpose: Describe credential readiness, validation results and provider refresh history.
+// Invariants: Rejected refresh tokens are represented by fingerprints. Older records can omit the rejection history.
+// Outbound module/file tree:
+// crates/jcode-auth-types/src/lib.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-auth-types/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

@@ -1,3 +1,19 @@
+// Purpose: Define the async tool interface, execution context, client prompts and provider schema conversion.
+// Invariants: Subcall IDs preserve the parent invocation with a length prefix. Schema conversion requires intent on object inputs and never injects accept_large_output.
+// Outbound module/file tree:
+// crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tool-core/src/lib.rs
+// └── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 use async_trait::async_trait;

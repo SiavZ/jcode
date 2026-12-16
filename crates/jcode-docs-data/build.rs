@@ -1,3 +1,9 @@
+// Purpose: Generate the sorted list of embedded Markdown documents for this build.
+// Invariants: Include the root README and top-level Markdown files under docs. Leave an identical generated file untouched.
+// Outbound module/file tree:
+// crates/jcode-docs-data/build.rs
+// ├── README.md
+// └── external: std [build]
 // Build scripts read cargo-provided env directly; the jcode_env overlay is
 // a runtime concept and is not a dependency here.
 #![allow(clippy::disallowed_methods)]

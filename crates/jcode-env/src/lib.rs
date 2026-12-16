@@ -1,4 +1,24 @@
-// Purpose: Implement lib behavior for Jcode.
+// Purpose: Overlay environment changes for Jcode lookups, platform directories and child processes.
+// Invariants: Writes leave the process environment intact. Removed keys mask inherited values and Windows keys compare case-insensitively.
+// Outbound module/file tree:
+// crates/jcode-env/src/lib.rs
+// ├── external: dirs [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-env/src/lib.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-terminal-prompt/src/qr.rs
+// ├── src/cli/cloud_move/handoff.rs
+// ├── src/cli/commands/tests/session_routing.rs
+// ├── src/cli/dispatch/server_lifecycle.rs
+// └── src/cli/dispatch/server_lifecycle/spawn.rs
 #![deny(unsafe_code)]
 //! In-process environment overlay.
 //!

@@ -1,3 +1,13 @@
+// Purpose: Locate the Jcode Desktop repository containing a supplied path.
+// Invariants: Walk canonical ancestors and require both the Desktop UI directory and a Cargo package named jcode-desktop.
+// Outbound module/file tree:
+// crates/jcode-selfdev-types/src/desktop.rs
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: toml [runtime]
+// Inbound consuming file tree:
+// crates/jcode-selfdev-types/src/desktop.rs
+// └── crates/jcode-selfdev-types/src/lib.rs
 use std::path::{Path, PathBuf};
 
 /// Find the Jcode Desktop checkout containing `path`.

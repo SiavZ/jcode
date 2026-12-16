@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-agent-runtime/src/lib.rs": {
+      "owner": "phase00-crate-jcode-agent-runtime",
+      "kind": "first-party",
+      "role": "agent interrupts and stream failure signals",
+      "build_identity": "jcode-agent-runtime",
+      "reusable": true,
+      "purpose": "Share queued messages, tool and shutdown signals, and stream errors across agent tasks.",
+      "invariants": "Waiters register before checking the flag. A reset for an older epoch must preserve a newer interrupt.",
+      "public_api": ["SoftInterruptMessage", "SoftInterruptSource", "SoftInterruptQueue", "BackgroundToolSignal", "GracefulShutdownSignal", "InterruptSignal", "StreamError"],
+      "tests": ["crates/jcode-agent-runtime/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-agent-runtime"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc, Mutex and atomic flags and epochs for cross-task signals"},
+        {"target": "external: thiserror", "kind": "macro", "usage": "runtime", "evidence": "StreamError derives thiserror::Error"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "InterruptSignal uses sync::Notify and tests race notifications against timeouts"}
+      ]
+    },
+    "crates/jcode-alloc-counter/src/lib.rs": {
+      "owner": "phase00-crate-jcode-alloc-counter",
+      "kind": "first-party",
+      "role": "allocation measurement for tests and probes",
+      "build_identity": "jcode-alloc-counter",
+      "reusable": true,
+      "purpose": "One shared counting global allocator for jcode allocation tests, benches and probes.",
+      "invariants": "Forward requests unchanged to System. Count requested bytes on allocation and reallocation, with separate logical live and peak totals.",
+      "public_api": ["Counts", "GlobalCounts", "CountingAllocator", "count_thread", "start_global", "stop_global", "stop_global_detailed"],
+      "tests": ["crates/jcode-alloc-counter/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-alloc-counter"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "GlobalAlloc and System, thread-local Cell counters and process-wide atomics"}
+      ]
+    },
+    "crates/jcode-ambient-types/src/lib.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "ambient usage accounting data",
+      "build_identity": "jcode-ambient-types",
+      "reusable": true,
+      "purpose": "Represent user and ambient token usage alongside provider rate limits.",
+      "invariants": "Token totals widen both counts to u64 before addition. Limit and reset fields can be absent.",
+      "public_api": ["UsageSource", "UsageRecord", "RateLimitInfo"],
+      "tests": ["crates/jcode-app-core/src/ambient/scheduler_tests.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-ambient-types"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for usage timestamps and optional resets"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for UsageSource and UsageRecord"}
+      ]
+    },
+    "crates/jcode-auth-types/src/lib.rs": {
+      "owner": "phase00-crate-jcode-auth-types",
+      "kind": "first-party",
+      "role": "credential status and refresh history",
+      "build_identity": "jcode-auth-types",
+      "reusable": true,
+      "purpose": "Describe credential readiness, validation results and provider refresh history.",
+      "invariants": "Rejected refresh tokens are represented by fingerprints. Older records can omit the rejection history.",
+      "public_api": ["AuthState", "AuthCredentialSource", "AuthExpiryConfidence", "AuthRefreshSupport", "AuthValidationMethod", "AuthReadinessLevel", "ProviderValidationRecord", "ProviderRefreshRecord"],
+      "tests": ["crates/jcode-base/src/auth/refresh_state.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-auth-types"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for credential enums and provider validation and refresh records"}
+      ]
+    },
+    "crates/jcode-azure-auth/src/lib.rs": {
+      "owner": "phase00-crate-jcode-azure-auth",
+      "kind": "first-party",
+      "role": "Azure developer credential adapter",
+      "build_identity": "jcode-azure-auth",
+      "reusable": true,
+      "purpose": "Request an Azure bearer token for the scope supplied by the caller.",
+      "invariants": "Pass a single scope to DeveloperToolsCredential and propagate credential creation and token errors.",
+      "public_api": ["get_bearer_token"],
+      "tests": [],
+      "registrations": ["Cargo.toml workspace member crates/jcode-azure-auth"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result<String> carries SDK errors"},
+        {"target": "external: azure_core", "kind": "static", "usage": "runtime", "evidence": "TokenCredential::get_token for the requested scope"},
+        {"target": "external: azure_identity", "kind": "static", "usage": "runtime", "evidence": "DeveloperToolsCredential::new(None)"}
+      ]
+    },
+    "crates/jcode-background-types/src/lib.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "background task events and progress formatting",
+      "build_identity": "jcode-background-types",
+      "reusable": true,
+      "purpose": "Describe progress, stalls and completion for background tasks and format progress for display.",
+      "invariants": "Normalization prefers counts with a positive total over a reported percentage. A stall leaves task status unchanged.",
+      "public_api": ["BackgroundTaskStatus", "BackgroundTaskProgressKind", "BackgroundTaskProgressSource", "BackgroundTaskProgress", "BackgroundTaskProgressEvent", "BackgroundTaskCompleted", "BackgroundTaskStalled", "format_progress_display", "format_progress_summary", "render_progress_bar"],
+      "tests": ["crates/jcode-background-types/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-background-types"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for task status, progress and completion events"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf identifies output files for completed and stalled tasks"}
+      ]
+    },
+    "crates/jcode-batch-types/src/lib.rs": {
+      "owner": "phase00-crate-jcode-batch-types",
+      "kind": "first-party",
+      "role": "batch progress events",
+      "build_identity": "jcode-batch-types",
+      "reusable": true,
+      "purpose": "Report running and ordered subcalls for a batch identified by session and parent tool call.",
+      "invariants": "Omitted running and subcall lists default to empty. Completed counts include both success and failure.",
+      "public_api": ["BatchSubcallState", "BatchSubcallProgress", "BatchProgress"],
+      "tests": ["crates/jcode-tui/src/tui/ui_tests/prepare.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-batch-types"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolCall in BatchSubcallProgress and BatchProgress::running"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for batch progress and snake_case subcall states"}
+      ]
+    },
+    "crates/jcode-codemode/src/engine.rs": {
+      "owner": "phase00-crate-jcode-codemode",
+      "kind": "first-party",
+      "role": "QuickJS execution and host dispatch",
+      "build_identity": "jcode-codemode",
+      "reusable": false,
+      "purpose": "Run QuickJS on a dedicated thread and dispatch approved tool names through the supplied host.",
+      "invariants": "Check cancellation, tool membership and the call limit before dispatch. Dropping an in-flight call aborts its host task.",
+      "public_api": [],
+      "tests": ["crates/jcode-codemode/src/tests.rs"],
+      "registrations": ["src/lib.rs declares mod engine outside FreeBSD and supplies super::{Host, Limits, RunOutput, ToolInfo}", "install_globals binds the script tool bridge to the caller-provided Host::call_tool"],
+      "outbound": [
+        {"target": "external: rquickjs", "kind": "conditional", "usage": "runtime", "evidence": "AsyncRuntime, AsyncContext, Promise and Function bindings on non-FreeBSD targets"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value for the store, from_str for arguments and json! for result envelopes"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Thread builder, shared atomics and mutexes, and Instant deadlines"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "Current-thread runtime, outer Handle, oneshot result and select! timeout"}
+      ]
+    },
+    "crates/jcode-codemode/src/lib.rs": {
+      "owner": "phase00-crate-jcode-codemode",
+      "kind": "first-party",
+      "role": "Codemode host interface and platform dispatch",
+      "build_identity": "jcode-codemode",
+      "reusable": true,
+      "purpose": "Expose the script host, execution limits, output values and platform-specific Codemode entry point.",
+      "invariants": "FreeBSD returns an unavailable error with the original store. Tool text is decoded only for valid JSON objects and arrays.",
+      "public_api": ["AVAILABLE", "ToolInfo", "Host", "Limits", "RunOutput", "run", "decode_tool_output"],
+      "tests": ["crates/jcode-codemode/src/tests.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-codemode"],
+      "outbound": [
+        {"target": "crates/jcode-codemode/src/engine.rs", "kind": "conditional", "usage": "runtime", "evidence": "Non-FreeBSD mod engine and run forwards to engine::run"},
+        {"target": "crates/jcode-codemode/src/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(all(test, not(target_os = \"freebsd\"))) mod tests"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "BoxFuture returned by Host::call_tool"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value for the store and from_str for structured output"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc<dyn Host> and Duration for limits and elapsed time"}
+      ]
+    },
+    "crates/jcode-codemode/src/tests.rs": {
+      "owner": "phase00-crate-jcode-codemode",
+      "kind": "first-party",
+      "role": "script runtime contract tests",
+      "build_identity": "jcode-codemode",
+      "reusable": false,
+      "purpose": "Test script results, host calls, store reuse, error reporting, cancellation and resource limits.",
+      "invariants": "EchoHost supplies deterministic tool behavior, including delayed and stalled calls, without using the application registry.",
+      "public_api": [],
+      "tests": ["crates/jcode-codemode/src/tests.rs"],
+      "registrations": ["src/lib.rs enables mod tests only in non-FreeBSD test builds"],
+      "outbound": [
+        {"target": "crates/jcode-codemode/src/lib.rs", "kind": "static", "usage": "test", "evidence": "use super::* for run, Host, ToolInfo, Limits, RunOutput and decode_tool_output"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! for script inputs and expected values"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "AtomicUsize counts calls and Instant measures elapsed time"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "Multi-thread runtime tests, sleep and timeout"}
+      ]
+    },
+    "crates/jcode-docs-data/build.rs": {
+      "owner": "phase00-crate-jcode-docs-data",
+      "kind": "first-party",
+      "role": "documentation corpus generator",
+      "build_identity": "jcode-docs-data",
+      "reusable": false,
+      "purpose": "Generate the sorted list of embedded Markdown documents for this build.",
+      "invariants": "Include the root README and top-level Markdown files under docs. Leave an identical generated file untouched.",
+      "public_api": [],
+      "tests": ["crates/jcode-docs-data/src/lib.rs"],
+      "registrations": ["Cargo discovers build.rs and reruns it on changes to README.md or docs/", "fs::read_dir selects docs/*.md dynamically for include_str! in OUT_DIR/jcode_docs.rs"],
+      "outbound": [
+        {"target": "README.md", "kind": "include", "usage": "build", "evidence": "Root document included by the generated include_str! list"},
+        {"target": "external: std", "kind": "static", "usage": "build", "evidence": "env reads Cargo paths, fs enumerates docs and writes jcode_docs.rs, Path components produce slash-separated keys"}
+      ]
+    },
+    "crates/jcode-docs-data/src/lib.rs": {
+      "owner": "phase00-crate-jcode-docs-data",
+      "kind": "first-party",
+      "role": "embedded documentation access",
+      "build_identity": "jcode-docs-data",
+      "reusable": true,
+      "purpose": "Expose the documentation shipped with this build through one non-inlined accessor.",
+      "invariants": "The generated JCODE_DOCS table stays private and documents returns a shared static slice.",
+      "public_api": ["documents"],
+      "tests": ["crates/jcode-docs-data/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-docs-data"],
+      "outbound": [
+        {"target": "crates/jcode-docs-data/build.rs", "kind": "include", "usage": "build", "evidence": "include!(concat!(env!(\"OUT_DIR\"), \"/jcode_docs.rs\")) consumes the generated table"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Corpus tests compare source paths and file contents via std::path and std::fs"}
+      ]
+    },
+    "crates/jcode-env/src/lib.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "process environment overlay and child command construction",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Overlay environment changes for Jcode lookups, platform directories and child processes.",
+      "invariants": "Writes leave the process environment intact. Removed keys mask inherited values and Windows keys compare case-insensitively.",
+      "public_api": ["set_var", "remove_var", "var_os", "var", "vars_os", "vars", "overlay_entries", "apply", "command", "apply_tokio", "tokio_command", "EnvVarGuard", "home_dir", "config_dir", "cache_dir", "data_dir"],
+      "tests": ["crates/jcode-env/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-env"],
+      "outbound": [
+        {"target": "external: dirs", "kind": "static", "usage": "runtime", "evidence": "home_dir, config_dir, cache_dir and data_dir supply platform defaults"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OnceLock and RwLock protect the OsString map applied to std::process::Command"},
+        {"target": "external: tokio", "kind": "conditional", "usage": "runtime", "evidence": "The tokio feature adds apply_tokio and tokio_command for process::Command"}
+      ]
+    },
+    "crates/jcode-gateway-types/src/lib.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "gateway pairing records",
+      "build_identity": "jcode-gateway-types",
+      "reusable": true,
+      "purpose": "Represent paired devices and temporary pairing codes for the gateway.",
+      "invariants": "Device records carry a token hash and omit absent APNs tokens. Pairing code creation and expiry are separate timestamps.",
+      "public_api": ["PairedDevice", "PairingCode"],
+      "tests": ["crates/jcode-base/src/gateway/control_tests.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-gateway-types"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for PairedDevice and PairingCode"}
+      ]
+    },
+    "crates/jcode-pdf/src/lib.rs": {
+      "owner": "phase00-crate-jcode-pdf",
+      "kind": "first-party",
+      "role": "PDF text extraction adapter",
+      "build_identity": "jcode-pdf",
+      "reusable": true,
+      "purpose": "Extract text from a PDF and turn parser panics into ordinary extraction errors.",
+      "invariants": "Successful text passes through unchanged. Both parser errors and caught unwinds return Err.",
+      "public_api": ["extract_text"],
+      "tests": ["crates/jcode-pdf/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-pdf"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and anyhow! report extraction failures"},
+        {"target": "external: pdf-extract", "kind": "static", "usage": "runtime", "evidence": "pdf_extract::extract_text reads the supplied path"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path and panic::catch_unwind with AssertUnwindSafe around the parser"}
+      ]
+    },
+    "crates/jcode-provider-copilot/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Copilot catalog data and request conversion",
+      "build_identity": "jcode-provider-copilot",
+      "reusable": true,
+      "purpose": "Represent cached Copilot models and convert Jcode messages, tools and token limits into chat request fields.",
+      "invariants": "Use sanitized IDs to pair calls and results, supply missing outputs and normalize tool schemas with the OpenRouter dialect.",
+      "public_api": ["COPILOT_API_VERSION", "DEFAULT_MODEL", "FALLBACK_MODELS", "PersistedCatalog", "is_known_display_model", "max_token_parameter_for_model", "add_max_token_parameter", "build_messages", "build_tools"],
+      "tests": ["crates/jcode-provider-copilot/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-provider-copilot"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock, Message, Role, ToolDefinition, sanitize_tool_id and TOOL_OUTPUT_MISSING_TEXT"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "PersistedCatalog stores jcode_provider_core::ModelMetadata by model ID"},
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "build_tools calls jcode_schema_dialect::normalize on each input schema"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "runtime", "evidence": "registry::OPENROUTER supplies the schema dialect for Copilot tools"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for PersistedCatalog"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and json! construct messages and function definitions"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap and HashSet track tool IDs, pending results and model metadata"}
+      ]
+    },
+    "crates/jcode-selfdev-types/src/desktop.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "Desktop checkout identification",
+      "build_identity": "jcode-selfdev-types",
+      "reusable": true,
+      "purpose": "Locate the Jcode Desktop repository containing a supplied path.",
+      "invariants": "Walk canonical ancestors and require both the Desktop UI directory and a Cargo package named jcode-desktop.",
+      "public_api": ["desktop_repo_root"],
+      "tests": ["crates/jcode-selfdev-types/src/desktop.rs"],
+      "registrations": ["src/lib.rs re-exports desktop_repo_root from mod desktop"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path::canonicalize, ancestors and fs::read_to_string locate candidate manifests"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir creates test checkouts and symlink locations"},
+        {"target": "external: toml", "kind": "static", "usage": "runtime", "evidence": "from_str parses the package name from each readable Cargo.toml"}
+      ]
+    },
+    "crates/jcode-selfdev-types/src/lib.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "self-development build and activation contracts",
+      "build_identity": "jcode-selfdev-types",
+      "reusable": true,
+      "purpose": "Describe source builds, activation, canary testing and reload recovery, and expose client mode and checkout helpers.",
+      "invariants": "Build targets reject unknown names. Canary status accepts legacy capitalized names and older activation records can omit the shared server version.",
+      "public_api": ["CLIENT_SELFDEV_ENV", "client_selfdev_requested", "ReloadRecoveryDirective", "SelfDevBuildCommand", "SelfDevBuildTarget", "BinaryVersionReport", "BinaryChoice", "SourceState", "PublishedBuild", "PendingActivation", "DevBinarySourceMetadata", "CanaryStatus", "BuildInfo", "CrashInfo", "MigrationContext", "desktop_repo_root"],
+      "tests": ["crates/jcode-selfdev-types/src/desktop.rs", "crates/jcode-build-support/src/paths.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-selfdev-types"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "client_selfdev_requested reads CLIENT_SELFDEV_ENV via jcode_env::var"},
+        {"target": "crates/jcode-selfdev-types/src/desktop.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod desktop and pub use desktop::desktop_repo_root", "relation": "module-declaration"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "SelfDevBuildTarget::parse returns Result and rejects invalid targets with bail!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for activation, build, crash and migration times"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for build and recovery records, plus Deserialize for BinaryVersionReport"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf for published binaries and launcher links"}
+      ]
+    },
+    "crates/jcode-side-panel-types/src/lib.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "side panel persistence and display snapshots",
+      "build_identity": "jcode-side-panel-types",
+      "reusable": true,
+      "purpose": "Separate saved page metadata from live side panel snapshots containing Markdown and optional PDF data.",
+      "invariants": "Missing format and source default to managed Markdown. Focus lookup returns a page only when its ID matches the focused ID.",
+      "public_api": ["SidePanelPageFormat", "SidePanelPageSource", "PersistedSidePanelState", "PersistedSidePanelPage", "SidePanelPage", "SidePanelSnapshot", "snapshot_is_empty"],
+      "tests": ["crates/jcode-base/src/side_panel_tests.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-side-panel-types"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for saved page metadata, page source and format, and live snapshots"}
+      ]
+    },
+    "crates/jcode-tool-core/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tool-core",
+      "kind": "first-party",
+      "role": "tool execution and interactive client contracts",
+      "build_identity": "jcode-tool-core",
+      "reusable": true,
+      "purpose": "Define the async tool interface, execution context, client prompts and provider schema conversion.",
+      "invariants": "Subcall IDs preserve the parent invocation with a length prefix. Schema conversion requires intent on object inputs and never injects accept_large_output.",
+      "public_api": ["ACCEPT_LARGE_OUTPUT_KEY", "intent_schema_property", "ensure_intent_in_schema", "StdinInputRequest", "AskUserInputRequest", "ToolApprovalInputRequest", "ClientInputRequest", "ToolContext", "ToolExecutionMode", "Tool"],
+      "tests": ["crates/jcode-tool-core/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-tool-core"],
+      "outbound": [
+        {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolContext carries an optional InterruptSignal for graceful shutdown"},
+        {"target": "crates/jcode-message-types/src/ask_user.rs", "kind": "static", "usage": "runtime", "evidence": "AskUserInputRequest carries AskUserQuestion and receives AskUserAnswer values"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Tool::to_definition constructs ToolDefinition"},
+        {"target": "crates/jcode-tool-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Tool::execute returns a ToolOutput"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result<ToolOutput> for tool execution"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "runtime", "evidence": "#[async_trait] on Tool"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value, Map and json! for intent schema augmentation and request inputs"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path and PathBuf for ToolContext::resolve_path"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "sync::mpsc carries client requests and sync::oneshot returns responses"}
+      ]
+    },
+    "crates/jcode-tool-types/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tool-types",
+      "kind": "first-party",
+      "role": "tool outputs and name resolution",
+      "build_identity": "jcode-tool-types",
+      "reusable": true,
+      "purpose": "Build tool results with optional metadata and images and resolve provider aliases to registry names.",
+      "invariants": "Strip a leading functions. namespace before matching aliases. Preserve unrecognized names after that step.",
+      "public_api": ["ToolOutput", "ToolImage", "resolve_tool_name"],
+      "tests": ["crates/jcode-tool-types/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-tool-types"],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "ToolOutput::metadata and with_metadata use serde_json::Value"}
+      ]
+    },
+    "crates/jcode-tui-session-picker/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-session-picker",
+      "kind": "first-party",
+      "role": "session picker data and filter navigation",
+      "build_identity": "jcode-tui-session-picker",
+      "reusable": true,
+      "purpose": "Describe picker rows, previews, resume targets and source filters for local and imported sessions.",
+      "invariants": "The filter cycle places Cloud immediately after All and excludes the onboarding-only ExternalClis filter.",
+      "public_api": ["SessionSource", "SessionFilterMode", "SessionInfo", "ServerGroup", "PreviewMessage", "PickerItem", "session_is_claude_code", "session_is_codex", "session_is_pi", "session_is_open_code", "session_is_cursor", "ResumeTarget"],
+      "tests": ["crates/jcode-tui-session-picker/src/lib.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-tui-session-picker"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "PreviewMessage::tool_data carries an optional ToolCall"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SessionInfo uses SessionStatus and the re-exported ResumeTarget"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for session and preview timestamps"},
+        {"target": "external: serde", "kind": "conditional", "usage": "runtime", "evidence": "The serde feature enables serialization derives on session, source, filter, preview and server group data"}
+      ]
+    },
+    "crates/jcode-workflow-types/src/lib.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "workflow state and effect contracts",
+      "build_identity": "jcode-workflow-types",
+      "reusable": true,
+      "purpose": "Define serializable workflow identities, triggers, events, cancellation requests and effect outcomes.",
+      "invariants": "Terminal workflows reject cancellation. Accepted cancellation epochs increase strictly and recurrence validation rejects zero intervals or limits.",
+      "public_api": ["WORKFLOW_SCHEMA_VERSION", "WorkflowId", "AttemptId", "EventId", "WorkflowState", "CancellationReason", "Cancellation", "TriggerPolicy", "RecurrencePolicy", "WorkflowRecord", "WorkflowEvent", "EffectIntent", "EffectOutcome"],
+      "tests": ["crates/jcode-workflow-types/src/lib.rs", "crates/jcode-workflow-store/src/tests.rs", "crates/jcode-workflow-store/src/runtime_tests.rs", "crates/jcode-workflow-store/src/recovery_tests.rs"],
+      "registrations": ["Cargo.toml workspace member crates/jcode-workflow-types"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for triggers, cancellations and events"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for workflow identities, records, policies, events and effects"}
+      ]
+    }
+  }
+}

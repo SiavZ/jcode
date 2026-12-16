@@ -1,3 +1,12 @@
+// Purpose: Report running and ordered subcalls for a batch identified by session and parent tool call.
+// Invariants: Omitted running and subcall lists default to empty. Completed counts include both success and failure.
+// Outbound module/file tree:
+// crates/jcode-batch-types/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-batch-types/src/lib.rs
+// └── crates/jcode-protocol/src/lib.rs
 #![deny(unsafe_code)]
 use jcode_message_types::ToolCall;
 use serde::{Deserialize, Serialize};
