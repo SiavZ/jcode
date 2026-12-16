@@ -25,9 +25,21 @@ pub(super) async fn wait_for_provider<T>(
     }
 }
 
+pub(crate) struct CapturedTurn {
+    pub(crate) text: String,
+    pub(crate) interrupted: bool,
+}
+
 impl Agent {
     /// Run turns until no more tool calls.
     pub(super) async fn run_turn(&mut self, print_output: bool) -> Result<String> {
+        Ok(self.run_turn_with_outcome(print_output).await?.text)
+    }
+
+    pub(super) async fn run_turn_with_outcome(
+        &mut self,
+        print_output: bool,
+    ) -> Result<CapturedTurn> {
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
         self.return_account_home_at_turn_start(None);
@@ -37,7 +49,7 @@ impl Agent {
         result
     }
 
-    async fn run_turn_inner(&mut self, print_output: bool) -> Result<String> {
+    async fn run_turn_inner(&mut self, print_output: bool) -> Result<CapturedTurn> {
         self.ensure_provider_conversation_reset().await?;
         let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
         self.ensure_session_lease()?;
@@ -70,20 +82,21 @@ impl Agent {
         let mut consecutive_malformed_tool_rounds = 0u32;
         let mut network_recovery = crate::network_retry::NetworkRecoveryTracker::new();
 
-        'turn_loop: loop {
+        // The active-turn guard resets the signal on drop. Record the actual exit here.
+        let interrupted = 'turn_loop: loop {
             self.ensure_turn_policy_supported()?;
             // Do not start another provider request once a cancel has been
             // observed; the loop is re-entered by several recovery paths
             // (issue #732, regression of #428).
             if self.is_graceful_shutdown() {
                 logging::info("Cancel observed at turn-loop head - not starting another request");
-                break;
+                break true;
             }
             if let Some(block) = self.session.migration_lease_block() {
                 logging::info(&format!(
                     "Session migrated mid-turn - stopping local turn loop: {block}"
                 ));
-                break;
+                break true;
             }
             let repaired = self.repair_missing_tool_outputs();
             if repaired > 0 {
@@ -135,7 +148,7 @@ impl Agent {
             };
 
             if self.provider.owns_agent_loop() && messages.is_empty() {
-                break;
+                break false;
             }
             let messages: std::sync::Arc<[Message]> = messages.into();
             // Non-blocking memory: uses pending result from last turn, spawns check for next turn
@@ -245,7 +258,7 @@ impl Agent {
             )
             .await
             else {
-                break;
+                break true;
             };
             self.sync_bound_account_route();
             let mut stream = match completion {
@@ -282,7 +295,7 @@ impl Agent {
                             .await
                         {
                             NetworkRecoveryAction::Retry => continue 'turn_loop,
-                            NetworkRecoveryAction::Cancelled => return Ok(final_text),
+                            NetworkRecoveryAction::Cancelled => break 'turn_loop true,
                             NetworkRecoveryAction::GiveUp => {}
                         }
                     }
@@ -355,7 +368,7 @@ impl Agent {
                 let Some(next) = wait_for_provider(&self.graceful_shutdown, stream.next()).await
                 else {
                     usage_recorder.finish();
-                    break 'turn_loop;
+                    break 'turn_loop true;
                 };
                 let Some(event) = next else { break };
                 let event = match event {
@@ -413,7 +426,7 @@ impl Agent {
                                     retry_after_network_recovery = true;
                                     break;
                                 }
-                                NetworkRecoveryAction::Cancelled => return Ok(final_text),
+                                NetworkRecoveryAction::Cancelled => break 'turn_loop true,
                                 NetworkRecoveryAction::GiveUp => {}
                             }
                         }
@@ -940,7 +953,7 @@ impl Agent {
                                     retry_after_network_recovery = true;
                                     break;
                                 }
-                                NetworkRecoveryAction::Cancelled => return Ok(final_text),
+                                NetworkRecoveryAction::Cancelled => break 'turn_loop true,
                                 NetworkRecoveryAction::GiveUp => {}
                             }
                         }
@@ -1002,7 +1015,7 @@ impl Agent {
                     NetworkRecoveryAction::Retry => {
                         retry_after_network_recovery = true;
                     }
-                    NetworkRecoveryAction::Cancelled => return Ok(final_text),
+                    NetworkRecoveryAction::Cancelled => break 'turn_loop true,
                     NetworkRecoveryAction::GiveUp => {}
                 }
             }
@@ -1166,7 +1179,7 @@ impl Agent {
 
             if self.provider.owns_agent_loop() {
                 final_text = text_content;
-                break;
+                break false;
             }
 
             // If stop_reason indicates truncation (e.g. max_tokens), discard tool calls
@@ -1253,7 +1266,7 @@ impl Agent {
                 answered_before_interrupt.push(text_content);
                 answered_before_interrupt.retain(|text| !text.trim().is_empty());
                 final_text = answered_before_interrupt.join("\n\n");
-                break;
+                break false;
             }
 
             logging::info(&format!(
@@ -1277,7 +1290,7 @@ impl Agent {
                         continue;
                     }
                     logging::info("Provider handles tools internally - task complete");
-                    break;
+                    break false;
                 }
                 logging::info("Provider handles tools internally - executing native tools locally");
             }
@@ -1558,7 +1571,7 @@ impl Agent {
                     total_chars
                 ));
             }
-        }
+        };
 
         // An early exit (cancel, migration) after a late continuation must not
         // drop the answer that was already final.
@@ -1566,7 +1579,10 @@ impl Agent {
             answered_before_interrupt.retain(|text| !text.trim().is_empty());
             final_text = answered_before_interrupt.join("\n\n");
         }
-        Ok(final_text)
+        Ok(CapturedTurn {
+            text: final_text,
+            interrupted,
+        })
     }
 }
 

@@ -292,3 +292,72 @@ fn scheduled_delivery_to_unloaded_session_runs_headless_turn() {
         .expect("isolated idle delivery test deadline");
     });
 }
+
+#[tokio::test]
+async fn direct_delivery_distinguishes_interruption_from_empty_success_while_stopped() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
+    let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
+    let socket = temp.path().join("offline.sock");
+    let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &socket);
+    let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+    runner.stop().await.unwrap();
+    *runner.inner.active_user_sessions.write().await = 1;
+    let mut manager = AmbientManager::new().unwrap();
+    #[cfg(unix)]
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    for interrupted in [true, false] {
+        let mut parent = Session::create(None, None);
+        parent.save().unwrap();
+        for target in [
+            ScheduleTarget::Spawn {
+                parent_session_id: parent.id.clone(),
+            },
+            #[cfg(unix)]
+            ScheduleTarget::Session {
+                session_id: parent.id.clone(),
+            },
+        ] {
+            manager.schedule(request("wake", target.clone())).unwrap();
+            let mock = StreamingTestProvider {
+                interrupt_on_bind: interrupted,
+                ..Default::default()
+            };
+            mock.queue_response(vec![StreamEvent::MessageEnd { stop_reason: None }]);
+            let provider: Arc<dyn Provider> = Arc::new(mock);
+            let offline = async {
+                #[cfg(unix)]
+                if matches!(target, ScheduleTarget::Session { .. }) {
+                    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+                    let (stream, _) = listener.accept().await.unwrap();
+                    let (read, mut write) = stream.into_split();
+                    let mut line = String::new();
+                    BufReader::new(read).read_line(&mut line).await.unwrap();
+                    assert!(line.contains("notify_session"));
+                    write
+                        .write_all(
+                            b"{\"type\":\"error\",\"id\":1,\"message\":\"not currently live\"}\n",
+                        )
+                        .await
+                        .unwrap();
+                }
+            };
+            let (delivery, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(runner.deliver_ready_direct_items(&provider), offline)
+            })
+            .await
+            .unwrap();
+            delivery.unwrap();
+            let receipts = manager.queue_mut().delivery_states().unwrap();
+            match &receipts.last().unwrap().1 {
+                DeliveryState::Uncertain { error } if interrupted => {
+                    assert!(error.contains("interrupted"), "{error}")
+                }
+                DeliveryState::Delivered { .. } if !interrupted => {}
+                other => panic!("unexpected receipt {other:?}"),
+            }
+        }
+    }
+}

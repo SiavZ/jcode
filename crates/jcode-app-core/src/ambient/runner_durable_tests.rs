@@ -13,7 +13,6 @@
 //! ├── external: tempfile [test]
 //! └── external: tokio [test]
 use super::*;
-use crate::ambient::{self, AmbientManager, DeliveryState, ScheduleRequest};
 
 #[cfg(unix)]
 #[tokio::test]
@@ -121,28 +120,13 @@ async fn failed_delivery_requeues_and_list_exposes_uncertain_and_cancelled() {
     assert!(AmbientManager::new().unwrap().queue().is_empty());
 }
 
-fn request(context: &str, target: ScheduleTarget) -> ScheduleRequest {
-    ScheduleRequest {
-        wake_in_minutes: None,
-        wake_at: Some(chrono::Utc::now() - chrono::Duration::seconds(1)),
-        context: context.into(),
-        priority: Priority::Normal,
-        target,
-        created_by_session: "fixture".into(),
-        working_dir: None,
-        task_description: None,
-        relevant_files: vec![],
-        git_branch: None,
-        additional_context: None,
-    }
-}
-
 #[tokio::test]
 async fn cycles_offer_only_due_ambient_work_once_and_fence_incomplete_effects() {
     use crate::ambient::CycleStatus;
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _ambient = enable_ambient();
     let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
     let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
     let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &temp.path().join("absent.sock"));
@@ -344,6 +328,7 @@ async fn failed_visible_preparation_and_fenced_batch_remain_retryable() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _ambient = enable_ambient();
     let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
     let mut mgr = AmbientManager::new().unwrap();
     mgr.schedule(request("first", ScheduleTarget::Ambient))
@@ -355,7 +340,7 @@ async fn failed_visible_preparation_and_fenced_batch_remain_retryable() {
     let claims = queue.claim_ambient(chrono::Utc::now()).unwrap();
     assert_eq!(claims.len(), 2);
     queue.remove_by_id(&second).unwrap();
-    assert!(!queue.begin_deliveries(&claims).unwrap());
+    assert!(!queue.begin_deliveries(&claims, false).unwrap());
     assert!(matches!(
         queue.delivery_states().unwrap()[0].1,
         DeliveryState::Claimed { .. }
@@ -390,6 +375,7 @@ async fn directive_write_failure_before_headless_execution_retries_without_effec
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _ambient = enable_ambient();
     let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
     let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
     let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &temp.path().join("absent.sock"));
@@ -416,10 +402,11 @@ async fn directive_write_failure_before_headless_execution_retries_without_effec
 }
 
 #[tokio::test]
-async fn visible_spawn_failure_rechecks_cancellation_and_preserves_late_replies() {
+async fn visible_handoff_rejects_cancel_and_failed_spawn_rechecks_stop() {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().unwrap();
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _ambient = enable_ambient();
     let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
     let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
     let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &temp.path().join("absent.sock"));
@@ -438,24 +425,32 @@ async fn visible_spawn_failure_rechecks_cancellation_and_preserves_late_replies(
             let context = ambient::VisibleCycleContext::load().unwrap();
             assert!(context.system_prompt.contains("cancelled-task"));
             assert!(context.system_prompt.contains("first-reply"));
-            mgr.cancel_schedule(&cancelled).unwrap().unwrap();
+            let error = mgr.cancel_schedule(&cancelled).unwrap_err();
+            assert!(error.to_string().contains("visible cycle"));
+            ambient::AmbientState::update(|state| {
+                state.status = AmbientStatus::Disabled;
+                Ok(())
+            })
+            .unwrap();
             ambient::add_directive("second-reply".into(), "prior".into()).unwrap();
             Err(std::io::ErrorKind::NotFound.into())
         })
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("changed during preparation"));
+    assert!(error.to_string().contains("disabled"));
     assert!(mock.prompts.lock().unwrap().is_empty());
     assert!(
         !ambient::VisibleCycleContext::context_path()
             .unwrap()
             .exists()
     );
+    mgr.cancel_schedule(&cancelled).unwrap().unwrap();
     let receipts = mgr.queue_mut().delivery_states().unwrap();
     assert!(matches!(receipts[0].1, DeliveryState::Retry { .. }));
     assert!(matches!(receipts[1].1, DeliveryState::Cancelled { .. }));
     assert_eq!(ambient::directives::pending_directives().len(), 2);
 
+    ambient::AmbientState::default().save().unwrap();
     mgr.schedule(request("fresh-task", ScheduleTarget::Ambient))
         .unwrap();
     runner

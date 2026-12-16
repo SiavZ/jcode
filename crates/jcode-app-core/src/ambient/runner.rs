@@ -52,7 +52,9 @@ use crate::session::Session;
 use crate::tool;
 use crate::tool::ambient as ambient_tools;
 use chrono::Utc;
-use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource};
+use jcode_agent_runtime::{
+    InterruptSignal, SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource,
+};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, RwLock};
@@ -111,9 +113,8 @@ struct AmbientRunnerInner {
     active_user_sessions: Arc<RwLock<usize>>,
     /// Daemon-owned workflow store, opened lazily beside the scheduled queue.
     workflows: std::sync::Mutex<Option<ambient::workflow_mirror::WorkflowMirror>>,
-    /// Soft interrupt queue for the currently-running ambient agent (if any).
-    /// Telegram replies push messages here so they arrive mid-cycle.
-    active_cycle_queue: RwLock<Option<SoftInterruptQueue>>,
+    /// Reply queue and stop signal for the current headless ambient agent only.
+    active_cycle: RwLock<Option<(SoftInterruptQueue, InterruptSignal)>>,
 }
 
 impl AmbientRunnerHandle {
@@ -133,7 +134,7 @@ impl AmbientRunnerHandle {
                 notifier: NotificationDispatcher::new(),
                 active_user_sessions,
                 workflows: std::sync::Mutex::new(None),
-                active_cycle_queue: RwLock::new(None),
+                active_cycle: RwLock::new(None),
             }),
         }
     }
@@ -175,8 +176,9 @@ impl AmbientRunnerHandle {
     /// If no cycle is running, the message is saved as a directive and a cycle is triggered.
     /// Returns true if injected into active cycle, false if queued as directive.
     pub async fn inject_message(&self, text: &str, source: &str) -> bool {
-        let queue = self.inner.active_cycle_queue.read().await;
-        if let Some(ref q) = *queue
+        let queue = self.inner.active_cycle.read().await;
+        if let Some((q, stop)) = queue.as_ref()
+            && !stop.is_set()
             && let Ok(mut q) = q.lock()
         {
             q.push(SoftInterruptMessage {
@@ -215,10 +217,15 @@ impl AmbientRunnerHandle {
     }
 
     pub async fn stop(&self) -> anyhow::Result<()> {
+        let active = self.inner.active_cycle.read().await;
         AmbientState::update(|state| {
             state.status = AmbientStatus::Disabled;
             Ok(())
         })?;
+        // A quick restart can clear Disabled before the next journal poll.
+        if let Some((_, signal)) = active.as_ref() {
+            signal.fire();
+        }
         self.nudge();
         Ok(())
     }
@@ -344,12 +351,6 @@ impl AmbientRunnerHandle {
             logging::info("Ambient runner: starting ambient cycle");
             let cycle_provider = provider.fork();
             let cycle_result = self.run_cycle(&cycle_provider).await;
-
-            // Clear the soft interrupt queue — cycle is done
-            {
-                let mut aq = self.inner.active_cycle_queue.write().await;
-                *aq = None;
-            }
 
             match &cycle_result {
                 Ok(result) if matches!(result.status, CycleStatus::Complete) => {

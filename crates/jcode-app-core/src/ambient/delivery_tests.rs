@@ -222,3 +222,29 @@ fn durable_claim_process_exit_recovers_repository_context() {
     queue.finish_delivery(&recovered, None).unwrap();
     assert!(ScheduledQueue::load(path).is_empty());
 }
+
+#[test]
+fn visible_handoff_fences_cancellation_until_rollback_then_batch_can_be_interrupted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("queue.json");
+    let mut queue = ScheduledQueue::load(path.clone());
+    for name in ["first", "second"] {
+        queue
+            .try_push(ScheduledItem {
+                target: ScheduleTarget::Ambient,
+                ..item(name)
+            })
+            .unwrap();
+    }
+    let claims = queue.claim_ambient(Utc::now()).unwrap();
+    let id = &claims[1].item.id;
+    assert!(queue.begin_deliveries(&claims, true).unwrap());
+    let mut other = ScheduledQueue::load(path);
+    assert!(other.cancel_owned(id, Some("second")).is_err());
+    queue.undo_unstarted_deliveries(&claims).unwrap();
+    assert!(queue.begin_deliveries(&claims, false).unwrap());
+    assert!(queue.claims_current(&claims).unwrap());
+    other.cancel_owned(id, Some("second")).unwrap().unwrap();
+    assert!(!queue.claims_current(&claims).unwrap());
+    assert!(!queue.finish_delivery(&claims[1], None).unwrap());
+}

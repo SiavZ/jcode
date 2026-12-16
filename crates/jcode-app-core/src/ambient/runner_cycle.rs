@@ -120,6 +120,18 @@ impl AmbientRunnerHandle {
         result
     }
 
+    async fn check_cycle_policy(&self) -> anyhow::Result<()> {
+        let active = *self.inner.active_user_sessions.read().await;
+        let status = AmbientState::load()?.status;
+        anyhow::ensure!(ambient_allowed(&status), "Ambient mode is disabled");
+        anyhow::ensure!(
+            !(matches!(status, AmbientStatus::Paused { .. })
+                || config().ambient.pause_on_active_session && active > 0),
+            "Ambient mode is paused"
+        );
+        Ok(())
+    }
+
     async fn execute_cycle(
         &self,
         provider: &Arc<dyn Provider>,
@@ -133,13 +145,15 @@ impl AmbientRunnerHandle {
         let items: Vec<_> = claims.iter().map(|claim| claim.item.clone()).collect();
         let (system_prompt, initial_message, directives) =
             self.build_cycle_context(provider, &items).await?;
-        let admit = |queue: &mut ambient::ScheduledQueue| -> anyhow::Result<()> {
-            anyhow::ensure!(
-                queue.begin_deliveries(claims)?,
-                "Scheduled tasks changed during preparation"
-            );
-            Ok(())
-        };
+        let admit =
+            async |queue: &mut ambient::ScheduledQueue, visible: bool| -> anyhow::Result<()> {
+                self.check_cycle_policy().await?;
+                anyhow::ensure!(
+                    queue.begin_deliveries(claims, visible)?,
+                    "Scheduled tasks changed during preparation"
+                );
+                Ok(())
+            };
         if visible {
             use ambient::VisibleCycleContext;
             self.set_running_detail("launching visible TUI");
@@ -153,7 +167,7 @@ impl AmbientRunnerHandle {
             };
             remove_if_present(VisibleCycleContext::result_path()?)?;
             context.save()?;
-            if let Err(error) = admit(queue) {
+            if let Err(error) = admit(queue, true).await {
                 remove_if_present(VisibleCycleContext::context_path()?)?;
                 return Err(error);
             }
@@ -177,8 +191,8 @@ impl AmbientRunnerHandle {
         let ambient_session_id = agent.session_id().to_string();
         self.set_running_detail("running agent");
         {
-            let mut aq = self.inner.active_cycle_queue.write().await;
-            if let Err(error) = admit(queue) {
+            let mut aq = self.inner.active_cycle.write().await;
+            if let Err(error) = admit(queue, false).await {
                 agent.mark_closed();
                 return Err(error);
             }
@@ -189,59 +203,96 @@ impl AmbientRunnerHandle {
             }
             ambient_tools::register_ambient_session(ambient_session_id.clone());
             ambient_tools::take_cycle_result();
-            *aq = Some(agent.soft_interrupt_queue());
+            *aq = Some((
+                agent.soft_interrupt_queue(),
+                agent.graceful_shutdown_signal(),
+            ));
         }
-        let run_result = agent.run_once_capture(&initial_message).await;
-        if let Some(result) = ambient_tools::take_cycle_result() {
-            ambient_tools::unregister_ambient_session(&ambient_session_id);
-            let conversation = agent.export_conversation_markdown();
-            agent.mark_closed();
-            return Ok(AmbientCycleResult {
-                started_at,
-                ended_at: Utc::now(),
-                conversation: Some(conversation),
-                ..result
-            });
-        }
-        if run_result.is_err() {
-            logging::warn("Ambient cycle: agent error without calling end_ambient_cycle");
-        }
-        self.set_running_detail("continuation turn");
-        logging::info("Ambient cycle: sending continuation message (no end_ambient_cycle called)");
         let continuation = "You stopped unexpectedly without calling end_ambient_cycle. \
             If you are done with your work, call end_ambient_cycle with a summary of \
             what you accomplished and schedule your next wake. \
             If you are not done, continue what you were doing.";
-        if let Err(error) = agent.run_once_capture(continuation).await {
-            logging::warn(&format!("Ambient continuation failed: {error:#}"));
+        let mut check = async || -> anyhow::Result<()> {
+            self.check_cycle_policy().await?;
+            anyhow::ensure!(
+                queue.claims_current(claims)?,
+                "Scheduled tasks changed during execution"
+            );
+            Ok(())
+        };
+        let mut outcome = None;
+        let mut interruption = None;
+        for (attempt, message) in [initial_message.as_str(), continuation]
+            .into_iter()
+            .enumerate()
+        {
+            let signal = agent.graceful_shutdown_signal();
+            let turn = agent.run_once_capture_with_display_role(message, None);
+            tokio::pin!(turn);
+            let result = loop {
+                tokio::select! {
+                    biased;
+                    _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                        if let Err(error) = check().await {
+                            interruption = Some(error.to_string());
+                            signal.fire();
+                            break turn.await;
+                        }
+                    }
+                    result = &mut turn => break result,
+                }
+            };
+            outcome = ambient_tools::take_cycle_result();
+            match result {
+                Ok(turn) if turn.interrupted && interruption.is_none() => {
+                    interruption = Some("Ambient turn interrupted".into());
+                }
+                Err(error) => logging::warn(&format!("Ambient turn failed: {error:#}")),
+                _ => {}
+            }
+            if attempt == 0 && outcome.is_none() && interruption.is_none() {
+                self.set_running_detail("continuation turn");
+            }
+            // A short turn can finish between polls. Fence both completion and continuation.
+            if interruption.is_none() {
+                interruption = check().await.err().map(|error| error.to_string());
+            }
+            if interruption.is_some() || outcome.is_some() {
+                break;
+            }
         }
-        if let Some(result) = ambient_tools::take_cycle_result() {
-            ambient_tools::unregister_ambient_session(&ambient_session_id);
-            let conversation = agent.export_conversation_markdown();
-            agent.mark_closed();
+        *self.inner.active_cycle.write().await = None;
+        ambient_tools::unregister_ambient_session(&ambient_session_id);
+        let conversation = Some(agent.export_conversation_markdown());
+        agent.mark_closed();
+        let (status, summary) = if let Some(reason) = interruption {
+            (CycleStatus::Interrupted, reason)
+        } else if let Some(result) = outcome {
             return Ok(AmbientCycleResult {
                 started_at,
                 ended_at: Utc::now(),
-                conversation: Some(conversation),
+                conversation,
                 ..result
             });
-        }
-        ambient_tools::unregister_ambient_session(&ambient_session_id);
-        logging::warn("Ambient cycle: forced end after 2 attempts without end_ambient_cycle");
-        let forced = AmbientCycleResult {
-            summary: "Cycle ended without calling end_ambient_cycle (forced end after 2 attempts)"
-                .to_string(),
+        } else {
+            (
+                CycleStatus::Incomplete,
+                "Cycle ended without calling end_ambient_cycle (forced end after 2 attempts)"
+                    .into(),
+            )
+        };
+        logging::warn(&summary);
+        Ok(AmbientCycleResult {
+            summary,
             memories_modified: 0,
             compactions: 0,
             proactive_work: None,
             next_schedule: None,
             started_at,
             ended_at: Utc::now(),
-            status: CycleStatus::Incomplete,
-            conversation: Some(agent.export_conversation_markdown()),
-        };
-        agent.mark_closed();
-        Ok(forced)
+            status,
+            conversation,
+        })
     }
 
     async fn run_cycle_visible<F>(

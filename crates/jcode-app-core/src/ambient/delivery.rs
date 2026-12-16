@@ -119,18 +119,29 @@ impl ScheduledQueue {
 
     /// False means cancellation or a newer claim fenced this delivery out.
     pub fn claim_current(&mut self, claim: &DeliveryClaim) -> Result<bool> {
-        self.transact_records(|records| Ok(records.iter().any(|r| {
+        self.claims_current(std::slice::from_ref(claim))
+    }
+
+    pub(super) fn claims_current(&mut self, claims: &[DeliveryClaim]) -> Result<bool> {
+        if claims.is_empty() {
+            return Ok(true);
+        }
+        self.transact_records(|records| Ok(claims.iter().all(|claim| records.iter().any(|r| {
             r.item.id == claim.item.id
                 && matches!(&r.delivery, DeliveryState::Claimed { token } | DeliveryState::Delivering { token } if token == &claim.token)
-        })))
+        }))))
     }
 
     pub fn begin_delivery(&mut self, claim: &DeliveryClaim) -> Result<bool> {
-        self.begin_deliveries(std::slice::from_ref(claim))
+        self.begin_deliveries(std::slice::from_ref(claim), false)
     }
 
     /// The prompt is one effect. A fenced task invalidates the entire prepared prompt.
-    pub(super) fn begin_deliveries(&mut self, claims: &[DeliveryClaim]) -> Result<bool> {
+    pub(super) fn begin_deliveries(
+        &mut self,
+        claims: &[DeliveryClaim],
+        visible: bool,
+    ) -> Result<bool> {
         if claims.is_empty() {
             return Ok(true);
         }
@@ -147,6 +158,7 @@ impl ScheduledQueue {
             }
             for (index, token) in admitted {
                 records[index].delivery = DeliveryState::Delivering { token };
+                records[index].visible_handoff = visible;
             }
             Ok(true)
         })
@@ -164,6 +176,7 @@ impl ScheduledQueue {
                         .iter()
                         .any(|claim| claim.item.id == record.item.id && claim.token == *token)
                 {
+                    record.visible_handoff = false;
                     record.delivery = DeliveryState::Claimed {
                         token: token.clone(),
                     };
@@ -215,6 +228,10 @@ impl ScheduledQueue {
                     "Scheduled task belongs to another session"
                 );
             }
+            anyhow::ensure!(
+                !record.visible_handoff || !matches!(record.delivery, DeliveryState::Delivering { .. }),
+                "Cannot cancel a scheduled task already handed to a visible cycle. Stop it in its terminal."
+            );
             record.delivery = DeliveryState::Cancelled { at: Utc::now() };
             Ok(Some(record.item.clone()))
         })

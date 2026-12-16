@@ -14,7 +14,10 @@
 //! ├── external: tempfile [test]
 //! └── external: tokio [test]
 use super::{AmbientRunnerHandle, ambient_allowed};
-use crate::ambient::{AmbientStatus, Priority, ScheduleTarget, ScheduledItem};
+use crate::ambient::{
+    self, AmbientManager, AmbientStatus, DeliveryState, Priority, ScheduleRequest, ScheduleTarget,
+    ScheduledItem,
+};
 use crate::config::Config;
 use crate::message::{Message, Role, StreamEvent, ToolDefinition};
 use crate::provider::{EventStream, Provider};
@@ -160,10 +163,35 @@ async fn running_loop_observes_enable_edit_without_cache_invalidation() {
     );
 }
 
+fn request(context: &str, target: ScheduleTarget) -> ScheduleRequest {
+    ScheduleRequest {
+        wake_in_minutes: None,
+        wake_at: Some(chrono::Utc::now() - chrono::Duration::seconds(1)),
+        context: context.into(),
+        priority: Priority::Normal,
+        target,
+        created_by_session: "fixture".into(),
+        working_dir: None,
+        task_description: None,
+        relevant_files: vec![],
+        git_branch: None,
+        additional_context: None,
+    }
+}
+
+fn enable_ambient() -> (ResetConfigCache, EnvVarGuard) {
+    let enabled = EnvVarGuard::set_path("JCODE_AMBIENT_ENABLED", std::path::Path::new("1"));
+    Config::invalidate_cache();
+    (ResetConfigCache, enabled)
+}
+
 #[derive(Clone, Default)]
 struct StreamingTestProvider {
     prompts: Arc<StdMutex<Vec<String>>>,
     responses: Arc<StdMutex<VecDeque<Vec<StreamEvent>>>>,
+    stall: Option<Arc<tokio::sync::Notify>>,
+    interrupt_on_bind: bool,
+    activate: Option<Arc<tokio::sync::RwLock<usize>>>,
 }
 
 impl StreamingTestProvider {
@@ -197,6 +225,14 @@ impl Provider for TestProvider {
 
 #[async_trait]
 impl Provider for StreamingTestProvider {
+    fn bind_session(&self, session_id: &str) {
+        if self.interrupt_on_bind {
+            for signal in crate::turn_cancel_registry::active_turn_signals(session_id) {
+                signal.fire();
+            }
+        }
+    }
+
     async fn complete(
         &self,
         _messages: &[Message],
@@ -205,6 +241,13 @@ impl Provider for StreamingTestProvider {
         _resume_session_id: Option<&str>,
     ) -> Result<EventStream> {
         self.prompts.lock().unwrap().push(system.to_owned());
+        if let Some(waiting) = &self.stall {
+            waiting.notify_one();
+            return std::future::pending().await;
+        }
+        if let Some(active) = &self.activate {
+            *active.try_write().unwrap() = 1;
+        }
         let events = self
             .responses
             .lock()
@@ -253,6 +296,7 @@ async fn assert_visible_launch_error_falls_back(error_kind: std::io::ErrorKind) 
     let temp = tempfile::tempdir().expect("tempdir");
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
 
+    let _ambient = enable_ambient();
     let provider: Arc<dyn Provider> = Arc::new(StreamingTestProvider::default());
     let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
     let launch_attempted = Arc::new(AtomicBool::new(false));
@@ -347,4 +391,93 @@ async fn spawn_target_creates_one_child_session_and_runs_task() {
                 .content_preview()
                 .contains("Spawned session handled task.")
     }));
+}
+
+#[tokio::test]
+async fn cancel_or_stop_interrupts_stalled_ambient_turn_and_fences_batch() {
+    let _guard = crate::storage::lock_test_env();
+    for stop in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+        let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
+        let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
+        let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &temp.path().join("absent.sock"));
+        let _ambient = enable_ambient();
+        let mut manager = AmbientManager::new().unwrap();
+        manager
+            .schedule(request("first", ScheduleTarget::Ambient))
+            .unwrap();
+        let second = manager
+            .schedule(request("second", ScheduleTarget::Ambient))
+            .unwrap();
+        let waiting = Arc::new(tokio::sync::Notify::new());
+        let mock = StreamingTestProvider {
+            stall: Some(waiting.clone()),
+            ..Default::default()
+        };
+        let provider: Arc<dyn Provider> = Arc::new(mock.clone());
+        let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(
+                runner.run_cycle_with_visible_launcher(&provider, false, || unreachable!()),
+                async {
+                    waiting.notified().await;
+                    if stop {
+                        runner.stop().await.unwrap();
+                    } else {
+                        manager.cancel_schedule(&second).unwrap().unwrap();
+                    }
+                }
+            )
+        })
+        .await
+        .expect("stalled ambient turn did not stop");
+        assert!(matches!(
+            result.unwrap().status,
+            ambient::CycleStatus::Interrupted
+        ));
+        assert_eq!(mock.prompts.lock().unwrap().len(), 1);
+        assert!(runner.inner.active_cycle.read().await.is_none());
+        let receipts = manager.queue_mut().delivery_states().unwrap();
+        assert!(matches!(receipts[0].1, DeliveryState::Uncertain { .. }));
+        if stop {
+            assert!(matches!(receipts[1].1, DeliveryState::Uncertain { .. }));
+            assert_eq!(
+                ambient::AmbientState::load().unwrap().status,
+                AmbientStatus::Disabled
+            );
+        } else {
+            assert!(matches!(receipts[1].1, DeliveryState::Cancelled { .. }));
+        }
+    }
+}
+
+#[tokio::test]
+async fn active_session_blocks_continuation_even_between_polls() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
+    let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
+    let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &temp.path().join("absent.sock"));
+    let _ambient = enable_ambient();
+    let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+    let mock = StreamingTestProvider {
+        activate: Some(runner.inner.active_user_sessions.clone()),
+        ..Default::default()
+    };
+    mock.queue_response(vec![StreamEvent::MessageEnd { stop_reason: None }]);
+    let provider: Arc<dyn Provider> = Arc::new(mock.clone());
+    let result = runner
+        .run_cycle_with_visible_launcher(&provider, false, || unreachable!())
+        .await
+        .unwrap();
+    assert!(matches!(result.status, ambient::CycleStatus::Interrupted));
+    assert_eq!(mock.prompts.lock().unwrap().len(), 1);
+    assert!(
+        !result
+            .conversation
+            .unwrap()
+            .contains("You stopped unexpectedly")
+    );
 }

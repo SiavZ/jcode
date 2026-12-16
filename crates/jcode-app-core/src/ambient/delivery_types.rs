@@ -54,6 +54,9 @@ pub(super) struct DeliveryRecord {
     pub item: ScheduledItem,
     #[serde(default)]
     pub delivery: DeliveryState,
+    // A separate terminal owns this prompt and cannot receive the runner's interrupt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub visible_handoff: bool,
 }
 
 #[cfg(test)]

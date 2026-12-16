@@ -69,6 +69,20 @@ impl AmbientRunnerHandle {
         })?
     }
 
+    async fn run_scheduled_reminder(agent: &mut Agent, reminder: &str) -> anyhow::Result<()> {
+        let turn = agent
+            .run_once_capture_with_display_role(
+                reminder,
+                Some(crate::session::StoredDisplayRole::System),
+            )
+            .await?;
+        anyhow::ensure!(
+            !turn.interrupted,
+            "Scheduled turn interrupted after admission"
+        );
+        Ok(())
+    }
+
     async fn resume_dead_session_with_reminder(
         &self,
         provider: &Arc<dyn Provider>,
@@ -86,13 +100,7 @@ impl AmbientRunnerHandle {
                 !agent.session_lease_blocked(),
                 "session {session_id} is leased elsewhere"
             );
-            agent
-                .run_once_capture_with_display_role(
-                    &reminder,
-                    Some(crate::session::StoredDisplayRole::System),
-                )
-                .await?;
-            return Ok(());
+            return Self::run_scheduled_reminder(&mut agent, &reminder).await;
         }
         let session = Session::load(session_id)?;
         let cycle_provider = provider.fork();
@@ -103,14 +111,9 @@ impl AmbientRunnerHandle {
         let mut agent = Agent::new(cycle_provider, registry);
         agent.set_debug(session.is_debug);
         agent.restore_session(session_id)?;
-        agent
-            .run_once_capture_with_display_role(
-                &reminder,
-                Some(crate::session::StoredDisplayRole::System),
-            )
-            .await?;
+        let result = Self::run_scheduled_reminder(&mut agent, &reminder).await;
         agent.mark_closed();
-        Ok(())
+        result
     }
 
     pub(super) async fn spawn_session_for_scheduled_item(
@@ -169,14 +172,9 @@ impl AmbientRunnerHandle {
             agent.set_working_dir_for_pending_context(item.working_dir.clone());
         }
         let reminder = ambient::format_scheduled_session_message(item);
-        agent
-            .run_once_capture_with_display_role(
-                &reminder,
-                Some(crate::session::StoredDisplayRole::System),
-            )
-            .await?;
+        let result = Self::run_scheduled_reminder(&mut agent, &reminder).await;
         agent.mark_closed();
-        Ok(child_session_id)
+        result.map(|()| child_session_id)
     }
 
     pub(super) async fn deliver_scheduled_direct_item(

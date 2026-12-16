@@ -184,6 +184,7 @@ impl ScheduledQueue {
                     records.push(DeliveryRecord {
                         item,
                         delivery: DeliveryState::Pending,
+                        visible_handoff: false,
                     });
                 }
             }

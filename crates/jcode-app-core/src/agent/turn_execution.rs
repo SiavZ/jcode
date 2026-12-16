@@ -100,13 +100,14 @@ impl Agent {
     pub async fn run_once_capture(&mut self, user_message: &str) -> Result<String> {
         self.run_once_capture_with_display_role(user_message, None)
             .await
+            .map(|turn| turn.text)
     }
 
     pub(crate) async fn run_once_capture_with_display_role(
         &mut self,
         user_message: &str,
         display_role: Option<crate::session::StoredDisplayRole>,
-    ) -> Result<String> {
+    ) -> Result<super::turn_loops::CapturedTurn> {
         self.ensure_execution_policy_supported()?;
         let rewind_checkpoint = self.checkpoint_user_input(
             user_message,
@@ -139,7 +140,7 @@ impl Agent {
         if trace_enabled() {
             eprintln!("[trace] session_id {}", self.session.id);
         }
-        self.run_turn(false).await
+        self.run_turn_with_outcome(false).await
     }
 
     /// Run one conversation turn with streaming events via mpsc channel (per-client)
