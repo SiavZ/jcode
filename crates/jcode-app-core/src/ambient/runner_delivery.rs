@@ -220,6 +220,49 @@ impl AmbientRunnerHandle {
         }
     }
 
+    pub(super) async fn deliver_direct_claim(
+        &self,
+        queue: &mut ambient::ScheduledQueue,
+        claim: &ambient::DeliveryClaim,
+        delivery: impl Future<Output = anyhow::Result<()>>,
+    ) -> anyhow::Result<()> {
+        if !queue.begin_delivery(claim)? {
+            return Ok(());
+        }
+        let id = &claim.item.id;
+        let mut held = self.with_workflows(|w| w.begin(id, Utc::now()));
+        tokio::pin!(delivery);
+        let mut check = tokio::time::interval(Duration::from_millis(100));
+        let outcome = loop {
+            tokio::select! {
+                biased;
+                _ = check.tick() => {
+                    if !queue.claim_current(claim)? { break None; }
+                    // The queue stays authoritative; a workflow fence-out only stops the mirror.
+                    if let Some(h) = held.as_mut()
+                        && self.with_workflows(|w| w.heartbeat(h, Utc::now())) != Some(true)
+                    {
+                        held = None;
+                    }
+                }
+                result = &mut delivery => {
+                    // Cancellation can win after the last poll, even on a successful response.
+                    let delivered = result.is_ok();
+                    let error = result.err().map(|e| format!("{e:#}"));
+                    let accepted = queue.finish_delivery(claim, error)?;
+                    break accepted.then_some(delivered);
+                }
+            }
+        };
+        if let Some(h) = held {
+            self.with_workflows(|w| match outcome {
+                Some(delivered) => w.finish(h, id, delivered, Utc::now()),
+                None => w.cancel(id, Utc::now()),
+            });
+        }
+        Ok(())
+    }
+
     pub(super) async fn deliver_ready_direct_items(
         &self,
         provider: &Arc<dyn Provider>,
@@ -235,44 +278,9 @@ impl AmbientRunnerHandle {
                 )?;
                 continue;
             }
-            if !manager.queue_mut().begin_delivery(&claim)? {
-                continue;
-            }
-            let id = claim.item.id.clone();
-            let mut held = self.with_workflows(|w| w.begin(&id, chrono::Utc::now()));
             let delivery = self.deliver_scheduled_direct_item(provider, &claim.item);
-            tokio::pin!(delivery);
-            let mut check = tokio::time::interval(std::time::Duration::from_millis(100));
-            let result = loop {
-                tokio::select! {
-                    biased;
-                    _ = check.tick() => {
-                        if !manager.queue_mut().claim_current(&claim)? { break None; }
-                        // The queue stays authoritative; a workflow fence-out only stops the mirror.
-                        if let Some(h) = held.as_mut()
-                            && self.with_workflows(|w| w.heartbeat(h, chrono::Utc::now())) != Some(true)
-                        {
-                            held = None;
-                        }
-                    }
-                    result = &mut delivery => break Some(result),
-                }
-            };
-            match (result, held) {
-                (Some(result), held) => {
-                    let delivered = result.is_ok();
-                    manager
-                        .queue_mut()
-                        .finish_delivery(&claim, result.err().map(|e| format!("{e:#}")))?;
-                    if let Some(h) = held {
-                        self.with_workflows(|w| w.finish(h, &id, delivered, chrono::Utc::now()));
-                    }
-                }
-                (None, Some(_)) => {
-                    self.with_workflows(|w| w.cancel(&id, chrono::Utc::now()));
-                }
-                (None, None) => {}
-            }
+            self.deliver_direct_claim(manager.queue_mut(), &claim, delivery)
+                .await?;
         }
         self.with_workflows(|w| {
             w.dispatch_outbox(|intent| {

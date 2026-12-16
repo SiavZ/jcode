@@ -361,3 +361,46 @@ async fn direct_delivery_distinguishes_interruption_from_empty_success_while_sto
         }
     }
 }
+
+#[tokio::test]
+async fn cancellation_before_successful_settlement_blocks_workflow_notification() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _test = EnvVarGuard::set_path("JCODE_TEST_SESSION", std::path::Path::new("1"));
+    let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+    let mut manager = AmbientManager::new().unwrap();
+    let id = manager
+        .schedule(request(
+            "wake",
+            ScheduleTarget::Session {
+                session_id: "fixture".into(),
+            },
+        ))
+        .unwrap();
+    let queue = manager.queue_mut();
+    let claim = queue.claim_direct().unwrap().unwrap();
+    runner
+        .deliver_direct_claim(queue, &claim, async {
+            // Cancel and return success in one poll so the timer cannot observe it first.
+            AmbientManager::new()?.cancel_schedule(&id)?.unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        queue.delivery_states().unwrap()[0].1,
+        DeliveryState::Cancelled { .. }
+    ));
+    let workflows = runner.inner.workflows.lock().unwrap();
+    let (store, scope) = workflows.as_ref().unwrap().store();
+    let workflow = store
+        .get(scope, &ambient::workflow_mirror::workflow_id(&id))
+        .unwrap();
+    assert_eq!(
+        workflow.record.state,
+        jcode_workflow_store::types::WorkflowState::Cancelled
+    );
+    assert!(store.pending_outbox_effects(scope, 1).unwrap().is_empty());
+}
