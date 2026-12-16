@@ -200,24 +200,47 @@ pub fn record_use(source_key: &str) {
 
 /// Accumulate locally computed API-key spend (in USD) for a credential.
 pub fn record_spend(source_key: &str, usd: f64) {
+    record_call_spend(source_key, [usd]);
+}
+
+/// Replace this call's contribution as cumulative usage snapshots arrive.
+/// The caller supplies one ordered stream per call, never arbitrary debits.
+pub fn record_call_spend(source_key: &str, snapshots: impl IntoIterator<Item = f64>) {
     let source_key = source_key.trim();
-    if source_key.is_empty() || !usd.is_finite() || usd <= 0.0 {
+    if source_key.is_empty() {
         return;
     }
-    let now = now_unix_secs();
-    let source_key = source_key.to_string();
-    if let Err(error) = with_fresh_store(move |store| {
-        let entry = store.entries.entry(source_key).or_default();
-        // Spend implies use; keep recency in the same write.
-        entry.last_used_unix_secs = Some(now.max(entry.last_used_unix_secs.unwrap_or(0)));
-        let spend = entry.spend.get_or_insert_with(ProviderSpend::default);
-        roll_spend(spend);
-        spend.day_usd += usd;
-        spend.month_usd += usd;
-        spend.all_time_usd += usd;
-        true
-    }) {
-        crate::logging::warn(&format!("Could not persist provider activity: {error:#}"));
+    let started = Utc::now();
+    let day = started.format("%Y-%m-%d").to_string();
+    let month = started.format("%Y-%m").to_string();
+    let mut previous = 0.0;
+    for usd in snapshots {
+        if !usd.is_finite() || usd < 0.0 || usd == previous {
+            continue;
+        }
+        let delta = usd - previous;
+        let result = with_fresh_store(|store| {
+            let entry = store.entries.entry(source_key.to_string()).or_default();
+            entry.last_used_unix_secs =
+                Some(now_unix_secs().max(entry.last_used_unix_secs.unwrap_or(0)));
+            let spend = entry.spend.get_or_insert_with(ProviderSpend::default);
+            roll_spend(spend);
+            // A correction after midnight must not debit the new day's calls.
+            if spend.day_date == day {
+                spend.day_usd = (spend.day_usd + delta).max(0.0);
+            }
+            if spend.month == month {
+                spend.month_usd = (spend.month_usd + delta).max(0.0);
+            }
+            spend.all_time_usd = (spend.all_time_usd + delta).max(0.0);
+            true
+        });
+        match result {
+            Ok(()) => previous = usd,
+            Err(error) => {
+                crate::logging::warn(&format!("Could not persist provider activity: {error:#}"))
+            }
+        }
     }
 }
 
@@ -466,6 +489,21 @@ mod tests {
         clear_ledger_cache();
         let spend = spend_snapshot("claude:api-key").expect("spend reloaded from disk");
         assert!((spend.all_time_usd - 0.75).abs() < 1e-9);
+    }
+
+    #[test]
+    fn late_cache_details_replace_only_the_current_calls_spend() {
+        let home = tempfile::tempdir().unwrap();
+        let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+        let key = "openai:api-key";
+        record_spend(key, 0.25);
+        record_call_spend(key, [0.100, 0.046, 0.046, -1.0, f64::NAN]);
+        record_call_spend(key, [0.100, 0.0]);
+        clear_ledger_cache();
+        let spend = spend_snapshot(key).unwrap();
+        for total in [spend.day_usd, spend.month_usd, spend.all_time_usd] {
+            assert!((total - 0.296).abs() < 1e-9, "{total}");
+        }
     }
 
     #[test]

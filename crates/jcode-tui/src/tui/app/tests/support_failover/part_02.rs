@@ -844,7 +844,13 @@ fn create_fast_test_app() -> App {
 }
 
 fn create_gemini_test_app() -> App {
-    struct GeminiMockProvider;
+    create_gemini_test_app_with_credential(jcode_provider_core::ResolvedCredential::Oauth)
+}
+
+fn create_gemini_test_app_with_credential(
+    credential: jcode_provider_core::ResolvedCredential,
+) -> App {
+    struct GeminiMockProvider(jcode_provider_core::ResolvedCredential);
 
     #[async_trait::async_trait]
     impl Provider for GeminiMockProvider {
@@ -866,12 +872,16 @@ fn create_gemini_test_app() -> App {
             "gemini-2.5-pro".to_string()
         }
 
+        fn active_resolved_credential(&self) -> Option<jcode_provider_core::ResolvedCredential> {
+            Some(self.0)
+        }
+
         fn fork(&self) -> Arc<dyn Provider> {
-            Arc::new(GeminiMockProvider)
+            Arc::new(GeminiMockProvider(self.0))
         }
     }
 
-    let provider: Arc<dyn Provider> = Arc::new(GeminiMockProvider);
+    let provider: Arc<dyn Provider> = Arc::new(GeminiMockProvider(credential));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let registry = rt.block_on(crate::tool::Registry::new(provider.clone()));
     let mut app = App::new_for_test_harness(provider, registry);

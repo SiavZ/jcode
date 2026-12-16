@@ -968,6 +968,7 @@ struct StreamingProgress {
 struct CostState {
     // Total cost in USD (for API-key providers)
     total_cost: f32,
+    remote_call: Option<misc_ui::RemoteCallCost>,
     // Cached pricing (input $/1M tokens, output $/1M tokens)
     cached_prompt_price: Option<f32>,
     cached_completion_price: Option<f32>,
@@ -2152,7 +2153,6 @@ impl App {
             baseline.as_ref(),
         );
         self.pause_streaming_tps(false);
-        self.kv_cache.current_api_usage_recorded = false;
         self.mark_stream_usage_call_boundary();
         self.kv_cache.pending_kv_cache_request = Some(PendingKvCacheRequest {
             started_at: Some(Instant::now()),

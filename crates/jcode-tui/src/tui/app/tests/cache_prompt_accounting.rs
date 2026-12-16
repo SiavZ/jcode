@@ -249,6 +249,69 @@ fn cache_accounting_remote_snapshots_count_openai_prompt_once() {
 }
 
 #[test]
+fn remote_late_cache_details_replace_only_the_current_call_cost() {
+    let home = tempfile::tempdir().unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    let mut app = cache_accounting_openai_app();
+    app.remote_provider_model = Some("gpt-6-astra".into());
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    let mut report = |app: &mut App, read, write, expected: f32| {
+        app.handle_server_event(
+            crate::protocol::ServerEvent::TokenUsage {
+                effective_budget: None,
+                input: 10_000,
+                output: 0,
+                cache_read_input: read,
+                cache_creation_input: write,
+            },
+            &mut remote,
+        );
+        assert!(
+            (app.cost.total_cost - expected).abs() < 1e-6,
+            "{}",
+            app.cost.total_cost
+        );
+    };
+    report(&mut app, None, None, 0.100);
+    report(&mut app, Some(6_000), None, 0.046);
+    report(&mut app, Some(6_000), None, 0.046);
+    report(&mut app, None, Some(2_000), 0.051);
+    app.mark_stream_usage_call_boundary();
+    report(&mut app, None, None, 0.151);
+    report(&mut app, Some(6_000), None, 0.097);
+}
+
+#[test]
+fn gemini_cost_follows_the_selected_local_or_remote_credential() {
+    use jcode_provider_core::ResolvedCredential::{ApiKey, Oauth};
+    let home = tempfile::tempdir().unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    for (local, server) in [(ApiKey, Oauth), (Oauth, ApiKey)] {
+        let mut app = create_gemini_test_app_with_credential(local);
+        app.streaming.streaming_input_tokens = 10_000;
+        app.update_cost_impl();
+        let local_cost = app.cost.total_cost;
+        assert_eq!(local_cost > 0.0, local == ApiKey);
+        app.mark_stream_usage_call_boundary();
+        app.update_cost_impl();
+        assert_eq!(app.cost.total_cost, local_cost);
+
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.is_remote = true;
+        app.runtime_mode = AppRuntimeMode::RemoteClient;
+        app.remote_provider_name = Some("Gemini".into());
+        app.remote_provider_model = Some("gemini-2.5-pro".into());
+        app.remote_resolved_credential = Some(server);
+        cache_usage_event(&mut app, &mut remote, 10_000, 0);
+        assert_eq!(app.cost.total_cost > local_cost, server == ApiKey);
+    }
+}
+
+#[test]
 fn cache_accounting_mixed_history_and_live_sum_resolved_prompts() {
     let mut app = cache_accounting_openai_app();
     app.token_accounting.cache_next_optimal_input_tokens = Some(10_000);

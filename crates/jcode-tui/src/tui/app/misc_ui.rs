@@ -4,7 +4,7 @@ use super::*;
 /// single API call's token usage into a dollar cost. Shared by the local
 /// (`update_cost_impl`) and remote (`accrue_remote_call_cost`) billing paths so
 /// they cannot drift apart.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ResolvedTokenPricing {
     /// Fresh (uncached) input price in $/1M tokens.
     pub prompt_price: f32,
@@ -14,6 +14,13 @@ pub(crate) struct ResolvedTokenPricing {
     pub cache_read_price: Option<f32>,
     /// Identifies both the rates and the transport's native cache accounting.
     pub source_key: String,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct RemoteCallCost {
+    pricing: ResolvedTokenPricing,
+    charged: f32,
+    spend: std::sync::mpsc::Sender<f64>,
 }
 
 impl ResolvedTokenPricing {
@@ -142,6 +149,9 @@ impl App {
     }
 
     pub(super) fn update_cost_impl(&mut self) {
+        if self.streaming.streaming_usage_call_reset_pending {
+            return;
+        }
         let provider_name = self.provider.name().to_lowercase();
         let runtime_provider = active_runtime_provider_key();
         let auth_status = crate::auth::AuthStatus::check_fast();
@@ -174,6 +184,9 @@ impl App {
                 runtime_provider.as_deref(),
             )
             .accrues_user_api_key_cost()
+        } else if provider_name == "gemini" {
+            self.provider.active_resolved_credential()
+                == Some(jcode_provider_core::ResolvedCredential::ApiKey)
         } else if is_anthropic {
             // Anthropic Auto prefers OAuth (Claude subscription, no per-token
             // user cost) when OAuth credentials exist, so only accrue API-key
@@ -221,46 +234,43 @@ impl App {
             self.streaming.streaming_cache_read_tokens.unwrap_or(0),
             self.streaming.streaming_cache_creation_tokens.unwrap_or(0),
         );
-        self.cost.total_cost += call_cost;
-        Self::record_api_key_spend(pricing.source_key, call_cost);
+        if call_cost.is_finite() && call_cost > 0.0 {
+            self.cost.total_cost += call_cost;
+            Self::record_api_key_spend(pricing.source_key, [f64::from(call_cost)]);
+        }
     }
 
-    /// Accrue the dollar cost of a single completed remote API call.
-    ///
-    /// Local turns bill once at `finish_turn` via [`App::update_cost_impl`], but
-    /// the default interactive TUI is a *remote* client: it receives per-call
-    /// `ServerEvent::TokenUsage` and never runs the local cost path, so without
-    /// this the cost figure was stuck at `$0`. The server does not report a
-    /// dollar cost, only tokens, so the client prices each call itself.
-    ///
-    /// `input`/`output` are this call's totals and `*_delta` are the new tokens
-    /// since the previous usage snapshot for the same call, so a streaming call
-    /// that reports usage multiple times is billed exactly once overall.
-    pub(super) fn accrue_remote_call_cost(
-        &mut self,
-        input_delta: u64,
-        output_delta: u64,
-        cache_read_delta: u64,
-        cache_creation_delta: u64,
-    ) {
-        if input_delta == 0
-            && output_delta == 0
-            && cache_read_delta == 0
-            && cache_creation_delta == 0
-        {
-            return;
+    /// Cache details may reclassify already billed input. Price the whole
+    /// snapshot at the call's original rates and replace only its contribution.
+    pub(super) fn accrue_remote_call_cost(&mut self, first_report: bool) {
+        if first_report {
+            self.cost.remote_call = self.resolve_remote_cost_pricing().map(|pricing| {
+                let (spend, snapshots) = std::sync::mpsc::channel();
+                Self::record_api_key_spend(pricing.source_key.clone(), snapshots);
+                RemoteCallCost {
+                    pricing,
+                    charged: 0.0,
+                    spend,
+                }
+            });
         }
-        let Some(pricing) = self.resolve_remote_cost_pricing() else {
+        let Some(call) = &mut self.cost.remote_call else {
             return;
         };
-        let call_cost = pricing.cost_for_usage(
-            input_delta,
-            output_delta,
-            cache_read_delta,
-            cache_creation_delta,
+        let cost = call.pricing.cost_for_usage(
+            self.streaming.streaming_input_tokens,
+            self.streaming.streaming_output_tokens,
+            self.streaming.streaming_cache_read_tokens.unwrap_or(0),
+            self.streaming.streaming_cache_creation_tokens.unwrap_or(0),
         );
-        self.cost.total_cost += call_cost;
-        Self::record_api_key_spend(pricing.source_key, call_cost);
+        if !cost.is_finite() || cost < 0.0 || cost == call.charged {
+            return;
+        }
+        self.cost.total_cost = (self.cost.total_cost - call.charged).max(0.0) + cost;
+        call.charged = cost;
+        if let Err(error) = call.spend.send(f64::from(cost)) {
+            crate::logging::warn(&format!("Could not queue provider spend: {error}"));
+        }
     }
 
     /// Seed `cost.total_cost` from token totals restored when resuming a
@@ -299,18 +309,19 @@ impl App {
         }
     }
 
-    /// Persist an API-key call cost into the cross-provider activity ledger so
-    /// `/usage` can show per-login spend (today / month / all-time). Only ever
-    /// called from the billed-per-token paths, so every dollar recorded here
-    /// is real API-key spend rather than subscription usage.
-    fn record_api_key_spend(source_key: String, call_cost: f32) {
-        if !call_cost.is_finite() || call_cost <= 0.0 {
-            return;
-        }
-        let cost = call_cost as f64;
-        // Ledger writes hit the filesystem; never block the render/input loop.
+    // One writer per call keeps corrections in order without blocking the TUI.
+    fn record_api_key_spend(
+        source_key: String,
+        snapshots: impl IntoIterator<Item = f64> + Send + 'static,
+    ) {
+        let home = crate::storage::jcode_dir();
         std::thread::spawn(move || {
-            crate::provider_activity::record_spend(&source_key, cost);
+            let Ok(home) = home else {
+                crate::logging::warn("Could not resolve provider activity directory");
+                return;
+            };
+            let _pin = crate::storage::pin_jcode_dir_to(home);
+            crate::provider_activity::record_call_spend(&source_key, snapshots);
         });
     }
 
@@ -336,10 +347,10 @@ impl App {
             Some(jcode_provider_core::ResolvedCredential::ApiKey)
         );
 
-        // For dual-auth providers (Anthropic/OpenAI) we require an API-key
+        // For dual-auth providers we require an API-key
         // credential. Other cost-based providers (OpenCode, OpenRouter direct,
         // bedrock-style API-key profiles) always meter per token when remote.
-        let billed = if is_anthropic || is_openai {
+        let billed = if is_anthropic || is_openai || provider_name == "gemini" {
             api_key_billed
         } else {
             // Providers that are inherently cost-based when proxied remotely.
