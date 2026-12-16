@@ -1204,6 +1204,62 @@ fn test_journal_replay_salvages_glued_entries_on_torn_line() -> Result<()> {
 }
 
 #[test]
+fn all_session_loaders_recover_torn_utf8_snapshot_from_backup() -> Result<()> {
+    let _env_lock = lock_env();
+    let home = tempfile::tempdir()?;
+    let _home = EnvVarGuard::set("JCODE_HOME", home.path().as_os_str());
+    let id = "session_torn_snapshot";
+    let mut session = Session::create_with_id(id.into(), None, Some("recover".into()));
+    session.add_message(Role::User, vec![text_block("last saved")]);
+    session.save()?;
+    let path = session_path(id)?;
+    let snapshot = std::fs::read(&path)?;
+    std::fs::write(path.with_extension("bak"), &snapshot)?;
+    for load in [
+        Session::load,
+        Session::load_for_remote_startup,
+        Session::load_startup_stub,
+    ] {
+        std::fs::write(&path, b"{\"title\":\"\xf0\x9f")?;
+        assert_eq!(load(id)?.title, session.title);
+        assert_eq!(std::fs::read(&path)?, snapshot);
+    }
+    Ok(())
+}
+
+#[test]
+fn journal_replay_recovers_after_torn_utf8() -> Result<()> {
+    let _env_lock = lock_env();
+    let home = tempfile::tempdir()?;
+    let _home = EnvVarGuard::set("JCODE_HOME", home.path().as_os_str());
+    let id = "session_torn_utf8";
+    let mut session = Session::create_with_id(id.into(), None, Some("utf8".into()));
+    session.add_message(Role::User, vec![text_block("first")]);
+    session.save()?;
+    session.model = Some("new-model".into());
+    session.add_message(Role::Assistant, vec![text_block("after tear")]);
+    session.save()?;
+    let path = session_journal_path(id)?;
+    let entry = std::fs::read(&path)?;
+    for separator in [b"".as_slice(), b"\n"] {
+        let torn = b"{\"meta\":{\"title\":\"\xf0\x9f";
+        std::fs::write(&path, [torn.as_slice(), separator, &entry].concat())?;
+        for loaded in [Session::load(id)?, Session::load_for_remote_startup(id)?] {
+            assert_eq!(loaded.messages.len(), 2);
+            assert_eq!(loaded.messages[1].content_preview(), "after tear");
+        }
+        assert_eq!(Session::load_startup_stub(id)?.model, session.model);
+    }
+    // A real read failure must not look like a journal with no valid entries.
+    std::fs::remove_file(&path)?;
+    std::fs::create_dir(&path)?;
+    assert!(Session::load(id).is_err());
+    assert!(Session::load_for_remote_startup(id).is_err());
+    assert!(Session::load_startup_stub(id).is_err());
+    Ok(())
+}
+
+#[test]
 fn test_corrupt_journal_heals_via_checkpoint_on_next_save() -> Result<()> {
     let _env_lock = lock_env();
     let temp_home = tempfile::Builder::new()

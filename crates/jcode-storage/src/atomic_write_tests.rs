@@ -2,6 +2,21 @@ use super::*;
 use serde::ser::SerializeSeq;
 
 #[test]
+fn read_json_recovers_torn_utf8_from_backup_but_propagates_io_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    std::fs::write(path.with_extension("bak"), b"42").unwrap();
+    let error = read_json::<u32>(&path).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    std::fs::write(&path, b"\"\xf0\x9f").unwrap();
+    assert_eq!(read_json::<u32>(&path).unwrap(), 42);
+    assert_eq!(std::fs::read(path).unwrap(), b"42");
+}
+
+#[test]
 fn streamed_json_matches_encoding_and_preserves_backup() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");

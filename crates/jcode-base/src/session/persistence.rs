@@ -178,37 +178,31 @@ fn dedupe_messages_by_id(messages: &mut Vec<super::StoredMessage>) -> usize {
 /// next successful append starts writing on the same line, producing
 /// `<torn json><complete entry json>\n` or `<entry json><entry json>\n`.
 /// Serialized entries always begin with `{"meta":` (struct field order), so
-/// scan for candidate starts and stream-parse consecutive complete entries
-/// from the first position that yields any.
-fn salvage_glued_journal_entries(line: &str, mut apply: impl FnMut(SessionJournalEntry)) -> usize {
-    const ENTRY_START: &str = "{\"meta\":";
+/// scan for candidate starts and stream-parse consecutive complete entries.
+fn salvage_glued_journal_entries<T: serde::de::DeserializeOwned>(
+    mut line: &[u8],
+    mut apply: impl FnMut(T),
+) -> usize {
+    const ENTRY_START: &[u8] = b"{\"meta\":";
     let mut salvaged = 0usize;
-    let mut search_from = 0usize;
-    while let Some(rel) = line
-        .get(search_from..)
-        .and_then(|rest| rest.find(ENTRY_START))
+    while let Some(start) = line
+        .windows(ENTRY_START.len())
+        .position(|window| window == ENTRY_START)
     {
-        let candidate_start = search_from + rel;
-        let mut stream = serde_json::Deserializer::from_str(&line[candidate_start..])
-            .into_iter::<SessionJournalEntry>();
-        let mut parsed = Vec::new();
-        for item in &mut stream {
-            match item {
-                Ok(entry) => parsed.push(entry),
-                Err(_) => break,
-            }
+        let mut stream = serde_json::Deserializer::from_slice(&line[start..]).into_iter::<T>();
+        while let Some(Ok(entry)) = stream.next() {
+            apply(entry);
+            salvaged += 1;
         }
-        if !parsed.is_empty() {
-            salvaged += parsed.len();
-            for entry in parsed {
-                apply(entry);
-            }
-            break;
-        }
-        search_from = candidate_start + ENTRY_START.len();
+        // A torn candidate can fail before the stream consumes any bytes.
+        line = &line[start + stream.byte_offset().max(ENTRY_START.len())..];
     }
     salvaged
 }
+
+/// Snapshot files at or above this size journal metadata-only changes
+/// instead of rewriting the whole transcript.
+const METADATA_SNAPSHOT_MAX_BYTES: u64 = 1024 * 1024;
 
 /// Replay every parseable entry from a session journal, tolerating corrupt
 /// lines instead of truncating the transcript at the first bad byte.
@@ -221,52 +215,25 @@ fn salvage_glued_journal_entries(line: &str, mut apply: impl FnMut(SessionJourna
 /// line preserves the rest of the transcript; per-entry `meta` snapshots make
 /// later entries self-sufficient for metadata, and appended messages after a
 /// gap are far better than losing the whole tail.
-/// Snapshot files at or above this size journal metadata-only changes
-/// instead of rewriting the whole transcript.
-const METADATA_SNAPSHOT_MAX_BYTES: u64 = 1024 * 1024;
-
-/// Apply the metadata from the newest journal entry without deserializing
-/// any appended messages.
-fn apply_latest_journal_meta(session: &mut Session, journal_path: &Path) {
-    #[derive(serde::Deserialize)]
-    struct MetaOnly {
-        meta: super::journal::SessionJournalMeta,
-    }
-    let Ok(file) = std::fs::File::open(journal_path) else {
-        return;
-    };
-    for line in BufReader::new(file).lines() {
-        let Ok(line) = line else { break };
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if let Ok(entry) = serde_json::from_str::<MetaOnly>(trimmed) {
-            // Compatibility fields can retain an earlier entry's value, so
-            // applying only the last metadata record loses that state.
-            session.apply_journal_meta(entry.meta);
-        }
-    }
-}
-
-fn replay_journal_lines(
+fn replay_journal_lines<T: serde::de::DeserializeOwned>(
     journal_path: &Path,
-    mut apply: impl FnMut(SessionJournalEntry),
+    mut apply: impl FnMut(T),
 ) -> Result<JournalReplayStats> {
     let mut stats = JournalReplayStats::default();
-    if !journal_path.exists() {
-        return Ok(stats);
-    }
-
-    let file = std::fs::File::open(journal_path)?;
+    let file = match std::fs::File::open(journal_path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(stats),
+        Err(err) => return Err(err.into()),
+    };
     let reader = BufReader::new(file);
-    for (line_idx, line) in reader.lines().enumerate() {
+    // A torn multibyte character must reach JSON salvage, not abort the reader.
+    for (line_idx, line) in reader.split(b'\n').enumerate() {
         let line = line?;
-        let trimmed = line.trim();
+        let trimmed = line.trim_ascii();
         if trimmed.is_empty() {
             continue;
         }
-        match serde_json::from_str::<SessionJournalEntry>(trimmed) {
+        match serde_json::from_slice::<T>(trimmed) {
             Ok(entry) => {
                 stats.entries += 1;
                 apply(entry);
@@ -573,26 +540,33 @@ impl Session {
     pub fn load_startup_stub(session_id: &str) -> Result<Self> {
         let path = session_path(session_id)?;
         finish_pending_rewind(&path)?;
-        // `from_slice` over the whole file is several times faster than
-        // `from_reader` (which pulls bytes one at a time through io::Read) on
-        // multi-MB sessions, and resume reads this on the first-frame path.
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if let Some(session) =
-                    super::reload_handoff::load_reload_handoff_startup_stub(session_id)?
+        let stub: SessionStartupStub = match storage::read_json(&path) {
+            Ok(stub) => stub,
+            Err(error) => {
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+                    && let Some(session) =
+                        super::reload_handoff::load_reload_handoff_startup_stub(session_id)?
                 {
                     return Ok(session);
                 }
-                return Err(error.into());
+                return Err(error);
             }
-            Err(error) => return Err(error.into()),
         };
-        let stub: SessionStartupStub = serde_json::from_slice(&bytes)?;
         let mut session = Self::session_from_startup_stub(stub);
         // Metadata changes on large sessions are journaled instead of forcing
         // a full snapshot rewrite, so the journal holds the latest metadata.
-        apply_latest_journal_meta(&mut session, &session_journal_path_from_snapshot(&path));
+        #[derive(serde::Deserialize)]
+        struct MetaOnly {
+            meta: super::journal::SessionJournalMeta,
+        }
+        replay_journal_lines(
+            &session_journal_path_from_snapshot(&path),
+            |entry: MetaOnly| {
+                session.apply_journal_meta(entry.meta);
+            },
+        )?;
         session.reset_persist_state(true);
         session.refresh_agent_model_overrides()?;
         Ok(session)
@@ -604,9 +578,7 @@ impl Session {
         let load_start = Instant::now();
         let snapshot_bytes = file_len_or_zero(&path);
         let snapshot_start = Instant::now();
-        let bytes = std::fs::read(&path)?;
-        let snapshot: RemoteStartupSessionSnapshot = serde_json::from_slice(&bytes)?;
-        drop(bytes);
+        let snapshot: RemoteStartupSessionSnapshot = storage::read_json(&path)?;
         let snapshot_ms = snapshot_start.elapsed().as_millis();
         let mut session = Self::session_from_remote_startup_snapshot(snapshot);
         dedupe_messages_by_id(&mut session.messages);
