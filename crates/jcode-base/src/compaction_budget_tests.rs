@@ -112,7 +112,7 @@ fn max_context_tokens_applies_at_construction_and_reloads_before_requests() {
     assert_eq!(manager.token_budget(), 5_000);
 }
 
-async fn settle_compaction(manager: &mut CompactionManager, messages: &[Message]) {
+pub(super) async fn settle_compaction(manager: &mut CompactionManager, messages: &[Message]) {
     tokio::time::timeout(Duration::from_secs(2), async {
         while manager.is_compacting() {
             tokio::task::yield_now().await;

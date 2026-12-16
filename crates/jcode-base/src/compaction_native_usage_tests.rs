@@ -1,3 +1,4 @@
+use super::compaction_budget_tests::settle_compaction;
 use super::*;
 
 struct NativeUsageProvider {

@@ -1234,7 +1234,7 @@
     ["crates/jcode-base/src/compaction/active_char_estimate.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 56, "pending", "unverified-metadata"],
     ["crates/jcode-base/src/compaction/summary_generation.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 278, "pending", "missing"],
     ["crates/jcode-base/src/compaction_budget_tests.rs", "test", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 170, "pending", "unverified-metadata"],
-    ["crates/jcode-base/src/compaction_native_usage_tests.rs", "test", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 134, "pending", "missing"],
+    ["crates/jcode-base/src/compaction_native_usage_tests.rs", "test", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 135, "pending", "missing"],
     ["crates/jcode-base/src/compaction_tests.rs", "test", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 1193, "pending", "missing"],
     ["crates/jcode-base/src/compaction_tests_additional_tests.rs", "test", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 292, "pending", "missing"],
     ["crates/jcode-base/src/compaction_transfer.rs", "code", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 42, "pending", "missing"],
