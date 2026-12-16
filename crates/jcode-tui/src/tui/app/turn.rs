@@ -22,9 +22,12 @@ impl App {
         // Same account bookkeeping as the server agent's turn: return home at
         // turn start, save a failover move on every exit path.
         let observed = self.local_account_turn_start();
+        let mut call_usage = jcode_provider_core::SimpleCompletionUsage::default();
         let result = self
-            .run_turn_interactive_inner(terminal, event_stream, bus_receiver)
+            .run_turn_interactive_inner(terminal, event_stream, bus_receiver, &mut call_usage)
             .await;
+        // Cancellation and errors can exit before the normal stream drain.
+        super::local::finish_call_usage(self, &mut call_usage);
         self.local_account_turn_end(observed);
         result
     }
@@ -34,6 +37,7 @@ impl App {
         terminal: &mut DefaultTerminal,
         event_stream: &mut EventStream,
         mut bus_receiver: Option<&mut tokio::sync::broadcast::Receiver<crate::bus::BusEvent>>,
+        call_usage: &mut jcode_provider_core::SimpleCompletionUsage,
     ) -> Result<()> {
         let eager_stream_redraw = !crate::perf::tui_policy().enable_decorative_animations;
         let mut redraw_period = crate::tui::redraw_interval(self);
@@ -42,6 +46,8 @@ impl App {
         let mut status_spinner_renderer = super::run_shell::StatusSpinnerRenderer::default();
 
         'turn_loop: loop {
+            // Network retries can jump directly here from an open stream.
+            super::local::finish_call_usage(self, call_usage);
             self.streaming.response_output.reset();
             // Mark the turn as in-flight work: from here until the turn ends,
             // missing progress beats mean a real hang, not an idle client.
@@ -284,8 +290,6 @@ impl App {
             let mut first_event = true;
             let mut saw_message_end = false;
             let mut call_output_tokens_seen: u64 = 0;
-            // Latest provider-reported usage for this API call, for usage_report.
-            let mut call_usage = jcode_provider_core::SimpleCompletionUsage::default();
             let model_at_request_start = self.provider.model();
             let mut interleaved = false; // Track if we interleaved a message mid-stream
             // Track tool results from provider (already executed by Claude Code CLI)
@@ -811,11 +815,14 @@ impl App {
                                     StreamEvent::RetryRollback { attempt, max } => {
                                         // Account for any observed failed-attempt usage, then
                                         // clear its response model before the next attempt.
+                                        let usage = super::local::finish_call_usage(self, call_usage);
                                         crate::telemetry::record_simple_completion_usage(
                                             Some(&self.session.id), &provider_name, &model_at_request_start,
                                             crate::telemetry::UsageSource::Agent,
-                                            std::mem::take(&mut call_usage),
+                                            usage,
                                         );
+                                        self.mark_stream_usage_call_boundary();
+                                        call_output_tokens_seen = 0;
                                         // Transient transport fault mid-stream; the provider is
                                         // replaying the request from the top. Discard the partial
                                         // attempt (accumulators + on-screen streaming render) so
@@ -1216,12 +1223,13 @@ impl App {
 
             // Record before the interleave early-continue: an interrupted call
             // still consumed whatever the provider reported.
+            let usage = super::local::finish_call_usage(self, call_usage);
             crate::telemetry::record_simple_completion_usage(
                 Some(&self.session.id),
                 &provider_name,
                 &model_at_request_start,
                 crate::telemetry::UsageSource::Agent,
-                call_usage,
+                usage,
             );
 
             // If we interleaved a message, skip post-processing and go straight to new API call

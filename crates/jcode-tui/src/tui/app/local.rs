@@ -725,12 +725,38 @@ fn handle_input_shell_completed(app: &mut App, shell: InputShellCompleted) {
     app.set_status_notice(crate::message::input_shell_status_notice(&shell.result));
 }
 
+/// Consume the merged provider snapshot once, before a tool or queued prompt
+/// starts another call. A footer is optional and may follow accounting.
+pub(super) fn finish_call_usage(
+    app: &mut App,
+    pending: &mut jcode_provider_core::SimpleCompletionUsage,
+) -> jcode_provider_core::SimpleCompletionUsage {
+    let usage = std::mem::take(pending);
+    if usage.is_empty() {
+        return usage;
+    }
+    let input = usage.input_tokens.unwrap_or(0);
+    let output = usage.output_tokens.unwrap_or(0);
+    app.streaming.streaming_input_tokens = input;
+    app.streaming.streaming_output_tokens = output;
+    app.streaming.streaming_cache_read_tokens = usage.cache_read_input_tokens;
+    app.streaming.streaming_cache_creation_tokens = usage.cache_creation_input_tokens;
+    app.streaming.streaming_usage_call_reset_pending = false;
+    let totals = &mut app.token_accounting;
+    totals.total_input_tokens = totals.total_input_tokens.saturating_add(input);
+    totals.total_output_tokens = totals.total_output_tokens.saturating_add(output);
+    if !app.record_completed_stream_cache_usage() {
+        // Output-only calls have no cache baseline but are already counted.
+        app.kv_cache.current_api_usage_recorded = true;
+        app.kv_cache.pending_kv_cache_request = None;
+    }
+    app.update_cost_impl();
+    usage
+}
+
 pub(super) fn finish_turn(app: &mut App) {
     app.remember_terminal_title_work();
     let turn_duration_secs = app.display_turn_duration_secs();
-    app.token_accounting.total_input_tokens += app.streaming.streaming_input_tokens;
-    app.token_accounting.total_output_tokens += app.streaming.streaming_output_tokens;
-    app.update_cost_impl();
     app.is_processing = false;
     app.status = ProcessingStatus::Idle;
     app.stream_message_ended = false;

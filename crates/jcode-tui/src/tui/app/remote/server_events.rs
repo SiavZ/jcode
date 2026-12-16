@@ -75,6 +75,16 @@ fn prepend_history_prefix(
     );
 }
 
+fn reset_session_usage(app: &mut App, remote: &mut impl RemoteEventState) {
+    app.clear_live_usage_state();
+    app.cost = Default::default();
+    app.token_accounting = Default::default();
+    app.kv_cache = Default::default();
+    app.remote_total_tokens = None;
+    app.remote_token_usage_totals = None;
+    remote.reset_call_output_tokens_seen();
+}
+
 fn handle_server_event_inner(
     app: &mut App,
     event: ServerEvent,
@@ -1518,6 +1528,10 @@ fn handle_server_event_inner(
             }
             app.jarvis_session_changed(&session_id);
             if app.remote_session_id.as_ref() != Some(&session_id) {
+                // SessionId may precede History, which then sees the new ID.
+                if app.remote_session_id.is_some() {
+                    reset_session_usage(app, remote);
+                }
                 app.remote_available_service_tiers = None;
                 app.invalidate_rewind_ui();
                 app.invalidate_agent_profile_ui();
@@ -1892,31 +1906,7 @@ fn handle_server_event_inner(
                 app.thought_line_inserted = false;
                 app.thinking_prefix_emitted = false;
                 app.thinking_buffer.clear();
-                app.streaming.streaming_input_tokens = 0;
-                app.streaming.streaming_output_tokens = 0;
-                app.streaming.streaming_cache_read_tokens = None;
-                app.streaming.streaming_cache_creation_tokens = None;
-                app.kv_cache.current_api_usage_recorded = false;
-                app.cost = Default::default();
-                app.token_accounting.total_cache_reported_input_tokens = 0;
-                app.token_accounting.total_cache_prompt_tokens = 0;
-                app.token_accounting.total_cache_read_tokens = 0;
-                app.token_accounting.total_cache_creation_tokens = 0;
-                app.token_accounting.total_cache_optimal_input_tokens = 0;
-                app.token_accounting.total_cache_optimal_read_tokens = 0;
-                app.token_accounting.last_cache_reported_input_tokens = None;
-                app.token_accounting.last_cache_prompt_tokens = None;
-                app.token_accounting.last_cache_read_tokens = None;
-                app.token_accounting.last_cache_creation_tokens = None;
-                app.token_accounting.last_cache_optimal_input_tokens = None;
-                app.token_accounting.cache_next_optimal_input_tokens = None;
-                app.token_accounting.current_request_has_optimal = false;
-                app.kv_cache.kv_cache_baseline = None;
-                app.kv_cache.pending_kv_cache_request = None;
-                app.kv_cache.kv_cache_turn_number = None;
-                app.kv_cache.kv_cache_turn_call_index = 0;
-                app.kv_cache.kv_cache_miss_samples.clear();
-                app.kv_cache.kv_cache_tail.reset();
+                reset_session_usage(app, remote);
                 if !preserve_startup_send {
                     app.processing_started = None;
                     app.clear_visible_turn_started();
@@ -1939,15 +1929,12 @@ fn handle_server_event_inner(
                     app.clear_pending_soft_interrupt_tracking();
                     app.background_task_rows.clear();
                 }
-                app.remote_total_tokens = None;
-                app.remote_token_usage_totals = None;
                 app.remote_side_pane_images.clear();
                 app.invalidate_side_pane_images_signature();
                 app.remote_swarm_members.clear();
                 app.swarm_plan_items.clear();
                 app.swarm_plan_version = None;
                 app.swarm_plan_swarm_id = None;
-                remote.reset_call_output_tokens_seen();
             }
             if session_changed {
                 app.refresh_pinned_todos_now();

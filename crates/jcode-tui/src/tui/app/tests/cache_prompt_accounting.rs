@@ -10,6 +10,96 @@ fn record_reported_test_cache_usage(app: &mut App) -> bool {
 }
 
 #[test]
+fn local_usage_counts_tool_continuations_and_queued_prompts_once() {
+    let home = tempfile::tempdir().unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    let mut app =
+        create_gemini_test_app_with_credential(jcode_provider_core::ResolvedCredential::ApiKey);
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let mut messages = vec![Message::user("Read the file")];
+    let mut usage = jcode_provider_core::SimpleCompletionUsage::default();
+    app.begin_kv_cache_request(&messages, &[], "system", "");
+    usage.observe(Some(10_000), Some(5), None, None);
+    usage.observe(None, Some(20), Some(6_000), None);
+    usage.observe(None, Some(20), Some(4_000), Some(500));
+    usage.observe(None, Some(20), Some(4_000), Some(500));
+    local::finish_call_usage(&mut app, &mut usage);
+    app.push_turn_footer(None);
+    let first_cost = app.cost.total_cost;
+    assert!(first_cost > 0.0);
+    assert_eq!(app.display_token_totals(), Some((10_000, 20)));
+    assert_eq!(app.token_accounting.total_cache_read_tokens, 4_000);
+    assert_eq!(app.token_accounting.total_cache_creation_tokens, 500);
+
+    messages.push(Message::tool_result("read-1", "contents", false));
+    app.begin_kv_cache_request(&messages, &[], "system", "");
+    usage.observe(Some(11_000), None, None, None);
+    usage.observe(None, Some(30), None, None);
+    app.queued_messages.push("Summarize it".into());
+    local::finish_call_usage(&mut app, &mut usage);
+    assert_eq!(app.display_token_totals(), Some((21_000, 50)));
+    assert_eq!(app.streaming.streaming_cache_read_tokens, None);
+    let second_cost = app.cost.total_cost;
+    assert!(second_cost > first_cost);
+
+    assert!(app.prepare_queued_local_turn().0);
+    app.clear_live_usage_state();
+    messages.push(Message::user("Summarize it"));
+    app.begin_kv_cache_request(&messages, &[], "system", "");
+    usage.observe(Some(10_000), Some(20), Some(4_000), Some(500));
+    local::finish_call_usage(&mut app, &mut usage);
+    app.push_turn_footer(None);
+    local::finish_call_usage(&mut app, &mut usage);
+    local::finish_turn(&mut app);
+    assert_eq!(app.display_token_totals(), Some((31_000, 70)));
+    assert_eq!(app.token_accounting.total_cache_read_tokens, 8_000);
+    assert_eq!(app.token_accounting.total_cache_creation_tokens, 1_000);
+    assert!((app.cost.total_cost - second_cost - first_cost).abs() < 1e-6);
+
+    // A cancelled call must not charge the retained context. A subsequent
+    // output-only report must not reuse that context as input either.
+    app.begin_kv_cache_request(&messages, &[], "system", "");
+    local::finish_call_usage(&mut app, &mut usage);
+    assert_eq!(app.display_token_totals(), Some((31_000, 70)));
+    app.begin_kv_cache_request(&messages, &[], "system", "");
+    usage.observe(None, Some(7), None, None);
+    local::finish_call_usage(&mut app, &mut usage);
+    assert_eq!(app.display_token_totals(), Some((31_000, 77)));
+    assert_eq!(app.token_accounting.total_cache_read_tokens, 8_000);
+    assert!(app.kv_cache.current_api_usage_recorded);
+}
+
+#[test]
+fn remote_history_without_usage_keeps_only_same_session_tokens() {
+    let home = tempfile::tempdir().unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    let mut app = cache_accounting_openai_app();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    app.handle_server_event(rewind_recovery::empty_history(1, "first"), &mut remote);
+    cache_usage_event(&mut app, &mut remote, 10_000, 4_000);
+    app.handle_server_event(rewind_recovery::empty_history(2, "first"), &mut remote);
+    assert_eq!(app.display_token_totals(), Some((10_000, 100)));
+    assert_eq!(app.token_accounting.total_cache_read_tokens, 4_000);
+    app.handle_server_event(rewind_recovery::empty_history(3, "second"), &mut remote);
+    assert_eq!(app.display_token_totals(), None);
+    assert_eq!(app.token_accounting.total_cache_read_tokens, 0);
+    cache_usage_event(&mut app, &mut remote, 700, 0);
+    assert_eq!(app.display_token_totals(), Some((700, 100)));
+
+    app.handle_server_event(
+        crate::protocol::ServerEvent::SessionId {
+            session_id: "third".into(),
+        },
+        &mut remote,
+    );
+    app.handle_server_event(rewind_recovery::empty_history(4, "third"), &mut remote);
+    assert_eq!(app.display_token_totals(), None);
+}
+
+#[test]
 fn cache_accounting_cancelled_request_without_usage_keeps_previous_cache_state() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
