@@ -250,10 +250,10 @@ impl ImportReview {
         self.telemetry = Some(TelemetrySettings::current());
     }
 
-    /// Close the telemetry sub-page and return to the summary screen with the
-    /// "Telemetry settings" pill still focused.
+    /// Give the user a fresh review period after either Save or Esc.
     pub(crate) fn close_telemetry(&mut self) {
         self.telemetry = None;
+        self.shown_at = Instant::now();
     }
 
     /// Move the summary pill focus. Keeps `continue_focused` in sync so the

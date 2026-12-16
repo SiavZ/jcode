@@ -1,5 +1,18 @@
 // Onboarding flow: telemetry settings page and recent-project prefetch.
 
+fn age_telemetry_page(app: &mut App) {
+    let flow = app.onboarding_flow.as_mut().unwrap();
+    let OnboardingPhase::Login {
+        import: Some(review),
+    } = &mut flow.phase
+    else {
+        panic!("expected login review");
+    };
+    assert!(review.telemetry.is_some());
+    review.shown_at -= crate::tui::app::onboarding_flow::DECISION_TIMEOUT;
+    assert!(!flow.decision_timed_out());
+}
+
 #[test]
 fn telemetry_pill_opens_settings_page_and_commits_choice() {
     use crate::external_auth::ExternalAuthReviewCandidate;
@@ -39,12 +52,14 @@ fn telemetry_pill_opens_settings_page_and_commits_choice() {
         }
         // The import countdown is paused while the page is open, so the screen
         // cannot commit the import out from under the user.
-        assert!(!app.onboarding_flow.as_ref().unwrap().decision_timed_out());
+        age_telemetry_page(&mut app);
 
         // `a` checks everything, then Enter on Continue commits: usage on,
         // content sharing on.
         assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Char('a')));
         assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
+        assert!(!app.onboarding_flow.as_ref().unwrap().decision_timed_out());
+        app.onboarding_tick();
         if !crate::telemetry::opt_out_forced_by_env() {
             assert!(crate::telemetry::is_enabled());
             assert!(crate::telemetry::content_sharing_enabled());
@@ -97,7 +112,10 @@ fn telemetry_page_send_nothing_disables_telemetry_and_esc_goes_back() {
         // t is the direct shortcut onto the telemetry page; Esc returns without
         // changing anything and keeps onboarding active.
         assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Char('t')));
+        age_telemetry_page(&mut app);
         assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Esc));
+        assert!(!app.onboarding_flow.as_ref().unwrap().decision_timed_out());
+        app.onboarding_tick();
         assert!(matches!(
             app.onboarding_phase(),
             Some(OnboardingPhase::Login { import: Some(_) })
