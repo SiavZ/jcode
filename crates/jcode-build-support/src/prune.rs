@@ -408,21 +408,32 @@ pub(crate) fn running_executable_ids() -> Option<HashSet<FileId>> {
     )?;
     let mut ids = HashSet::new();
     for pid in pids {
-        match jcode_sys::proc_pidpath(pid) {
-            Ok(path) => {
-                if let Some(id) = path_file_id(&path) {
-                    ids.insert(id);
-                }
-            }
-            Err(error) if error.raw_os_error() == Some(libc::ESRCH) => continue,
-            Err(error) => {
-                // An incomplete process inventory cannot prove a build is unused.
-                eprintln!("Build pruning skipped: process path unavailable: {error}");
-                return None;
-            }
+        let executable = jcode_sys::proc_pidpath(pid).and_then(std::fs::metadata);
+        if let Err(error) = record_running_files(pid, executable, &mut ids)
+            && error.raw_os_error() != Some(libc::ESRCH)
+        {
+            eprintln!("Build pruning skipped: process identity unavailable: {error}");
+            return None;
         }
     }
     Some(ids)
+}
+
+#[cfg(target_os = "macos")]
+fn record_running_files(
+    pid: i32,
+    executable: std::io::Result<std::fs::Metadata>,
+    ids: &mut HashSet<FileId>,
+) -> std::io::Result<()> {
+    match executable {
+        Ok(meta) => ids.extend(file_id(&meta)),
+        // A live process can lose its executable path. Protect any remaining hard links.
+        Err(error) if error.raw_os_error() == Some(libc::ENOENT) => {
+            ids.extend(jcode_sys::proc_mapped_file_ids(pid)?);
+        }
+        Err(error) => return Err(error),
+    }
+    Ok(())
 }
 
 /// Elsewhere (including Windows, where a release dir holds more than the
@@ -551,6 +562,20 @@ mod tests {
             assert_eq!(report.removed, vec!["old-idle"]);
             assert_eq!(remaining(), vec!["new", "old-running", "old-running-link"]);
         });
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn missing_process_path_still_protects_the_mapped_executable() {
+        let pid = std::process::id() as i32;
+        let mut ids = HashSet::new();
+        let missing = || Err(std::io::Error::from_raw_os_error(libc::ENOENT));
+        record_running_files(pid, missing(), &mut ids).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        assert!(ids.contains(&path_file_id(&exe).unwrap()));
+        assert!(record_running_files(-1, missing(), &mut ids).is_err());
+        let denied = Err(std::io::Error::from_raw_os_error(libc::EACCES));
+        assert!(record_running_files(pid, denied, &mut ids).is_err());
     }
 
     #[test]

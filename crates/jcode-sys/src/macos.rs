@@ -37,6 +37,60 @@ pub fn proc_pidpath(pid: i32) -> io::Result<PathBuf> {
     Ok(PathBuf::from(std::ffi::OsString::from_vec(buffer)))
 }
 
+/// File identities mapped by a process, requiring at least one executable mapping.
+pub fn proc_mapped_file_ids(pid: i32) -> io::Result<Vec<(u64, u64)>> {
+    // sys/proc_info.h: proc_regionwithpathinfo, with proc_regioninfo inlined.
+    const PROC_PIDREGIONPATHINFO: i32 = 8;
+    #[repr(C)]
+    struct Region {
+        protection: u32,
+        _through_pri_depth: [u32; 19],
+        address: u64,
+        size: u64,
+        vnode: libc::vnode_info_path,
+    }
+
+    let mut ids = Vec::new();
+    let mut found_executable = false;
+    let mut address = 0;
+    loop {
+        // SAFETY: Region contains only integer fields and arrays of integers.
+        let mut region: Region = unsafe { std::mem::zeroed() };
+        let len = std::mem::size_of::<Region>() as i32;
+        // SAFETY: region is writable for len bytes and matches the requested flavor.
+        let written = unsafe {
+            libc::proc_pidinfo(
+                pid,
+                PROC_PIDREGIONPATHINFO,
+                address,
+                std::ptr::from_mut(&mut region).cast(),
+                len,
+            )
+        };
+        if written <= 0 {
+            let error = io::Error::last_os_error();
+            // Darwin reports EINVAL past the last region.
+            if error.raw_os_error() == Some(libc::EINVAL) && found_executable {
+                return Ok(ids);
+            }
+            return Err(error);
+        }
+        if written != len {
+            return Err(io::Error::other("short process region read"));
+        }
+        address = region
+            .address
+            .checked_add(region.size)
+            .filter(|&next| next > address)
+            .ok_or_else(|| io::Error::other("invalid process region"))?;
+        let stat = region.vnode.vip_vi.vi_stat;
+        if stat.vst_ino != 0 {
+            found_executable |= region.protection & libc::VM_PROT_EXECUTE as u32 != 0;
+            ids.push((u64::from(stat.vst_dev), stat.vst_ino));
+        }
+    }
+}
+
 /// Snapshot running process IDs, with headroom for concurrent process creation.
 pub fn proc_listallpids() -> io::Result<Vec<i32>> {
     // SAFETY: a null buffer asks only for the process count.

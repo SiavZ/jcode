@@ -38,7 +38,7 @@ class BuildStoreCliTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(
             prefix="jcode-cli-store-", dir=os.environ.get("JCODE_SCRATCH_DIR"))
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.home = self.root / "isolated home with spaces"
         self.builds = self.home / "builds"
         self.launcher = self.root / "custom launcher directory" / "jcode"
@@ -49,7 +49,11 @@ class BuildStoreCliTests(unittest.TestCase):
         self.env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": str(self.home),
+            "TMPDIR": str(self.root),
             "JCODE_HOME": str(self.home),
+            "JCODE_TEST_SESSION": "1",
+            "JCODE_SOCKET": str(self.root / "cli.sock"),
+            "JCODE_NO_TELEMETRY": "1",
             "JCODE_INSTALL_DIR": str(self.launcher.parent),
             "JCODE_RUNTIME_DIR": str(self.root / "runtime"),
             "JCODE_NON_INTERACTIVE": "1",
@@ -133,13 +137,19 @@ class BuildStoreCliTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(path.resolve(), installed.resolve())
 
-    def test_stable_publication_leaves_current_reference_unchanged(self):
+    def test_stable_publication_advances_both_channels_and_launches_stable(self):
         current = self.publish("current-old")
+        original = current.read_bytes()
         (self.payload / self.name).write_bytes(b"new stable payload\n")
         stable = self.publish("stable-new", "stable")
-        self.assertEqual((self.builds / "current-version").read_text().strip(), "current-old")
-        self.assertEqual((self.builds / "current" / self.name).read_bytes(), current.read_bytes())
+        self.assertEqual(current.read_bytes(), original)
+        self.assertEqual(stable.read_bytes(), b"new stable payload\n")
+        for channel in ("stable", "current"):
+            self.assertEqual((self.builds / f"{channel}-version").read_text().strip(), "stable-new")
+            self.assertEqual((self.builds / channel / self.name).read_bytes(), stable.read_bytes())
         self.assertEqual(self.launcher.read_bytes(), stable.read_bytes())
+        if os.name != "nt":
+            self.assertEqual(Path(os.readlink(self.launcher)), self.builds / "stable" / self.name)
 
     def test_invalid_versions_and_channels_leave_existing_publication_unchanged(self):
         self.publish("existing")
@@ -226,9 +236,24 @@ class BuildStoreCliTests(unittest.TestCase):
             path.write_text(contents)
             path.chmod(0o755)
         env = dict(self.env, PATH=str(tools) + os.pathsep + self.env["PATH"])
-        result = subprocess.run(["bash", str(REPO / "scripts/install_release.sh"), "--fast"],
-                                cwd=repo, env=env, capture_output=True, text=True, timeout=TIMEOUT)
+
+        def install():
+            return subprocess.run(["bash", str(REPO / "scripts/install_release.sh"), "--fast"],
+                                  cwd=repo, env=env, capture_output=True, text=True, timeout=TIMEOUT)
+
+        result = install()
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Auth/session regression gate failed", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+        # Match the Rust installer fixture so the legacy binary reaches publication.
+        gate = repo / "scripts/check_auth_regressions.sh"
+        gate.parent.mkdir()
+        gate.write_text("#!/bin/sh\nexit 0\n")
+        gate.chmod(0o755)
+        result = install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unknown command publish-build", result.stderr)
         self.assertIn("Publication failed", result.stderr)
         self.assertEqual(self.snapshot(), before)
 
