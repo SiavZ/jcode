@@ -278,11 +278,16 @@ fn idle_prune_keeps_a_running_binary_installed_under_an_old_label() {
         let versions = builds_dir().unwrap().join("versions");
         let running_version = versions.join("old-running-link");
         std::fs::create_dir_all(&running_version).unwrap();
-        std::fs::hard_link(
-            std::env::current_exe().unwrap(),
-            running_version.join(binary_name()),
-        )
-        .unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let link = running_version.join(binary_name());
+        // Cargo's target directory and the temporary build store may be on
+        // separate mounts. Both link types must resolve to the running inode.
+        match std::fs::hard_link(&exe, &link) {
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                std::os::unix::fs::symlink(exe, link).unwrap()
+            }
+            result => result.unwrap(),
+        }
         let day = std::time::Duration::from_secs(24 * 60 * 60);
         std::fs::File::open(&running_version)
             .unwrap()

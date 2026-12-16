@@ -305,8 +305,8 @@ fn read_marker(path: &Path) -> Option<String> {
     (!label.is_empty()).then(|| label.to_string())
 }
 
-/// When a version was installed: the newest file mtime inside it (install paths
-/// write or link the binary at install time), else the directory mtime.
+/// A hard-linked binary can predate installation, so include its directory
+/// when finding the newest modification time.
 fn installed_at(dir: &Path) -> SystemTime {
     let mut newest = match std::fs::metadata(dir).and_then(|meta| meta.modified()) {
         Ok(modified) => modified,
@@ -444,7 +444,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(binary_name());
         std::fs::write(&path, format!("binary {label}")).unwrap();
-        let mtime = SystemTime::now() - Duration::from_secs(age_secs);
+        // Put the fixture clock ahead of the freshly created directories.
+        // Otherwise their mtimes hide the relative ages on coarse filesystems.
+        let mtime = SystemTime::now() + Duration::from_secs(86_400) - Duration::from_secs(age_secs);
         std::fs::File::options()
             .write(true)
             .open(&path)
