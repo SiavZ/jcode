@@ -1008,6 +1008,26 @@ pub mod ranking {
         }
 
         #[test]
+        fn top_k_preserves_ties_and_nonfinite_order() {
+            let hits = top_k_by_score(
+                [
+                    ("nan", f32::NAN),
+                    ("first", 1.0),
+                    ("second", 1.0),
+                    ("low", f32::NEG_INFINITY),
+                    ("high", f32::INFINITY),
+                    ("equal", 1.0),
+                ],
+                4,
+            );
+            assert!(hits[0].1.is_nan());
+            assert_eq!(
+                hits[1..],
+                [("high", f32::INFINITY), ("first", 1.0), ("second", 1.0)]
+            );
+        }
+
+        #[test]
         fn top_k_zero_limit_is_empty() {
             assert!(top_k_by_score([("a", 1.0)], 0).is_empty());
             assert!(top_k_by_ord([("a", 1)], 0).is_empty());

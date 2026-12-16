@@ -9,82 +9,10 @@
 use crate::{MemoryEntry, MemoryStore};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Current graph format version for migration detection
 pub const GRAPH_VERSION: u32 = 2;
-
-#[derive(Debug)]
-struct TopKItem<T> {
-    score: f32,
-    ordinal: usize,
-    value: T,
-}
-
-impl<T> PartialEq for TopKItem<T> {
-    fn eq(&self, other: &Self) -> bool {
-        self.score.to_bits() == other.score.to_bits() && self.ordinal == other.ordinal
-    }
-}
-
-impl<T> Eq for TopKItem<T> {}
-
-impl<T> PartialOrd for TopKItem<T> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<T> Ord for TopKItem<T> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.score
-            .total_cmp(&other.score)
-            .then_with(|| self.ordinal.cmp(&other.ordinal))
-    }
-}
-
-fn top_k_scored<T, I>(items: I, limit: usize) -> Vec<(T, f32)>
-where
-    I: IntoIterator<Item = (T, f32)>,
-{
-    if limit == 0 {
-        return Vec::new();
-    }
-
-    let mut heap: BinaryHeap<Reverse<TopKItem<T>>> = BinaryHeap::new();
-    for (ordinal, (value, score)) in items.into_iter().enumerate() {
-        let candidate = Reverse(TopKItem {
-            score,
-            ordinal,
-            value,
-        });
-
-        if heap.len() < limit {
-            heap.push(candidate);
-            continue;
-        }
-
-        let replace = heap
-            .peek()
-            .map(|smallest| score > smallest.0.score)
-            .unwrap_or(false);
-        if replace {
-            heap.pop();
-            heap.push(candidate);
-        }
-    }
-
-    let mut results: Vec<_> = heap
-        .into_iter()
-        .map(|Reverse(item)| (item.value, item.score, item.ordinal))
-        .collect();
-    results.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
-    results
-        .into_iter()
-        .map(|(value, score, _)| (value, score))
-        .collect()
-}
 
 /// Edge relationship types between nodes
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -614,7 +542,7 @@ impl MemoryGraph {
         }
 
         // Keep only the top-scoring results
-        top_k_scored(results, max_results)
+        crate::ranking::top_k_by_score(results, max_results)
     }
 
     // ==================== Migration ====================

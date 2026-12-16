@@ -16,6 +16,7 @@ use crate::storage::jcode_dir;
 
 /// LRU cache capacity for recent embeddings
 const EMBEDDING_CACHE_CAPACITY: usize = 128;
+const LOAD_RETRY_DELAY: Duration = Duration::from_secs(30);
 
 /// Global embedder cache and runtime stats.
 ///
@@ -37,7 +38,7 @@ pub struct Embedder {
 #[derive(Default)]
 struct EmbedderCache {
     embedder: Option<Arc<Embedder>>,
-    load_error: Option<String>,
+    load_error: Option<(Instant, String)>,
     loaded_at: Option<Instant>,
     last_used_at: Option<Instant>,
     load_count: u64,
@@ -113,6 +114,23 @@ impl Embedder {
     }
 }
 
+fn load_with_retry<T>(
+    failure: &mut Option<(Instant, String)>,
+    load: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if let Some((at, message)) = failure.as_ref()
+        && at.elapsed() < LOAD_RETRY_DELAY
+    {
+        anyhow::bail!("{message}");
+    }
+    let result = load();
+    *failure = result
+        .as_ref()
+        .err()
+        .map(|e| (Instant::now(), e.to_string()));
+    result
+}
+
 /// Get or create the global embedder instance.
 ///
 /// Returns an `Arc` so callers can keep using the model even if an idle
@@ -128,21 +146,8 @@ pub fn get_embedder() -> Result<Arc<Embedder>> {
         return Ok(Arc::clone(embedder));
     }
 
-    if let Some(err) = cache.load_error.as_ref() {
-        return Err(anyhow::anyhow!("{}", err));
-    }
-
-    let loaded = match Embedder::load() {
-        Ok(embedder) => Arc::new(embedder),
-        Err(e) => {
-            let msg = e.to_string();
-            cache.load_error = Some(msg.clone());
-            return Err(anyhow::anyhow!(msg));
-        }
-    };
-
+    let loaded = Arc::new(load_with_retry(&mut cache.load_error, Embedder::load)?);
     cache.embedder = Some(Arc::clone(&loaded));
-    cache.load_error = None;
     cache.load_count = cache.load_count.saturating_add(1);
     let now = Instant::now();
     cache.loaded_at = Some(now);
@@ -269,12 +274,14 @@ pub fn maybe_unload_if_idle(idle_for: Duration) -> bool {
     unloaded
 }
 
-/// Force unload the global embedder and clear its embedding cache.
+/// Force unload the global embedder and reset any load failure cooldown.
 pub fn unload_now() -> bool {
     let mut unloaded = false;
-    if let Ok(mut cache) = embedder_cache().lock()
-        && cache.embedder.is_some()
-    {
+    if let Ok(mut cache) = embedder_cache().lock() {
+        cache.load_error = None;
+        if cache.embedder.is_none() {
+            return false;
+        }
         cache.embedder = None;
         cache.loaded_at = None;
         cache.unload_count = cache.unload_count.saturating_add(1);
@@ -457,6 +464,17 @@ mod tests {
         let results = find_similar(&query, &candidates, 0.5, 10);
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].0, 0);
+    }
+
+    #[test]
+    fn transient_load_failure_expires_even_after_repeated_calls() {
+        let mut failure = None;
+        let result = load_with_retry::<()>(&mut failure, || anyhow::bail!("temporary"));
+        assert!(result.is_err());
+        assert!(load_with_retry::<()>(&mut failure, || panic!("too early")).is_err());
+        failure.as_mut().unwrap().0 -= LOAD_RETRY_DELAY;
+        assert_eq!(load_with_retry(&mut failure, || Ok(42)).unwrap(), 42);
+        assert!(failure.is_none());
     }
 
     #[test]
