@@ -13,7 +13,9 @@
 //! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store_tests.rs
-//! └── crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+//! └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 use super::super::*;
 
 /// Immutable in-memory tool ceiling. This is not a persisted approval or sandbox.

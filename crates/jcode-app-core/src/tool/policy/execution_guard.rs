@@ -17,7 +17,8 @@
 //! ├── crates/jcode-app-core/src/tool/policy/approval.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval_tests.rs
 //! ├── crates/jcode-app-core/src/tool/policy/guard_tests.rs
-//! └── crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/tool/policy/mod.rs
+//! └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 
 use super::super::{Registry, ToolContext};
 use super::{SessionExecutionMode, session_execution_mode};
