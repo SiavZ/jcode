@@ -1656,10 +1656,17 @@ fn test_delta_history_without_prefix_requests_full_history() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
+    app.replace_window_accounts(vec![crate::protocol::SessionAccountInfo {
+        provider: "claude-code".into(),
+        label: Some("work".into()),
+        pinned: true,
+        is_default: false,
+    }]);
     app.handle_server_event(
         delta_history_event("ses_delta", vec![], Some(5)),
         &mut remote,
     );
+    assert_eq!(app.window_accounts[0].label.as_deref(), Some("work"));
     assert!(app.idle_hibernation.history_reload_needed);
     assert!(!remote.has_loaded_history());
 }

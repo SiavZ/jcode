@@ -521,3 +521,67 @@ fn reconnect_into_a_new_turn_starts_with_fresh_response_output() {
         .finish(Some(crate::message::NO_REPLY_STOP_REASON));
     assert!(app.streaming.response_output.no_reply());
 }
+
+#[test]
+fn subagent_continue_done_preserves_the_parent_turn_and_send_notice() {
+    use crate::protocol::Request;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let _env = crate::storage::lock_test_env();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    for scoped in [false, true] {
+        let mut app = create_test_app();
+        let _guard = runtime.enter();
+        let mut remote = RemoteConnection::dummy();
+        remote.set_session_id("parent".into());
+        let (reader, mut writer) = remote.take_dummy_peer().unwrap().into_split();
+        app.is_remote = true;
+        app.is_processing = true;
+        app.current_message_id = Some(99);
+        if scoped {
+            start(&mut app, &mut remote, "runtime", 1);
+        }
+
+        app.input = "/subagent --continue worker keep going".into();
+        let (id, reply) = runtime.block_on(async {
+            key_handling::submit_remote_enter_input(&mut app, &mut remote)
+                .await
+                .unwrap();
+            let mut line = String::new();
+            let mut reader = BufReader::new(reader);
+            tokio::time::timeout(Duration::from_secs(2), reader.read_line(&mut line))
+                .await
+                .unwrap()
+                .unwrap();
+            let Request::CommMessage {
+                id,
+                to_session,
+                message,
+                ..
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("expected worker message: {line}");
+            };
+            assert_eq!(to_session.as_deref(), Some("worker"));
+            assert_eq!(message, "keep going");
+            writer
+                .write_all(format!("{{\"type\":\"done\",\"id\":{id}}}\n").as_bytes())
+                .await
+                .unwrap();
+            drop(writer);
+            (id, remote.next_event().await)
+        });
+        let RemoteRead::Event(event) = reply else {
+            panic!("expected worker acknowledgement");
+        };
+        assert!(handle_server_event(&mut app, event, &mut remote));
+        assert!(!remote.finish_runtime_command(id));
+        assert_eq!(
+            app.status_notice.as_ref().unwrap().0,
+            "Message sent to agent"
+        );
+        assert_eq!(app.current_message_id, Some(99));
+        assert!(app.is_processing);
+        assert_eq!(app.remote_turn_fence.active.is_some(), scoped);
+    }
+}

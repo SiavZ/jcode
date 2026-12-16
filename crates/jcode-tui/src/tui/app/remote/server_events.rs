@@ -53,6 +53,28 @@ use history_fingerprint::{
 #[path = "server_events/history_dedup_tests.rs"]
 mod history_dedup_tests;
 
+fn prepend_history_prefix(
+    messages: &mut Vec<crate::protocol::HistoryMessage>,
+    prefix: Vec<DisplayMessage>,
+) {
+    messages.splice(
+        ..0,
+        prefix
+            .into_iter()
+            .map(|msg| crate::protocol::HistoryMessage {
+                response_stats: None,
+                role: if msg.is_jarvis_user() {
+                    jcode_tui_messages::jarvis::JARVIS_USER_ROLE.into()
+                } else {
+                    msg.role
+                },
+                content: msg.content,
+                tool_calls: (!msg.tool_calls.is_empty()).then_some(msg.tool_calls),
+                tool_data: msg.tool_data,
+            }),
+    );
+}
+
 fn handle_server_event_inner(
     app: &mut App,
     event: ServerEvent,
@@ -86,26 +108,6 @@ fn handle_server_event_inner(
         };
         app.wake_idle_hibernation_for(reason);
     }
-    if control_replies::handle(app, &event) {
-        return true;
-    }
-
-    // Control failures use the shared Error wire shape, but must not end an
-    // unrelated active turn, trigger rate-limit retry, or discard draft input.
-    if let ServerEvent::Error { id, message, .. } = &event
-        && remote.finish_runtime_command(*id)
-    {
-        app.push_display_message(DisplayMessage::error(message.clone()));
-        return true;
-    }
-    // A swarm stop from the tasks dialog (`stop_swarm_member`).
-    if let ServerEvent::Done { id } = &event
-        && remote.finish_runtime_command(*id)
-    {
-        app.set_status_notice("Stopped agent");
-        return true;
-    }
-
     // Control responses are transcript notices, never conversation-turn activity.
     if let ServerEvent::RuntimeCommandResult {
         id,
@@ -1694,12 +1696,6 @@ fn handle_server_event_inner(
             if app.checkpoint_conversation_restore_pending(&session_id) && !checkpoint_history {
                 return false;
             }
-            if app.remote_session_id.as_deref() != Some(session_id.as_str())
-                || provider_model.as_deref() != app.remote_provider_model.as_deref()
-            {
-                app.remote_model_route = None;
-            }
-            app.replace_window_accounts(account_labels);
             if let Some(base_count) = messages_base_count {
                 // Delta History: the server verified our advertised prefix and
                 // sent only the messages after it. Rebuild the full list so the
@@ -1730,24 +1726,7 @@ fn handle_server_event_inner(
                         }
                     }
                 }
-                let tail = std::mem::take(&mut messages);
-                messages.reserve(prefix.len() + tail.len());
-                messages.extend(
-                    prefix
-                        .into_iter()
-                        .map(|msg| crate::protocol::HistoryMessage {
-                            response_stats: None,
-                            role: if msg.is_jarvis_user() {
-                                jcode_tui_messages::jarvis::JARVIS_USER_ROLE.into()
-                            } else {
-                                msg.role
-                            },
-                            content: msg.content,
-                            tool_calls: (!msg.tool_calls.is_empty()).then_some(msg.tool_calls),
-                            tool_data: msg.tool_data,
-                        }),
-                );
-                messages.extend(tail);
+                prepend_history_prefix(&mut messages, prefix);
                 crate::logging::info(&format!(
                     "Applied delta History for {}: base={}, total={}",
                     session_id,
@@ -1757,6 +1736,13 @@ fn handle_server_event_inner(
             } else {
                 app.advertised_history_base = None;
             }
+            // A stale or incomplete delta must not overwrite live account or route state.
+            if app.remote_session_id.as_deref() != Some(session_id.as_str())
+                || provider_model.as_deref() != app.remote_provider_model.as_deref()
+            {
+                app.remote_model_route = None;
+            }
+            app.replace_window_accounts(account_labels);
             let history_handler_start = Instant::now();
             let mut history_lap = Instant::now();
             let mut history_laps: Vec<(&'static str, u128)> = Vec::new();

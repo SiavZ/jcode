@@ -114,7 +114,7 @@ pub(in crate::tui::app) fn should_allow_reconnect_takeover(
         .unwrap_or(false)
 }
 
-pub(super) fn reconnect_status_message(app: &App, state: &RemoteRunState, detail: &str) -> String {
+fn reconnect_details(app: &App, state: &RemoteRunState) -> (String, String) {
     let elapsed = state
         .disconnect_start
         .map(|start| start.elapsed())
@@ -147,6 +147,11 @@ pub(super) fn reconnect_status_message(app: &App, state: &RemoteRunState, detail
         String::new()
     };
 
+    (elapsed_str, resume_hint)
+}
+
+pub(super) fn reconnect_status_message(app: &App, state: &RemoteRunState, detail: &str) -> String {
+    let (elapsed_str, resume_hint) = reconnect_details(app, state);
     format!(
         "⚡ Connection lost - retrying (attempt {}, {}) - {}{}",
         state.reconnect_attempts.max(1),
@@ -161,38 +166,7 @@ pub(super) fn reload_wait_status_message(
     state: &RemoteRunState,
     detail: &str,
 ) -> String {
-    let elapsed = state
-        .disconnect_start
-        .map(|start| start.elapsed())
-        .unwrap_or_default();
-    let elapsed_str = if elapsed.as_secs() < 60 {
-        format!("{}s", elapsed.as_secs())
-    } else {
-        format!("{}m {}s", elapsed.as_secs() / 60, elapsed.as_secs() % 60)
-    };
-
-    let session_name = app
-        .remote_session_id
-        .as_ref()
-        .and_then(|id| crate::id::extract_session_name(id))
-        .or_else(|| {
-            app.resume_session_id
-                .as_ref()
-                .and_then(|id| crate::id::extract_session_name(id))
-        });
-    let resume_hint = if let Some(host) = crate::tui::ssh_remote_host() {
-        let id = app
-            .remote_session_id
-            .as_deref()
-            .or(app.resume_session_id.as_deref())
-            .unwrap_or("pending");
-        format!(" · SSH {host} · remote session {id}")
-    } else if let Some(name) = &session_name {
-        format!(" · resume: jcode --resume {}", name)
-    } else {
-        String::new()
-    };
-
+    let (elapsed_str, resume_hint) = reconnect_details(app, state);
     format!(
         "⚡ Server reload in progress - waiting for handoff ({}) - {}{}",
         elapsed_str, detail, resume_hint,

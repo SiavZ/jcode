@@ -235,12 +235,21 @@ fn reload_handoff_inactive_without_flag_or_marker() {
 
 #[test]
 fn reload_wait_status_message_uses_waiting_language() {
+    let _env = crate::storage::lock_test_env();
     let mut app = create_test_app();
-    app.resume_session_id = Some("ses_test_reload_wait".to_string());
-    let state = RemoteRunState::default();
+    app.resume_session_id = Some("session_fox_1732840000".to_string());
+    let state = RemoteRunState {
+        disconnect_start: Some(std::time::Instant::now() - std::time::Duration::from_secs(65)),
+        ..Default::default()
+    };
 
     let message = reconnect::reload_wait_status_message(&app, &state, "server reload in progress");
 
+    let retry = reconnect::reconnect_status_message(&app, &state, "connection lost");
+    for status in [&message, &retry] {
+        assert!(status.contains("1m "), "{status}");
+        assert!(status.ends_with("resume: jcode --resume fox"), "{status}");
+    }
     assert!(message.contains("waiting for handoff"));
     assert!(!message.contains("retrying"));
 }

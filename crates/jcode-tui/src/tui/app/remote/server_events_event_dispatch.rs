@@ -7,7 +7,7 @@ pub(in crate::tui::app) fn handle_server_event(
     event: ServerEvent,
     remote: &mut impl RemoteEventState,
 ) -> bool {
-    if app.handle_claude_cli_control_event(&event) {
+    if app.handle_claude_cli_control_event(&event) || control_replies::handle(app, &event) {
         if let ServerEvent::RuntimeCommandResult { id, .. } | ServerEvent::Error { id, .. } = &event
         {
             remote.finish_runtime_command(*id);
@@ -53,6 +53,16 @@ pub(in crate::tui::app) fn handle_server_event(
         && app.fail_soft_interrupt_recovery(*id, message)
     {
         return true;
+    }
+    // Only unscoped replies can settle runtime requests. Task stops have
+    // their own handler above. A worker message already has a send notice.
+    match &event {
+        ServerEvent::Done { id } if remote.finish_runtime_command(*id) => return true,
+        ServerEvent::Error { id, message, .. } if remote.finish_runtime_command(*id) => {
+            app.push_display_message(DisplayMessage::error(message.clone()));
+            return true;
+        }
+        _ => {}
     }
     let (event, identity, usage_recovery) = match event {
         ServerEvent::TurnState {
@@ -169,55 +179,31 @@ pub(in crate::tui::app) fn handle_server_event(
     let terminal = matches!(&event, ServerEvent::Done { .. } | ServerEvent::Error { .. });
     // Legacy control errors still use Error. Let their request-owned handlers
     // run, but never let an unscoped terminal settle an identity-aware turn.
-    if terminal && identity.is_none() && app.remote_turn_fence.scoped() {
-        if let ServerEvent::Error { id, message, .. } = &event {
-            if app.pending_agent_model_request_id == Some(*id) {
-                return handle_server_event_inner(app, event, remote, usage_recovery);
-            }
-            if remote.finish_runtime_command(*id) {
-                app.push_display_message(DisplayMessage::error(message.clone()));
-                return true;
-            }
+    if identity.is_none()
+        && app.remote_turn_fence.scoped()
+        && let (ServerEvent::Done { id } | ServerEvent::Error { id, .. }) = &event
+    {
+        if matches!(&event, ServerEvent::Error { .. })
+            && app.pending_agent_model_request_id == Some(*id)
+        {
+            return handle_server_event_inner(app, event, remote, usage_recovery);
         }
-        if let ServerEvent::Done { id } | ServerEvent::Error { id, .. } = &event {
-            if app.current_message_id == Some(*id) {
-                if app.remote_turn_fence.active.is_none() {
-                    // Validation/auth failures and synthetic control completions
-                    // occur before turn acceptance, so they have no turn scope.
-                    let rejected_id = *id;
-                    let redraw = handle_server_event_inner(app, event, remote, usage_recovery);
-                    if !app.is_processing && app.current_message_id == Some(rejected_id) {
-                        app.current_message_id = None;
-                    }
-                    return redraw;
-                }
-                if let ServerEvent::Error { message, .. } = &event {
-                    let recovered = recover_rejected_queued_continuation(app);
-                    if !recovered {
-                        app.restore_failed_input_to_box();
-                    }
-                    app.clear_pending_remote_retry();
-                    app.current_message_id = None;
-                    remote.clear_pending();
-                    // The rejected request never acquired this running turn.
-                    // Preserve its stream, timing and identity-owned busy state.
-                    app.is_processing = true;
-                    if matches!(app.status, ProcessingStatus::Sending) {
-                        app.status = ProcessingStatus::Thinking(Instant::now());
-                    }
-                    app.remote_resume_activity = Some(RemoteResumeActivity {
-                        session_id: app.remote_session_id.as_deref().unwrap_or("").to_owned(),
-                        observed_at: Instant::now(),
-                        current_tool_name: None,
-                    });
-                    app.push_display_message(DisplayMessage::error(message.clone()));
-                    return true;
-                }
+        if app.current_message_id != Some(*id) {
+            return false;
+        }
+        if app.remote_turn_fence.active.is_none() {
+            // Validation/auth failures and synthetic control completions
+            // occur before turn acceptance, so they have no turn scope.
+            let rejected_id = *id;
+            let redraw = handle_server_event_inner(app, event, remote, usage_recovery);
+            if !app.is_processing && app.current_message_id == Some(rejected_id) {
+                app.current_message_id = None;
             }
-            if app.usage_reset.invalidate_requests.remove(id).is_some() {
-                app.usage_reset.refresh_usage = true;
-                return true;
-            }
+            return redraw;
+        }
+        if let ServerEvent::Error { message, .. } = event {
+            recover_rejected_submission(app, remote, message);
+            return true;
         }
         return false;
     }
@@ -233,4 +219,26 @@ pub(in crate::tui::app) fn handle_server_event(
         }
     }
     redraw
+}
+
+fn recover_rejected_submission(app: &mut App, remote: &mut impl RemoteEventState, message: String) {
+    let recovered = recover_rejected_queued_continuation(app);
+    if !recovered {
+        app.restore_failed_input_to_box();
+    }
+    app.clear_pending_remote_retry();
+    app.current_message_id = None;
+    remote.clear_pending();
+    // The rejected request never acquired this running turn.
+    // Preserve its stream, timing and identity-owned busy state.
+    app.is_processing = true;
+    if matches!(app.status, ProcessingStatus::Sending) {
+        app.status = ProcessingStatus::Thinking(Instant::now());
+    }
+    app.remote_resume_activity = Some(RemoteResumeActivity {
+        session_id: app.remote_session_id.as_deref().unwrap_or("").to_owned(),
+        observed_at: Instant::now(),
+        current_tool_name: None,
+    });
+    app.push_display_message(DisplayMessage::error(message));
 }
