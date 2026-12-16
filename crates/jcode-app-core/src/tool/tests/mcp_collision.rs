@@ -196,7 +196,9 @@ for line in sys.stdin:
     elif method == 'tools/call' and req['params']['name'] in names:
         value = {'server': server, 'tool': req['params']['name'],
                  'arguments': req['params']['arguments'], 'pid': os.getpid()}
-        result = {'content': [{'type': 'text', 'text': json.dumps(value)}], 'isError': False}
+        failed = value['arguments'].get('token') == 'fail'
+        text = 'fixture rejected input' if failed else json.dumps(value)
+        result = {'content': [{'type': 'text', 'text': text}], 'isError': failed}
     else:
         reply['error'] = {'code': -32602, 'message': 'unknown method or original tool name'}
         print(json.dumps(reply), flush=True)
@@ -293,6 +295,27 @@ fn mcp_collision_manual_lifecycle_real_stdio() {
                 assert_eq!(unified["tool"], catalog[index].1.name);
                 assert_eq!(unified["arguments"]["token"], "unified");
             }
+            let failed = serde_json::json!({"token":"fail"});
+            let direct = registry.execute(&aliases[0], failed.clone(), ctx.clone()).await;
+            let deferred = management.execute(serde_json::json!({
+                "action":"call", "server":"server-a", "tool":"query-docs", "arguments":failed
+            }), ctx.clone()).await;
+            for result in [direct, deferred] {
+                assert_eq!(result.as_ref().unwrap_err().to_string(), "fixture rejected input");
+                let event = Registry::post_tool_event(
+                    "post_tool", &aliases[0], &failed, &ctx, result.as_ref(), 1,
+                );
+                assert!(event.fields.contains(&("STATUS", "error".into())));
+                assert!(event.fields.contains(&("ERROR", "fixture rejected input".into())));
+            }
+            let batch = batch::BatchTool::new(registry.downgrade()).execute(serde_json::json!({
+                "tool_calls":[
+                    {"tool":aliases[0],"parameters":failed},
+                    {"tool":aliases[1],"parameters":{"token":"ok"}}
+                ]
+            }), ctx.clone()).await.unwrap();
+            assert!(batch.output.contains("Error: fixture rejected input"), "{}", batch.output);
+            assert!(batch.output.contains("Completed: 1 succeeded, 1 failed"), "{}", batch.output);
             set_session_tool_policy(&ctx.session_id, None, HashSet::from([aliases[0].clone()]));
             let deferred = mcp::McpCallTool::new(Arc::clone(&manager)).with_registry(registry.clone());
             let denied = deferred.execute(serde_json::json!({"server":"server-a","tool":"query-docs","arguments":{}}), ctx.clone()).await.unwrap_err();

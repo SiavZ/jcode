@@ -75,19 +75,34 @@ impl Tool for McpTool {
             .call_tool(&self.server_name, &self.tool_def.name, input)
             .await?;
 
-        let output = render_content(result.content, &ctx.session_id, &ctx.tool_call_id);
+        drop(manager);
+        result.into_tool_output(
+            &ctx,
+            &self.server_name,
+            &self.tool_def.name,
+            accept_large_output,
+        )
+    }
+}
+
+impl super::protocol::ToolCallResult {
+    pub fn into_tool_output(
+        self,
+        ctx: &ToolContext,
+        server: &str,
+        tool: &str,
+        accept_large_output: bool,
+    ) -> Result<ToolOutput> {
+        let output = render_content(self.content, &ctx.session_id, &ctx.tool_call_id);
         let output = if accept_large_output {
             output
         } else {
             super::budget::fit_to_budget(&output, super::budget::MCP_RESULT_TOKEN_BUDGET)
         };
-        let title = format!("mcp:{}:{}", self.server_name, self.tool_def.name);
-
-        if result.is_error {
-            Ok(ToolOutput::new(format!("Error: {}", output)).with_title(title))
-        } else {
-            Ok(ToolOutput::new(output).with_title(title))
+        if self.is_error {
+            anyhow::bail!("{output}");
         }
+        Ok(ToolOutput::new(output).with_title(format!("mcp:{server}:{tool}")))
     }
 }
 

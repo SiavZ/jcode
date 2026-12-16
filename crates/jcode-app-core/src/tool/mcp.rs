@@ -418,18 +418,7 @@ impl Tool for McpCallTool {
             .await?;
         drop(manager);
 
-        let output = crate::mcp::render_content(result.content, &ctx.session_id, &ctx.tool_call_id);
-        let output = if accept_large_output {
-            output
-        } else {
-            crate::mcp::budget::fit_to_budget(&output, crate::mcp::budget::MCP_RESULT_TOKEN_BUDGET)
-        };
-        let title = format!("mcp:{}:{}", params.server, params.tool);
-        if result.is_error {
-            Ok(ToolOutput::new(format!("Error: {}", output)).with_title(title))
-        } else {
-            Ok(ToolOutput::new(output).with_title(title))
-        }
+        result.into_tool_output(&ctx, &params.server, &params.tool, accept_large_output)
     }
 }
 
