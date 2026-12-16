@@ -272,6 +272,24 @@ fn replay_journal_lines<T: serde::de::DeserializeOwned>(
 }
 
 impl Session {
+    /// Keep a cloud handoff's revision check and lease update atomic with
+    /// snapshot and journal writes, including saves from another process.
+    pub fn lock_persistence(session_id: &str) -> Result<std::fs::File> {
+        anyhow::ensure!(
+            Path::new(session_id).file_name() == Some(std::ffi::OsStr::new(session_id)),
+            "invalid session id"
+        );
+        let directory = storage::jcode_dir()?.join("session_write_locks");
+        std::fs::create_dir_all(&directory)?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(directory.join(format!("{session_id}.lock")))?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
     /// Replace every stored inline image with a text note, after a provider
     /// deterministically rejected an image (#1712). Persisted on next save.
     pub fn strip_all_images(&mut self) -> usize {
@@ -652,6 +670,7 @@ impl Session {
     /// Explicit rewind is allowed to remove the first prompt, including leaving
     /// an empty transcript. Ordinary saves retain their accidental-wipe guard.
     pub(crate) fn save_rewind(&mut self) -> Result<()> {
+        let _ownership = Self::lock_persistence(&self.id)?;
         let _save_guard = SAVES_IN_FLIGHT
             .read()
             .unwrap_or_else(|error| error.into_inner());
@@ -686,6 +705,7 @@ impl Session {
     }
 
     fn save_inner(&mut self, force: bool) -> Result<()> {
+        let _ownership = Self::lock_persistence(&self.id)?;
         // Shutdown waits for this guard so it cannot exit mid-checkpoint.
         let pre_start = Instant::now();
         let _save_guard = SAVES_IN_FLIGHT

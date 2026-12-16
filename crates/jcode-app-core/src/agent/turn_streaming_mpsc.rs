@@ -30,12 +30,14 @@ impl Agent {
             crate::stream_batching::BatchingSender::new(raw_event_tx, self.session.id.clone());
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
+        let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
         self.ensure_session_lease()?;
         self.set_log_context();
         let usage_turn_id = self.model_usage_turn_id();
         // Mark this session as actively streaming for presence UIs (e.g. the
         // macOS menu bar indicator). Cleared automatically on every exit path.
         let _streaming_guard = crate::session::StreamingGuard::new(self.session.id.clone());
+        drop(ownership);
         // Register this turn's cancel signal in the process-global registry so
         // a cancel routed through *any* control handle for this session (even a
         // stale one built for a different agent object, e.g. after a

@@ -48,10 +48,8 @@ pub(super) fn receive(staging: tempfile::TempDir) -> Result<()> {
     }
     daemon_command("check_import", &group.swarm)?;
     let repo = manifest.repo.as_ref().context("group repository missing")?;
-    let restored = restore_received_repo(repo, staging.path(), &group.coordinator)?;
-    if restored != repo.snapshot {
-        bail!("restored group repository snapshot mismatch");
-    }
+    replace::reject_owners(Path::new(&repo.root))?;
+    verify_preview_repo(repo, staging.path())?;
     let kept = staging.keep();
     std::fs::rename(&kept, &directory)?;
     println!("{}", serde_json::to_string(&receipt(&group)?)?);
@@ -109,15 +107,32 @@ pub(super) fn activate(coordinator: &str, epoch: u64) -> Result<()> {
         }
     }
     if !record.exists() {
-        daemon_command("reserve", &group.swarm)?;
-        // Install all sessions under blocking leases. Only after transcripts,
-        // todos and swarm topology are durable may any destination member run.
-        for member in &group.members {
-            write_lease(&member_lease(
-                member,
-                Some("group-activation-pending".into()),
-            ))?;
-        }
+        let repo = root(&group)?
+            .manifest
+            .repo
+            .as_ref()
+            .context("group repository missing")?;
+        restore_received_repo(
+            repo,
+            &directory,
+            coordinator,
+            |lease| {
+                lease.away_host.as_deref() == Some("group-activation-pending")
+                    && group.members.iter().any(|m| {
+                        m.manifest.session_id == lease.session_id && m.manifest.epoch == lease.epoch
+                    })
+            },
+            || {
+                daemon_command("reserve", &group.swarm)?;
+                for member in &group.members {
+                    write_lease(&member_lease(
+                        member,
+                        Some("group-activation-pending".into()),
+                    ))?;
+                }
+                Ok(())
+            },
+        )?;
         for member in &group.members {
             let stage = directory.join("members").join(&member.manifest.session_id);
             let mut sess: session::Session = read_json(&stage.join("session.json"))?;

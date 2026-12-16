@@ -410,8 +410,9 @@ pub(crate) fn run_move(
     let pending = storage::jcode_dir()?
         .join("cloud_activations")
         .join(format!("{session_id}.json"));
-    if let Some(lease) = storage::read_session_lease(&session_id)
-        && let Some(away) = lease.away_host
+    let previous = storage::read_session_lease(&session_id);
+    if let Some(lease) = &previous
+        && let Some(away) = lease.away_host.as_deref()
     {
         if !dry_run && away == host && pending.try_exists()? {
             let report: MoveReport = read_json(&pending)?;
@@ -423,7 +424,8 @@ pub(crate) fn run_move(
         }
         bail!("session {session_id} already lives on `{away}`. Use `jcode cloud return` first");
     }
-    if !allow_active && storage::streaming_session_ids().contains(&session_id) {
+    let already_streaming = storage::streaming_session_ids().contains(&session_id);
+    if !allow_active && already_streaming {
         bail!(
             "session {session_id} is mid-turn. Wait for the turn to finish, or pass --allow-active when the agent itself is running the move"
         );
@@ -431,12 +433,13 @@ pub(crate) fn run_move(
 
     // ---- prepare -------------------------------------------------------
     step("prepare", "checking the cloud host");
-    let (staging, sess, auth_accounts, epoch, repo, base) = std::thread::scope(|scope| {
+    let (staging, source, auth_accounts, epoch, repo, base) = std::thread::scope(|scope| {
         let preflight = scope.spawn(|| target.preflight(&host));
         let prepared = timed_move_stage("local snapshot preparation", || -> Result<_> {
             step("prepare", "snapshotting session, repo and environment");
             let mut sess = session::Session::load(&session_id)
                 .with_context(|| format!("load session {session_id}"))?;
+            let revision = Sha256::digest(serde_json::to_vec(&sess)?);
             let auth_account = session_credentials(&sess)?.map(|credentials| CloudAccount {
                 provider: credentials.provider(),
                 label: credentials.label().to_string(),
@@ -446,7 +449,8 @@ pub(crate) fn run_move(
                 sess.route_api_method = Some(account.route());
             }
             let auth_accounts = cloud_accounts()?;
-            let epoch = storage::read_session_lease(&session_id)
+            let epoch = previous
+                .as_ref()
                 .map(|lease| lease.epoch)
                 .unwrap_or(0)
                 .max(sess.migration_epoch)
@@ -512,7 +516,13 @@ pub(crate) fn run_move(
                     std::fs::write(stage.join("project_memory.json"), &bytes)?;
                 }
             }
-            Ok((staging, sess, auth_accounts, epoch, repo))
+            Ok((
+                staging,
+                (sess.messages.len(), revision),
+                auth_accounts,
+                epoch,
+                repo,
+            ))
         });
         // Probe remote history while the host check is still running. It only
         // reads `git rev-list` on the host, so it need not wait for preflight.
@@ -537,8 +547,8 @@ pub(crate) fn run_move(
             .and_then(|result| result.ok())
             .flatten();
         match (prepared, checked) {
-            (Ok((staging, sess, accounts, epoch, repo)), Ok(())) => {
-                Ok((staging, sess, accounts, epoch, repo, base))
+            (Ok((staging, source, accounts, epoch, repo)), Ok(())) => {
+                Ok((staging, source, accounts, epoch, repo, base))
             }
             (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
             (Err(error), Err(preflight_error)) => Err(error.context(format!(
@@ -663,11 +673,12 @@ pub(crate) fn run_move(
     if verify.session_id != session_id || verify.epoch != epoch {
         bail!("cloud host staged the wrong session/epoch: {verify:?}");
     }
-    if verify.messages != sess.messages.len() {
+    let (messages, revision) = source;
+    if verify.messages != messages {
         bail!(
             "cloud transcript has {} messages, expected {}",
             verify.messages,
-            sess.messages.len()
+            messages
         );
     }
     if let Some(repo) = &repo
@@ -701,6 +712,16 @@ pub(crate) fn run_move(
         return Ok(report);
     }
 
+    // A turn may have finished during upload. Serialize the final comparison
+    // with saves until the away lease makes every later save ineligible.
+    let ownership = session::Session::lock_persistence(&session_id)?;
+    if storage::read_session_lease(&session_id) != previous
+        || (!already_streaming && storage::streaming_session_ids().contains(&session_id))
+        || Sha256::digest(serde_json::to_vec(&session::Session::load(&session_id)?)?) != revision
+    {
+        bail!("session {session_id} changed during upload; retry the move after the turn finishes");
+    }
+
     // API keys, other providers' token stores and the auto-switch order are
     // one-way: the cloud copy is never imported back.
     storage::write_json_secret(&baseline_path(&session_id)?, &baselines)?;
@@ -718,6 +739,7 @@ pub(crate) fn run_move(
         last_sync_head: repo.as_ref().map(|r| r.head.clone()),
         updated_at: chrono::Utc::now().to_rfc3339(),
     })?;
+    drop(ownership);
     let report = finish_move(report, target, &pending)?;
     if let Some(repo) = &repo
         && let Ok(memory) = crate::memory::project_memory_file(Path::new(&repo.working_dir))
@@ -814,7 +836,7 @@ pub(crate) fn run_return(
     let session_id = resolve_session_id(session_ref)?;
     group::reject_member_return(&session_id)?;
     let _migration_lock = group::lock_sessions(std::slice::from_ref(&session_id))?;
-    let lease = storage::read_session_lease(&session_id)
+    let mut lease = storage::read_session_lease(&session_id)
         .with_context(|| format!("session {session_id} was never moved"))?;
     let receipt_path = return_state_path(&session_id, lease.epoch, "receipt.json")?;
     if lease.is_here() && receipt_path.exists() {
@@ -826,6 +848,11 @@ pub(crate) fn run_return(
         (Some(away), _) => away.clone(),
         (None, _) => bail!("session {session_id} already lives here"),
     };
+    // A previous cancellation may have succeeded without a reply. Reconcile
+    // that exact epoch before asking the cloud for a fresh export.
+    if return_state_path(&session_id, lease.epoch + 1, "cancel-pending")?.try_exists()? {
+        cancel_remote_return(target, &host, &mut lease)?;
+    }
     let epoch = lease.epoch + 1;
 
     // ---- export (cloud stops owning at `epoch`) --------------------------
@@ -906,25 +933,13 @@ pub(crate) fn run_return(
         })
         .and_then(|bytes| import_return_credentials(&session_id, account, &bytes));
         if let Err(error) = imported {
-            retry_ssh(&host, "cancel return", || {
-                target.run_remote(
-                    &host,
-                    &[
-                        "cloud",
-                        "cancel-return",
-                        "--session",
-                        &session_id,
-                        "--epoch",
-                        &epoch_arg,
-                    ],
-                    None,
-                )
-            })
-            .context("credential return failed and cloud ownership could not be restored")?;
-            storage::write_session_lease(&storage::SessionLease {
-                epoch,
-                ..lease.clone()
-            })?;
+            if requires_completion {
+                write_return_state(
+                    &return_state_path(&session_id, epoch, "cancel-pending")?,
+                    b"1",
+                )?;
+            }
+            cancel_remote_return(target, &host, &mut lease)?;
             return Err(
                 error.context("credential return refused; the session remains on the cloud host. To recover without replacing local OAuth credentials, retry with --keep-local-auth")
             );
@@ -1041,6 +1056,31 @@ fn write_return_state(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+fn cancel_remote_return(
+    target: &Target,
+    host: &str,
+    lease: &mut storage::SessionLease,
+) -> Result<()> {
+    let epoch = lease.epoch + 1;
+    retry_ssh(host, "cancel return", || {
+        target.run_remote(
+            host,
+            &[
+                "cloud",
+                "cancel-return",
+                "--session",
+                &lease.session_id,
+                "--epoch",
+                &epoch.to_string(),
+            ],
+            None,
+        )
+    })
+    .context("cloud cancellation unconfirmed; retry the same cloud return to recover")?;
+    lease.epoch = epoch;
+    group::write_lease(lease)
+}
+
 fn complete_remote_return(target: &Target, report: &ReturnReport) -> Result<()> {
     retry_ssh(&report.host, "complete return", || {
         target.run_remote(&report.host, &[
@@ -1109,6 +1149,30 @@ pub(crate) fn run_receive(dry_run: bool) -> Result<()> {
     Ok(())
 }
 
+fn check_destination(
+    session_id: &str,
+    epoch: u64,
+    previous: Option<&storage::SessionLease>,
+) -> Result<()> {
+    if let Some(lease) = previous {
+        if lease.epoch >= epoch
+            || lease.is_here()
+            || matches!(
+                lease.away_host.as_deref(),
+                Some(ACTIVATION_PENDING | "group-activation-pending" | "return-pending")
+            )
+        {
+            bail!(
+                "stale activation for {session_id} at epoch {epoch}; destination has conflicting ownership at epoch {}",
+                lease.epoch
+            );
+        }
+    } else if session::session_path(session_id)?.try_exists()? {
+        bail!("destination already has an unmanaged session {session_id}");
+    }
+    Ok(())
+}
+
 fn receive_session(staging: tempfile::TempDir, dry_run: bool) -> Result<ReceiveReport> {
     let stage = staging.path();
     let manifest: MoveManifest = read_json(&stage.join("manifest.json"))?;
@@ -1120,15 +1184,13 @@ fn receive_session(staging: tempfile::TempDir, dry_run: bool) -> Result<ReceiveR
             manifest.format_version
         );
     }
-    if let Some(lease) = storage::read_session_lease(&manifest.session_id)
-        && lease.epoch >= manifest.epoch
+    let previous = storage::read_session_lease(&manifest.session_id);
+    if !dry_run
+        || previous
+            .as_ref()
+            .is_some_and(|lease| lease.epoch >= manifest.epoch)
     {
-        bail!(
-            "this host already has session {} at epoch {} (incoming {})",
-            manifest.session_id,
-            lease.epoch,
-            manifest.epoch
-        );
+        check_destination(&manifest.session_id, manifest.epoch, previous.as_ref())?;
     }
     let sess: session::Session = read_json(&stage.join("session.json"))?;
 
@@ -1136,17 +1198,27 @@ fn receive_session(staging: tempfile::TempDir, dry_run: bool) -> Result<ReceiveR
         bail!("transcript does not match the incoming session and epoch");
     }
     let snapshot = match &manifest.repo {
-        Some(repo) if dry_run => {
+        Some(repo) => {
+            if !dry_run {
+                replace::reject_owners(Path::new(&repo.root))?;
+            }
             group::verify_preview_repo(repo, stage)?;
             Some(repo.snapshot.clone())
         }
-        Some(repo) => Some(restore_received_repo(repo, stage, &manifest.session_id)?),
         None => None,
     };
 
     if !dry_run {
         let dest = inbox_dir()?.join(format!("{}.{}", manifest.session_id, manifest.epoch));
         if dest.try_exists()? {
+            // A retry after a source-side abort can carry newer turns. Never
+            // evict a staged group or a different source's pending handoff.
+            if dest.join("group.json").try_exists()?
+                || read_json::<MoveManifest>(&dest.join("manifest.json"))?.source_host
+                    != manifest.source_host
+            {
+                bail!("a different migration already staged this session and epoch");
+            }
             std::fs::remove_dir_all(&dest)?;
         }
         std::fs::rename(stage, &dest)?;
@@ -1168,19 +1240,20 @@ pub(crate) fn run_activate(session_id: &str, epoch: u64) -> Result<()> {
     }
     let _migration_lock = group::lock_sessions(&[session_id.to_owned()])?;
     group::reject_member_return(session_id)?;
-    if let Some(lease) = storage::read_session_lease(session_id) {
-        // A successful activation may have crashed before clearing staging.
-        if lease.epoch == epoch && lease.is_here() {
-            eprintln!("{session_id} already active at epoch {epoch}");
-            return Ok(());
-        }
-        if lease.epoch > epoch
-            || (lease.epoch == epoch && lease.away_host.as_deref() != Some(ACTIVATION_PENDING))
-        {
-            bail!(
-                "stale activation for {session_id} at epoch {epoch}; session ownership has advanced"
-            );
-        }
+    let previous = storage::read_session_lease(session_id);
+    // A successful activation may have crashed before clearing staging.
+    if previous
+        .as_ref()
+        .is_some_and(|lease| lease.epoch == epoch && lease.is_here())
+    {
+        eprintln!("{session_id} already active at epoch {epoch}");
+        return Ok(());
+    }
+    let retry = previous.as_ref().filter(|lease| {
+        lease.epoch == epoch && lease.away_host.as_deref() == Some(ACTIVATION_PENDING)
+    });
+    if retry.is_none() {
+        check_destination(session_id, epoch, previous.as_ref())?;
     }
     if !dir.is_dir() {
         bail!("no staged move for {session_id} at epoch {epoch}");
@@ -1210,8 +1283,24 @@ pub(crate) fn run_activate(session_id: &str, epoch: u64) -> Result<()> {
         last_sync_head: manifest.repo.as_ref().map(|r| r.head.clone()),
         updated_at: chrono::Utc::now().to_rfc3339(),
     };
-    // A missing lease would make a partially installed transcript runnable.
-    group::write_lease(&lease)?;
+    if retry.is_some_and(|old| {
+        old.repo_root != lease.repo_root
+            || old.last_sync_snapshot != lease.last_sync_snapshot
+            || old.last_sync_head != lease.last_sync_head
+    }) {
+        bail!("staged checkout does not match pending activation");
+    }
+    if let Some(repo) = &manifest.repo {
+        restore_received_repo(
+            repo,
+            &dir,
+            session_id,
+            |old| Some(old) == retry && old.session_id == session_id,
+            || group::write_lease(&lease),
+        )?;
+    } else {
+        group::write_lease(&lease)?;
+    }
     record_transferred_accounts(session_id, &manifest.auth_accounts)?;
     let mut sess = sess;
     lineage::bind_local_session(&mut sess, &manifest.auth_accounts)?;
@@ -1263,6 +1352,7 @@ fn export_return_archive(
             "completed cloud return archive is missing; refusing to snapshot a possibly replaced checkout"
         );
     }
+    let ownership = session::Session::lock_persistence(session_id)?;
     if storage::streaming_session_ids().contains(&session_id.to_string()) {
         bail!(
             "session {session_id} is mid-turn on the cloud host; wait for the turn to finish (or cancel it) and retry"
@@ -1282,6 +1372,7 @@ fn export_return_archive(
         updated_at: chrono::Utc::now().to_rfc3339(),
         ..lease.clone()
     })?;
+    drop(ownership);
     let result = (|| -> Result<Vec<u8>> {
         let mut sess = session::Session::load(session_id).context("load cloud return session")?;
         let transferred = lineage::transferred_accounts(session_id)?;
@@ -1706,14 +1797,28 @@ fn identity_env(root: &Path) -> Vec<(&'static str, &'static std::ffi::OsStr)> {
     ]
 }
 
-fn restore_received_repo(repo: &RepoManifest, stage: &Path, session_id: &str) -> Result<String> {
-    replace::reject_owners(Path::new(&repo.root))?;
-    restore_repo(
+fn restore_received_repo(
+    repo: &RepoManifest,
+    stage: &Path,
+    session_id: &str,
+    own_reservation: impl Fn(&storage::SessionLease) -> bool,
+    reserve: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    {
+        let _owners = replace::lock_owners()?;
+        replace::reject_other_owners(Path::new(&repo.root), own_reservation)?;
+        reserve()?;
+    }
+    let restored = restore_repo(
         repo,
         &stage.join("repo.bundle"),
         &stage.join("ignored.tar"),
         session_id,
-    )
+    )?;
+    if restored != repo.snapshot {
+        bail!("restored repository snapshot mismatch");
+    }
+    Ok(())
 }
 
 /// Cloud side: materialize the snapshot at the same absolute path.
@@ -2293,6 +2398,10 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
             let _migration_lock = group::lock_sessions(std::slice::from_ref(&session))?;
             let lease =
                 storage::read_session_lease(&session).context("missing cloud session lease")?;
+            let cancelled = return_state_path(&session, epoch, "cancelled")?;
+            if lease.epoch == epoch && lease.is_here() && cancelled.try_exists()? {
+                return Ok(());
+            }
             if lease.epoch != epoch || lease.away_host.as_deref() != Some("return-pending") {
                 bail!("cloud return can no longer be cancelled");
             }
@@ -2303,10 +2412,11 @@ pub(crate) fn run_cli(command: super::args::CloudCommand) -> Result<()> {
             // Cancellation is serialized with export. Discard the old snapshot
             // before restoring ownership so a later return includes new work.
             let archive = return_state_path(&session, epoch, "export.tar")?;
-            if archive.exists() {
+            if archive.try_exists()? {
                 std::fs::remove_file(archive)?;
             }
-            storage::write_session_lease(&storage::SessionLease {
+            write_return_state(&cancelled, b"1")?;
+            group::write_lease(&storage::SessionLease {
                 away_host: None,
                 ..lease
             })

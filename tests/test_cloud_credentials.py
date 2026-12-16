@@ -122,6 +122,32 @@ class CloudCredentials(unittest.TestCase):
     def test_openai_roundtrip(self):
         self.roundtrip("openai")
 
+    def test_turn_during_upload_keeps_source_and_retry_ships_new_turn(self):
+        self.seed()
+        path = self.local / "sessions" / "cloud-auth-test.json"
+        changed = json.loads(path.read_text())
+        changed["messages"].append({
+            "id": "concurrent", "role": "user",
+            "content": [{"type": "text", "text": "during upload"}],
+        })
+        incoming = self.root / "new-turn"
+        incoming.write_text(json.dumps(changed))
+        original = self.transport.read_text()
+        self.transport.write_text(original.replace(
+            'exec /bin/sh -c "$1"',
+            'case "$1" in *receive*--json*) mv ' + shlex.quote(str(incoming)) +
+            ' ' + shlex.quote(str(path)) + ' || exit 1 ;; esac\nexec /bin/sh -c "$1"',
+        ))
+        self.assertIn(b"changed during upload", self.move(success=False).stderr)
+        self.assertEqual(json.loads(path.read_text()), changed)
+        for home in (self.local, self.remote):
+            self.assertFalse((home / "session_leases" / path.name).exists())
+        self.assertFalse((self.local / "cloud_activations" / path.name).exists())
+        self.transport.write_text(original)
+        self.move()
+        self.return_home()
+        self.assertEqual(json.loads(path.read_text())["messages"][0]["id"], "concurrent")
+
     def test_claude_roundtrip(self):
         self.roundtrip("claude")
 
@@ -261,6 +287,34 @@ class CloudCredentials(unittest.TestCase):
         self.assertEqual(local_where[0]["location"], "local")
         remote_lease = json.loads((self.remote / "session_leases" / "cloud-auth-test.json").read_text())
         self.assertEqual(remote_lease["away_host"], "returned-complete")
+
+    def test_lost_cancel_replies_reconcile_before_fresh_export(self):
+        self.seed()
+        self.move()
+        store = self.local / self.filename
+        data = json.loads(store.read_text())
+        data[self.accounts][0]["refresh_token"] = "newer-local-refresh"
+        store.write_text(json.dumps(data))
+        original = self.transport.read_text()
+        self.transport.write_text(original.replace(
+            'exec /bin/sh -c "$1"',
+            'case "$1" in *cancel-return*--session*) /bin/sh -c "$1" || exit 1; exit 255 ;; esac\n'
+            'exec /bin/sh -c "$1"',
+        ))
+        self.assertIn(b"cancellation unconfirmed", self.return_home(success=False).stderr)
+        path = self.remote / "sessions" / "cloud-auth-test.json"
+        session = json.loads(path.read_text())
+        self.assertEqual(session["migration_epoch"], 2)
+        session["messages"].append({
+            "id": "after-cancel", "role": "user",
+            "content": [{"type": "text", "text": "new cloud turn"}],
+        })
+        path.write_text(json.dumps(session))
+        self.transport.write_text(original)
+        self.return_home("--keep-local-auth")
+        returned = json.loads((self.local / "sessions" / path.name).read_text())
+        self.assertEqual(returned["migration_epoch"], 3)
+        self.assertIn("after-cancel", [msg["id"] for msg in returned["messages"]])
 
     def seed_router(self):
         config = self.local / "config" / "jcode"

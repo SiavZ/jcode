@@ -276,11 +276,19 @@ fn group_restore_respects_unrelated_owners_and_allows_away_members() -> Result<(
     write_lease(&owner)?;
     let file = root.path().join("file.txt");
     std::fs::write(&file, "live work")?;
-    let restore = || restore_received_repo(&repo, stage.path(), &group.coordinator);
+    let restore = || {
+        restore_received_repo(
+            &repo,
+            stage.path(),
+            &group.coordinator,
+            |_| false,
+            || Ok(()),
+        )
+    };
     assert!(restore().unwrap_err().to_string().contains("unrelated"));
     assert_eq!(std::fs::read_to_string(&file)?, "live work");
     storage::remove_session_lease(&owner.session_id);
-    assert_eq!(restore()?, repo.snapshot);
+    restore()?;
     assert_eq!(std::fs::read_to_string(file)?, "original\n");
     Ok(())
 }
@@ -389,28 +397,54 @@ fn preview_cannot_abort_a_preparing_group() -> Result<()> {
 #[test]
 fn partially_installed_session_stays_blocked_until_activation_retry() -> Result<()> {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let (root, _bundle, _) = super::super::repo_tests::repository();
     let (source, group) = fixture();
     let member = &group.members[0];
     let id = &member.manifest.session_id;
     let staged = inbox_dir()?.join(format!("{id}.4"));
-    std::fs::create_dir_all(&staged)?;
-    storage::write_json(&staged.join("manifest.json"), &member.manifest)?;
+    std::fs::create_dir_all(inbox_dir()?)?;
+    let stage = tempfile::tempdir_in(inbox_dir()?)?;
+    let mut manifest = member.manifest.clone();
+    manifest.repo = snapshot_repo(root.path(), id, stage.path())?;
+    storage::write_json(&stage.path().join("manifest.json"), &manifest)?;
     for file in ["session.json", "todos.json"] {
         std::fs::copy(
             source.path().join("members/coordinator").join(file),
-            staged.join(file),
+            stage.path().join(file),
         )?;
     }
+    let file = root.path().join("file.txt");
+    std::fs::write(&file, "other work")?;
+    receive_session(stage, false)?;
+    assert_eq!(std::fs::read_to_string(&file)?, "other work");
+    // A competing migration claimed the same tree after our upload.
+    let mut owner = member_lease(&group.members[1], None);
+    owner.repo_root = manifest.repo.as_ref().map(|repo| repo.root.clone());
+    write_lease(&owner)?;
+    assert!(
+        run_activate(id, 4)
+            .unwrap_err()
+            .to_string()
+            .contains("worker")
+    );
+    assert!(storage::read_session_lease(id).is_none());
+    assert_eq!(std::fs::read_to_string(&file)?, "other work");
+    storage::remove_session_lease(&owner.session_id);
     // Fail after the transcript has been published, before the final lease.
     let todos = todo_file(id)?;
     std::fs::create_dir_all(&todos)?;
     assert!(run_activate(id, 4).is_err());
     assert!(session::session_path(id)?.exists());
     assert!(storage::session_lease_block(id, 4).is_some());
+    assert!(replace::reject_owners(root.path()).is_err());
+    assert_eq!(std::fs::read_to_string(&file)?, "original\n");
     assert!(run_activate(id, 3).is_err());
     std::fs::remove_dir(todos)?;
     run_activate(id, 4)?;
     assert!(storage::read_session_lease(id).unwrap().is_here());
     assert!(!staged.exists());
+    std::fs::write(&file, "new work")?;
+    run_activate(id, 4)?;
+    assert_eq!(std::fs::read_to_string(file)?, "new work");
     Ok(())
 }

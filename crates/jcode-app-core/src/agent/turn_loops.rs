@@ -39,6 +39,7 @@ impl Agent {
 
     async fn run_turn_inner(&mut self, print_output: bool) -> Result<String> {
         self.ensure_provider_conversation_reset().await?;
+        let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
         self.ensure_session_lease()?;
         self.set_log_context();
         let usage_turn_id = self.model_usage_turn_id();
@@ -46,6 +47,7 @@ impl Agent {
         // Mark this session as actively streaming for presence UIs (e.g. the
         // macOS menu bar indicator). Cleared automatically on every exit path.
         let _streaming_guard = crate::session::StreamingGuard::new(self.session.id.clone());
+        drop(ownership);
         // Register this turn's cancel signal so session-level cancels reach
         // this in-flight turn even through stale control handles (issue #428).
         let _turn_cancel_guard = crate::turn_cancel_registry::register_active_turn(

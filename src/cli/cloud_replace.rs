@@ -112,6 +112,27 @@ fn reject_active_session(root: &Path, id: &str, working_dir: Option<&str>) -> Re
 }
 
 pub(super) fn reject_owners(root: &Path) -> Result<()> {
+    reject_other_owners(root, |_| false)
+}
+
+// Different session IDs (and nested paths) can target the same checkout.
+// Serialize the owner scan with publishing pending leases or swapping the tree.
+pub(super) fn lock_owners() -> Result<std::fs::File> {
+    let home = storage::jcode_dir()?;
+    std::fs::create_dir_all(&home)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(home.join("cloud_checkout.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
+pub(super) fn reject_other_owners(
+    root: &Path,
+    own_reservation: impl Fn(&storage::SessionLease) -> bool,
+) -> Result<()> {
     if let Some(dir) = storage::session_leases_dir() {
         let entries = match std::fs::read_dir(dir) {
             Ok(entries) => Some(entries),
@@ -129,7 +150,9 @@ pub(super) fn reject_owners(root: &Path) -> Result<()> {
             }
             let lease = storage::read_session_lease(id)
                 .with_context(|| format!("cannot inspect cloud session lease {id}"))?;
-            reject_lease(root, &lease)?;
+            if lease.session_id != id || !own_reservation(&lease) {
+                reject_lease(root, &lease)?;
+            }
         }
     }
     for presence in storage::session_presence() {
@@ -255,6 +278,7 @@ fn install(repo: &RepoManifest, bundle: &Path, id: &str) -> Result<Option<PathBu
         id,
     )?;
     validate_destination(root)?;
+    let _owners = lock_owners()?;
     reject_owners(root)?;
     let exists = match root.symlink_metadata() {
         Ok(_) => true,
@@ -546,11 +570,17 @@ mod tests {
                 require_completion
             );
             if require_completion {
-                run_cli(super::super::super::args::CloudCommand::CancelReturn {
-                    session: id.into(),
-                    epoch: 2,
-                })
-                .unwrap();
+                let cancel = |epoch| {
+                    run_cli(super::super::super::args::CloudCommand::CancelReturn {
+                        session: id.into(),
+                        epoch,
+                    })
+                };
+                cancel(2).unwrap();
+                cancel(2).unwrap();
+                assert!(cancel(1).is_err());
+                assert!(cancel(3).is_err());
+                assert!(export_return_archive(id, 2, true).is_err());
                 assert!(storage::read_session_lease(id).unwrap().is_here());
                 assert!(!return_state_path(id, 2, "export.tar").unwrap().exists());
             } else {
