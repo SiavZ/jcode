@@ -16,14 +16,21 @@ pub(super) fn emit_ndjson_event(
             )
         }
         ServerEvent::TextReplace { text } => {
-            state.text = text.clone();
+            state.text.truncate(state.attempt_start);
+            state.text.push_str(&text);
             write_json_line(
                 stdout,
                 &serde_json::json!({ "type": "text_replace", "text": text }),
             )
         }
         ServerEvent::TextSuffixReplace { old_text, new_text } => {
-            crate::message::replace_text_suffix(&mut state.text, &old_text, &new_text);
+            let pending = state.text.len() - state.attempt_start;
+            if pending == 0 || old_text.len() <= pending {
+                crate::message::replace_text_suffix(&mut state.text, &old_text, &new_text);
+                if pending == 0 {
+                    state.attempt_start = state.text.len();
+                }
+            }
             write_json_line(
                 stdout,
                 &serde_json::json!({
@@ -116,10 +123,18 @@ pub(super) fn emit_ndjson_event(
                 &serde_json::json!({ "type": "status_detail", "detail": detail }),
             )
         }
-        ServerEvent::MessageEnd { stop_reason } => write_json_line(
-            stdout,
-            &serde_json::json!({ "type": "message_end", "stop_reason": stop_reason }),
-        ),
+        event @ ServerEvent::RetryRollback { .. } => {
+            state.text.truncate(state.attempt_start);
+            write_json_line(stdout, &event)
+        }
+        ServerEvent::MessageEnd { stop_reason } => {
+            // Tool input can still be rolled back until the provider finishes the message.
+            state.attempt_start = state.text.len();
+            write_json_line(
+                stdout,
+                &serde_json::json!({ "type": "message_end", "stop_reason": stop_reason }),
+            )
+        }
         ServerEvent::UpstreamProvider { provider } => {
             state.upstream_provider = Some(provider.clone());
             write_json_line(

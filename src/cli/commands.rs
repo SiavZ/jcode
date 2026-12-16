@@ -1917,6 +1917,7 @@ struct RunCommandReport {
 #[derive(Debug, Default)]
 struct NdjsonRunState {
     text: String,
+    attempt_start: usize,
     session_id: Option<String>,
     upstream_provider: Option<String>,
     connection_type: Option<String>,
@@ -2796,6 +2797,7 @@ async fn run_single_message_command_ndjson(
         let (next, _, event) = follow_up_output(action, &session_id, &follow_ups);
         write_json_line(&mut stdout, &event)?;
         let Some(next) = next else { break };
+        state.attempt_start = state.text.len();
         next_message = next;
     }
 

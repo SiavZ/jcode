@@ -43,6 +43,74 @@ fn ndjson_preserves_wrapped_text_tool_and_error_payloads() {
 }
 
 #[test]
+fn ndjson_rolls_back_only_the_unfinished_provider_message() {
+    use ServerEvent::*;
+    let mut state = NdjsonRunState::default();
+    let mut output = Vec::new();
+    let delta = |text: &str| TextDelta { text: text.into() };
+    for event in [
+        delta("kept"),
+        MessageEnd {
+            stop_reason: Some("tool_use".into()),
+        },
+        TextSuffixReplace {
+            old_text: "kept".into(),
+            new_text: "✅ ".into(),
+        },
+        delta("partial"),
+        ToolStart {
+            id: "tool-1".into(),
+            name: "read".into(),
+        },
+        envelope(RetryRollback { attempt: 1, max: 3 }),
+        delta("bad"),
+        RetryRollback { attempt: 2, max: 3 },
+        delta("replay"),
+        TextSuffixReplace {
+            old_text: "play".into(),
+            new_text: "covered".into(),
+        },
+    ] {
+        emit_ndjson_event(&mut output, &mut state, event).unwrap();
+    }
+    assert_eq!(state.text, "✅ recovered");
+    let events: Vec<serde_json::Value> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(events[3]["text"], "partial");
+    assert_eq!(events[4]["type"], "tool_start");
+    assert_eq!(
+        events[5],
+        serde_json::json!({"type": "retry_rollback", "attempt": 1, "max": 3})
+    );
+    assert_eq!(events[7]["attempt"], 2);
+    assert_eq!(events[8]["text"], "replay");
+}
+
+#[test]
+fn ndjson_text_replacement_stays_within_the_retry_attempt() {
+    use ServerEvent::*;
+    let mut state = NdjsonRunState::default();
+    for event in [
+        TextDelta { text: "前".into() },
+        MessageEnd { stop_reason: None },
+        TextDelta {
+            text: "partial".into(),
+        },
+        TextReplace { text: "a".into() },
+        TextSuffixReplace {
+            old_text: "前a".into(),
+            new_text: "stale".into(),
+        },
+    ] {
+        emit_ndjson_event(&mut std::io::sink(), &mut state, event).unwrap();
+    }
+    assert_eq!(state.text, "前a");
+}
+
+#[test]
 fn unwrap_preserves_terminal_request_id_and_legacy_events() {
     assert!(matches!(
         unwrap_turn_event(envelope(envelope(ServerEvent::Done { id: 42 }))),
