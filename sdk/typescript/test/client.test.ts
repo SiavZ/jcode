@@ -190,7 +190,7 @@ test("run() collects a full turn and auto-approves permissions", async (t) => {
     { callId: "c1", name: "bash", output: "ok", error: undefined },
   ]);
   assert.deepEqual(turn.usage, {
-    input: 10, output: 4, cacheReadInput: undefined, effectiveBudget: undefined,
+    input: 10, output: 4, cacheReadInput: undefined, cacheCreationInput: undefined, effectiveBudget: undefined,
   });
 });
 
@@ -235,7 +235,7 @@ test("run() includes the effective context budget from token usage", async (t) =
   t.after(() => client.close());
   const turn = await client.run("s1", "hi");
   assert.deepEqual(turn.usage, {
-    input: 10, output: 4, cacheReadInput: 5, effectiveBudget: 90_000,
+    input: 10, output: 4, cacheReadInput: 5, cacheCreationInput: undefined, effectiveBudget: 90_000,
   });
 });
 

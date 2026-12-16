@@ -1,0 +1,41 @@
+{
+  "metadata": [
+    {"ev":"sessions","sessions":[{"session_id":"s1","status":"idle","saved":true,"save_label":"draft","updated_at_ms":100,"last_active_at_ms":90}]},
+    {"ev":"history","session_id":"s1","messages":[
+      {"role":"tool","content":"ok","tool":{"id":"call-1","name":"read","input":{"path":"notes"}}},
+      {"role":"assistant","content":"done","response_stats":{"cache_creation_tokens":55}}
+    ]}
+  ],
+  "other_session": [
+    {"ev":"applet_state","session_id":"s2","snapshot":{"instances":[]}},
+    {"ev":"side_pane_images","session_id":"s2","images":[]},
+    {"ev":"wake_requested","session_id":"s2","reason":"wake","notification":"ready"},
+    {"ev":"session_forked","session":{"session_id":"s2","status":"idle"}}
+  ],
+  "completed": [
+    {"ev":"message_accepted","session_id":"s1"},
+    {"ev":"text_delta","session_id":"s1","text":"done"},
+    {"ev":"token_usage","session_id":"s1","input":10,"output":4,"cache_read_input":5,"cache_creation_input":55,"effective_budget":90000},
+    {"ev":"turn_done","session_id":"s1","success":true}
+  ],
+  "interrupted": [
+    {"ev":"message_accepted","session_id":"s1"},
+    {"ev":"text_delta","session_id":"s1","text":"{"},
+    {"ev":"turn_stopped","session_id":"s1","reason":"interrupted","message":"Cancelled by user"},
+    {"ev":"turn_done","session_id":"s1"}
+  ],
+  "interrupted_valid": [
+    {"ev":"message_accepted","session_id":"s1"},
+    {"ev":"text_delta","session_id":"s1","text":"{\"summary\":\"done\",\"count\":2}"},
+    {"ev":"turn_done","session_id":"s1","success":false,"stop_reason":"interrupted"}
+  ],
+  "failed": [
+    {"ev":"message_accepted","session_id":"s1"},
+    {"ev":"turn_done","session_id":"s1","success":false}
+  ],
+  "failed_valid": [
+    {"ev":"message_accepted","session_id":"s1"},
+    {"ev":"text_delta","session_id":"s1","text":"{\"summary\":\"done\",\"count\":2}"},
+    {"ev":"turn_done","session_id":"s1","success":false,"stop_reason":""}
+  ]
+}

@@ -359,8 +359,11 @@ export class JcodeClient extends EventEmitter {
     for (const raw of frames) {
       const frame = raw as ServerFrame;
       const replyTo = frame.reply_to;
-      if (typeof replyTo === "number" && this.pending.has(replyTo)) {
-        const waiter = this.pending.get(replyTo)!;
+      // Odd ids belong to requests, even ids to notifications such as
+      // send_message whose rejection must still reach the turn stream.
+      if (typeof replyTo === "number" && replyTo % 2 === 1) {
+        const waiter = this.pending.get(replyTo);
+        if (!waiter) continue; // Expired request, never a stream event.
         this.pending.delete(replyTo);
         if (waiter.timer) clearTimeout(waiter.timer);
         if (frame.ev === "attached" || frame.ev === "session_forked") {
@@ -397,9 +400,10 @@ export class JcodeClient extends EventEmitter {
   }
 
   private handleClose(error?: Error): void {
+    if (this.closed) return;
     this.closed = true;
     this.toolCallbacks.close();
-    this.closeError = error ?? new Error("harness connection closed");
+    this.closeError = error ?? new HarnessError("disconnected", "harness connection closed");
     for (const [, waiter] of this.pending) {
       if (waiter.timer) clearTimeout(waiter.timer);
       waiter.reject(this.closeError);
@@ -415,7 +419,7 @@ export class JcodeClient extends EventEmitter {
 
   private requestFrame(request: ApiRequest, onReply?: (frame: ServerFrame) => void): Promise<ServerFrame> {
     if (this.closed) return Promise.reject(this.closeError ?? new Error("client closed"));
-    const id = this.nextId++;
+    const id = this.nextId++ * 2 - 1;
     return new Promise<ServerFrame>((resolve, reject) => {
       const entry: Pending = { resolve, reject, onReply };
       if (this.requestTimeoutMs > 0) {
@@ -669,7 +673,7 @@ export class JcodeClient extends EventEmitter {
   /** Write a request without expecting a request-level reply. */
   notify(request: ApiRequest): void {
     if (this.closed) throw this.closeError ?? new Error("client closed");
-    const id = this.nextId++;
+    const id = this.nextId++ * 2;
     this.transport.write(encodeFrame({ v: API_VERSION_MAJOR, id, ...request }));
   }
 
@@ -1113,7 +1117,9 @@ export class JcodeClient extends EventEmitter {
     let done = false;
 
     const onEvent = (frame: ServerFrame) => {
-      if (sessionId && "session_id" in frame && frame.session_id !== sessionId) return;
+      const owner = frame.ev === "attached" || frame.ev === "session_forked"
+        ? (frame.session as SessionInfo | undefined)?.session_id : frame.session_id;
+      if (sessionId && owner !== undefined && owner !== sessionId) return;
       if (resolveNext) {
         const resolve = resolveNext;
         resolveNext = undefined;
@@ -1123,12 +1129,8 @@ export class JcodeClient extends EventEmitter {
       }
     };
     const onClose = () => {
-      void stop();
-    };
-
-    const stop = (): Promise<IteratorResult<ApiEvent>> => {
+      // Drain frames already received, including a possible turn_done.
       done = true;
-      queue.length = 0;
       this.off("event", onEvent);
       this.off("close", onClose);
       if (resolveNext) {
@@ -1136,11 +1138,18 @@ export class JcodeClient extends EventEmitter {
         resolveNext = undefined;
         resolve({ value: undefined as never, done: true });
       }
+    };
+    const stop = (): Promise<IteratorResult<ApiEvent>> => {
+      queue.length = 0;
+      onClose();
       return Promise.resolve({ value: undefined as never, done: true });
     };
 
-    this.on("event", onEvent);
-    this.once("close", onClose);
+    if (this.closed) done = true;
+    else {
+      this.on("event", onEvent);
+      this.once("close", onClose);
+    }
 
     return {
       [Symbol.asyncIterator]() {
@@ -1392,7 +1401,12 @@ export class JcodeClient extends EventEmitter {
     options: RunOptions = {},
   ): Promise<TurnResult> {
     const stream = this.events(sessionId);
-    await this.sendMessage(sessionId, content, options.images ?? []);
+    try {
+      await this.sendMessage(sessionId, content, { images: options.images, waitForAccept: false });
+    } catch (error) {
+      await stream.return?.();
+      throw error;
+    }
     const result: TurnResult = {
       text: "", finalText: "", messages: [], reasoning: "", toolCalls: [], usage: undefined,
     };
@@ -1460,6 +1474,7 @@ export class JcodeClient extends EventEmitter {
             input: event.input,
             output: event.output,
             cacheReadInput: event.cache_read_input,
+            cacheCreationInput: event.cache_creation_input,
             effectiveBudget: event.effective_budget,
           };
           break;
@@ -1469,18 +1484,19 @@ export class JcodeClient extends EventEmitter {
           }
           break;
         case "turn_stopped":
-          result.stopReason = event.reason;
+          result.stopReason = event.reason || "unknown";
           result.stopMessage = event.message;
           break;
         case "turn_done":
-          await stream.return?.(undefined as never);
+          if (event.stop_reason != null || event.success === false) {
+            result.stopReason ??= event.stop_reason || "unknown";
+          }
           return finish();
         case "error":
-          await stream.return?.(undefined as never);
           throw new HarnessError(event.code ?? "internal", event.message ?? "harness error");
       }
     }
-    return finish();
+    throw this.closeError ?? new HarnessError("disconnected", "connection closed before turn_done");
   }
 
   /**
@@ -1504,6 +1520,10 @@ export class JcodeClient extends EventEmitter {
 
     for (let attemptNumber = 1; attemptNumber <= maxRetries + 1; attemptNumber += 1) {
       const turn = await this.run(sessionId, prompt, runOptions);
+      if (turn.stopReason !== undefined) {
+        const code = turn.stopReason === "interrupted" ? "cancelled" : "internal";
+        throw new HarnessError(code, turn.stopMessage ?? `Turn stopped: ${turn.stopReason}`);
+      }
       const validation = validateStructuredText(turn.finalText, validate);
       const attempt: StructuredOutputAttempt = {
         attempt: attemptNumber,
@@ -1545,7 +1565,7 @@ export interface TurnResult {
   messages: AssistantTextMessage[];
   reasoning: string;
   toolCalls: Array<{ callId: string; name: string; output: string; error?: string }>;
-  usage?: { input: number; output: number; cacheReadInput?: number; effectiveBudget?: number };
+  usage?: { input: number; output: number; cacheReadInput?: number; cacheCreationInput?: number; effectiveBudget?: number };
 }
 
 export interface AssistantTextMessage {

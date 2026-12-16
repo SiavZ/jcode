@@ -339,6 +339,7 @@ struct Inner {
     pending: Mutex<HashMap<u64, Sender<ServerFrame>>>,
     /// Live subscriptions: (id, session filter, sink).
     subscribers: Mutex<Vec<Subscriber>>,
+    // Odd ids for requests, even for notifications, so late replies need no tombstones.
     next_id: AtomicU64,
     next_sub: AtomicU64,
     closed: AtomicBool,
@@ -601,7 +602,7 @@ impl JcodeClient {
         timeout: Option<Duration>,
     ) -> Result<ServerFrame> {
         let (tx, rx) = channel();
-        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.inner.next_id.fetch_add(2, Ordering::Relaxed);
         self.inner.pending.lock().map_err(poisoned)?.insert(id, tx);
         if let Err(error) = self.write(ClientFrame::new(id, request.clone())) {
             self.inner.pending.lock().map_err(poisoned)?.remove(&id);
@@ -625,7 +626,7 @@ impl JcodeClient {
 
     /// Write a request without expecting a request-level reply.
     pub fn notify(&self, request: ApiRequest) -> Result<()> {
-        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.inner.next_id.fetch_add(2, Ordering::Relaxed) + 1;
         self.write(ClientFrame::new(id, request))
     }
 
@@ -1546,12 +1547,7 @@ impl JcodeClient {
     /// of one turn out. Streaming consumers should use `events()` instead.
     pub fn run(&self, session_id: &str, content: &str, options: RunOptions) -> Result<TurnResult> {
         let stream = self.events(Some(session_id));
-        self.send_message(
-            session_id,
-            content,
-            options.images.clone(),
-            Some(Duration::from_secs(10)),
-        )?;
+        self.send_message(session_id, content, options.images, None)?;
         let mut result = TurnResult::default();
         let mut text_stream = TextCollector::default();
         let mut tool_output = HashMap::<String, String>::new();
@@ -1619,7 +1615,14 @@ impl JcodeClient {
                     result.stop_reason = Some(reason);
                     result.stop_message = Some(message);
                 }
-                ApiEvent::TurnDone { .. } => {
+                ApiEvent::TurnDone {
+                    success,
+                    stop_reason,
+                    ..
+                } => {
+                    result.stop_reason = result.stop_reason.or(stop_reason).or_else(|| {
+                        (success == Some(false)).then_some(crate::TurnStopReason::Unknown)
+                    });
                     text_stream.finish(&mut result);
                     return Ok(result);
                 }

@@ -12,6 +12,8 @@ pub(super) enum SimpleKind {
     ToolControl,
     Ping,
     History,
+    /// A no_reply message completes only on context_message_added or error.
+    ContextMessage,
     /// Receipt-only controls: cancel, soft interrupts, auth/usage invalidation,
     /// and the legacy background-tool fallback. Their handlers do not reject
     /// the control after ack (an idle interrupt can separately fail its turn).
@@ -51,7 +53,8 @@ impl BridgeState {
                 *pending_id == id
                     && matches!(
                         kind,
-                        SimpleKind::Tools
+                        SimpleKind::ContextMessage
+                            | SimpleKind::Tools
                             | SimpleKind::ToolControl
                             | SimpleKind::OkOnDone
                             | SimpleKind::OkOnHistory

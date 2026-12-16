@@ -75,6 +75,10 @@ export interface SessionInfo {
   user_connected?: boolean;
   /** Approximate size of the stored transcript, in bytes. */
   transcript_bytes?: number;
+  saved?: boolean;
+  save_label?: string;
+  updated_at_ms?: number;
+  last_active_at_ms?: number;
   archived?: boolean;
   archived_at_ms?: number;
 }
@@ -150,6 +154,13 @@ export interface HistoryMessage {
   /** "user" | "assistant" | "tool" */
   role: string;
   content: string;
+  tool?: HistoryTool;
+}
+
+export interface HistoryTool {
+  id: string;
+  name: string;
+  input?: unknown;
 }
 
 export type RenderedImageSource =

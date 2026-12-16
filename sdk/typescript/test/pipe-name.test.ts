@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
-import { createHash } from "node:crypto";
+import { transportEndpoint } from "../dist/index.js";
 
 /**
  * The SDK derives the Windows pipe name independently of `jcode-transport`,
@@ -13,14 +12,10 @@ import { createHash } from "node:crypto";
  * literal strings from the other side.
  */
 
-/** The derivation under test, with the platform's path parser injected. */
-function derivePipeName(socketPath: string, parser: path.PlatformPath): string {
-  const stem =
-    (parser.parse(socketPath).name.match(/[A-Za-z0-9\-_]/g) ?? []).join("").slice(0, 32) || "jcode";
-  const normalized = socketPath.replace(/\\/g, "/").toLowerCase();
-  const hash = createHash("sha256").update(normalized).digest("hex").slice(0, 16);
-  return `\\\\.\\pipe\\${stem}-${hash}`;
-}
+// Exercise the real endpoint function on Unix CI too.
+const platform = process.platform;
+test.before(() => { Object.defineProperty(process, "platform", { value: "win32" }); });
+test.after(() => { Object.defineProperty(process, "platform", { value: platform }); });
 
 test("the Windows pipe name matches jcode-transport exactly", () => {
   // Parsed with win32 semantics regardless of the host, so the check runs in
@@ -31,9 +26,10 @@ test("the Windows pipe name matches jcode-transport exactly", () => {
       "\\\\.\\pipe\\jcode-api-5e00c01702e8cfe4",
     ],
     ["C:\\a\\b\\jcode.sock", "\\\\.\\pipe\\jcode-52dfdb00b2f35a71"],
+    ["C:/Users/Éva/jcode-api.sock", "\\\\.\\pipe\\jcode-api-5e1dbcc787623daf"],
   ] as const) {
     assert.equal(
-      derivePipeName(socketPath, path.win32),
+      transportEndpoint(socketPath),
       expected,
       `pipe name for ${socketPath} drifted from jcode-transport`,
     );
@@ -42,13 +38,13 @@ test("the Windows pipe name matches jcode-transport exactly", () => {
 
 test("case and separators normalize the same way", () => {
   assert.equal(
-    derivePipeName("C:\\Temp\\Jcode\\server.sock", path.win32),
-    derivePipeName("c:/temp/jcode/server.sock", path.win32),
+    transportEndpoint("C:\\Temp\\Jcode\\server.sock"),
+    transportEndpoint("c:/temp/jcode/server.sock"),
     "the pipe name must not depend on case or separator style",
   );
 });
 
 test("a path with no usable characters still yields a name", () => {
-  const derived = derivePipeName("/tmp/!!!.sock", path.posix);
+  const derived = transportEndpoint("/tmp/!!!.sock");
   assert.match(derived, /^\\\\\.\\pipe\\jcode-[0-9a-f]{16}$/);
 });

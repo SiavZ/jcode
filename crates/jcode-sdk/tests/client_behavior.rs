@@ -57,6 +57,13 @@ fn session(id: &str) -> SessionInfo {
 /// Start a fake harness on one end of a socket pair. `handle` is called for
 /// every client frame with a writer for replies.
 fn fake_harness(handle: impl Fn(&ClientFrame, &mut dyn Write) + Send + 'static) -> JcodeClient {
+    fake_harness_with_timeout(Duration::from_secs(5), handle)
+}
+
+fn fake_harness_with_timeout(
+    timeout: Duration,
+    handle: impl Fn(&ClientFrame, &mut dyn Write) + Send + 'static,
+) -> JcodeClient {
     let (ours, theirs) = UnixStream::pair().expect("socket pair");
     std::thread::spawn(move || {
         let mut reader = BufReader::new(theirs.try_clone().expect("clone"));
@@ -82,7 +89,7 @@ fn fake_harness(handle: impl Fn(&ClientFrame, &mut dyn Write) + Send + 'static) 
     JcodeClient::connect_with(
         Box::new(PairTransport(ours)),
         ConnectOptions {
-            request_timeout: Some(Duration::from_secs(5)),
+            request_timeout: Some(timeout),
             ensure_runtime: false,
             ..Default::default()
         },
@@ -1055,3 +1062,79 @@ fn tool_names_arrive_before_any_arguments_and_interleaved_inputs_keep_call_ids()
 
 #[path = "client_behavior/additional_tests.rs"]
 mod additional_the_handshake_reports_the_server_and_its_capabilities;
+
+#[test]
+fn expired_request_errors_do_not_end_turns_but_notification_errors_do() {
+    let expired = std::cell::Cell::new(0);
+    let client = fake_harness_with_timeout(Duration::from_millis(200), move |frame, mut writer| {
+        let error = ApiEvent::Error {
+            code: jcode_harness_api::ErrorCode::UnknownSession,
+            message: "rejected".into(),
+        };
+        match &frame.request {
+            ApiRequest::ListSessions { .. } => expired.set(frame.id),
+            ApiRequest::SendMessage { content, .. } if content == "reject" => {
+                reply(frame, error, writer);
+            }
+            ApiRequest::SendMessage { .. } => {
+                let late = ServerFrame::reply(expired.get(), error);
+                write_frame(&mut writer, &late).unwrap();
+                push(
+                    ApiEvent::TurnDone {
+                        session_id: "s1".into(),
+                        success: Some(true),
+                        stop_reason: None,
+                        pending_soft_interrupts: None,
+                    },
+                    writer,
+                );
+            }
+            _ => unreachable!(),
+        }
+    });
+    assert_eq!(client.list_sessions().unwrap_err().code(), "timeout");
+    client.run("s1", "hello", Default::default()).unwrap();
+    let error = client.run("s1", "reject", Default::default()).unwrap_err();
+    assert_eq!(error.code(), "unknown_session");
+}
+
+#[test]
+fn switching_attachments_does_not_leak_applet_images_or_wake_requests() {
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("turn-parity.json")).unwrap();
+    let events: Vec<ApiEvent> = serde_json::from_value(fixtures["other_session"].clone()).unwrap();
+    let expected = events.clone();
+    let client = fake_harness(move |frame, writer| {
+        if let ApiRequest::AttachSession { session_id } = &frame.request {
+            reply(
+                frame,
+                ApiEvent::Attached {
+                    session: session(session_id),
+                },
+                writer,
+            );
+            if session_id == "s2" {
+                for event in &events {
+                    push(event.clone(), writer);
+                }
+                push(
+                    ApiEvent::MessageAccepted {
+                        session_id: "s1".into(),
+                    },
+                    writer,
+                );
+            }
+        }
+    });
+    client.attach_session("s1").unwrap();
+    let first = client.events(Some("s1"));
+    let second = client.events(Some("s2"));
+    client.attach_session("s2").unwrap();
+    assert!(matches!(
+        first.next_timeout(Duration::from_secs(1)),
+        Some(ApiEvent::MessageAccepted { .. })
+    ));
+    for event in expected {
+        assert_eq!(second.next_timeout(Duration::from_secs(1)), Some(event));
+    }
+}

@@ -162,9 +162,6 @@ pub struct BridgeState {
     /// `done` can become `turn_done` without confusing queued interrupts with
     /// the active ordinary message.
     pending_soft_interrupt_ids: Vec<u64>,
-    /// Legacy and API ids for a context-only message. Its daemon completion
-    /// event is a request reply, not a model turn boundary.
-    pending_no_reply_message_id: Option<(u64, u64)>,
     /// Legacy id of an in-flight `create/attach` subscribe.
     pending_attach_id: Option<(u64, u64, Option<String>)>,
     /// Live discovery can finish before the attach-state reply, notably for empty configs.
@@ -671,7 +668,8 @@ impl BridgeState {
                 let id = self.legacy_id();
                 let no_reply = request["no_reply"].as_bool().unwrap_or(false);
                 if no_reply {
-                    self.pending_no_reply_message_id = Some((id, api_id));
+                    self.pending_simple
+                        .push((id, api_id, SimpleKind::ContextMessage));
                 } else {
                     self.pending_message_id = Some(id);
                 }
@@ -1446,10 +1444,7 @@ impl BridgeState {
                 vec![]
             }
             "turn_event" => {
-                if !self.turn_fence.accepts(&event["identity"])
-                    && !(event["event"]["type"] == "interrupted"
-                        && self.turn_fence.is_latest(&event["identity"]))
-                {
+                if !self.turn_fence.accepts(&event["identity"]) {
                     return vec![];
                 }
                 let payload = &event["event"];
@@ -2077,11 +2072,7 @@ impl BridgeState {
             })],
             "context_message_added" => {
                 let id = event["id"].as_u64().unwrap_or(0);
-                if self
-                    .pending_no_reply_message_id
-                    .is_some_and(|(legacy_id, _)| legacy_id == id)
-                {
-                    let (_, api_id) = self.pending_no_reply_message_id.take().unwrap();
+                if let Some(api_id) = self.take_simple(id, SimpleKind::ContextMessage) {
                     vec![ServerFrame::reply(api_id, ApiEvent::Ok)]
                 } else {
                     vec![]
@@ -2570,13 +2561,6 @@ impl BridgeState {
                 if failed_message {
                     self.pending_message_id = None;
                 }
-                let no_reply_api_id = self
-                    .pending_no_reply_message_id
-                    .filter(|(legacy_id, _)| *legacy_id == id)
-                    .map(|(_, api_id)| api_id);
-                if no_reply_api_id.is_some() {
-                    self.pending_no_reply_message_id = None;
-                }
                 let fork_api_id = self
                     .pending_fork_id
                     .filter(|(legacy_id, _)| *legacy_id == id)
@@ -2585,7 +2569,7 @@ impl BridgeState {
                     self.pending_fork_id = None;
                 }
                 // Route to a pending request when possible, else stream it.
-                let reply_to = no_reply_api_id.or(fork_api_id).or_else(|| {
+                let reply_to = fork_api_id.or_else(|| {
                     self.pending_simple
                         .iter()
                         .position(|(legacy_id, _, _)| *legacy_id == id)

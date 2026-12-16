@@ -52,8 +52,8 @@ export function transportEndpoint(socketPath: string): string {
   // Same rule as the Rust side: a readable stem for diagnosis, plus a hash of
   // the normalized path so two different paths never collide.
   const stem =
-    (path.parse(socketPath).name.match(/[A-Za-z0-9\-_]/g) ?? []).join("").slice(0, 32) || "jcode";
-  const normalized = socketPath.replace(/\\/g, "/").toLowerCase();
+    (path.win32.parse(socketPath).name.match(/[A-Za-z0-9\-_]/g) ?? []).join("").slice(0, 32) || "jcode";
+  const normalized = socketPath.replace(/\\/g, "/").replace(/[A-Z]/g, (ch) => ch.toLowerCase());
   const hash = createHash("sha256").update(normalized).digest("hex").slice(0, 16);
   return `\\\\.\\pipe\\${stem}-${hash}`;
 }

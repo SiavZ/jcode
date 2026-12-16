@@ -5,7 +5,10 @@
 //! bounded number of correction opportunities when parsing or validation
 //! fails.
 
-use crate::{ApiEvent, Error, JcodeClient, RunOptions, ToolCall, TurnResult, Usage};
+use crate::{
+    ApiEvent, Error, ErrorKind, JcodeClient, RunOptions, ToolCall, TurnResult, TurnStopReason,
+    Usage,
+};
 use jsonschema::Validator;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -251,6 +254,17 @@ impl JcodeClient {
 
         for attempt_number in 1..=options.max_retries.saturating_add(1) {
             let turn = self.run(session_id, &prompt, options.run_options())?;
+            if let Some(reason) = turn.stop_reason {
+                let kind = if reason == TurnStopReason::Interrupted {
+                    ErrorKind::Cancelled
+                } else {
+                    ErrorKind::Harness(jcode_harness_api::ErrorCode::Internal)
+                };
+                let message = turn
+                    .stop_message
+                    .unwrap_or_else(|| format!("Turn stopped: {reason:?}"));
+                return Err(Error::new(kind, message).into());
+            }
             let validation =
                 validate_structured_text::<T>(&turn.final_text, &validator, &options.schema);
             let errors = match &validation {

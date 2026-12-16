@@ -20,7 +20,9 @@ pub(super) fn spawn_reader(inner: Arc<Inner>, mut reader: Box<dyn BufRead + Send
             if matches!(frame.event, ApiEvent::Unknown) {
                 continue;
             }
-            if let Some(reply_to) = frame.reply_to {
+            // Odd ids are requests, even ids are notifications whose errors
+            // must still reach the stream (e.g. a rejected send_message).
+            if let Some(reply_to) = frame.reply_to.filter(|id| id % 2 == 1) {
                 let waiter = inner
                     .pending
                     .lock()
@@ -28,14 +30,15 @@ pub(super) fn spawn_reader(inner: Arc<Inner>, mut reader: Box<dyn BufRead + Send
                     .and_then(|mut pending| pending.remove(&reply_to));
                 if let Some(waiter) = waiter {
                     let _ = waiter.send(frame);
-                    continue;
                 }
+                // A reply after timeout still belongs to the expired request.
+                continue;
             }
             // Not a reply anyone is waiting on: a stream event. Dead
             // subscriptions are dropped here as well as in `EventStream::drop`,
             // so a leaked stream cannot grow the fan-out list forever.
             if let Ok(mut subs) = inner.subscribers.lock() {
-                let session = event_session(&frame.event);
+                let session = frame.event.session_id();
                 subs.retain(|(_, filter, sink)| {
                     match (filter, session) {
                         // A filtered subscription only wants its own session's
@@ -63,48 +66,4 @@ pub(super) fn spawn_reader(inner: Arc<Inner>, mut reader: Box<dyn BufRead + Send
             subs.clear();
         }
     });
-}
-
-/// The session an event belongs to, when it names one.
-fn event_session(event: &ApiEvent) -> Option<&str> {
-    use ApiEvent::*;
-    match event {
-        TextDelta { session_id, .. }
-        | TextDone { session_id, .. }
-        | TextReplace { session_id, .. }
-        | ReasoningDelta { session_id, .. }
-        | ReasoningDone { session_id, .. }
-        | McpReady { session_id, .. }
-        | ToolOutputDelta { session_id, .. }
-        | ToolStart { session_id, .. }
-        | ToolInputDelta { session_id, .. }
-        | ToolExec { session_id, .. }
-        | ToolDone { session_id, .. }
-        | ToolCall { session_id, .. }
-        | Tools { session_id, .. }
-        | SidePanelState { session_id, .. }
-        | TokenUsage { session_id, .. }
-        | ContextCapChanged { session_id, .. }
-        | KvCacheMiss { session_id, .. }
-        | TurnDone { session_id, .. }
-        | SoftInterruptInjected { session_id, .. }
-        | TurnStopped { session_id, .. }
-        | BackgroundProgress { session_id, .. }
-        | MessageAccepted { session_id, .. }
-        | PermissionRequest { session_id, .. }
-        | SessionStatus { session_id, .. }
-        | SessionRecovery { session_id, .. }
-        | ModelInfo { session_id, .. }
-        | RuntimeInfo { session_id, .. }
-        | ConnectionPhase { session_id, .. }
-        | Models { session_id, .. }
-        | Compacted { session_id, .. }
-        | SessionRenamed { session_id, .. }
-        | RewindCheckpoints { session_id, .. }
-        | RewindComplete { session_id, .. }
-        | ConversationReplaced { session_id, .. }
-        | History { session_id, .. } => Some(session_id.as_str()),
-        Attached { session } => Some(session.session_id.as_str()),
-        _ => None,
-    }
 }

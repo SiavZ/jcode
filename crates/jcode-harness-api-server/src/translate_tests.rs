@@ -1055,6 +1055,48 @@ fn context_only_message_waits_for_persistence_event_and_replies_ok() {
 }
 
 #[test]
+fn pipelined_context_only_messages_reply_independently_in_reverse_order() {
+    for fail_second in [false, true] {
+        let mut state = state_with_session();
+        state.observed_turn_active = true;
+        let [first, second] = [27, 28].map(|id| {
+            let actions = state.api_request_to_legacy(&json!({
+                "req":"send_message", "id":id, "session_id":"s1",
+                "content":"context", "no_reply":true
+            }));
+            let Outbound::Legacy(message) = &actions[0] else {
+                panic!("expected legacy outbound");
+            };
+            message["id"].clone()
+        });
+        let (terminal, expected) = if fail_second {
+            (
+                json!({"type":"error","id":second,"message":"save failed"}),
+                ApiEvent::Error {
+                    code: ErrorCode::Internal,
+                    message: "save failed".into(),
+                },
+            )
+        } else {
+            (
+                json!({"type":"context_message_added","id":second}),
+                ApiEvent::Ok,
+            )
+        };
+        assert_eq!(
+            state.legacy_event_to_api(&terminal),
+            vec![ServerFrame::reply(28, expected)]
+        );
+        assert_eq!(
+            state.legacy_event_to_api(&json!({"type":"context_message_added","id":first})),
+            vec![ServerFrame::reply(27, ApiEvent::Ok)]
+        );
+        assert!(state.pending_simple.is_empty());
+        assert!(state.observed_turn_active);
+    }
+}
+
+#[test]
 fn context_only_message_error_is_correlated_to_the_request() {
     let mut state = state_with_session();
     let out = state.api_request_to_legacy(&json!({

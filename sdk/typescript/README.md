@@ -616,6 +616,7 @@ try {
 | `unsupported_transport` | `globalEvents()` was called on a custom transport, which cannot be cloned into per-session connections. | Use a native socket client, or consume individual `events()` streams yourself. |
 | `event_buffer_overflow` | A `globalEvents()` consumer fell behind `maxBufferedEvents`; the SDK fails rather than dropping events silently. | Consume faster, reduce work in the loop, or deliberately increase the bounded buffer. Recreate the iterator afterward. |
 | `concurrent_next` | Two callers invoked `next()` concurrently on the same global event iterator. | Give the iterator one consumer and fan out events inside the application. |
+| `cancelled` | The structured turn was interrupted. | No corrective prompt was sent. Start a new turn only if requested. |
 | `structured_schema_invalid` | The JSON Schema passed to `runStructured()` is invalid. | Fix the schema; this is deterministic and should not be retried unchanged. |
 | `structured_output_invalid` | The model exhausted the structured-output retry budget without producing schema-valid JSON. | Catch `StructuredOutputError` and inspect `validationErrors`, `lastText`, and `attempts`; revise the prompt/schema or increase `maxRetries` deliberately. |
 

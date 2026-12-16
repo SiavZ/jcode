@@ -307,3 +307,44 @@ fn structured_output_uses_final_message_not_process_narration() {
     assert_eq!(result.text, "{\"summary\":\"done\",\"count\":2}");
     assert_eq!(result.attempts.len(), 1);
 }
+
+#[test]
+fn sdk_parity_fixtures_round_trip_and_abnormal_turns_never_retry() {
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("turn-parity.json")).unwrap();
+    for (name, fixture) in fixtures.as_object().unwrap() {
+        let events: Vec<ApiEvent> = serde_json::from_value(fixture.clone()).unwrap();
+        let mut canonical = fixture.clone();
+        if name == "failed_valid" {
+            // Serde maps unrecognized wire reasons, including "", to Unknown.
+            canonical[2]["stop_reason"] = json!("unknown");
+        }
+        assert_eq!(serde_json::to_value(&events).unwrap(), canonical, "{name}");
+        if matches!(name.as_str(), "metadata" | "other_session") {
+            continue;
+        }
+        let (sent, prompts) = std::sync::mpsc::channel();
+        let client = fake_harness(move |frame, writer| {
+            assert!(matches!(frame.request, ApiRequest::SendMessage { .. }));
+            sent.send(()).unwrap();
+            for event in &events {
+                push(event.clone(), writer);
+            }
+        });
+        if name == "completed" {
+            let turn = client.run("s1", "hello", Default::default()).unwrap();
+            assert_eq!(turn.usage.unwrap().cache_creation_input, Some(55));
+        } else {
+            let error = client
+                .run_structured::<Summary>("s1", "Summarize", RunStructuredOptions::new(schema()))
+                .unwrap_err();
+            let expected = if name.starts_with("failed") {
+                "internal"
+            } else {
+                "cancelled"
+            };
+            assert_eq!(error.code(), expected, "{name}");
+        }
+        assert_eq!(prompts.try_iter().count(), 1, "{name}");
+    }
+}

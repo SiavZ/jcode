@@ -14,6 +14,55 @@ fn bridge() -> BridgeState {
 }
 
 #[test]
+fn completed_turn_interrupt_cannot_cancel_a_pending_message_before_start() {
+    let mut state = bridge();
+    state.legacy_event_to_api(&started("runtime", 1));
+    state.legacy_event_to_api(&scoped("runtime", 1, json!({"type":"done","id":10})));
+    state.pending_message_id = Some(11);
+    let late = scoped("runtime", 1, json!({"type":"interrupted"}));
+    assert!(state.legacy_event_to_api(&late).is_empty());
+    state.legacy_event_to_api(&json!({"type":"ack","id":11}));
+    assert!(state.legacy_event_to_api(&late).is_empty());
+
+    state.legacy_event_to_api(&started("runtime", 2));
+    let done = state.legacy_event_to_api(&scoped("runtime", 2, json!({"type":"done","id":11})));
+    assert!(matches!(
+        &done.last().unwrap().event,
+        ApiEvent::TurnDone {
+            success: Some(true),
+            stop_reason: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn pending_message_accepts_legacy_and_active_turn_interrupts_before_output() {
+    for scoped_turn in [false, true] {
+        let mut state = bridge();
+        state.pending_message_id = Some(11);
+        let mut interrupt = json!({"type":"interrupted"});
+        let mut done = json!({"type":"done","id":11});
+        if scoped_turn {
+            state.legacy_event_to_api(&started("runtime", 2));
+            interrupt = scoped("runtime", 2, interrupt);
+            done = scoped("runtime", 2, done);
+        }
+        let stopped = state.legacy_event_to_api(&interrupt);
+        assert!(matches!(stopped[0].event, ApiEvent::TurnStopped { .. }));
+        let frames = state.legacy_event_to_api(&done);
+        assert!(matches!(
+            &frames.last().unwrap().event,
+            ApiEvent::TurnDone {
+                success: Some(false),
+                stop_reason: Some(jcode_harness_api::TurnStopReason::Interrupted),
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
 fn request_rejection_does_not_settle_scoped_observer() {
     let mut state = bridge();
     state.legacy_event_to_api(&started("runtime", 1));

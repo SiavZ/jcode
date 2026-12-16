@@ -543,7 +543,7 @@ mod tests {
     /// The TypeScript SDK derives this name independently, so the two must
     /// agree exactly or a Windows client dials a pipe nobody is listening on.
     /// Pinning literal values here gives that duplicate a fixed contract to
-    /// match, and `sockets.test.ts` asserts the same strings.
+    /// match, and `pipe-name.test.ts` asserts the same strings.
     #[test]
     fn pipe_name_matches_the_typescript_sdk() {
         for (path, expected) in [
@@ -552,6 +552,10 @@ mod tests {
                 r"\\.\pipe\jcode-api-5e00c01702e8cfe4",
             ),
             (r"C:\a\b\jcode.sock", r"\\.\pipe\jcode-52dfdb00b2f35a71"),
+            (
+                r"C:/Users/Éva/jcode-api.sock",
+                r"\\.\pipe\jcode-api-5e1dbcc787623daf",
+            ),
         ] {
             assert_eq!(
                 path_to_pipe_name(Path::new(path)),

@@ -86,10 +86,6 @@ impl TurnFence {
             && identity["turn_id"].as_u64() == self.active
             && identity["runtime_generation"].as_str() == self.generation.as_deref()
     }
-    pub(super) fn is_latest(&self, identity: &Value) -> bool {
-        identity["turn_id"].as_u64() == Some(self.latest)
-            && identity["runtime_generation"].as_str() == self.generation.as_deref()
-    }
     pub(super) fn complete(&mut self) {
         if let Some(id) = self.active.take() {
             self.completed = self.completed.max(id);
