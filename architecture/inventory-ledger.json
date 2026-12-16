@@ -1305,7 +1305,7 @@
     ["crates/jcode-base/src/gateway/control.rs", "code", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 217, "reviewed", "verified"],
     ["crates/jcode-base/src/gateway/control_tests.rs", "test", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 229, "reviewed", "verified"],
     ["crates/jcode-base/src/gateway/http.rs", "code", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 104, "reviewed", "verified"],
-    ["crates/jcode-base/src/gateway/lifecycle_tests.rs", "test", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 403, "reviewed", "verified"],
+    ["crates/jcode-base/src/gateway/lifecycle_tests.rs", "test", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 412, "reviewed", "verified"],
     ["crates/jcode-base/src/gateway/registry.rs", "code", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 166, "reviewed", "verified"],
     ["crates/jcode-base/src/gateway/relay.rs", "code", "rust", "jcode-base", "phase07-connected", "07", "phase07-gateway", 145, "reviewed", "verified"],
     ["crates/jcode-base/src/gateway_tests.rs", "test", "rust", "jcode-base", "phase07-connected", "07", "phase07-connected", 170, "pending", "missing"],

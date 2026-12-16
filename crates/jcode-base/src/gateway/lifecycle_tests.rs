@@ -19,6 +19,23 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
+// Fixture setup may race a monitor refresh. Retry only the explicit busy
+// precondition, never a storage error or an operation that reached persistence.
+async fn retry_busy<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match operation() {
+            Err(error)
+                if error.to_string() == "Gateway registry busy; retry the operation"
+                    && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::task::yield_now().await;
+            }
+            result => return result,
+        }
+    }
+}
+
 struct Fixture {
     _temp: tempfile::TempDir,
     path: PathBuf,
@@ -50,14 +67,17 @@ impl Fixture {
             listener: task,
         }
     }
-    fn code(&self) -> String {
-        self.authority
-            .update(|registry| Ok(registry.generate_pairing_code()))
-            .unwrap()
+    async fn code(&self) -> String {
+        retry_busy(|| {
+            self.authority
+                .update(|registry| Ok(registry.generate_pairing_code()))
+        })
+        .await
+        .unwrap()
     }
     async fn pair(&self, id: &str) -> String {
-        let body =
-            serde_json::json!({"code":self.code(), "device_id":id, "device_name":id}).to_string();
+        let body = serde_json::json!({"code":self.code().await, "device_id":id, "device_name":id})
+            .to_string();
         let reply = self.http(&body).await;
         assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
         serde_json::from_str::<serde_json::Value>(reply.split("\r\n\r\n").nth(1).unwrap()).unwrap()
@@ -247,22 +267,10 @@ async fn gateway_revoke_immediately_after_upgrade_cannot_miss_relay_waiter() {
         // A concurrent admission/monitor transaction can briefly own the file
         // lock. Retry only this documented precondition; close is still required
         // after a confirmed revoke, without waiting for the virtual stream.
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-        loop {
-            match authority::revoke(fixture.path.clone(), &id) {
-                Ok(removed) => {
-                    assert_eq!(removed, vec![id.clone()]);
-                    break;
-                }
-                Err(error)
-                    if error.to_string() == "Gateway registry busy; retry the operation"
-                        && tokio::time::Instant::now() < deadline =>
-                {
-                    tokio::task::yield_now().await;
-                }
-                Err(error) => panic!("revocation failed: {error:#}"),
-            }
-        }
+        let removed = retry_busy(|| authority::revoke(fixture.path.clone(), &id))
+            .await
+            .unwrap();
+        assert_eq!(removed, vec![id.clone()]);
         closed(&mut socket).await;
         fixture.denied(&token).await;
     }
@@ -323,8 +331,9 @@ fn gateway_concurrent_transactions_preserve_unrelated_devices() {
 async fn gateway_disk_failure_never_acknowledges_revoke_or_pair() {
     let fixture = Fixture::new().await;
     let token = fixture.pair("phone").await;
-    let body = serde_json::json!({"code":fixture.code(),"device_id":"other","device_name":"other"})
-        .to_string();
+    let body =
+        serde_json::json!({"code":fixture.code().await,"device_id":"other","device_name":"other"})
+            .to_string();
     let original = std::fs::read(&fixture.path).unwrap();
     // A directory at the destination deterministically fails atomic replacement,
     // even under root, unlike chmod-based disk failure tests.
