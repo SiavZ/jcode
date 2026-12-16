@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import worker, { normalizeUsageReportEvent, FIREHOSE_USAGE_SCHEMA } from "../src/worker.js";
+import { runNightly } from "./nightly-fixture.mjs";
 const sql = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 function database() { const db = new DatabaseSync(":memory:"); db.exec(sql("schema.sql")); return db; }
 function body(extra = {}) { return { id: "install-a", event: "usage_report", event_id: "response-a", session_id: "session-a", version: "test", os: "linux", arch: "x64", source: "agent", provider: "OpenAI", model: "test-model", input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 80, cache_creation_input_tokens: 5, total_tokens: 205, is_ci: false, ...extra }; }
@@ -238,14 +239,16 @@ test("canonical v2 is isolated from native legacy buckets and identity ACK is ex
   assert.equal(normalized.total_tokens, 205);
 });
 
-test("expiry cleanup preserves rollup and old timestamp cannot be counted after receipt GC", async () => {
+test("expiry cleanup preserves rollup and old timestamp cannot be counted after receipt GC", async (t) => {
   const db = database();
-  const v2 = body({ usage_contract_version: 2, occurred_at: new Date().toISOString() });
+  const v2 = body({ usage_contract_version: 2, occurred_at: new Date().toISOString(),
+    provider: "anthropic", model: "claude-opus-5-5" });
   await ingest(db, v2);
   db.exec("UPDATE usage_report_ledger SET created_at=unixepoch('now','-9 days')");
-  const jobs = [];
-  await worker.scheduled({ cron: "17 4 * * *" }, { DB: d1(db) }, { waitUntil(promise) { jobs.push(promise); } });
-  await Promise.all(jobs);
+  const DB = d1(db);
+  DB.batch = statements => Promise.all(statements.map(stmt => stmt.run()));
+  await runNightly(t, { DB });
+  assert.equal(db.prepare("SELECT input_usd_per_mtok FROM model_prices WHERE model = ?").get(v2.model).input_usd_per_mtok, 4);
   assert.equal(db.prepare("SELECT count(*) n FROM usage_report_ledger").get().n, 0);
   assert.equal(db.prepare("SELECT responses FROM daily_model_usage_v2").get().responses, 1);
   const expired = { ...v2, occurred_at: new Date(Date.now() - 9 * 86400000).toISOString() };

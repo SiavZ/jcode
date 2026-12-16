@@ -5,9 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 import {
   UPSERT_PRICE_SQL, buildPriceIndex, normalizeLabel, resolvePriceRows, syncModelPrices, usageLabelsSql,
 } from "../src/model-pricing.js";
-import worker, { syncModelPricesWithRetry } from "../src/worker.js";
+import { syncModelPricesWithRetry } from "../src/worker.js";
+import { fetchCatalog, opus, runNightly } from "./nightly-fixture.mjs";
 
-const opus = { input: 4, output: 20, cache_read: 0.2, cache_write: 5 };
 const catalog = {
   anthropic: { models: { "claude-opus-5-5": { cost: opus } } },
   zai: { models: { "glm-5.3": { cost: { input: 1, output: 3 } } } },
@@ -195,8 +195,6 @@ test("a new release missing from the catalog is priced from its family", () => {
 });
 
 test("syncModelPrices prices recent labels and batches the upserts", async () => {
-  const big = { anthropic: { models: { ...catalog.anthropic.models } } };
-  for (let i = 0; i < 150; i++) big.anthropic.models[`filler-${i}`] = { cost: { input: 1 } };
   const batches = [];
   const usageTables = [];
   let boundDays;
@@ -224,9 +222,7 @@ test("syncModelPrices prices recent labels and batches the upserts", async () =>
       async batch(stmts) { batches.push(stmts); return []; },
     },
   };
-  const result = await syncModelPrices(env, {
-    fetchImpl: async () => ({ ok: true, json: async () => big }),
-  });
+  const result = await syncModelPrices(env, { fetchImpl: fetchCatalog });
   assert.equal(boundDays, "-3 days");
   assert.deepEqual(result, { labels: 4, priced: 3 });
   assert.deepEqual(usageTables, ["v1", "v2"]);
@@ -249,15 +245,11 @@ test("usage price discovery includes delayed reports updated today", () => {
 });
 
 test("price discovery never hides an overloaded usage store", async () => {
-  const big = { anthropic: { models: {} } };
-  for (let i = 0; i < 150; i++) big.anthropic.models[`filler-${i}`] = { cost: { input: 1 } };
   const env = { DB: { prepare(sql) { return { bind() { return { async all() {
     if (sql.includes("daily_model_usage")) throw new Error("D1 DB is overloaded");
     return { results: [] };
   } }; } }; } } };
-  await assert.rejects(syncModelPrices(env, {
-    fetchImpl: async () => ({ ok: true, json: async () => big }),
-  }), /D1 DB is overloaded/);
+  await assert.rejects(syncModelPrices(env, { fetchImpl: fetchCatalog }), /D1 DB is overloaded/);
 });
 
 test("syncModelPrices refuses a truncated catalog", async () => {
@@ -356,35 +348,22 @@ function pricingEnv({ failures = 0, log = [] } = {}) {
     async batch(stmts) { for (const s of stmts) log.push(s.kind); return []; },
   } };
 }
-const bigCatalog = () => {
-  const big = { anthropic: { models: { ...catalog.anthropic.models } } };
-  for (let i = 0; i < 150; i++) big.anthropic.models[`filler-${i}`] = { cost: { input: 1 } };
-  return { ok: true, json: async () => big };
-};
 
-test("nightly cron prices labels before the ledger retention loop", async () => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => bigCatalog();
-  try {
-    const env = pricingEnv();
-    const jobs = [];
-    await worker.scheduled({ cron: "17 4 * * *" }, env, { waitUntil(p) { jobs.push(p); } });
-    await Promise.all(jobs);
-    const price = env.log.indexOf("price");
-    const ledger = env.log.indexOf("ledger");
-    assert.ok(price >= 0, "prices were written");
-    assert.ok(ledger > price, `pricing ran first: ${env.log.slice(0, 6)}`);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+test("nightly cron prices labels before the ledger retention loop", async (t) => {
+  const env = pricingEnv();
+  await runNightly(t, env);
+  const price = env.log.indexOf("price");
+  const ledger = env.log.indexOf("ledger");
+  assert.ok(price >= 0, "prices were written");
+  assert.ok(ledger > price, `pricing ran first: ${env.log.slice(0, 6)}`);
 });
 
 test("price sync retries once after a D1 overload and never throws", async () => {
   const once = pricingEnv({ failures: 1 });
-  const result = await syncModelPricesWithRetry(once, { cooldownMs: 1, fetchImpl: async () => bigCatalog() });
+  const result = await syncModelPricesWithRetry(once, { cooldownMs: 1, fetchImpl: fetchCatalog });
   assert.deepEqual(result, { labels: 1, priced: 1 });
   const twice = pricingEnv({ failures: 2 });
-  assert.equal(await syncModelPricesWithRetry(twice, { cooldownMs: 1, fetchImpl: async () => bigCatalog() }), null);
+  assert.equal(await syncModelPricesWithRetry(twice, { cooldownMs: 1, fetchImpl: fetchCatalog }), null);
   assert.equal(twice.log.includes("price"), false);
   let calls = 0;
   assert.equal(await syncModelPricesWithRetry({ DB: {} }, { cooldownMs: 1, fetchImpl: async () => { calls++; return { ok: false, status: 503 }; } }), null);

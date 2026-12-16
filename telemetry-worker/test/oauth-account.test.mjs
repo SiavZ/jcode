@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import worker from "../src/worker.js";
+import { runNightly } from "./nightly-fixture.mjs";
 
 const id = "11111111-2222-4333-8444-555555555555";
 const otherId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -188,7 +189,7 @@ test("additive migration is idempotent and matches fresh private-account schema"
   assert.throws(() => upgraded.prepare("INSERT INTO oauth_accounts (telemetry_id,provider,email,email_hash) VALUES (?, ?, ?, ?)").run(id, "openai", email, "z".repeat(64)));
 });
 
-test("nightly scheduled retention removes only expired private account records", async () => {
+test("nightly scheduled retention removes only expired private account records", async (t) => {
   const { db, env, queries } = setup();
   db.prepare("INSERT INTO oauth_accounts (telemetry_id,provider,email,email_hash,created_at) VALUES (?, ?, ?, ?, datetime('now', '-91 days'))").run(id, "openai", email, email_hash);
   db.prepare("INSERT INTO oauth_accounts (telemetry_id,provider,email,email_hash) VALUES (?, ?, ?, ?)").run(id, "anthropic", email, email_hash);
@@ -197,9 +198,7 @@ test("nightly scheduled retention removes only expired private account records",
   env.DB.prepare = sql => sql.includes("DELETE FROM oauth_accounts") ? prepare(sql) : {
     bind() { return this; }, async run() { return { meta: { changes: 0 } }; }, async all() { return { results: [] }; },
   };
-  const waited = [];
-  await worker.scheduled({ cron: "17 4 * * *" }, env, { waitUntil(promise) { waited.push(promise); } });
-  await Promise.all(waited);
+  await runNightly(t, env);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM oauth_accounts").get().count, 1);
   assert.equal(db.prepare("SELECT provider FROM oauth_accounts").get().provider, "anthropic");
   assert.equal(queries.filter(sql => sql.includes("DELETE FROM oauth_accounts")).length, 1);
