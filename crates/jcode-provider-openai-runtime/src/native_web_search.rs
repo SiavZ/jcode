@@ -1,3 +1,20 @@
+// Purpose: Select hosted web search and replace only the built-in local search definition.
+// Invariants: Require native configuration, a first-party backend, a supported model and an offered local search tool.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+
 //! OpenAI Responses hosted `web_search` tool (`websearch.engine = "native"`).
 //!
 //! When enabled, the request carries the hosted `web_search` tool instead of

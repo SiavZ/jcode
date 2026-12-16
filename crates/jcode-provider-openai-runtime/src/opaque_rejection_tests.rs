@@ -1,3 +1,10 @@
+// Purpose: Test the narrow invalid-request envelope eligible for HTTPS recovery.
+// Invariants: Response activity and substantive error details must block opaque replay.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/opaque_rejection_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]

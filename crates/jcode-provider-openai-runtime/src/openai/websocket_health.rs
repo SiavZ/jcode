@@ -1,3 +1,14 @@
+// Purpose: Expose shared fallback, activity and cooldown policy to OpenAI transports.
+// Invariants: The runtime and its tests use the same provider health implementation.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
+// └── crates/jcode-provider-openai/src/websocket_health.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/transport_activity.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/transport_runtime.rs
+
 pub(super) use jcode_provider_openai::websocket_health::{
     WEBSOCKET_FALLBACK_NOTICE, WEBSOCKET_FIRST_EVENT_TIMEOUT_SECS,
     classify_websocket_fallback_reason, is_stream_activity_event, record_websocket_fallback,

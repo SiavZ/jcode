@@ -1,3 +1,34 @@
+// Purpose: Exercise warmup adoption, mismatch, interruption and rejection over loopback WebSockets.
+// Invariants: Seed the provider catalog before connecting. Foreground completion must not wait for an incompatible or unfinished warmup.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio-tungstenite [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_terminal.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_identity.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
+
 fn prewarm_test_credentials() -> CodexCredentials {
     CodexCredentials {
         access_token: "sk-prewarm-test".to_string(),

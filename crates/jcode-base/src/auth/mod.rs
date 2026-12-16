@@ -68,6 +68,9 @@
 // ├── crates/jcode-base/src/provider/startup_account_pins.rs
 // ├── crates/jcode-base/src/provider/state.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs

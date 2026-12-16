@@ -1,13 +1,15 @@
-//! Purpose: Carry one provider's immutable Responses endpoint through asynchronous transport retries.
-//! Invariants: Task-local scope wraps future polling and separately spawned prewarm tasks receive an explicit endpoint.
-//! Outbound module/file tree:
-//! crates/jcode-provider-openai-runtime/src/transport_scope.rs
-//! ├── crates/jcode-provider-openai-runtime/src/lib.rs
-//! ├── external: std [runtime]
-//! └── external: tokio [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-provider-openai-runtime/src/transport_scope.rs
-//! └── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs
+// Purpose: Carry one provider's immutable Responses endpoint through asynchronous transport retries.
+// Invariants: Task-local scope wraps future polling and separately spawned prewarm tasks receive an explicit endpoint.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/transport_scope.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/transport_scope.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// └── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs
 
 use super::*;
 

@@ -1,3 +1,13 @@
+// Purpose: Detect tool-access disclaimers and bare promises to act in a ChatGPT reply.
+// Invariants: Exclude quoted claims and distinguish a denial of access from ordinary tool failures.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/refusal.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/refusal.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
+// └── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+
 //! Detects ChatGPT web answers that claim jcode's tools are unavailable.
 //!
 //! ChatGPT's own prior ("I can't access your computer") sometimes wins over

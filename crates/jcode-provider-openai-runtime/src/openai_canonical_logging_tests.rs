@@ -1,3 +1,12 @@
+// Purpose: Compare borrowed canonical fields and request fingerprints with the frozen owned representation.
+// Invariants: Preserve byte order, null handling, stable hashes and references to existing values.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_canonical_logging_tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+
 use super::*;
 
 #[test]

@@ -1,3 +1,20 @@
+// Purpose: Simulate heartbeats, silence and terminal frames on a loopback SSE body kept open by the server.
+// Invariants: Heartbeat traffic extends the idle window. Completion must not wait for EOF.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/http_idle.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── external: reqwest [test]
+// ├── external: rustls [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 // Real HTTP/SSE regressions: the server deliberately keeps its body open.
 async fn http_transport_idle_case(heartbeats: bool, complete: bool) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

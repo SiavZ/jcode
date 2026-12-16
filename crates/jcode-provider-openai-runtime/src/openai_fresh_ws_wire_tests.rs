@@ -1,3 +1,13 @@
+// Purpose: Compare borrowed fresh request serialization with frozen owned bytes and allocation counts.
+// Invariants: Retries must see the original request unchanged and keep the same transport timing budgets.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_fresh_ws_wire_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+
 //! Fresh websocket wire parity against the frozen d521b8240 clone/mutate path.
 use super::*;
 use crate::owned_request_tests::measure_allocations;

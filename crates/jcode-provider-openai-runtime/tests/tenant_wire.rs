@@ -1,3 +1,16 @@
+// Purpose: Check two concurrent tenant requests on separate loopback HTTP listeners.
+// Invariants: Each captured request must carry only its own token, account, model, image and tool definition.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
+
 //! Purpose: Wire-level tenant isolation regression tests. No external services or credentials.
 use futures::StreamExt;
 use jcode_base::provider::external::TenantNativeProviderSpec;

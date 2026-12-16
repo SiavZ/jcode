@@ -1,3 +1,24 @@
+// Purpose: Exercise credential cache waits, deferred reload and failed exchanges against isolated accounts.
+// Invariants: An external replacement wins over stale refresh work. Credential futures must fit the measured stack budget.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 //! Purpose: Verify live OpenAI source, mode and capability updates across cache waits.
 
 use super::*;

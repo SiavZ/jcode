@@ -1,3 +1,18 @@
+// Purpose: Exercise injected credentials and future model IDs over a loopback Responses endpoint.
+// Invariants: A rejection cannot refresh host credentials. Forks keep tenant account state, images and tools.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 //! Purpose: Native tenant transport regressions, exercised against a real loopback HTTP server.
 use super::*;
 use std::io::{Read, Write};

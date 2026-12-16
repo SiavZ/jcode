@@ -1,3 +1,20 @@
+// Purpose: Classify browser routes and decide whether to offer image generation or deferred tools.
+// Invariants: Codex models omit image generation. Deferred tools require a GPT version that satisfies the 5.4 capability check.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// └── crates/jcode-provider-core/src/models.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+
 pub(crate) fn is_chatgpt_web_model(model: &str) -> bool {
     jcode_provider_core::is_chatgpt_web_model(model)
 }

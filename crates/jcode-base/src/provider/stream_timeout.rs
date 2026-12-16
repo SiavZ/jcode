@@ -6,7 +6,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/stream_timeout.rs
-// └── none
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
 
 //! Provider-agnostic streaming idle-timeout budgets.
 //!

@@ -1,3 +1,41 @@
+// Purpose: Synchronize selected OpenAI credentials and guard refresh publication.
+// Invariants: Reconcile the stored login under the cache lock before publishing a rotation. Preserve a replacement login and reload capabilities from its scope.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
+
 //! Purpose: Synchronize selected OpenAI credentials and guard refresh publication.
 
 use super::*;

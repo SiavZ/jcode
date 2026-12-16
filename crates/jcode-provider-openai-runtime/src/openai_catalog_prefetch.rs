@@ -1,3 +1,26 @@
+// Purpose: Refresh runtime catalogs using one captured endpoint and credential route.
+// Invariants: Retry an OAuth authorization failure once and discard results when the credential identity or resolved account changed.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// └── none
+
 //! Purpose: refresh runtime catalogs using one captured endpoint and credential route.
 //! Inbound: native OpenAI prefetch and explicit refresh.
 //! Outbound: endpoint-bound catalog HTTP, scoped persistence, and capability updates.

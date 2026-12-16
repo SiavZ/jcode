@@ -1,3 +1,20 @@
+// Purpose: Check session routing keys and handshake invalidation after tier, model or session changes.
+// Invariants: A fork inherits cache affinity but a changed handshake must reject the old socket.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 // Stable cache routing must survive transport fallback and provider forks.
 
 #[tokio::test]

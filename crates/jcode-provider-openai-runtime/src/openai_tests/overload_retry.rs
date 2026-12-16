@@ -1,3 +1,21 @@
+// Purpose: Drive overloaded HTTP attempts and subsequent success or timeout through the public provider stream.
+// Invariants: Retain the overload notice and request input, rolling back partial output before retry.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_retry_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── external: futures [test]
+// ├── external: rustls [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 // Exercise real Provider::complete retries, not a reconstructed diagnostic chain.
 async fn overload_public_retry_case(recover: bool, partial: bool, large_input: bool) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

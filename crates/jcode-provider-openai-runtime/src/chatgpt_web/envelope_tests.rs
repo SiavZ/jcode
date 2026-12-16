@@ -1,7 +1,17 @@
+// Purpose: Exercise broken escapes, missing closing tags and mixed prose around browser tool calls.
+// Invariants: A malformed named payload permits correction. A truncated call without a recoverable boundary fails.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/envelope_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/markup.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/protocol.rs
+// └── external: serde_json [test]
+
 //! Tests for the `<jcode_tool_call>` envelope parser, kept out of
 //! chatgpt_web.rs so that file stays inside its size budget. Most cases are
 //! answer shapes observed live from ChatGPT web models.
 
+use super::protocol::{recover_tool_name, repair_json_escapes, tool_call_from_payload};
 use super::*;
 
 fn only_call(response: &str) -> ParsedToolCall {

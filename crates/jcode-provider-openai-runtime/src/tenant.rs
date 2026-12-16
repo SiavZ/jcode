@@ -1,3 +1,37 @@
+// Purpose: Construct and stream a tenant-scoped OpenAI provider from an injected credential snapshot.
+// Invariants: Use an explicit HTTP endpoint and no host token refresh. Only a recognized ChatGPT plan rejection advances the fallback list.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-stream [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
+// └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+
 //! Purpose: Tenant-local construction of the real Responses runtime.
 //!
 //! No constructor or request path here consults saved accounts, environment

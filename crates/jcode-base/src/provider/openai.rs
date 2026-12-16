@@ -14,7 +14,11 @@
 // crates/jcode-base/src/provider/openai.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/cache_retention.rs
-// └── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
+// └── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 
 //! OpenAI provider shared helpers (compatibility shim).
 //!

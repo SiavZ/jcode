@@ -1,3 +1,15 @@
+// Purpose: Format structured rate limits with plan, reset and retry details for the caller.
+// Invariants: Preserve unrecognized bodies and retain the machine-readable account limit marker for far resets.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_rate_limit_format.rs
+// ├── crates/jcode-provider-core/src/usage_limit.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_rate_limit_format.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+
 //! Human-readable formatting for OpenAI rate-limit / usage-limit errors.
 use super::super::*;
 

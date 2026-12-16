@@ -5,7 +5,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-alloc-counter/src/lib.rs
-// └── none
+// └── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
 //!
 //! Install it with
 //!

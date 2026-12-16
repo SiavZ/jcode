@@ -1,3 +1,24 @@
+// Purpose: Delay browser discovery while prefetching the API catalog and observing cached model routes.
+// Invariants: The native catalog completes independently and the later browser result publishes a models-updated event.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_notification.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 // Sequence native HTTP completion before delayed offline browser discovery.
 #[tokio::test]
 async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes() {
@@ -28,7 +49,9 @@ async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes(
     let provider = OpenAIProvider::new(api_key_creds("sk-delayed-browser-test"));
     let routes = MultiProvider::from_auth_status(Default::default());
     let has_web = |items: Vec<jcode_base::provider::ModelRoute>| {
-        items.iter().any(|route| route.model == "gpt-6[web]" && route.available)
+        items
+            .iter()
+            .any(|route| route.model == "gpt-6[web]" && route.available)
     };
     assert!(!has_web(routes.model_routes()));
 
@@ -53,22 +76,41 @@ async fn delayed_browser_discovery_publishes_update_and_invalidates_warm_routes(
     });
     // The already-running optional refresh coalesces the public call's browser
     // future. Only the real native HTTP request can complete before release.
-    tokio::time::timeout(Duration::from_secs(2), provider.prefetch_models()).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(2), provider.prefetch_models())
+        .await
+        .unwrap()
+        .unwrap();
     server.await.unwrap();
-    assert!(jcode_base::provider::cached_openai_model_ids_for_scope(&provider.catalog_scope()).unwrap().contains(&"gpt-9.9-before-browser".to_string()));
+    assert!(
+        jcode_base::provider::cached_openai_model_ids_for_scope(&provider.catalog_scope())
+            .unwrap()
+            .contains(&"gpt-9.9-before-browser".to_string())
+    );
     assert!(jcode_base::provider::chatgpt_web::cached_models().is_empty());
     // Consume the real credential catalog event and warm its resulting route
     // memo before browser discovery is released.
-    assert!(matches!(updates.recv().await.unwrap(), BusEvent::ModelsUpdated));
+    assert!(matches!(
+        updates.recv().await.unwrap(),
+        BusEvent::ModelsUpdated
+    ));
     assert!(!has_web(routes.model_routes()));
 
     release_browser.send(()).unwrap();
     saved.await.unwrap();
-    assert!(jcode_base::provider::chatgpt_web::find_model("gpt-6[web]").unwrap().available);
-    let persisted: serde_json::Value = jcode_base::storage::read_json(&temp.path().join("chatgpt_web_model_catalog_cache.json")).unwrap();
+    assert!(
+        jcode_base::provider::chatgpt_web::find_model("gpt-6[web]")
+            .unwrap()
+            .available
+    );
+    let persisted: serde_json::Value =
+        jcode_base::storage::read_json(&temp.path().join("chatgpt_web_model_catalog_cache.json"))
+            .unwrap();
     assert_eq!(persisted["models"][0]["model"], "gpt-6[web]");
     let event = tokio::time::timeout(Duration::from_secs(2), updates.recv()).await;
     let notified = matches!(event, Ok(Ok(BusEvent::ModelsUpdated)));
     let fresh_route = has_web(routes.model_routes());
-    assert!(notified && fresh_route, "delayed discovery notified={notified}, fresh available route={fresh_route}");
+    assert!(
+        notified && fresh_route,
+        "delayed discovery notified={notified}, fresh available route={fresh_route}"
+    );
 }

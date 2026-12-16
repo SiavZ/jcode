@@ -1,3 +1,19 @@
+// Purpose: Collect allowlisted correlation fields and progress counters for HTTP and WebSocket responses.
+// Invariants: Log only the presence of turn state. Preserve existing cache options and omit comparison hints for OAuth.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_id.rs
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio-tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+
 //! Privacy-safe stream diagnostics (issue #1759).
 //!
 //! A stalled turn is hard to attribute without a correlation id the provider

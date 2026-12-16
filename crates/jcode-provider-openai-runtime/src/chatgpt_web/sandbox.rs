@@ -1,3 +1,17 @@
+// Purpose: Recognize browser sandbox execution and represent eligible shell scripts as local tool requests.
+// Invariants: Require an unambiguous Bash command with no remote execution options. Keep preceding text and emit a tool envelope.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/sandbox.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/markup.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/protocol.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/sandbox.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/network.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/page.rs
+// └── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+
 //! Turns ChatGPT's own sandbox shell calls into local jcode tool calls.
 //!
 //! ChatGPT web models sometimes run commands with their built-in
@@ -8,7 +22,7 @@
 //! through the `bash` tool, exactly as if the model had requested it. The
 //! normal tool-approval and destructive-command gates still apply.
 
-use super::{TOOL_CALL_END, TOOL_CALL_START};
+use super::markup::{TOOL_CALL_END, TOOL_CALL_START, transcript_answer};
 use serde_json::{Value, json};
 
 /// ChatGPT built-ins that execute in OpenAI's remote sandbox. Their view of
@@ -116,7 +130,7 @@ pub(super) fn redirected_response(call: &SandboxCall) -> Option<String> {
     let before: Vec<&str> = call.before.iter().map(String::as_str).collect();
     Some(format!(
         "{}\n{TOOL_CALL_START}{envelope}{TOOL_CALL_END}",
-        super::transcript_answer(&before)
+        transcript_answer(&before)
     ))
 }
 

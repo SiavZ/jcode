@@ -1,3 +1,24 @@
+// Purpose: Prepare an empty-input request for a compatible idle WebSocket without waiting for credential or socket locks.
+// Invariants: Skip browser and HTTPS routes, active chains, incompatible persistent budgets and automatic transport cooldowns.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+
 use super::*;
 
 impl OpenAIProvider {

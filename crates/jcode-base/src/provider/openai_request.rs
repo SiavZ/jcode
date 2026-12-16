@@ -8,7 +8,15 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/openai_request.rs
-// └── none
+// ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/tool_schemas.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant.rs
 
 pub use jcode_provider_openai::{
     OPENAI_ENCRYPTED_CONTENT_SAFE_MAX_CHARS, build_tools, insert_additional_tools,

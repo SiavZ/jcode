@@ -1,3 +1,13 @@
+// Purpose: Remember an explicit overload notice across retries within one completion.
+// Invariants: Report overload once and preserve the final error chain when adding context.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_retry_diagnostics.rs
+// ├── external: anyhow [runtime]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_retry_diagnostics.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
+
 //! Keep explicit provider overload reports visible across transport recovery.
 //!
 //! A later socket timeout is not evidence that the earlier overload report was

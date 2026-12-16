@@ -1,3 +1,19 @@
+// Purpose: Run small model and tool-call checks over a connected ChatGPT browser session.
+// Invariants: Both live tests are ignored by default and require explicit JCODE_CHATGPT_WEB_LIVE opt-in.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/tests/chatgpt_web_live.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── external: anyhow [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
+
 //! Opt-in acceptance test of the real public provider and installed browser bridge.
 //! Sends only tiny diagnostics in owned Temporary Chats. Never runs by default.
 use futures::StreamExt;

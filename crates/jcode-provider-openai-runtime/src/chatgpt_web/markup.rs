@@ -1,6 +1,33 @@
+// Purpose: Join visible assistant fragments and strip renderer wrappers outside quoted tool arguments.
+// Invariants: Preserve quoted marker text and escaped quotes inside an envelope.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/markup.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/chatgpt_web/markup.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/envelope_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/network.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/page.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/protocol.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/sandbox.rs
+// └── crates/jcode-provider-openai-runtime/src/chatgpt_web/tests.rs
+
 //! Remove renderer decoration without rewriting JSON tool arguments.
 
-use super::{TOOL_CALL_END, TOOL_CALL_START};
+pub(super) const TOOL_CALL_START: &str = "<jcode_tool_call>";
+pub(super) const TOOL_CALL_END: &str = "</jcode_tool_call>";
+
+/// The visible answer of one turn. ChatGPT may split it into a progress note
+/// written before its own tool use and the final message. Keep both.
+pub(super) fn transcript_answer(texts: &[&str]) -> String {
+    texts
+        .iter()
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
 
 pub(super) fn strip_web_markup(response: &str) -> String {
     let mut text = String::with_capacity(response.len());

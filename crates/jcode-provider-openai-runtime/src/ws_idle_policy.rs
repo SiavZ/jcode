@@ -1,4 +1,13 @@
-// Purpose: Implement ws idle policy behavior for Jcode.
+// Purpose: Decide whether an idle socket needs a health check or reconnect.
+// Invariants: Compare elapsed time inclusively. A disabled idle reconnect threshold never forces a reconnect.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/ws_idle_policy.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/ws_idle_policy.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/socket_state.rs
+
 use super::*;
 
 pub(super) fn persistent_ws_idle_needs_healthcheck(idle_for: Duration) -> bool {

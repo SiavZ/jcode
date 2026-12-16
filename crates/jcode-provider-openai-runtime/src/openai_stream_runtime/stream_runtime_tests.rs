@@ -1,3 +1,23 @@
+// Purpose: Check routing parity, refresh durability, retry classification and clock fallback.
+// Invariants: HTTP and socket handshakes agree on tier and affinity. Failures never turn transient model checks into account denials.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 use super::*;
 
 #[test]
@@ -325,4 +345,20 @@ fn transient_model_access_check_is_retried_not_recorded_as_unavailable() {
         )
         .is_some()
     );
+}
+
+#[test]
+fn clock_fallback_only_retries_persistent_validation_once() {
+    let request = serde_json::json!({
+        "reasoning": {"experimental": {"persistent": {"deadline": "24h"}}},
+        "tools": [{"type":"clock"}, {"type":"function"}]
+    });
+    let body = r#"{"error":{"message":"Unsupported tool type: clock"}}"#;
+    let status = StatusCode::BAD_REQUEST;
+    assert!(clock_fallback(StatusCode::FORBIDDEN, &request, body).is_none());
+    assert!(clock_fallback(status, &request, "{}").is_none());
+    let retry = clock_fallback(status, &request, body).unwrap();
+    assert_eq!(retry["tools"], serde_json::json!([{"type":"function"}]));
+    assert_eq!(retry["reasoning"], reasoning_payload("max"));
+    assert!(clock_fallback(status, &retry, body).is_none());
 }

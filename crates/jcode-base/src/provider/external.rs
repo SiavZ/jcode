@@ -18,7 +18,11 @@
 // ├── crates/jcode-base/src/provider/tests/account_pins.rs
 // ├── crates/jcode-base/src/provider/tests/claude_code.rs
 // ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
-// └── crates/jcode-base/src/provider/tests/session_binding.rs
+// ├── crates/jcode-base/src/provider/tests/session_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
+// └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
 
 //! Composition-root registry for externally-implemented provider runtimes.
 //!

@@ -1,3 +1,18 @@
+// Purpose: Coalesce background browser catalog refreshes and publish successful discoveries.
+// Invariants: A dropped task releases the process guard. A failed discovery only logs its error.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_notification.rs
+
 use anyhow::Result;
 use std::sync::atomic::{AtomicBool, Ordering};
 

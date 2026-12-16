@@ -1,3 +1,23 @@
+// Purpose: Hash request prefixes and select only new input items for WebSocket continuation.
+// Invariants: Consume each matching saved output once. Empty terminal output cannot erase streamed tool calls.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/payloads.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_terminal.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_identity.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_state.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
+
 //! Persistent WebSocket input accounting and incremental replay.
 
 use super::*;

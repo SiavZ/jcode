@@ -11,6 +11,8 @@
 // crates/jcode-base/src/provider/models/catalog_metadata.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
 // └── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs
 
 use super::*;

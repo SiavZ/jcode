@@ -1,3 +1,41 @@
+// Purpose: Authenticate and send a Responses request, then forward SSE events through the terminal message.
+// Invariants: Tenant requests bypass host account state. Count heartbeat traffic for idle detection and require a completion marker before accepting EOF.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai/stream.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_rate_limit_format.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_cancellation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/http_idle.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+
 use super::*;
 
 pub(crate) async fn stream_response(
@@ -172,50 +210,16 @@ pub(crate) async fn stream_response_explicit(
         };
         let retry_after =
             retry_after.or_else(|| jcode_provider_core::retry_after::retry_after_body(&body));
-        log_openai_stream_lifecycle(
-            jcode_base::logging::LogLevel::Warn,
-            "https_http_error",
-            vec![
-                ("model", request_model.clone()),
-                ("status", status.as_u16().to_string()),
-                (
-                    "retry_after_secs",
-                    retry_after
-                        .map(|hint| hint.remaining().as_secs().to_string())
-                        .unwrap_or_else(|| "none".to_string()),
-                ),
-                (
-                    "body",
-                    if tenant {
-                        "<tenant upstream error body omitted>".to_owned()
-                    } else {
-                        body.clone()
-                    },
-                ),
-                (
-                    "elapsed_ms",
-                    stream_started_at.elapsed().as_millis().to_string(),
-                ),
-            ],
+        stream_status::log_http_error(
+            &request_model,
+            status,
+            retry_after,
+            tenant,
+            &body,
+            stream_started_at,
         );
 
-        // Some gateways reject the clock that the model requires for persistent
-        // reasoning. Only retry a pre-stream validation failure, never a live turn.
-        if status == StatusCode::BAD_REQUEST
-            && request
-                .pointer("/reasoning/experimental/persistent")
-                .is_some()
-            && serde_json::from_str::<Value>(&body).is_ok_and(|error| {
-                error["detail"] == "Unsupported tool type: clock"
-                    || error["error"]["message"] == "Unsupported tool type: clock"
-            })
-        {
-            let mut fallback = request.clone();
-            if let Some(tools) = fallback["tools"].as_array_mut() {
-                tools.retain(|tool| tool["type"] != "clock");
-            }
-            // Replacing reasoning also makes this retry strictly one-shot.
-            fallback["reasoning"] = reasoning_payload("max");
+        if let Some(fallback) = clock_fallback(status, request, &body) {
             let notice = "Persistent unavailable: OpenAI rejected clock. Retrying at Max.";
             jcode_base::logging::warn(notice);
             return Box::pin(stream_response_explicit(

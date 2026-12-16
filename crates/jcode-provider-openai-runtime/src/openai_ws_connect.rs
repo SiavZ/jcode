@@ -1,3 +1,30 @@
+// Purpose: Connect Responses over TCP or native-root TLS and negotiate optional frame compression.
+// Invariants: Only ws and wss schemes are accepted. Compression off omits the extension offer and errors retain their tungstenite type.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-provider-core/src/ws_deflate.rs
+// ├── external: anyhow [runtime]
+// ├── external: rustls [runtime]
+// ├── external: rustls-native-certs [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio-rustls [runtime]
+// └── external: tokio-tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_terminal.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_identity.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+
 //! WebSocket connector for the OpenAI Responses API with `permessage-deflate`.
 //!
 //! `tokio_tungstenite::connect_async` cannot negotiate compression (tungstenite

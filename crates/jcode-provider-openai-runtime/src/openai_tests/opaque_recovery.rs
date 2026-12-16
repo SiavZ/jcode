@@ -1,3 +1,26 @@
+// Purpose: Exercise one-shot HTTPS recovery against a peer serving both WebSocket and HTTP requests.
+// Invariants: Specific failures, started responses and cancellation cannot authorize an additional replay.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── external: futures [test]
+// ├── external: rustls [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio-tungstenite [test]
+
 // Public Provider::complete tests use only a loopback WS/HTTP server.
 const OPAQUE_REJECTION: &str = r#"{"type":"error","status":400,"sequence_number":0,"response":null,"error":{"type":"invalid_request_error","message":"Invalid request"}}"#;
 

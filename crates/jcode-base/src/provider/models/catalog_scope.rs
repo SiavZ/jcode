@@ -18,7 +18,9 @@
 // ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
 // ├── crates/jcode-base/src/provider/routing.rs
-// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
 
 use super::*;
 use sha2::{Digest, Sha256};

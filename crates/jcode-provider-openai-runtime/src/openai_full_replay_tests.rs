@@ -1,3 +1,13 @@
+// Purpose: Compare continuation deltas and full replays with the frozen pre-optimization builder.
+// Invariants: A replay retains native reasoning and unmatched calls while discarding the prior response ID.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+
 //! Replay oracle frozen from d521b8240, with an explicit alternating CPU/allocation probe.
 use super::*;
 use serde_json::json;

@@ -1,3 +1,23 @@
+// Purpose: Learn real continuation cursors and hashes from a loopback conversation before mutating or appending history.
+// Invariants: Changes before the cursor require replay. Append-only input keeps the socket and refreshes the prefix hashes.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
+// ├── external: futures [test]
+// ├── external: rustls [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: tokio-tungstenite [test]
+
 // Exercise the public completion stream against a deterministic loopback server.
 // No persistent state is fabricated: every cursor/hash is learned from a response.
 type PrefixTestSocket = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;

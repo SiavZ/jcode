@@ -1,3 +1,24 @@
+// Purpose: Submit a native compact request and preserve usage for failed or oversized output artifacts.
+// Invariants: Check encrypted history before replay and distinguish the requested alias from the model reported by the server.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// └── none
+
 //! Explicit native OpenAI conversation compaction.
 
 use super::*;

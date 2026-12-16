@@ -1,3 +1,25 @@
+// Purpose: Attribute terminal usage to the account that served the request.
+// Invariants: Match token identity before a unique account ID and record at most once before forwarding terminal usage.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider_activity_oauth.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai/stream.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+
 //! Observe terminal usage at the transport, never at the TUI consumer.
 use super::*;
 use jcode_base::auth::codex::OpenAiAccount;

@@ -1,3 +1,21 @@
+// Purpose: Validate manual model changes against browser mode and scoped account availability.
+// Invariants: Switch OAuth-shaped credentials for API-only Pro models before selection. A changed model invalidates the response chain.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/model_selection.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/model_selection.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs
+
 //! OpenAI model selection and associated runtime state reset.
 
 use super::*;

@@ -1,4 +1,18 @@
-// Purpose: Verify tenant tests behavior for Jcode.
+// Purpose: Verify native tenant routes and parse loopback tool and usage events.
+// Invariants: Construction leaves the environment unchanged and rejected OAuth snapshots fail without local refresh.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/tenant_tests.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+
 use super::*;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

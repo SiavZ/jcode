@@ -1,3 +1,33 @@
+// Purpose: Build canonical request fields, tool settings and model-specific reasoning budgets for foreground and speculative requests.
+// Invariants: Keep the persistent sentinel off the wire. Compute Codex deadlines from the latest non-tool user message and omit API cache retention for OAuth.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_canonical_logging_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/payloads.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/reasoning_payloads.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+
 use super::*;
 
 /// Historical canonical selection, sorted exactly like serde_json's object map.

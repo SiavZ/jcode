@@ -1,3 +1,15 @@
+// Purpose: Stop polling transport work after the event receiver closes.
+// Invariants: Finish authentication before canceling transport so that token rotation can commit.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_cancellation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_cancellation.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+
 //! Consumer cancellation at transport boundaries, outside credential rotation.
 use anyhow::Result;
 use jcode_message_types::StreamEvent;

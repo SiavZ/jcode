@@ -1,3 +1,22 @@
+// Purpose: Derive idle budgets from request reasoning and bound a WebSocket frame send.
+// Invariants: Request automatic summaries for fixed efforts and use the maximum idle budget for persistent reasoning.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── crates/jcode-base/src/provider/stream_timeout.rs
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_fresh_ws_wire_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// └── crates/jcode-provider-openai-runtime/src/response_request.rs
+
 //! Streaming timeout budgets for the OpenAI Responses transports.
 //!
 //! Both the HTTPS/SSE and websocket paths must agree on how long a silent model

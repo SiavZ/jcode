@@ -1,3 +1,21 @@
+// Purpose: Drain canceled WebSocket attempts while holding the socket slot for the next turn.
+// Invariants: Bound recovery by time, frames and bytes. A recovered transport retains no previous response chain.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
+
 //! Recover transport affinity, never the response chain, after an interrupted turn.
 use super::*;
 

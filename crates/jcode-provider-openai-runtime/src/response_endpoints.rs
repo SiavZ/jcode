@@ -1,4 +1,19 @@
-// Purpose: Implement response endpoints behavior for Jcode.
+// Purpose: Derive HTTP, WebSocket and compaction URLs from the loaded credential shape.
+// Invariants: OAuth uses the fixed Codex backend. API-key URLs follow the scoped base unless the test response override is active.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// └── crates/jcode-provider-openai-runtime/src/transport_scope.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/response_endpoints.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+
 use super::*;
 
 impl OpenAIProvider {

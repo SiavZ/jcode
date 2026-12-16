@@ -1,3 +1,20 @@
+// Purpose: Hold the browser session lock during native refresh and reorder observed browser models.
+// Invariants: Explicit legacy selections retain their family and effort. Only an unset placeholder follows the first available model.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+
 // Focused review regressions. Local HTTP and the real session lock, no live browser.
 
 async fn review_catalog_finishes_while_browser_turn_holds_lock(oauth: bool) {
@@ -12,7 +29,9 @@ async fn review_catalog_finishes_while_browser_turn_holds_lock(oauth: bool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
     let _api_base = EnvVarGuard::set("JCODE_OPENAI_API_BASE", &base);
-    let _oauth_endpoint = jcode_base::provider::models::openai_catalog_test_endpoint(format!("{base}/models")).unwrap();
+    let _oauth_endpoint =
+        jcode_base::provider::models::openai_catalog_test_endpoint(format!("{base}/models"))
+            .unwrap();
     let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
         let mut request = vec![0; 8192];
@@ -22,15 +41,33 @@ async fn review_catalog_finishes_while_browser_turn_holds_lock(oauth: bool) {
         let body = r#"{"data":[{"id":"gpt-9.9-review-test"}]}"#;
         stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
     });
-    let provider = OpenAIProvider::new(if oauth { oauth_creds() } else { api_key_creds("sk-lock-test") });
+    let provider = OpenAIProvider::new(if oauth {
+        oauth_creds()
+    } else {
+        api_key_creds("sk-lock-test")
+    });
     *provider.model.try_write().unwrap() = "gpt-5.4".to_string();
     let scope = provider.catalog_scope();
-    tokio::time::timeout(Duration::from_secs(2), provider.prefetch_models()).await
-        .expect("credential prefetch must finish before releasing the browser turn lock").unwrap();
+    tokio::time::timeout(Duration::from_secs(2), provider.prefetch_models())
+        .await
+        .expect("credential prefetch must finish before releasing the browser turn lock")
+        .unwrap();
     server.await.unwrap();
-    let persisted: serde_json::Value = jcode_base::storage::read_json(&jcode_base::storage::app_config_dir().unwrap().join("openai_model_catalog_cache.json")).unwrap();
-    assert_eq!(persisted["scopes"][&scope]["models"], serde_json::json!(["gpt-9.9-review-test"]));
-    assert!(jcode_base::provider::cached_openai_model_ids_for_scope(&scope).unwrap().contains(&"gpt-9.9-review-test".to_string()));
+    let persisted: serde_json::Value = jcode_base::storage::read_json(
+        &jcode_base::storage::app_config_dir()
+            .unwrap()
+            .join("openai_model_catalog_cache.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        persisted["scopes"][&scope]["models"],
+        serde_json::json!(["gpt-9.9-review-test"])
+    );
+    assert!(
+        jcode_base::provider::cached_openai_model_ids_for_scope(&scope)
+            .unwrap()
+            .contains(&"gpt-9.9-review-test".to_string())
+    );
     // No await after release. Runtime shutdown cancels optional discovery before bridge I/O.
     drop(session);
 }
@@ -45,12 +82,16 @@ async fn oauth_catalog_finishes_before_browser_session_lock_is_released() {
     review_catalog_finishes_while_browser_turn_holds_lock(true).await;
 }
 
-fn review_browser_models(sol_first: bool) -> Vec<jcode_base::provider::chatgpt_web::ChatGptWebModel> {
+fn review_browser_models(
+    sol_first: bool,
+) -> Vec<jcode_base::provider::chatgpt_web::ChatGptWebModel> {
     let mut models = vec![
         serde_json::json!({"model":"gpt-6[web]","label":"GPT-6","available":true,"detail":"fixture","expected_upstream_models":[]}),
         serde_json::json!({"model":"gpt-5.6-sol[web]","label":"GPT-5.6 Sol","available":true,"detail":"fixture","expected_upstream_models":[]}),
     ];
-    if sol_first { models.reverse(); }
+    if sol_first {
+        models.reverse();
+    }
     serde_json::from_value(serde_json::json!(models)).unwrap()
 }
 
@@ -62,11 +103,16 @@ fn explicit_legacy_browser_selection_keeps_sol_max_in_either_catalog_order() {
         let temp = tempfile::tempdir().unwrap();
         let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
         let provider = OpenAIProvider::new_browser_only();
-        provider.apply_browser_catalog_refresh(review_browser_models(sol_first)).unwrap();
+        provider
+            .apply_browser_catalog_refresh(review_browser_models(sol_first))
+            .unwrap();
         assert_eq!(provider.model(), CHATGPT_WEB_MODEL);
         assert_eq!(provider.reasoning_effort().as_deref(), Some("max"));
         assert_eq!(provider.available_efforts(), ["max", "swarm"]);
-        assert_eq!(jcode_base::provider::chatgpt_web::legacy_web_alias(&provider.model()), Some(("gpt-5.6-sol[web]", "max")));
+        assert_eq!(
+            jcode_base::provider::chatgpt_web::legacy_web_alias(&provider.model()),
+            Some(("gpt-5.6-sol[web]", "max"))
+        );
         assert_eq!(provider.fork().reasoning_effort().as_deref(), Some("max"));
     }
 }
@@ -79,7 +125,9 @@ fn manual_legacy_selection_is_not_an_unset_browser_default() {
     let _model = EnvVarGuard::remove("JCODE_OPENAI_MODEL");
     let provider = OpenAIProvider::new_browser_only();
     provider.set_model(CHATGPT_WEB_MODEL).unwrap();
-    provider.apply_browser_catalog_refresh(review_browser_models(false)).unwrap();
+    provider
+        .apply_browser_catalog_refresh(review_browser_models(false))
+        .unwrap();
     assert_eq!(provider.model(), CHATGPT_WEB_MODEL);
     assert_eq!(provider.reasoning_effort().as_deref(), Some("max"));
 }
@@ -104,6 +152,8 @@ fn only_unset_browser_placeholder_selects_first_observed_model() {
     let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
     let _model = EnvVarGuard::remove("JCODE_OPENAI_MODEL");
     let provider = OpenAIProvider::new_browser_only();
-    provider.apply_browser_catalog_refresh(review_browser_models(false)).unwrap();
+    provider
+        .apply_browser_catalog_refresh(review_browser_models(false))
+        .unwrap();
     assert_eq!(provider.model(), "gpt-6[web]");
 }

@@ -1,3 +1,21 @@
+// Purpose: Classify token rejection, transient transport faults, model denial and unsupported persistent clocks.
+// Invariants: Do not cache transient access checks as denials. Only an explicit bad-request clock rejection may replace persistent reasoning with Max.
+// Outbound module/file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-provider-core/src/usage_limit.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
+// ├── external: reqwest [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
+
 use super::*;
 
 pub(super) fn should_refresh_token(status: StatusCode, body: &str) -> bool {
@@ -123,4 +141,28 @@ pub(in super::super) fn is_retryable_error(error_str: &str) -> bool {
         // retry loop to reconnect with the fresh credentials.
         || error_str.contains("openai token refreshed, retrying")
         || error_str.contains("openai credentials changed before request, retrying")
+}
+
+// Some gateways reject the clock that the model requires for persistent
+// reasoning. Only retry a pre-stream validation failure, never a live turn.
+pub(super) fn clock_fallback(status: StatusCode, request: &Value, body: &str) -> Option<Value> {
+    if status == StatusCode::BAD_REQUEST
+        && request
+            .pointer("/reasoning/experimental/persistent")
+            .is_some()
+        && serde_json::from_str::<Value>(body).is_ok_and(|error| {
+            error["detail"] == "Unsupported tool type: clock"
+                || error["error"]["message"] == "Unsupported tool type: clock"
+        })
+    {
+        let mut fallback = request.clone();
+        if let Some(tools) = fallback["tools"].as_array_mut() {
+            tools.retain(|tool| tool["type"] != "clock");
+        }
+        // Replacing reasoning also makes this retry strictly one-shot.
+        fallback["reasoning"] = reasoning_payload("max");
+        Some(fallback)
+    } else {
+        None
+    }
 }
