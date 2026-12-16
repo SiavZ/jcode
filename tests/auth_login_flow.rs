@@ -180,6 +180,8 @@ fn spawn_raw_models_server(
         {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // Accepted sockets can inherit nonblocking mode on macOS.
+                    stream.set_nonblocking(false).expect("use blocking reads");
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .expect("set read timeout");

@@ -123,6 +123,8 @@ fn exercise_stdio(close_daemon_first: bool, cleanup_case: Option<(bool, bool)>) 
         writeln!(input, "{create}").unwrap();
         input.flush().unwrap();
         let stream = connections.last_mut().unwrap();
+        // macOS accepts sockets in the listener's nonblocking mode. Use the read deadline below.
+        stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
