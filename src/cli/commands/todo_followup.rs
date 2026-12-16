@@ -4,6 +4,13 @@ use std::path::Path;
 
 #[derive(Debug)]
 pub(super) enum RunAutoPokeFollowUp {
+    DependencyResolved(String),
+    GoalDelivery(String),
+    Stopped {
+        reason: &'static str,
+        notice: String,
+        details: serde_json::Value,
+    },
     Incomplete {
         count: usize,
         message: String,
@@ -18,6 +25,146 @@ pub(super) enum RunAutoPokeFollowUp {
     GateDigest {
         message: String,
     },
+}
+
+#[derive(Default)]
+pub(super) struct RunFollowUps {
+    turns: usize,
+    confidence_spike_challenged: bool,
+    gate_digest_delivered: bool,
+    delivery: RunDeliveryBudget,
+    pub(super) incomplete: crate::todo::IncompleteTodoBudget,
+}
+
+impl RunFollowUps {
+    pub(super) async fn after_turn(
+        &mut self,
+        session_id: &str,
+        max_turns: Option<usize>,
+    ) -> Option<RunAutoPokeFollowUp> {
+        use crate::todo::{INCOMPLETE_TODO_MAX_ATTEMPTS, is_incomplete_todo};
+        use RunAutoPokeFollowUp::*;
+        use serde_json::json;
+
+        self.turns += 1;
+        let limit = max_turns.filter(|&max| self.turns >= max);
+        let todos = run_todos(session_id);
+        let unfinished = todos.iter().filter(|todo| is_incomplete_todo(todo)).count();
+        if !super::run_command_auto_poke_enabled() {
+            return (unfinished > 0).then(|| Stopped {
+                reason: "disabled",
+                notice: "Auto-poke skipped: auto-poke is off.".into(),
+                details: json!({}),
+            });
+        }
+        let (actionable, dependency) = prepare_run_todo_follow_up(
+            crate::background::global(),
+            session_id,
+            &todos,
+            limit.is_none(),
+        )
+        .await;
+        if let Some(message) = dependency {
+            self.incomplete = Default::default();
+            self.gate_digest_delivered = false;
+            return Some(DependencyResolved(message));
+        }
+        if unfinished > 0 && !actionable.iter().any(is_incomplete_todo) {
+            let requires_user_auth = todos.iter().any(crate::todo::todo_requires_user_auth);
+            let notice = run_blocked_notice(&todos, &run_goals(session_id));
+            return Some(Stopped {
+                reason: if requires_user_auth { "requires_user_auth" } else if notice.is_some() { "cannot_complete" } else { "turn_limit" },
+                notice: notice.unwrap_or_else(|| "Stopped at the turn limit with unfinished todos waiting on background dependencies.".into()),
+                details: json!({
+                    "requires_user_auth": requires_user_auth,
+                    "waiting_on_background": todos.iter().any(|todo| !todo.waiting_on.is_empty()),
+                    "max_turns": max_turns,
+                }),
+            });
+        }
+        if !self.incomplete.allow_follow_up(&actionable) {
+            return Some(Stopped {
+                reason: "unchanged_todos",
+                notice: format!(
+                    "We stopped poking after {INCOMPLETE_TODO_MAX_ATTEMPTS} attempts without todo progress; unfinished todos remain."
+                ),
+                details: json!({"max_attempts": INCOMPLETE_TODO_MAX_ATTEMPTS, "incomplete_todos": unfinished}),
+            });
+        }
+        if let Some(delivery) =
+            self.delivery
+                .follow_up(&todos, || run_goals(session_id), limit.is_some())
+        {
+            return Some(match delivery {
+                Ok(message) => GoalDelivery(message),
+                Err(reason) => Stopped {
+                    reason,
+                    notice: format!("Stopped with an undelivered goal ({reason})."),
+                    details: json!({}),
+                },
+            });
+        }
+        let reviews = crate::config::config().features.todo_gate_digest;
+        let digest = take_run_gate_digest_if_turn_ended(
+            session_id,
+            self.gate_digest_delivered,
+            &todos,
+            reviews,
+        );
+        let mut follow_up = build_run_auto_poke_follow_up_from_todos(
+            reviews,
+            &actionable,
+            self.confidence_spike_challenged,
+            digest,
+        )?;
+        let limit_stop = |max: usize, why: String, mut details: serde_json::Value| {
+            details["max_turns"] = json!(max);
+            Some(Stopped {
+                reason: "turn_limit",
+                notice: format!("We stopped poking after {max} turn(s); {why}"),
+                details,
+            })
+        };
+        match &mut follow_up {
+            GateDigest { .. } => {
+                if let Some(max) = limit {
+                    return limit_stop(
+                        max,
+                        "some quality-review points are still open.".into(),
+                        json!({"gate_digest_pending": true}),
+                    );
+                }
+                self.gate_digest_delivered = true;
+            }
+            ConfidenceSummary {
+                confidence_spike_challenge,
+                ..
+            } => {
+                if let Some(max) = limit {
+                    return limit_stop(
+                        max,
+                        "the agent's completion confidence still needs validation.".into(),
+                        json!({"completion_confidence_needs_validation": true}),
+                    );
+                }
+                self.confidence_spike_challenged |= *confidence_spike_challenge;
+            }
+            Incomplete { count, message } => {
+                if let Some(max) = limit {
+                    return limit_stop(
+                        max,
+                        format!("{count} todo(s) are still unfinished."),
+                        json!({"incomplete_todos": count}),
+                    );
+                }
+                *message =
+                    run_actionable_poke_message(std::mem::take(message), &todos, &actionable);
+                self.gate_digest_delivered = false;
+            }
+            _ => {}
+        }
+        Some(follow_up)
+    }
 }
 
 /// Keep a run-wide budget even when the agent alternates goal snapshots.

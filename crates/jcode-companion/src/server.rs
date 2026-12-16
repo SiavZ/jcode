@@ -336,10 +336,9 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
     // loop back into the companion socket.
     jcode_base::env::set_var("JCODE_COMPANION", "1");
 
-    #[cfg(windows)]
-    let mut listener = bind(&options.socket)?;
-    #[cfg(not(windows))]
-    let listener = bind(&options.socket)?;
+    let listener = bind(&options.socket).await?;
+    #[cfg(unix)]
+    let owned_socket = std::fs::symlink_metadata(&options.socket)?;
     // Windows named-pipe acceptance replaces the listening pipe instance.
     #[cfg(windows)]
     let mut listener = listener;
@@ -397,11 +396,28 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
         result = shutdown_signal() => result,
     };
     companion.release_power();
-    jcode_transport::remove_socket(&options.socket);
+    #[cfg(unix)]
+    remove_if_same_socket(&options.socket, &owned_socket)?;
     result
 }
 
-fn bind(path: &Path) -> Result<jcode_transport::Listener> {
+#[cfg(unix)]
+fn remove_if_same_socket(path: &Path, original: &std::fs::Metadata) -> std::io::Result<()> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    match std::fs::symlink_metadata(path) {
+        Ok(current)
+            if current.file_type().is_socket()
+                && (current.dev(), current.ino()) == (original.dev(), original.ino()) =>
+        {
+            std::fs::remove_file(path)
+        }
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+async fn bind(path: &Path) -> Result<jcode_transport::Listener> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).with_context(|| {
             format!(
@@ -410,29 +426,43 @@ fn bind(path: &Path) -> Result<jcode_transport::Listener> {
             )
         })?;
     }
-    if jcode_transport::is_socket_path(path) {
-        // A live companion answers. Only a stale socket file may be replaced.
-        if jcode_base::companion_client::request_at(
-            path,
-            &CompanionRequest::Status,
-            Duration::from_millis(500),
-        )
-        .is_ok()
-        {
-            anyhow::bail!("jcode companion is already running ({})", path.display());
-        }
-        jcode_transport::remove_socket(path);
-    }
     #[cfg(unix)]
-    {
-        jcode_transport::Listener::bind(path)
-            .with_context(|| format!("failed to bind {}", path.display()))
+    if let Ok(original) = std::fs::symlink_metadata(path) {
+        use std::os::unix::fs::FileTypeExt;
+        anyhow::ensure!(
+            original.file_type().is_socket(),
+            "{} is not a socket",
+            path.display()
+        );
+        // A successful connection proves liveness even when serving Status is slow.
+        match tokio::time::timeout(
+            Duration::from_millis(500),
+            jcode_transport::Stream::connect(path),
+        )
+        .await
+        {
+            Ok(Err(err)) if err.kind() == std::io::ErrorKind::ConnectionRefused => {
+                // Serialize stale cleanup so two starters cannot both pass
+                // the inode check and then unlink each other's replacement.
+                let mut name = path.as_os_str().to_owned();
+                name.push(".lock");
+                let lock = std::fs::File::options()
+                    .create(true)
+                    .append(true)
+                    .open(name)?;
+                lock.try_lock().context("another companion is starting")?;
+                remove_if_same_socket(path, &original)?;
+            }
+            Ok(Err(err)) => return Err(err.into()),
+            _ => anyhow::bail!("jcode companion is already running ({})", path.display()),
+        }
     }
     #[cfg(windows)]
-    {
-        jcode_transport::Listener::bind(path)
-            .with_context(|| format!("failed to bind {}", path.display()))
+    if jcode_transport::is_socket_path(path) {
+        anyhow::bail!("jcode companion is already running ({})", path.display());
     }
+    jcode_transport::Listener::bind(path)
+        .with_context(|| format!("failed to bind {}", path.display()))
 }
 
 async fn serve(stream: jcode_transport::Stream, companion: &Companion) -> Result<()> {
@@ -622,7 +652,7 @@ mod tests {
     async fn serves_requests_over_the_socket() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("companion.sock");
-        let listener = bind(&path).unwrap();
+        let listener = bind(&path).await.unwrap();
         let companion = Arc::new(companion());
         let server = {
             let companion = companion.clone();
@@ -664,7 +694,7 @@ mod tests {
             .tempdir_in("/tmp")
             .unwrap();
         let path = dir.path().join("contextual-companion.sock");
-        let listener = bind(&path).unwrap();
+        let listener = bind(&path).await.unwrap();
         let captured = Arc::new(Mutex::new(Vec::new()));
         let launcher_capture = captured.clone();
         let companion = Arc::new(companion_with_terminal_launcher(Arc::new(
@@ -786,20 +816,26 @@ mod tests {
     async fn refuses_to_replace_a_live_companion() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("companion.sock");
-        let listener = bind(&path).unwrap();
-        let companion = Arc::new(companion());
-        let server = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            serve(stream, &companion).await.unwrap();
-        });
-        let probe = path.clone();
-        let error = tokio::task::spawn_blocking(move || bind(&probe).err())
-            .await
-            .unwrap()
-            .expect("second bind must fail");
-        assert!(error.to_string().contains("already running"));
-        server.await.unwrap();
-        // A stale socket file (no listener) is replaced.
-        drop(bind(&path).unwrap());
+        let listener = bind(&path).await.unwrap();
+        let error = bind(&path).await.err().expect("second bind must fail");
+        assert!(error.to_string().contains("already running"), "{error:#}");
+        // The original listener has not accepted or answered even the probe.
+        listener.accept().await.unwrap();
+        let original = std::fs::symlink_metadata(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let replacement = bind(&path).await.unwrap();
+        remove_if_same_socket(&path, &original).unwrap();
+        jcode_transport::Stream::connect(&path).await.unwrap();
+        replacement.accept().await.unwrap();
+        drop(replacement);
+        // A concurrent fork can briefly hold the listener open until exec.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while jcode_transport::Stream::connect(&path).await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        drop(bind(&path).await.unwrap());
     }
 }

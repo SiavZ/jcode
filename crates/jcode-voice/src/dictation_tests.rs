@@ -5,33 +5,17 @@ use super::{
     parse_ppid, read_resumed_session_id, run_command, select_candidate,
 };
 use jcode_base::client_focus::{last_focused_session, remember_last_focused_session};
+#[cfg(feature = "desktop-test-support")]
+use jcode_base::storage::lock_test_env;
+use jcode_env::EnvVarGuard;
 #[cfg(target_os = "linux")]
 use std::ffi::OsString;
 
-#[cfg(target_os = "linux")]
-struct EnvVarGuard {
-    key: &'static str,
-    previous: Option<OsString>,
-}
-
-#[cfg(target_os = "linux")]
-impl EnvVarGuard {
-    fn set<K: AsRef<std::ffi::OsStr>>(key: &'static str, value: K) -> Self {
-        let previous = jcode_env::var_os(key);
-        jcode_base::env::set_var(key, value);
-        Self { key, previous }
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        if let Some(previous) = &self.previous {
-            jcode_base::env::set_var(self.key, previous);
-        } else {
-            jcode_base::env::remove_var(self.key);
-        }
-    }
+// The default voice test build omits the base crate's test helpers.
+#[cfg(not(feature = "desktop-test-support"))]
+fn lock_test_env() -> std::sync::MutexGuard<'static, ()> {
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ENV.lock().unwrap_or_else(|error| error.into_inner())
 }
 
 #[cfg(target_os = "linux")]
@@ -98,6 +82,24 @@ async fn run_command_trims_trailing_newlines() {
     assert_eq!(text, "hello from test");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn run_command_timeout_stops_recorders_after_shell_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let started = dir.path().join("started");
+    let late = dir.path().join("late");
+    let command = format!(
+        "touch '{}'; (sleep 2; touch '{}') & exit 0",
+        started.display(),
+        late.display()
+    );
+    let error = run_command(&command, 1).await.unwrap_err();
+    assert!(error.to_string().contains("timed out"));
+    assert!(started.exists());
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    assert!(!late.exists());
+}
+
 #[test]
 fn select_candidate_prefers_title_match() {
     let candidates = vec![
@@ -157,10 +159,9 @@ fn normalize_session_short_name_strips_wrapping_punctuation() {
 
 #[test]
 fn remember_and_read_last_focused_session() {
-    let _guard = jcode_base::storage::lock_test_env();
-    let prev = jcode_env::var_os("JCODE_HOME");
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
-    jcode_base::env::set_var("JCODE_HOME", temp.path());
+    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
 
     let active_dir = temp.path().join("active_pids");
     std::fs::create_dir_all(&active_dir).expect("create active_pids");
@@ -171,18 +172,12 @@ fn remember_and_read_last_focused_session() {
         last_focused_session().expect("read session"),
         Some("session_whale_123".to_string())
     );
-
-    if let Some(prev) = prev {
-        jcode_base::env::set_var("JCODE_HOME", prev);
-    } else {
-        jcode_base::env::remove_var("JCODE_HOME");
-    }
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn focused_jcode_session_uses_niri_window_title_when_process_name_is_generic() {
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
 
@@ -213,7 +208,7 @@ fn focused_jcode_session_uses_niri_window_title_when_process_name_is_generic() {
 #[cfg(target_os = "linux")]
 #[test]
 fn focused_cli_session_uses_client_registry_for_task_titled_windows() {
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
 
@@ -247,7 +242,7 @@ fn focused_cli_session_uses_client_registry_for_task_titled_windows() {
 #[cfg(target_os = "linux")]
 #[test]
 fn focused_cli_session_ignores_unrelated_windows() {
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
     std::fs::create_dir_all(temp.path().join("active_pids")).expect("active_pids");
@@ -272,7 +267,7 @@ fn focused_cli_session_ignores_unrelated_windows() {
 #[cfg(target_os = "linux")]
 #[test]
 fn shared_terminal_process_routes_to_last_focused_client() {
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
 
@@ -321,7 +316,7 @@ fn cache_title_key_ignores_live_metrics_but_keeps_tab_title() {
 #[cfg(target_os = "linux")]
 #[test]
 fn focused_cli_window_invalidates_cache_when_last_focused_changes() {
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::TempDir::new().expect("tempdir");
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
     let _no_socket = EnvVarGuard::set("NIRI_SOCKET", temp.path().join("no-niri.sock"));
@@ -399,7 +394,7 @@ fn focused_cli_window_invalidates_cache_when_last_focused_changes() {
 #[test]
 fn voice_delivery_uses_target_sessions_dedicated_daemon() {
     use std::io::{BufRead, BufReader, Write};
-    let _guard = jcode_base::storage::lock_test_env();
+    let _guard = lock_test_env();
     let temp = tempfile::tempdir().unwrap();
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
     let _socket = EnvVarGuard::set("JCODE_SOCKET", temp.path().join("wrong.sock"));
@@ -422,6 +417,9 @@ fn voice_delivery_uses_target_sessions_dedicated_daemon() {
         main.as_os_str().as_encoded_bytes(),
     )
     .unwrap();
+    let wrong =
+        std::os::unix::net::UnixListener::bind(temp.path().join("wrong-debug.sock")).unwrap();
+    wrong.set_nonblocking(true).unwrap();
     let listener =
         std::os::unix::net::UnixListener::bind(temp.path().join("dedicated-debug.sock")).unwrap();
     let receiver = std::thread::spawn(move || {
@@ -455,4 +453,8 @@ fn voice_delivery_uses_target_sessions_dedicated_daemon() {
     )
     .unwrap();
     receiver.join().unwrap();
+    assert_eq!(
+        wrong.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
 }

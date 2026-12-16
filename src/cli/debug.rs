@@ -16,17 +16,10 @@ pub async fn run_debug_command(
         _ => {}
     }
 
-    let debug_socket = if let Some(ref path) = socket_path {
-        let main_path = std::path::PathBuf::from(path);
-        let filename = main_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("jcode.sock");
-        let debug_filename = filename.replace(".sock", "-debug.sock");
-        main_path.with_file_name(debug_filename)
-    } else {
-        server::debug_socket_path()
-    };
+    let debug_socket = socket_path
+        .as_deref()
+        .map(|path| crate::transport::debug_socket_path(path.as_ref()))
+        .unwrap_or_else(server::debug_socket_path);
 
     if !crate::transport::is_socket_path(&debug_socket) {
         eprintln!("Debug socket not found at {:?}", debug_socket);
@@ -120,7 +113,7 @@ async fn debug_list_servers() -> Result<()> {
                 if let Some(name) = path.file_name().and_then(|n| n.to_str())
                     && name.starts_with("jcode")
                     && name.ends_with(".sock")
-                    && !name.contains("-debug")
+                    && !name.ends_with("-debug.sock")
                 {
                     servers.push(path);
                 }
@@ -137,14 +130,7 @@ async fn debug_list_servers() -> Result<()> {
     println!("Running jcode servers:\n");
 
     for socket_path in servers {
-        let debug_socket = {
-            let filename = socket_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("jcode.sock");
-            let debug_filename = filename.replace(".sock", "-debug.sock");
-            socket_path.with_file_name(debug_filename)
-        };
+        let debug_socket = crate::transport::debug_socket_path(&socket_path);
 
         let alive = crate::transport::Stream::connect(&socket_path)
             .await
@@ -220,35 +206,21 @@ async fn get_server_info(debug_socket: &std::path::Path) -> Result<String> {
 }
 
 async fn debug_start_server(arg: &str, socket_path: Option<String>) -> Result<()> {
-    let socket = socket_path.unwrap_or_else(|| {
-        if !arg.is_empty() {
-            arg.to_string()
-        } else {
-            server::socket_path().to_string_lossy().to_string()
-        }
-    });
+    let socket = socket_path
+        .as_deref()
+        .or_else(|| (!arg.is_empty()).then_some(arg))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(server::socket_path);
 
-    let socket_pathbuf = std::path::PathBuf::from(&socket);
-
-    if crate::transport::is_socket_path(&socket_pathbuf)
-        && crate::transport::Stream::connect(&socket_pathbuf)
-            .await
-            .is_ok()
+    if crate::transport::is_socket_path(&socket)
+        && crate::transport::Stream::connect(&socket).await.is_ok()
     {
-        eprintln!("Server already running at {}", socket);
+        eprintln!("Server already running at {}", socket.display());
         eprintln!("Use 'jcode debug list' to see all servers.");
         return Ok(());
     }
 
-    let debug_socket = {
-        let filename = socket_pathbuf
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("jcode.sock");
-        let debug_filename = filename.replace(".sock", "-debug.sock");
-        socket_pathbuf.with_file_name(debug_filename)
-    };
-    let _ = std::fs::remove_file(&debug_socket);
+    let debug_socket = crate::transport::debug_socket_path(&socket);
 
     eprintln!("Starting jcode server...");
 
@@ -256,7 +228,7 @@ async fn debug_start_server(arg: &str, socket_path: Option<String>) -> Result<()
     let mut cmd = jcode_env::command(&exe);
     cmd.arg("serve");
 
-    if socket != server::socket_path().to_string_lossy() {
+    if socket != server::socket_path() {
         cmd.arg("--socket").arg(&socket);
     }
 
@@ -269,17 +241,15 @@ async fn debug_start_server(arg: &str, socket_path: Option<String>) -> Result<()
         if start.elapsed() > std::time::Duration::from_secs(10) {
             anyhow::bail!("Server failed to start within 10 seconds");
         }
-        if crate::transport::is_socket_path(&socket_pathbuf)
-            && crate::transport::Stream::connect(&socket_pathbuf)
-                .await
-                .is_ok()
+        if crate::transport::is_socket_path(&socket)
+            && crate::transport::Stream::connect(&socket).await.is_ok()
         {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 
-    eprintln!("✓ Server started at {}", socket);
+    eprintln!("✓ Server started at {}", socket.display());
 
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     if crate::transport::is_socket_path(&debug_socket) {

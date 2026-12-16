@@ -1,7 +1,6 @@
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 use super::reload_state::{ForeignMarkerPolicy, publish_reload_socket_ready};
-use super::socket::sibling_socket_path;
 #[cfg(unix)]
 use super::socket::{
     daemon_lock_path_for, server_start_matches_existing_server, try_acquire_daemon_lock,
@@ -18,12 +17,22 @@ use crate::transport::Listener;
 use std::time::Duration;
 
 #[test]
-fn sibling_socket_path_roundtrip() {
-    let main = std::path::PathBuf::from("/tmp/jcode.sock");
-    let debug = std::path::PathBuf::from("/tmp/jcode-debug.sock");
-
-    assert_eq!(sibling_socket_path(&main), Some(debug.clone()));
-    assert_eq!(sibling_socket_path(&debug), Some(main));
+fn cleanup_custom_main_does_not_remove_another_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = dir.path().join("custom.sock");
+    std::fs::write(&other, b"other").unwrap();
+    for (main, debug) in [
+        ("custom-debug.sock", "custom-debug-debug.sock"),
+        ("custom", "custom-debug"),
+    ] {
+        let main = dir.path().join(main);
+        let debug = dir.path().join(debug);
+        std::fs::write(&main, b"").unwrap();
+        std::fs::write(&debug, b"").unwrap();
+        cleanup_socket_pair(&main);
+        assert!(!main.exists() && !debug.exists());
+        assert_eq!(std::fs::read(&other).unwrap(), b"other");
+    }
 }
 
 #[test]

@@ -1418,7 +1418,8 @@ pub async fn run_transcript_command(
             .ok()
             .flatten()
     });
-    let mut client = crate::server::Client::connect_debug().await?;
+    let path = jcode_voice::dictation::debug_socket_path(session.as_deref());
+    let mut client = crate::server::Client::connect_debug_with_path(path).await?;
     let request_id = client.send_transcript(&text, mode, session).await?;
 
     loop {
@@ -1510,16 +1511,19 @@ pub fn run_session_rename_command(
     let resolved_id = session::find_session_by_name_or_id(session_ref)?;
     let mut session = session::Session::load(&resolved_id)?;
 
-    if clear {
-        session.rename_title(None);
+    let title = if clear {
+        None
     } else {
         let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
             anyhow::bail!("Provide a session name or use --clear");
         };
-        session.rename_title(Some(name.to_string()));
-    }
+        Some(name.to_string())
+    };
 
-    session.save()?;
+    let outcome = session.rename_title_persisted(title, None)?;
+    if let Some(warning) = outcome.maintenance_warning() {
+        eprintln!("Session title saved with a maintenance warning: {warning}");
+    }
     crate::tui::session_picker::invalidate_session_list_cache();
 
     let output = SessionRenameOutput {
@@ -1906,6 +1910,8 @@ struct RunCommandReport {
     model: String,
     text: String,
     usage: crate::agent::TokenUsage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auto_poke_stopped: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Default)]
@@ -2442,8 +2448,30 @@ async fn run_single_message_with_agent(
     );
     let result: Result<()> = async {
         let _runtime_activity = crate::runtime_activity::global().try_enter()?;
+        if emit_ndjson && !emit_json {
+            return run_single_message_command_ndjson(agent, provider, message).await;
+        }
+        let max_turns = run_command_auto_poke_max_turns();
+        let mut follow_ups = RunFollowUps::default();
+        let mut outputs = Vec::new();
+        let mut next_message = message.to_string();
+        let auto_poke_stopped = loop {
+            if emit_json {
+                outputs.push(agent.run_once_capture(&next_message).await?);
+            } else {
+                agent.run_once(&next_message).await?;
+            }
+            let Some(action) = follow_ups.after_turn(agent.session_id(), max_turns).await else {
+                break None;
+            };
+            let (next, notice, event) = follow_up_output(action, agent.session_id(), &follow_ups);
+            if let Some(notice) = notice {
+                eprintln!("{notice}");
+            }
+            let Some(next) = next else { break Some(event) };
+            next_message = next;
+        };
         if emit_json {
-            let text = run_single_message_command_capture_with_auto_poke(agent, message).await?;
             let report = RunCommandReport {
                 session_id: agent.session_id().to_string(),
                 provider: run_report_provider_name(
@@ -2451,14 +2479,11 @@ async fn run_single_message_with_agent(
                     agent.session_provider_key().as_deref(),
                 ),
                 model: provider.model(),
-                text,
+                text: outputs.join("\n\n"),
                 usage: agent.last_usage().clone(),
+                auto_poke_stopped,
             };
             println!("{}", serde_json::to_string_pretty(&report)?);
-        } else if emit_ndjson {
-            run_single_message_command_ndjson(agent, provider, message).await?;
-        } else {
-            run_single_message_command_plain_with_auto_poke(agent, message).await?;
         }
         Ok(())
     }
@@ -2634,293 +2659,62 @@ fn run_command_auto_poke_max_turns() -> Option<usize> {
         .filter(|value| *value > 0)
 }
 
-fn run_command_auto_poke_limit_reached(turns_completed: usize, max_turns: Option<usize>) -> bool {
-    max_turns
-        .map(|max_turns| turns_completed >= max_turns)
-        .unwrap_or(false)
-}
-
 mod todo_followup;
-use todo_followup::{
-    RunAutoPokeFollowUp, build_run_auto_poke_follow_up_from_todos, prepare_run_todo_follow_up,
-    run_actionable_poke_message, run_blocked_notice, run_cannot_complete_notice, run_goals,
-    run_todos, run_user_auth_notice, take_run_gate_digest_if_turn_ended,
-};
+use todo_followup::{RunAutoPokeFollowUp, RunFollowUps};
 #[cfg(test)]
-use todo_followup::{run_actionable_todos, take_run_gate_digest};
+use todo_followup::{
+    build_run_auto_poke_follow_up_from_todos, prepare_run_todo_follow_up,
+    run_actionable_poke_message, run_actionable_todos, run_blocked_notice,
+    run_cannot_complete_notice, run_user_auth_notice, take_run_gate_digest,
+    take_run_gate_digest_if_turn_ended,
+};
 
-async fn run_single_message_command_plain_with_auto_poke(
-    agent: &mut crate::agent::Agent,
-    message: &str,
-) -> Result<()> {
-    let mut next_message = message.to_string();
-    let max_turns = run_command_auto_poke_max_turns();
-    let mut turns_completed = 0usize;
-    let mut confidence_spike_challenged = false;
-    let mut gate_digest_delivered = false;
-    let mut delivery_budget = todo_followup::RunDeliveryBudget::default();
-    let mut incomplete_budget = crate::todo::IncompleteTodoBudget::default();
-    loop {
-        agent.run_once(&next_message).await?;
-        turns_completed += 1;
-        let todos = run_todos(agent.session_id());
-        if !run_command_auto_poke_enabled() {
-            if todos.iter().any(crate::todo::is_incomplete_todo) {
-                eprintln!("Auto-poke skipped: auto-poke is off.");
-            }
-            break;
-        }
-        let (actionable_todos, dependency_resume) = prepare_run_todo_follow_up(
-            crate::background::global(),
-            agent.session_id(),
-            &todos,
-            !run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        )
-        .await;
-        if let Some(message) = dependency_resume {
-            incomplete_budget = crate::todo::IncompleteTodoBudget::default();
-            gate_digest_delivered = false;
-            next_message = message;
-            continue;
-        }
-        if todos.iter().any(crate::todo::is_incomplete_todo)
-            && !actionable_todos.iter().any(crate::todo::is_incomplete_todo)
-        {
-            eprintln!("{}", run_blocked_notice(&todos, &run_goals(agent.session_id())).unwrap_or_else(||
-                "Stopped at the turn limit with unfinished todos waiting on background dependencies.".into()
-            ));
-            break;
-        }
-        if !incomplete_budget.allow_follow_up(&actionable_todos) {
-            eprintln!(
-                "We stopped poking after {} attempts without todo progress; unfinished todos remain.",
-                crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS
-            );
-            break;
-        }
-        if let Some(delivery) = delivery_budget.follow_up(
-            &todos,
-            || run_goals(agent.session_id()),
-            run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        ) {
-            match delivery {
-                Ok(message) => {
-                    eprintln!("Continuing because a requested goal is still undelivered.");
-                    next_message = message;
-                    continue;
-                }
-                Err(reason) => {
-                    eprintln!("Stopped with an undelivered goal ({reason}).");
-                    break;
-                }
-            }
-        }
-        let gate_digest = take_run_gate_digest_if_turn_ended(
-            agent.session_id(),
-            gate_digest_delivered,
-            &todos,
-            crate::config::config().features.todo_gate_digest,
-        );
-        match build_run_auto_poke_follow_up_from_todos(
-            crate::config::config().features.todo_gate_digest,
-            &actionable_todos,
-            confidence_spike_challenged,
-            gate_digest,
-        ) {
-            Some(RunAutoPokeFollowUp::GateDigest { message }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        eprintln!(
-                            "We stopped poking after {max_turns} turn(s); some quality-review points are still open."
-                        );
-                    }
-                    break;
-                }
-                gate_digest_delivered = true;
-                next_message = message;
-                eprintln!(
-                    "We asked the agent to double-check this turn's weak points. Set JCODE_RUN_AUTO_POKE=0 to disable."
-                );
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::ConfidenceSummary {
-                message,
-                confidence_spike_challenge,
-                ..
-            }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        eprintln!(
-                            "We stopped poking after {max_turns} turn(s); the agent's completion confidence still needs validation."
-                        );
-                    }
-                    break;
-                }
-                confidence_spike_challenged |= confidence_spike_challenge;
-                next_message = message;
-                eprintln!(
-                    "Todos are done. Asking the agent for a final confidence check. Set JCODE_RUN_AUTO_POKE=0 to disable."
-                );
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::Incomplete { count, message }) => {
-                let message = run_actionable_poke_message(message, &todos, &actionable_todos);
-                gate_digest_delivered = false;
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        eprintln!(
-                            "We stopped poking after {max_turns} turn(s); {} todo(s) are still unfinished.",
-                            count
-                        );
-                    }
-                    break;
-                }
-                next_message = message;
-                eprintln!(
-                    "{count} incomplete todo(s). {}",
-                    incomplete_budget.countdown()
-                );
-            }
-            None => break,
-        }
-    }
-    Ok(())
-}
+fn follow_up_output(
+    action: RunAutoPokeFollowUp,
+    session_id: &str,
+    state: &RunFollowUps,
+) -> (Option<String>, Option<String>, serde_json::Value) {
+    use RunAutoPokeFollowUp::*;
+    use serde_json::json;
 
-async fn run_single_message_command_capture_with_auto_poke(
-    agent: &mut crate::agent::Agent,
-    message: &str,
-) -> Result<String> {
-    let mut next_message = message.to_string();
-    let max_turns = run_command_auto_poke_max_turns();
-    let mut outputs = Vec::new();
-    let mut turns_completed = 0usize;
-    let mut confidence_spike_challenged = false;
-    let mut gate_digest_delivered = false;
-    let mut delivery_budget = todo_followup::RunDeliveryBudget::default();
-    let mut incomplete_budget = crate::todo::IncompleteTodoBudget::default();
-    loop {
-        outputs.push(agent.run_once_capture(&next_message).await?);
-        turns_completed += 1;
-        let todos = run_todos(agent.session_id());
-        if !run_command_auto_poke_enabled() {
-            if todos.iter().any(crate::todo::is_incomplete_todo) {
-                eprintln!("Auto-poke skipped: auto-poke is off.");
-            }
-            break;
+    let (message, notice, mut event) = match action {
+        Stopped { reason, notice, mut details } => {
+            details["type"] = json!("auto_poke_stopped");
+            details["reason"] = json!(reason);
+            details["message"] = json!(notice);
+            details["session_id"] = json!(session_id);
+            return (None, Some(notice), details);
         }
-        let (actionable_todos, dependency_resume) = prepare_run_todo_follow_up(
-            crate::background::global(),
-            agent.session_id(),
-            &todos,
-            !run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        )
-        .await;
-        if let Some(message) = dependency_resume {
-            incomplete_budget = crate::todo::IncompleteTodoBudget::default();
-            gate_digest_delivered = false;
-            next_message = message;
-            continue;
-        }
-        if todos.iter().any(crate::todo::is_incomplete_todo)
-            && !actionable_todos.iter().any(crate::todo::is_incomplete_todo)
-        {
-            eprintln!("{}", run_blocked_notice(&todos, &run_goals(agent.session_id())).unwrap_or_else(||
-                "Stopped at the turn limit with unfinished todos waiting on background dependencies.".into()
-            ));
-            break;
-        }
-        if !incomplete_budget.allow_follow_up(&actionable_todos) {
-            eprintln!(
-                "We stopped poking after {} attempts without todo progress; unfinished todos remain.",
-                crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS
-            );
-            break;
-        }
-        if let Some(delivery) = delivery_budget.follow_up(
-            &todos,
-            || run_goals(agent.session_id()),
-            run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        ) {
-            match delivery {
-                Ok(message) => {
-                    eprintln!("Continuing because a requested goal is still undelivered.");
-                    next_message = message;
-                    continue;
-                }
-                Err(reason) => {
-                    eprintln!("Stopped with an undelivered goal ({reason}).");
-                    break;
-                }
-            }
-        }
-        let gate_digest = take_run_gate_digest_if_turn_ended(
-            agent.session_id(),
-            gate_digest_delivered,
-            &todos,
-            crate::config::config().features.todo_gate_digest,
-        );
-        match build_run_auto_poke_follow_up_from_todos(
-            crate::config::config().features.todo_gate_digest,
-            &actionable_todos,
-            confidence_spike_challenged,
-            gate_digest,
-        ) {
-            Some(RunAutoPokeFollowUp::GateDigest { message }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        eprintln!(
-                            "We stopped poking after {max_turns} turn(s); some quality-review points are still open."
-                        );
-                    }
-                    break;
-                }
-                gate_digest_delivered = true;
-                next_message = message;
-                eprintln!(
-                    "We asked the agent to double-check this turn's weak points. Set JCODE_RUN_AUTO_POKE=0 to disable."
-                );
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::ConfidenceSummary {
+        DependencyResolved(message) => (message, None, json!({"type": "auto_poke_dependency_resolved"})),
+        GoalDelivery(message) => (
+            message, Some("Continuing because a requested goal is still undelivered.".into()),
+            json!({"type": "auto_poke_goal_delivery"}),
+        ),
+        GateDigest { message } => (
+            message,
+            Some("We asked the agent to double-check this turn's weak points. Set JCODE_RUN_AUTO_POKE=0 to disable.".into()),
+            json!({"type": "auto_poke_gate_digest"}),
+        ),
+        ConfidenceSummary { total_todos, message, confidence_spike_challenge } => (
+            message,
+            Some("Todos are done. Asking the agent for a final confidence check. Set JCODE_RUN_AUTO_POKE=0 to disable.".into()),
+            json!({"type": "auto_poke_confidence_summary", "todos": total_todos,
+                "confidence_spike_challenge": confidence_spike_challenge}),
+        ),
+        Incomplete { count, message } => {
+            let attempt = state.incomplete.attempts_used();
+            (
                 message,
-                confidence_spike_challenge,
-                ..
-            }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        outputs.push(format!(
-                            "We stopped poking after {max_turns} turn(s); the agent's completion confidence still needs validation."
-                        ));
-                    }
-                    break;
-                }
-                confidence_spike_challenged |= confidence_spike_challenge;
-                next_message = message;
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::Incomplete { count, message }) => {
-                let message = run_actionable_poke_message(message, &todos, &actionable_todos);
-                gate_digest_delivered = false;
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        outputs.push(format!(
-                            "We stopped poking after {max_turns} turn(s); {} todo(s) are still unfinished.",
-                            count
-                        ));
-                    }
-                    break;
-                }
-                next_message = message;
-                eprintln!(
-                    "{count} incomplete todo(s). {}",
-                    incomplete_budget.countdown()
-                );
-            }
-            None => break,
+                Some(format!("{count} incomplete todo(s). {}", state.incomplete.countdown())),
+                json!({"type": "auto_poke", "attempt": attempt,
+                    "attempts_remaining": crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS.saturating_sub(attempt),
+                    "incomplete_todos": count}),
+            )
         }
-    }
-    Ok(outputs.join("\n\n"))
+    };
+    event["session_id"] = json!(session_id);
+    event["message"] = json!(message);
+    (Some(message), notice, event)
 }
 
 fn restore_agent_session_if_requested(
@@ -2960,11 +2754,7 @@ async fn run_single_message_command_ndjson(
     let max_turns = run_command_auto_poke_max_turns();
     let mut next_message = message.to_string();
     let mut result: Result<()> = Ok(());
-    let mut turns_completed = 0usize;
-    let mut confidence_spike_challenged = false;
-    let mut gate_digest_delivered = false;
-    let mut delivery_budget = todo_followup::RunDeliveryBudget::default();
-    let mut incomplete_budget = crate::todo::IncompleteTodoBudget::default();
+    let mut follow_ups = RunFollowUps::default();
     loop {
         let turn_result = {
             let mut run_future = std::pin::pin!(agent.run_once_streaming_mpsc(
@@ -3000,188 +2790,13 @@ async fn run_single_message_command_ndjson(
             result = Err(err);
             break;
         }
-        turns_completed += 1;
-        let todos = run_todos(&session_id);
-        if !run_command_auto_poke_enabled() {
-            if todos.iter().any(crate::todo::is_incomplete_todo) {
-                write_json_line(
-                    &mut stdout,
-                    &serde_json::json!({"type":"auto_poke_stopped", "session_id":session_id, "reason":"disabled"}),
-                )?;
-            }
+        let Some(action) = follow_ups.after_turn(&session_id, max_turns).await else {
             break;
-        }
-        let (actionable_todos, dependency_resume) = prepare_run_todo_follow_up(
-            crate::background::global(),
-            &session_id,
-            &todos,
-            !run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        )
-        .await;
-        if let Some(message) = dependency_resume {
-            incomplete_budget = crate::todo::IncompleteTodoBudget::default();
-            gate_digest_delivered = false;
-            next_message = message;
-            write_json_line(
-                &mut stdout,
-                &serde_json::json!({
-                    "type": "auto_poke_dependency_resolved",
-                    "session_id": session_id,
-                    "message": next_message,
-                }),
-            )?;
-            continue;
-        }
-        if todos.iter().any(crate::todo::is_incomplete_todo)
-            && !actionable_todos.iter().any(crate::todo::is_incomplete_todo)
-        {
-            write_json_line(
-                &mut stdout,
-                &serde_json::json!({
-                    "type": "auto_poke_stopped",
-                    "session_id": session_id,
-                    "reason": if run_user_auth_notice(&todos).is_some() { "requires_user_auth" } else if run_cannot_complete_notice(&todos, &run_goals(&session_id)).is_some() { "cannot_complete" } else { "turn_limit" },
-                    "message": run_blocked_notice(&todos, &run_goals(&session_id)),
-                    "requires_user_auth": todos.iter().any(crate::todo::todo_requires_user_auth),
-                    "waiting_on_background": todos.iter().any(|todo| !todo.waiting_on.is_empty()),
-                    "max_turns": max_turns,
-                }),
-            )?;
-            break;
-        }
-        if !incomplete_budget.allow_follow_up(&actionable_todos) {
-            writeln!(
-                stdout,
-                "{}",
-                serde_json::json!({
-                    "type": "auto_poke_stopped",
-                    "reason": "unchanged_todos",
-                    "max_attempts": crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS,
-                    "incomplete_todos": todos.iter().filter(|todo| crate::todo::is_incomplete_todo(todo)).count(),
-                })
-            )?;
-            break;
-        }
-        if let Some(delivery) = delivery_budget.follow_up(
-            &todos,
-            || run_goals(agent.session_id()),
-            run_command_auto_poke_limit_reached(turns_completed, max_turns),
-        ) {
-            match delivery {
-                Ok(message) => {
-                    write_json_line(
-                        &mut stdout,
-                        &serde_json::json!({
-                            "type": "auto_poke_goal_delivery", "session_id": session_id, "message": message,
-                        }),
-                    )?;
-                    next_message = message;
-                    continue;
-                }
-                Err(reason) => {
-                    write_json_line(
-                        &mut stdout,
-                        &serde_json::json!({
-                            "type": "auto_poke_stopped", "session_id": session_id, "reason": reason,
-                        }),
-                    )?;
-                    break;
-                }
-            }
-        }
-        let gate_digest = take_run_gate_digest_if_turn_ended(
-            agent.session_id(),
-            gate_digest_delivered,
-            &todos,
-            crate::config::config().features.todo_gate_digest,
-        );
-        match build_run_auto_poke_follow_up_from_todos(
-            crate::config::config().features.todo_gate_digest,
-            &actionable_todos,
-            confidence_spike_challenged,
-            gate_digest,
-        ) {
-            Some(RunAutoPokeFollowUp::GateDigest { message }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        eprintln!(
-                            "We stopped poking after {max_turns} turn(s); some quality-review points are still open."
-                        );
-                    }
-                    break;
-                }
-                gate_digest_delivered = true;
-                next_message = message;
-                eprintln!(
-                    "We asked the agent to double-check this turn's weak points. Set JCODE_RUN_AUTO_POKE=0 to disable."
-                );
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::ConfidenceSummary {
-                total_todos,
-                message,
-                confidence_spike_challenge,
-            }) => {
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        write_json_line(
-                            &mut stdout,
-                            &serde_json::json!({
-                                "type": "auto_poke_stopped",
-                                "session_id": session_id,
-                                "completion_confidence_needs_validation": true,
-                                "max_turns": max_turns,
-                            }),
-                        )?;
-                    }
-                    break;
-                }
-                confidence_spike_challenged |= confidence_spike_challenge;
-                next_message = message;
-                write_json_line(
-                    &mut stdout,
-                    &serde_json::json!({
-                        "type": "auto_poke_confidence_summary",
-                        "session_id": session_id,
-                        "todos": total_todos,
-                        "confidence_spike_challenge": confidence_spike_challenge,
-                        "message": next_message,
-                    }),
-                )?;
-                continue;
-            }
-            Some(RunAutoPokeFollowUp::Incomplete { count, message }) => {
-                let message = run_actionable_poke_message(message, &todos, &actionable_todos);
-                gate_digest_delivered = false;
-                if run_command_auto_poke_limit_reached(turns_completed, max_turns) {
-                    if let Some(max_turns) = max_turns {
-                        write_json_line(
-                            &mut stdout,
-                            &serde_json::json!({
-                                "type": "auto_poke_stopped",
-                                "session_id": session_id,
-                                "incomplete_todos": count,
-                                "max_turns": max_turns,
-                            }),
-                        )?;
-                    }
-                    break;
-                }
-                next_message = message;
-                write_json_line(
-                    &mut stdout,
-                    &serde_json::json!({
-                        "type": "auto_poke",
-                        "attempt": incomplete_budget.attempts_used(),
-                        "attempts_remaining": crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS.saturating_sub(incomplete_budget.attempts_used()),
-                        "session_id": session_id,
-                        "incomplete_todos": count,
-                        "message": next_message,
-                    }),
-                )?;
-            }
-            None => break,
-        }
+        };
+        let (next, _, event) = follow_up_output(action, &session_id, &follow_ups);
+        write_json_line(&mut stdout, &event)?;
+        let Some(next) = next else { break };
+        next_message = next;
     }
 
     match result {

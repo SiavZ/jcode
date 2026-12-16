@@ -29,25 +29,79 @@ pub async fn run_configured() -> Result<DictationRun> {
     })
 }
 
-pub async fn run_command(command: &str, timeout_secs: u64) -> Result<String> {
-    let mut child = shell_command(command);
-    child.stdout(Stdio::piped()).stderr(Stdio::piped());
+// Keep the shell unreaped until its pipes close so its PID still identifies
+// the recorder group even when a wrapper exits before its children.
+struct Recorder(tokio::process::Child);
 
-    let child = child
-        .spawn()
-        .with_context(|| format!("failed to start `{}`", command))?;
+impl Recorder {
+    fn stop(&mut self) {
+        if let Some(pid) = self.0.id() {
+            #[cfg(unix)]
+            let signal = libc::SIGKILL;
+            #[cfg(windows)]
+            let signal = 0;
+            if let Err(group_error) =
+                jcode_base::platform::signal_detached_process_group(pid, signal)
+                && let Err(error) = self.0.start_kill()
+            {
+                jcode_base::logging::warn(&format!(
+                    "Cannot stop dictation group {pid}: {group_error}; child: {error}"
+                ));
+            }
+        }
+    }
+
+    async fn output(&mut self) -> std::io::Result<std::process::Output> {
+        use tokio::io::AsyncReadExt;
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let (Some(out), Some(err)) = (&mut self.0.stdout, &mut self.0.stderr) else {
+            return Err(std::io::Error::other("missing dictation pipes"));
+        };
+        tokio::try_join!(out.read_to_end(&mut stdout), err.read_to_end(&mut stderr))?;
+        Ok(std::process::Output {
+            status: self.0.wait().await?,
+            stdout,
+            stderr,
+        })
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+pub async fn run_command(command: &str, timeout_secs: u64) -> Result<String> {
+    let mut cmd = shell_command(command);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let mut child = Recorder(
+        cmd.stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .with_context(|| format!("failed to start `{command}`"))?,
+    );
 
     let output = if timeout_secs == 0 {
-        child
-            .wait_with_output()
-            .await
-            .context("failed to wait for dictation command")?
+        child.output().await
     } else {
-        timeout(Duration::from_secs(timeout_secs), child.wait_with_output())
-            .await
-            .with_context(|| format!("dictation command timed out after {}s", timeout_secs))?
-            .context("failed to wait for dictation command")?
-    };
+        match timeout(Duration::from_secs(timeout_secs), child.output()).await {
+            Ok(output) => output,
+            Err(_) => {
+                child.stop();
+                child
+                    .0
+                    .wait()
+                    .await
+                    .context("failed to reap dictation command")?;
+                anyhow::bail!("dictation command timed out after {timeout_secs}s");
+            }
+        }
+    }
+    .context("failed to wait for dictation command")?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -277,19 +331,13 @@ pub fn send_voice_activity_blocking(
     Ok(())
 }
 
-/// Mirrors the server's socket naming (`JCODE_SOCKET`, else the runtime dir).
-#[cfg(unix)]
-fn debug_socket_path(session_id: Option<&str>) -> std::path::PathBuf {
+/// Prefer the targeted client’s registered daemon over the caller’s default.
+pub fn debug_socket_path(session_id: Option<&str>) -> std::path::PathBuf {
     let main = session_id
         .and_then(jcode_base::client_focus::socket_for_session)
         .or_else(|| jcode_env::var_os("JCODE_SOCKET").map(std::path::PathBuf::from))
         .unwrap_or_else(|| jcode_base::storage::runtime_dir().join("jcode.sock"));
-    let name = main
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("jcode.sock")
-        .replace(".sock", "-debug.sock");
-    main.with_file_name(name)
+    jcode_base::transport::debug_socket_path(&main)
 }
 
 /// A running `jcode` TUI client, not a server or one-shot subcommand.

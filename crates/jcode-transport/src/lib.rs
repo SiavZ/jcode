@@ -19,3 +19,45 @@ pub use unix::*;
 mod windows;
 #[cfg(windows)]
 pub use windows::*;
+
+/// Insert -debug before a final .sock, or append it to a custom name.
+/// This keeps the pairs for `foo` and `foo.sock` distinct.
+pub fn debug_socket_path(main: &std::path::Path) -> std::path::PathBuf {
+    let (mut path, suffix) = if main.extension().is_some_and(|ext| ext == "sock") {
+        (main.with_extension(""), "-debug.sock")
+    } else {
+        (main.to_path_buf(), "-debug")
+    };
+    path.as_mut_os_string().push(suffix);
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn only_a_final_sock_extension_is_special() {
+        for (main, debug) in [
+            ("jcode.sock", "jcode-debug.sock"),
+            ("dir.sock/a.sock.sock", "dir.sock/a.sock-debug.sock"),
+            ("dir.sock/a.sock.ipc", "dir.sock/a.sock.ipc-debug"),
+            ("daemon", "daemon-debug"),
+            ("daemon-debug.sock", "daemon-debug-debug.sock"),
+        ] {
+            assert_eq!(debug_socket_path(Path::new(main)), Path::new(debug));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn debug_socket_preserves_non_utf8_names() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let main = Path::new(OsStr::from_bytes(b"dir/\xff.sock"));
+        assert_eq!(
+            debug_socket_path(main).as_os_str().as_bytes(),
+            b"dir/\xff-debug.sock"
+        );
+    }
+}

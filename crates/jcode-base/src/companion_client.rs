@@ -13,14 +13,13 @@
 
 use jcode_terminal_launch::RUNTIME_ENV_VARS;
 use serde::{Deserialize, Serialize};
+#[cfg(all(test, unix))]
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
 /// Bumped when a request's meaning changes incompatibly.
 pub const PROTOCOL_VERSION: u32 = 1;
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -223,23 +222,56 @@ pub fn request_at(
     request: &CompanionRequest,
     timeout: Duration,
 ) -> Result<CompanionResponse, CompanionError> {
-    let mut stream =
-        jcode_transport::SyncStream::connect(path).map_err(|_| CompanionError::Unavailable)?;
-    stream
-        .set_read_timeout(Some(timeout.max(CONNECT_TIMEOUT)))
-        .map_err(CompanionError::Io)?;
-    let mut line = serde_json::to_string(request).map_err(|e| CompanionError::Io(e.into()))?;
-    line.push('\n');
-    stream
-        .write_all(line.as_bytes())
-        .and_then(|()| stream.flush())
-        .map_err(CompanionError::Io)?;
-    let mut reply = String::new();
-    BufReader::new(stream)
-        .read_line(&mut reply)
-        .map_err(CompanionError::Io)?;
-    let response: CompanionResponse = serde_json::from_str(reply.trim())
-        .map_err(|e| CompanionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
+    let run = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(CompanionError::Io)?
+            .block_on(request_at_async(path, request, timeout))
+    };
+    // Synchronous login and terminal hooks also run from inside Tokio.
+    // Entering another runtime on that thread would panic.
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .spawn_scoped(scope, run)
+                .map_err(CompanionError::Io)?
+                .join()
+                .map_err(|_| {
+                    CompanionError::Io(std::io::Error::other("companion request panicked"))
+                })?
+        });
+    }
+    run()
+}
+
+async fn request_at_async(
+    path: &std::path::Path,
+    request: &CompanionRequest,
+    timeout: Duration,
+) -> Result<CompanionResponse, CompanionError> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    // Give connect, write, and the complete reply a single deadline. A peer
+    // sending partial lines must not restart the timeout with every read.
+    let response: CompanionResponse = tokio::time::timeout(timeout, async {
+        let mut stream = jcode_transport::Stream::connect(path)
+            .await
+            .map_err(|_| CompanionError::Unavailable)?;
+        let mut line = serde_json::to_vec(request).map_err(|e| CompanionError::Io(e.into()))?;
+        line.push(b'\n');
+        stream.write_all(&line).await.map_err(CompanionError::Io)?;
+        let mut reply = String::new();
+        BufReader::new(stream)
+            .read_line(&mut reply)
+            .await
+            .map_err(CompanionError::Io)?;
+        serde_json::from_str(reply.trim()).map_err(|error| {
+            CompanionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        })
+    })
+    .await
+    .map_err(|_| CompanionError::Io(std::io::ErrorKind::TimedOut.into()))??;
     if response.ok {
         Ok(response)
     } else if response.message.ends_with(DISABLED_SUFFIX) {
@@ -251,15 +283,12 @@ pub fn request_at(
     }
 }
 
-/// Async wrapper that keeps the blocking socket I/O off the runtime.
+/// Send one request without blocking the runtime.
 pub async fn request_async(
     request: CompanionRequest,
     timeout: Duration,
 ) -> Result<CompanionResponse, CompanionError> {
-    match tokio::task::spawn_blocking(move || self::request(&request, timeout)).await {
-        Ok(result) => result,
-        Err(error) => Err(CompanionError::Io(std::io::Error::other(error))),
-    }
+    request_at_async(&socket_path(), &request, timeout).await
 }
 
 /// Open a URL for the user: via the companion when one is running, else with
@@ -440,6 +469,32 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(error, CompanionError::Unavailable));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn slow_response_respects_short_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("slow.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let peer = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            for _ in 0..20 {
+                if stream.write_all(b" ").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let start = std::time::Instant::now();
+        let error =
+            request_at(&path, &CompanionRequest::Status, Duration::from_millis(100)).unwrap_err();
+        assert!(
+            matches!(error, CompanionError::Io(ref err) if matches!(err.kind(),
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock))
+        );
+        assert!(start.elapsed() < Duration::from_millis(800));
+        peer.join().unwrap();
     }
 
     #[cfg(unix)]

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub fn socket_path() -> PathBuf {
-    if let Ok(custom) = jcode_env::var("JCODE_SOCKET") {
+    if let Some(custom) = jcode_env::var_os("JCODE_SOCKET") {
         return PathBuf::from(custom);
     }
     default_socket_path()
@@ -73,35 +73,13 @@ pub fn socket_path_is_custom() -> bool {
 /// Debug socket path for testing/introspection
 /// Derived from main socket path
 pub fn debug_socket_path() -> PathBuf {
-    let main_path = socket_path();
-    let filename = main_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("jcode.sock");
-    let debug_filename = filename.replace(".sock", "-debug.sock");
-    main_path.with_file_name(debug_filename)
+    crate::transport::debug_socket_path(&socket_path())
 }
 
-pub(super) fn sibling_socket_path(path: &std::path::Path) -> Option<PathBuf> {
-    let filename = path.file_name()?.to_str()?;
-
-    if let Some(base) = filename.strip_suffix("-debug.sock") {
-        return Some(path.with_file_name(format!("{}.sock", base)));
-    }
-
-    if let Some(base) = filename.strip_suffix(".sock") {
-        return Some(path.with_file_name(format!("{}-debug.sock", base)));
-    }
-
-    None
-}
-
-/// Remove a socket file and its sibling (main/debug) if present.
+/// Callers own the main socket. A custom main name can itself end in -debug.sock.
 pub fn cleanup_socket_pair(path: &std::path::Path) {
     let _ = std::fs::remove_file(path);
-    if let Some(sibling) = sibling_socket_path(path) {
-        let _ = std::fs::remove_file(sibling);
-    }
+    let _ = std::fs::remove_file(crate::transport::debug_socket_path(path));
 }
 
 /// Connect to a socket path.

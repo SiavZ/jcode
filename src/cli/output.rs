@@ -46,32 +46,59 @@ pub fn print_centered(msg: &str) {
         .map(|(w, _)| w as usize)
         .unwrap_or(80);
     for line in msg.lines() {
-        let visible_len = unicode_display_width(line);
-        if visible_len >= width {
-            println!("{}", line);
-        } else {
-            let pad = (width - visible_len) / 2;
-            println!("{:>pad$}{}", "", line, pad = pad);
-        }
+        println!("{}", centered_line(line, width));
     }
 }
 
-fn unicode_display_width(s: &str) -> usize {
-    use unicode_width::UnicodeWidthChar;
-    let mut w = 0;
-    let mut in_escape = false;
-    for c in s.chars() {
-        if in_escape {
-            if c == 'm' {
-                in_escape = false;
-            }
-            continue;
-        }
-        if c == '\x1b' {
-            in_escape = true;
-            continue;
-        }
-        w += UnicodeWidthChar::width(c).unwrap_or(0);
+fn centered_line(line: &str, width: usize) -> String {
+    use ratatui::{style::Style, text::Span};
+    use unicode_width::UnicodeWidthStr;
+
+    if width == 0 {
+        return String::new();
     }
-    w
+    let mut output = String::new();
+    let mut used = 0;
+    let mut cut = 0;
+    for (index, part) in line.split('\x1b').enumerate() {
+        let text = if index == 0 {
+            part
+        } else if let Some((style, text)) = part.split_once('m') {
+            output.push('\x1b');
+            output.push_str(style);
+            output.push('m');
+            text
+        } else {
+            part
+        };
+        for grapheme in Span::raw(text).styled_graphemes(Style::default()) {
+            used += grapheme.symbol.width();
+            if used > width {
+                output.truncate(cut);
+                output.push('…');
+                if output.contains('\x1b') {
+                    output.push_str("\x1b[0m");
+                }
+                return output;
+            }
+            output.push_str(grapheme.symbol);
+            if used < width {
+                cut = output.len();
+            }
+        }
+    }
+    format!("{}{}", " ".repeat((width - used) / 2), output)
+}
+
+#[test]
+fn centered_banners_fit_terminal_cells() {
+    assert_eq!(centered_line("a", 0), "");
+    assert_eq!(centered_line("更新", 1), "…");
+    assert_eq!(centered_line("更新", 3), "更…");
+    assert_eq!(centered_line("更新", 4), "更新");
+    assert_eq!(centered_line("a\u{301}bc", 2), "a\u{301}…");
+    assert_eq!(centered_line("👩‍💻abc", 3), "👩‍💻…");
+    let styled = "\x1b[32m更\x1b[0m\x1b[1m新\x1b[0m";
+    assert_eq!(centered_line(styled, 6), format!(" {styled}"));
+    assert_eq!(centered_line(styled, 3), "\x1b[32m更…\x1b[0m");
 }
