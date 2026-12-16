@@ -265,6 +265,11 @@ fn jcode_home_env() -> Option<PathBuf> {
     if !is_test_process() {
         return configured;
     }
+    // Container UIDs may have no passwd entry. Without a trusted home to
+    // compare against, only an explicit test sandbox may override our temp dir.
+    if configured.is_none() && passwd_home_dir().is_none() {
+        return Some(test_process_jcode_home().clone());
+    }
     let effective = configured
         .clone()
         .or_else(|| jcode_env::home_dir().map(|home| home.join(".jcode")));
@@ -690,8 +695,7 @@ pub fn mark_test_process() {
     TEST_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Cargo test harnesses, unit and integration alike, run from `target/**/deps/`;
-/// installed and `target/<profile>/` binaries never do.
+/// Recognize both Cargo test artifact layouts without matching installed binaries.
 pub fn is_test_process() -> bool {
     static HARNESS_EXE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     TEST_PROCESS.load(std::sync::atomic::Ordering::Relaxed)
@@ -699,20 +703,22 @@ pub fn is_test_process() -> bool {
             .get_or_init(|| std::env::current_exe().is_ok_and(|exe| is_harness_exe(&exe)))
 }
 
-/// A cargo test harness: `deps/<crate>-<16 lowercase hex>[.exe]`. A real binary
-/// someone put in a folder named `deps` lacks the hash and keeps its real home.
+/// Cargo 1.100 can run tests from `build/<package>/<hash>/out/` instead of
+/// `deps/`. The directory hash must match the test executable's suffix.
 fn is_harness_exe(exe: &Path) -> bool {
-    let in_deps = exe.parent().and_then(Path::file_name) == Some("deps".as_ref());
-    let Some(name) = exe.file_name().and_then(|name| name.to_str()) else {
+    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(|n| n.to_str())) else {
         return false;
     };
     let stem = name.strip_suffix(".exe").unwrap_or(name);
-    in_deps
-        && stem.rsplit_once('-').is_some_and(|(krate, hash)| {
-            !krate.is_empty()
-                && hash.len() == 16
-                && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        })
+    let Some((krate, hash)) = stem.rsplit_once('-') else {
+        return false;
+    };
+    !krate.is_empty()
+        && hash.len() == 16
+        && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && (dir.ends_with("deps")
+            || (dir.ends_with(Path::new(hash).join("out"))
+                && dir.ancestors().nth(3).is_some_and(|p| p.ends_with("build"))))
 }
 
 /// A test that loses its `JCODE_HOME` sandbox falls back to `~/.jcode` and would
@@ -1086,11 +1092,12 @@ mod env_file_tests {
         let _guard = crate::test_jcode_home_lock();
         let previous = jcode_env::var_os("JCODE_HOME");
         let home = passwd_home_dir();
-        // Exercise the real-home fallback even when the runner supplied a private HOME.
+        // A container UID without a passwd record still needs a private fallback.
         #[cfg(unix)]
-        let _home = home
-            .as_ref()
-            .map(|path| jcode_env::EnvVarGuard::set("HOME", path));
+        let synthetic = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let _home =
+            jcode_env::EnvVarGuard::set("HOME", home.as_deref().unwrap_or(synthetic.path()));
         let real = home.map(|home| home.join(".jcode"));
         let mut resolved = Vec::new();
         for value in [None, real.clone()] {
