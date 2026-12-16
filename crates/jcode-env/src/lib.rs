@@ -11,6 +11,9 @@
 // ├── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
 // ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests/local_state.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests/session_list.rs
 // ├── crates/jcode-selfdev-types/src/lib.rs
 // ├── crates/jcode-serverless-tui/src/sources.rs
 // ├── crates/jcode-serverless/src/gateway/startup.rs

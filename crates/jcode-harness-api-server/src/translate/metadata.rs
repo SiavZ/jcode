@@ -1,4 +1,15 @@
-// Purpose: Choose the display title for persisted session metadata by title and bookmark precedence.
+// Purpose: Choose session titles and bookmark labels for list and attachment responses.
+// Invariants: Whitespace-only labels are absent. A custom title takes precedence over bookmark, todo and generated titles.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/metadata.rs
+// └── crates/jcode-harness-api-server/src/translate.rs
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/metadata.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/attachment.rs
+// ├── crates/jcode-harness-api-server/src/translate/session_list.rs
+// └── crates/jcode-harness-api-server/src/translate_tests/session_list.rs
+
 //! Persisted title and bookmark display precedence.
 
 use super::PersistedSessionMetadata;

@@ -1,4 +1,16 @@
+// Purpose: Track the active turn and retired daemon generations for one attachment.
+// Invariants: Retired generations and completed turn IDs cannot restart or deliver events.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/turn_identity.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/turn_identity.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// └── crates/jcode-harness-api-server/src/translate/events.rs
+
 //! Identity-aware normalization at the wire-to-API boundary.
+
 use serde_json::Value;
 use std::collections::HashSet;
 

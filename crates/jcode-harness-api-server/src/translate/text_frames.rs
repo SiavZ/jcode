@@ -1,3 +1,18 @@
+// Purpose: Track message IDs and emit completion and replacement frames across provider attempts.
+// Invariants: Completed text remains correctable until commit. Suffix edits require a matching active message and preserve UTF-8 boundaries.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/text_frames.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/text_frames.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/messages.rs
+// ├── crates/jcode-harness-api-server/src/translate/terminals.rs
+// └── crates/jcode-harness-api-server/src/translate/tool_events.rs
+
 //! Purpose: Text message framing and corrections for streamed provider responses.
 
 use super::{ApiEvent, BridgeState, NEXT_TEXT_ID, Ordering, ServerFrame};

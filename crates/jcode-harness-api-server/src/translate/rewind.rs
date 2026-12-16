@@ -1,3 +1,18 @@
+// Purpose: Pair checkpoint queries and restores with their typed daemon responses.
+// Invariants: Replacement history can precede completion without consuming the pending rewind reply.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/rewind.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/control_replies.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/rewind.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/history.rs
+// └── crates/jcode-harness-api-server/src/translate/requests.rs
+
 use super::*;
 
 impl BridgeState {

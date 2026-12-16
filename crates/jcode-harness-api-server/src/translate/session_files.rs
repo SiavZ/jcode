@@ -1,4 +1,29 @@
+// Purpose: Resolve session roots and serve file reads, searches, listings and status queries.
+// Invariants: Canonical targets remain under the session root. Byte, entry and result limits bound scans.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/session_files.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/session_files.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/credentials.rs
+// └── crates/jcode-harness-api-server/src/translate/requests.rs
+
 use super::*;
+
+const DEFAULT_FILE_BYTES: u64 = 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const DEFAULT_FIND_LIMIT: usize = 200;
+const MAX_FIND_LIMIT: usize = 2_000;
+const MAX_WALK_FILES: usize = 20_000;
+const MAX_WALK_ENTRIES: usize = 50_000;
+const MAX_SEARCH_BYTES: u64 = 64 * 1024 * 1024;
+type SessionFileStatus = (bool, String, Option<u64>, Option<u64>);
+type SessionFileStatusResult = Result<SessionFileStatus, (ErrorCode, String)>;
 
 impl BridgeState {
     pub(super) fn app_config_dir() -> Option<std::path::PathBuf> {
@@ -260,5 +285,87 @@ impl BridgeState {
             meta.is_file().then_some(meta.len()),
             modified,
         ))
+    }
+
+    pub(super) fn read_file_request(api_id: u64, request: &Value) -> Vec<Outbound> {
+        let session_id = request["session_id"].as_str().unwrap_or("");
+        let relative = request["path"].as_str().unwrap_or("");
+        let max = request["max_bytes"]
+            .as_u64()
+            .unwrap_or(DEFAULT_FILE_BYTES)
+            .min(MAX_FILE_BYTES);
+        match Self::read_session_file(session_id, relative, max) {
+            Ok((content, size, truncated)) => vec![Outbound::Reply(ServerFrame::reply(
+                api_id,
+                ApiEvent::FileContent {
+                    session_id: session_id.to_string(),
+                    path: relative.to_string(),
+                    content,
+                    size,
+                    truncated,
+                },
+            ))],
+            Err((code, message)) => Self::error_reply(api_id, code, &message),
+        }
+    }
+
+    pub(super) fn find_files_request(api_id: u64, request: &Value) -> Vec<Outbound> {
+        let session_id = request["session_id"].as_str().unwrap_or("");
+        let query = request["query"].as_str().unwrap_or("");
+        let limit = request["limit"]
+            .as_u64()
+            .unwrap_or(DEFAULT_FIND_LIMIT as u64)
+            .min(MAX_FIND_LIMIT as u64) as usize;
+        match Self::find_session_files(session_id, query, limit) {
+            Ok(paths) => vec![Outbound::Reply(ServerFrame::reply(
+                api_id,
+                ApiEvent::Files {
+                    session_id: session_id.to_string(),
+                    paths,
+                },
+            ))],
+            Err((code, message)) => Self::error_reply(api_id, code, &message),
+        }
+    }
+
+    pub(super) fn search_text_request(api_id: u64, request: &Value) -> Vec<Outbound> {
+        let session_id = request["session_id"].as_str().unwrap_or("");
+        let query = request["query"].as_str().unwrap_or("");
+        let under = request["path"].as_str();
+        let limit = request["limit"]
+            .as_u64()
+            .unwrap_or(DEFAULT_FIND_LIMIT as u64)
+            .min(MAX_FIND_LIMIT as u64) as usize;
+        match Self::search_session_text(session_id, query, under, limit) {
+            Ok(matches) => vec![Outbound::Reply(ServerFrame::reply(
+                api_id,
+                ApiEvent::TextMatches {
+                    session_id: session_id.to_string(),
+                    matches,
+                },
+            ))],
+            Err((code, message)) => Self::error_reply(api_id, code, &message),
+        }
+    }
+
+    pub(super) fn file_status_request(api_id: u64, request: &Value) -> Vec<Outbound> {
+        let session_id = request["session_id"].as_str().unwrap_or("");
+        let relative = request["path"].as_str().unwrap_or("");
+        match Self::session_file_status(session_id, relative) {
+            Ok((exists, kind, size, modified_ms)) => {
+                vec![Outbound::Reply(ServerFrame::reply(
+                    api_id,
+                    ApiEvent::FileStatus {
+                        session_id: session_id.to_string(),
+                        path: relative.to_string(),
+                        exists,
+                        kind,
+                        size,
+                        modified_ms,
+                    },
+                ))]
+            }
+            Err((code, message)) => Self::error_reply(api_id, code, &message),
+        }
     }
 }

@@ -1,3 +1,13 @@
+// Purpose: Check checkpoint queries, restores and replacement history ordering.
+// Invariants: Only the correlated terminal resolves the rewind request.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]

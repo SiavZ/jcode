@@ -1,3 +1,13 @@
+// Purpose: Test session tool negotiation, callback routing, output deltas and release on detach.
+// Invariants: Malformed callbacks and foreign sessions cannot mutate the active turn.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 fn tool_state() -> BridgeState {

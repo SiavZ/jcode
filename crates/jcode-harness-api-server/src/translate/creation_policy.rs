@@ -1,4 +1,16 @@
-// Purpose: Implement creation policy behavior for Jcode.
+// Purpose: Compute the initial tool allowlist for a newly created session.
+// Invariants: Restricted creation requires a fresh connection with daemon support. Read-only allowlists can only narrow access.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/creation_policy.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/creation_policy.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// └── crates/jcode-harness-api-server/src/translate/subscription.rs
+
 use super::*;
 
 impl BridgeState {

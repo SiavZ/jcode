@@ -1,3 +1,21 @@
+// Purpose: Validate API key changes and provider refreshes and persist owner-only files atomically.
+// Invariants: Invalid key material never reaches disk. Daemon notifications carry provider metadata without secrets.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/credentials.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/control_replies.rs
+// ├── crates/jcode-harness-api-server/src/translate/session_files.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: kernel32 [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/credentials.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/archive.rs
+// └── crates/jcode-harness-api-server/src/translate/requests.rs
+
 //! Secure credential binding and atomic owner-only persistence.
 
 use super::*;
@@ -202,5 +220,109 @@ impl BridgeState {
         } else {
             Ok(())
         }
+    }
+
+    pub(super) fn notify_auth_changed_request(
+        &mut self,
+        api_id: u64,
+        request: &Value,
+    ) -> Vec<Outbound> {
+        let provider = request["provider"].as_str().unwrap_or("");
+        if provider.is_empty()
+            || provider.len() > 64
+            || !provider
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Self::error_reply(
+                api_id,
+                ErrorCode::InvalidRequest,
+                "invalid auth provider identifier",
+            );
+        }
+        let id = self.legacy_id();
+        self.pending_simple.push((id, api_id, SimpleKind::Ok));
+        vec![Outbound::Legacy(json!({
+            "type": "notify_auth_changed", "id": id, "provider": provider
+        }))]
+    }
+
+    pub(super) fn invalidate_usage_request(
+        &mut self,
+        api_id: u64,
+        request: &Value,
+    ) -> Vec<Outbound> {
+        let legacy_type = match request["provider"].as_str().unwrap_or("") {
+            "claude" | "anthropic" => "invalidate_anthropic_usage",
+            "openai" => "invalidate_openai_usage",
+            _ => {
+                return Self::error_reply(
+                    api_id,
+                    ErrorCode::InvalidRequest,
+                    "unsupported usage provider; supported: claude, openai",
+                );
+            }
+        };
+        let account_label = request["account_label"].as_str();
+        if account_label.is_some_and(|label| {
+            label.is_empty() || label.len() > 128 || label.chars().any(char::is_control)
+        }) {
+            return Self::error_reply(api_id, ErrorCode::InvalidRequest, "invalid account label");
+        }
+        let id = self.legacy_id();
+        self.pending_simple.push((id, api_id, SimpleKind::Ok));
+        vec![Outbound::Legacy(json!({
+            "type": legacy_type, "id": id, "account_label": account_label
+        }))]
+    }
+
+    pub(super) fn api_key_request(
+        &mut self,
+        api_id: u64,
+        request: &Value,
+        req: &str,
+    ) -> Vec<Outbound> {
+        let provider = request["provider"].as_str().unwrap_or("");
+        let Some((provider, env_keys, file_name)) = Self::credential_binding(provider) else {
+            return Self::error_reply(
+                api_id,
+                ErrorCode::InvalidRequest,
+                "unsupported API-key provider; supported: claude-api, openai-api, openrouter, cursor, gemini, jcode",
+            );
+        };
+        let configured = req == "set_api_key";
+        let key = request["api_key"].as_str().unwrap_or("");
+        if configured
+            && (key.trim().is_empty() || key.trim() != key || key.contains(['\n', '\r', '\0']))
+        {
+            return Self::error_reply(
+                api_id,
+                ErrorCode::InvalidRequest,
+                "api_key must be a non-empty, trimmed, non-NUL single line",
+            );
+        }
+        if let Err(message) = Self::write_credential(file_name, env_keys, configured.then_some(key))
+        {
+            return Self::error_reply(api_id, ErrorCode::Internal, &message);
+        }
+        let id = self.legacy_id();
+        self.pending_simple.push((
+            id,
+            api_id,
+            SimpleKind::Credential {
+                provider: provider.to_string(),
+                configured,
+            },
+        ));
+        vec![Outbound::Legacy(json!({
+            "type": "notify_auth_changed",
+            "id": id,
+            "provider": provider,
+            "auth": {
+                "provider": provider,
+                "credential_source": "api_key_file",
+                "auth_method": "remote_tui_paste_api_key"
+            }
+        }))]
     }
 }

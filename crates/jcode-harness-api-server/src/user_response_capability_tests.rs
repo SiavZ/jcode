@@ -1,3 +1,12 @@
+// Purpose: Exercise user response opt-in during Hello, creation and attachment.
+// Invariants: Older clients default off and PDF support stays independent.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/user_response_capability_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]

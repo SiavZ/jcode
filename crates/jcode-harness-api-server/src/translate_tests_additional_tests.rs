@@ -1,3 +1,13 @@
+// Purpose: Exercise concurrent session mutations under scoped and legacy completion rules.
+// Invariants: A receipt keeps fallible controls pending until their own terminal arrives.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]

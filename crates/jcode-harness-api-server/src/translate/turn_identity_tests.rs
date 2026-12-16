@@ -1,3 +1,12 @@
+// Purpose: Exercise delayed starts, interrupts and completions across turn identities.
+// Invariants: Stale events cannot finish a later turn or suppress current activity.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 use serde_json::json;
 fn started(generation: &str, id: u64) -> Value {

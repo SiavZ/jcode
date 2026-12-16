@@ -1,4 +1,17 @@
-// Purpose: Test harness API reconnect directives and interrupted-turn recovery on session attach.
+// Purpose: Check reload continuation and interrupted history during attachment.
+// Invariants: Only the matching subscription may emit recovery and repeated history cannot replay it.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// └── crates/jcode-harness-api-server/src/translate_tests/history_panels.rs
+
 //! Reconnect directive and interrupted-turn recovery regressions.
 
 use super::*;

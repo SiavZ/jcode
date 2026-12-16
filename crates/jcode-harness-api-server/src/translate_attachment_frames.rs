@@ -1,3 +1,17 @@
+// Purpose: Decode reconnect directives, history tool references, applet state and side panel snapshots.
+// Invariants: Active or empty history cannot request continuation. Malformed panel data cannot clear a valid snapshot.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_attachment_frames.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate_attachment_frames.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/attachment.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// └── crates/jcode-harness-api-server/src/translate/history.rs
+
 use super::*;
 
 impl BridgeState {

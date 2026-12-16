@@ -1,6 +1,23 @@
-//! Pending control reply contracts and terminal error correlation.
+// Purpose: Distinguish receipt, history, completion and typed response barriers for pending controls.
+// Invariants: Only credential requests carry a provider and configuration flag. Acknowledgment alone cannot complete fallible mutations.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate/control_replies.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/translate/control_replies.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/translate/credentials.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/history.rs
+// ├── crates/jcode-harness-api-server/src/translate/messages.rs
+// ├── crates/jcode-harness-api-server/src/translate/models.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate/rewind.rs
+// ├── crates/jcode-harness-api-server/src/translate/session_controls.rs
+// ├── crates/jcode-harness-api-server/src/translate/terminals.rs
+// └── crates/jcode-harness-api-server/src/translate/tool_events.rs
 
-use super::{ApiEvent, BridgeState, ErrorCode, ServerFrame, Value};
+//! Pending control reply contracts and terminal error correlation.
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum SimpleKind {
@@ -40,35 +57,4 @@ pub(super) enum SimpleKind {
         provider: String,
         configured: bool,
     },
-}
-
-impl BridgeState {
-    /// A rejected control is not a failed model turn. Preserve streaming state
-    /// and correlate only its request, retiring its completion bookkeeping.
-    pub(super) fn control_error_reply(&mut self, id: u64, event: &Value) -> Option<ServerFrame> {
-        let index = self
-            .pending_simple
-            .iter()
-            .position(|(pending_id, _, kind)| {
-                *pending_id == id
-                    && matches!(
-                        kind,
-                        SimpleKind::ContextMessage
-                            | SimpleKind::Tools
-                            | SimpleKind::ToolControl
-                            | SimpleKind::OkOnDone
-                            | SimpleKind::OkOnHistory
-                    )
-            })?;
-        let (_, api_id, _) = self.pending_simple.remove(index);
-        self.pending_control_done_ids.remove(&id);
-        self.pending_activity_snapshots.remove(&id);
-        Some(ServerFrame::reply(
-            api_id,
-            ApiEvent::Error {
-                code: ErrorCode::Internal,
-                message: event["message"].as_str().unwrap_or("").to_string(),
-            },
-        ))
-    }
 }

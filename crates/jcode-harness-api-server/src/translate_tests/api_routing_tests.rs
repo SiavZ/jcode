@@ -1,3 +1,11 @@
+// Purpose: Verify account failover and the initial subscribe payload.
+// Invariants: Creation, attachment and reconnection all request server failover.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests/api_routing_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]

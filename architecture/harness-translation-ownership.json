@@ -1,0 +1,2658 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-harness-api-server/src/translate.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "bridge connection state",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Own per-connection translation state, request IDs and shared access to persisted session metadata.",
+      "invariants": "IDs are unique across connections. Record lookups validate bare session IDs and read bounded metadata windows.",
+      "public_api": [
+        "BridgeState",
+        "Outbound",
+        "eof_cleanup",
+        "jcode_home_test_lock",
+        "legacy_event_may_block",
+        "with_crash_on_disconnect"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/session_list.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs"
+      ],
+      "registrations": [
+        "mod archive",
+        "mod attachment",
+        "mod control_replies",
+        "mod creation_policy",
+        "mod credentials",
+        "mod events",
+        "mod history",
+        "mod messages",
+        "mod metadata",
+        "mod models",
+        "mod recent_index",
+        "mod requests",
+        "mod rewind",
+        "mod session_controls",
+        "mod session_files",
+        "mod session_list",
+        "mod subscription",
+        "mod terminals",
+        "mod text_frames",
+        "mod tool_events",
+        "mod turn_identity",
+        "mod turn_identity_tests",
+        "mod attachment_frames",
+        "mod tests",
+        "mod rewind_tests",
+        "mod user_response_capability_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/archive.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod archive;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/attachment.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod attachment;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod control_replies and SimpleKind in pending_simple"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/creation_policy.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod creation_policy;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/credentials.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod credentials;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod events;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/history.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod history;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/messages.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod messages;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/metadata.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod metadata;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/models.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod models;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/recent_index.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod recent_index;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod requests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/rewind.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod rewind;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_controls.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod session_controls;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_files.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod session_files;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_list.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod session_list;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/subscription.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod subscription;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/terminals.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod terminals;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/text_frames.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod text_frames;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/tool_events.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod tool_events;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/turn_identity.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod turn_identity and TurnFence field"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod turn_identity_tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_frames.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod attachment_frames;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod rewind_tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/user_response_capability_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod user_response_capability_tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, HistoryMessage, ModelRouteInfo, ModelUsage, RenderedImage, ServerFrame, SessionInfo, TextMatch, TurnStopReason"
+        },
+        {
+          "target": "crates/jcode-storage/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Deserialize for PersistedSessionMetadata"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::Deserializer, serde_json::from_value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BTreeMap, BTreeSet, MutexGuard, OnceLock, Ordering, SystemTime, UNIX_EPOCH, std::collections, std::fs, std::io, std::path, std::sync, std::time"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/archive.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "archive mutations",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Apply archive, restore and retention requests and archive owned attachments at disconnect.",
+      "invariants": "Explicit archive changes require a stored session. Writes hold the state lock through atomic replacement.",
+      "public_api": [
+        "ArchiveState",
+        "archive_owned_session",
+        "archive_session_request",
+        "load_archive_state",
+        "restore_session_request",
+        "save_archive_state",
+        "set_retention_policy_request"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/retention.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/credentials.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "atomic_owner_write"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_str, serde_json::to_string_pretty"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BTreeMap, std::fs, std::path"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/attachment.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "attachment and fork replies",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Establish attachment identity from state replies and translate fork and MCP readiness events.",
+      "invariants": "Only matching state replies establish identity. Queued readiness retains its source session.",
+      "public_api": [
+        "mcp_ready_event",
+        "split_response_event",
+        "state_event"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/attachment.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, PersistedSessionMetadata"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/metadata.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "display_title and save_label"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "side_panel_frame and applet_frame"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame, SessionInfo"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/control_replies.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "control completion contracts",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Distinguish receipt, history, completion and typed response barriers for pending controls.",
+      "invariants": "Only credential requests carry a provider and configuration flag. Acknowledgment alone cannot complete fallible mutations.",
+      "public_api": [
+        "SimpleKind"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": []
+    },
+    "crates/jcode-harness-api-server/src/translate/creation_policy.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "creation tool restrictions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Compute the initial tool allowlist for a newly created session.",
+      "invariants": "Restricted creation requires a fresh connection with daemon support. Read-only allowlists can only narrow access.",
+      "public_api": [
+        "creation_ceiling"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate/creation_policy.rs"
+      ],
+      "registrations": [
+        "cfg(test) mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiRequest"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/credentials.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "credential updates and owner-only persistence",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Validate API key changes and provider refreshes and persist owner-only files atomically.",
+      "invariants": "Invalid key material never reaches disk. Daemon notifications carry provider metadata without secrets.",
+      "public_api": [
+        "api_key_request",
+        "atomic_owner_write",
+        "atomic_replace",
+        "credential_binding",
+        "ensure_owner_only_dir",
+        "invalidate_usage_request",
+        "notify_auth_changed_request",
+        "validate_owner_file_if_exists",
+        "write_credential"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/local_state.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::Ok and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_files.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "app_config_dir"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ErrorCode"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "geteuid"
+        },
+        {
+          "target": "external: kernel32",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "cfg(windows) MoveFileExW replacement"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SystemTime, UNIX_EPOCH, std::fs, std::io, std::os, std::path, std::process"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/events.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "daemon event dispatch",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Filter scoped turns and stale callbacks, translate daemon events and enrich attachment and fork frames.",
+      "invariants": "Identity checks precede activity changes. Unknown event kinds yield no frames.",
+      "public_api": [
+        "legacy_event_to_api"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/activity.rs",
+        "crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/background_progress.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "parse_background_notification"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/attachment.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "state_event, split_response_event and mcp_ready_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::OkOnDone and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/history.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "history_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/messages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "soft_interrupt_injected_event, soft_interrupts_cancelled_event and background_tool_result_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/models.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "model_changed_event, context_cap_changed_event, reasoning_effort_changed_event and usage updates"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/rewind.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rewind_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/terminals.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "done_event, error_event, ack_event, stop, interrupt and compact_result_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/text_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "text_message_id, finish_text, replace_text and replace_text_suffix"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/tool_events.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tools_event, tool_call_event, tool_exec_event and tool_done_event"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/turn_identity.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TurnFence::state, start, accepts and complete"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "side_panel_frame and applet_frame"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame, enrich_sessions_from_local_edit_stats, enrich_sessions_from_local_swarm_state"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::slice"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/history.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "history reply routing",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Separate recovery, model probes, rewinds and transcript replies on the shared history channel.",
+      "invariants": "Recovery consumes one subscription correlation. Only fresh activity snapshots can change observed turn state.",
+      "public_api": [
+        "history_event"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/catalog.rs",
+        "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::OkOnHistory and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/models.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "note_models, model_info and runtime_info"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/rewind.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rewind_history_pending"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "attachment_recovery, history_tool, side_panel_frame and applet_frame"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, HistoryMessage, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/messages.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "message and interrupt correlation",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Forward prompts and soft interrupts and report injections, cancellations and background tool results.",
+      "invariants": "Context-only messages retain separate completion IDs. Filtered cancellation requires daemon support.",
+      "public_api": [
+        "background_tool_result_event",
+        "cancel_soft_interrupts_request",
+        "send_message_request",
+        "soft_interrupt_injected_event",
+        "soft_interrupt_request",
+        "soft_interrupts_cancelled_event"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/messages.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::ContextMessage and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/text_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "finish_text before injection"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/metadata.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "display title precedence",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Choose session titles and bookmark labels for list and attachment responses.",
+      "invariants": "Whitespace-only labels are absent. A custom title takes precedence over bookmark, todo and generated titles.",
+      "public_api": [
+        "display_title",
+        "normalized_title",
+        "save_label"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/retention.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/session_list.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports PersistedSessionMetadata"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/models.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "model and context synchronization",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Translate model, context and effort controls and maintain the provider route and usage snapshot.",
+      "invariants": "An empty catalog is authoritative. Provider switches clear stale effort and usage observations survive delayed snapshots.",
+      "public_api": [
+        "available_models_updated_event",
+        "context_cap_changed_event",
+        "get_runtime_info_request",
+        "list_models_request",
+        "model_changed_event",
+        "model_info",
+        "model_usage_updated_event",
+        "note_models",
+        "reasoning_effort_changed_event",
+        "runtime_info",
+        "set_context_cap_request",
+        "set_model_request",
+        "set_reasoning_effort_request"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/catalog.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/model_identity.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/context_cap.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::Models and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ModelRouteInfo, ModelUsage, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::iter"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/recent_index.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "recent session discovery",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Read and bootstrap the SQLite session index and backfill titles from visible prompts.",
+      "invariants": "Index misses fall back to validated records. At most four workers scan metadata and their chunks are joined in input order.",
+      "public_api": [
+        "RecentSessionIndexEntry",
+        "backfill_prompt_titles",
+        "recent_session_index_entries",
+        "saved_session_ids",
+        "stored_session_ids"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/retention.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/session_list.rs",
+        "crates/jcode-harness-api-server/src/translate/recent_index.rs"
+      ],
+      "registrations": [
+        "cfg(test) mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, PersistedSessionMetadata"
+        },
+        {
+          "target": "crates/jcode-session-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "prompt_title"
+        },
+        {
+          "target": "external: rusqlite",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Connection and params! for recent_sessions"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Deserialize for first visible prompt and journal scan"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::Deserializer, serde_json::from_str"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BTreeMap, BTreeSet, SystemTime, UNIX_EPOCH, std::cmp, std::fmt, std::fs, std::io, std::iter, std::path, std::sync, std::thread, std::time"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/requests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "client request dispatch",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Validate attachment and capability requirements and route client requests to local replies or daemon actions.",
+      "invariants": "A pending subscribe permits pipelining. Wrong-session controls are refused before forwarding and outbound IDs track their completion barriers.",
+      "public_api": [
+        "api_request_to_legacy"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/archive.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "archive_session_request, restore_session_request and set_retention_policy_request"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::RuntimeCommand and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/credentials.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "notify_auth_changed_request, invalidate_usage_request and api_key_request"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/messages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_message_request, soft_interrupt_request and cancel_soft_interrupts_request"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/models.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_models_request, get_runtime_info_request, set_context_cap_request and model controls"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/rewind.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rewind_request"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_controls.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rename_session_request, applet_request, environment, bookmark and todo controls"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_files.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_file_request, find_files_request, search_text_request and file_status_request"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/session_list.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_sessions and stored_tail"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/subscription.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "subscribe_request"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ApiRequest, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/rewind.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "rewind correlation",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Pair checkpoint queries and restores with their typed daemon responses.",
+      "invariants": "Replacement history can precede completion without consuming the pending rewind reply.",
+      "public_api": [
+        "rewind_event",
+        "rewind_history_pending",
+        "rewind_request"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::RewindCheckpoints and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/session_controls.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "session mutations and todo state",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Translate session edits and applet commands and handle local todo reads and acknowledgments.",
+      "invariants": "Fallible daemon edits await completion. Todo effects require a safe session ID and typed payload.",
+      "public_api": [
+        "ack_todo_follow_up_request",
+        "applet_request",
+        "get_todo_state_request",
+        "rename_session_request",
+        "set_session_env_request",
+        "set_session_saved_request"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/local_state.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::OkOnDone and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "store::is_safe_session_id, load_snapshot and apply_effects"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::path"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/session_files.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "rooted session file queries",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Resolve session roots and serve file reads, searches, listings and status queries.",
+      "invariants": "Canonical targets remain under the session root. Byte, entry and result limits bound scans.",
+      "public_api": [
+        "app_config_dir",
+        "file_status_request",
+        "find_files_request",
+        "find_session_files",
+        "read_file_request",
+        "read_session_file",
+        "safe_session_path",
+        "search_session_text",
+        "search_text_request",
+        "session_file_status",
+        "session_root",
+        "walk_files"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/local_state.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame, TextMatch"
+        },
+        {
+          "target": "crates/jcode-storage/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "app_config_dir"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "UNIX_EPOCH, std::fs, std::path, std::str"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/session_list.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "session browsing",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Merge indexed, persisted and connected sessions and answer stored transcript previews.",
+      "invariants": "Connected sessions survive recency limits and retention. Previews include only user and assistant text.",
+      "public_api": [
+        "list_sessions",
+        "stored_tail"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/session_list.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/retention.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound, PersistedSessionMetadata"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/archive.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "load_archive_state and save_archive_state"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/metadata.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "display_title and save_label"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/recent_index.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "stored_session_ids, saved_session_ids, recent_session_index_entries and backfill_prompt_titles"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, HistoryMessage, ServerFrame, SessionInfo, enrich_sessions_from_local_edit_stats, enrich_sessions_from_local_swarm_state"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_str"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BTreeMap, BTreeSet, std::cmp, std::fs, std::time"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/subscription.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "subscription negotiation",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Construct subscribe, state and catalog actions for creation or attachment.",
+      "invariants": "Only creation supplies directory and prompt overrides. Subscribe precedes both correlated probes.",
+      "public_api": [
+        "subscribe_request"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/attachment.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/api_routing_tests.rs",
+        "crates/jcode-harness-api-server/src/user_response_capability_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/creation_policy.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "creation_ceiling"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ErrorCode"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::env, std::path"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/terminals.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "control and turn completion",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Resolve acknowledgments, stop reasons, terminal errors and compaction results.",
+      "invariants": "A control terminal cannot finish an unrelated turn. Text completion precedes turn completion.",
+      "public_api": [
+        "ack_event",
+        "compact_result_event",
+        "control_error_reply",
+        "done_event",
+        "error_event",
+        "interrupted_event",
+        "turn_stopped_event"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/messages.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/activity.rs",
+        "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::ContextMessage and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/text_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "finish_text before TurnDone"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame, TurnStopReason"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/text_frames.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "streamed text correction",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Track message IDs and emit completion and replacement frames across provider attempts.",
+      "invariants": "Completed text remains correctable until commit. Suffix edits require a matching active message and preserve UTF-8 boundaries.",
+      "public_api": [
+        "finish_text",
+        "replace_text",
+        "replace_text_suffix",
+        "text_message_id"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState, NEXT_TEXT_ID"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Ordering"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/tool_events.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "tool execution frames",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Decode tool lists and callbacks and frame execution and output events.",
+      "invariants": "Callbacks require the attached session. Output chunks respect UTF-8 boundaries and negotiated delta support.",
+      "public_api": [
+        "tool_call_event",
+        "tool_done_event",
+        "tool_exec_event",
+        "tools_event"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/control_replies.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SimpleKind::Tools and pending reply matching"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/text_frames.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "finish_text before ToolExec"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/turn_identity.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "turn generation tracking",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Track the active turn and retired daemon generations for one attachment.",
+      "invariants": "Retired generations and completed turn IDs cannot restart or deliver events.",
+      "public_api": [
+        "TurnFence",
+        "accepts",
+        "active",
+        "complete",
+        "scoped",
+        "start",
+        "state"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::Value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "turn ordering regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise delayed starts, interrupts and completions across turn identities.",
+      "invariants": "Stale events cannot finish a later turn or suppress current activity.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, TurnStopReason"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::json"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_attachment_frames.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "snapshot decoding",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Decode reconnect directives, history tool references, applet state and side panel snapshots.",
+      "invariants": "Active or empty history cannot request continuation. Malformed panel data cannot clear a valid snapshot.",
+      "public_api": [
+        "applet_frame",
+        "attachment_recovery",
+        "history_tool",
+        "side_panel_frame"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs",
+        "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "super imports BridgeState"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_harness_api exports ApiEvent, HistoryTool, ServerFrame, SidePanelSnapshot"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "reconnect regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Check reload continuation and interrupted history during attachment.",
+      "invariants": "Only the matching subscription may emit recovery and repeated history cannot replay it.",
+      "public_api": [
+        "recovery_attach"
+      ],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "translation test fixtures",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": true,
+      "purpose": "Register bridge regression suites and provide isolated session homes, records and reply assertions.",
+      "invariants": "Home overrides share one lock and restore the previous environment on drop.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests.rs"
+      ],
+      "registrations": [
+        "mod attachment_recovery_tests",
+        "mod activity",
+        "mod api_routing",
+        "mod attachment",
+        "mod catalog",
+        "mod context_cap",
+        "mod controls",
+        "mod history_panels",
+        "mod local_state",
+        "mod messages",
+        "mod model_identity",
+        "mod request_routing",
+        "mod retention",
+        "mod session_list",
+        "mod text_framing_tests",
+        "mod tool_controls",
+        "mod additional_session_mutations_correlate_interleaved_terminals_after_receipt"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os, set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports ApiEvent, BridgeState, Outbound, jcode_home_test_lock"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod attachment_recovery_tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/activity.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod activity;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/api_routing_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod api_routing;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/attachment.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod attachment;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/catalog.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod catalog;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/context_cap.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod context_cap;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/controls.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod controls;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod history_panels;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/local_state.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod local_state;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/messages.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod messages;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/model_identity.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod model_identity;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod request_routing;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/retention.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod retention;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/session_list.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod session_list;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod text_framing_tests;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tool_controls;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod additional_session_mutations_correlate_interleaved_terminals_after_receipt;",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MutexGuard, SystemTime, UNIX_EPOCH, std::env, std::ffi, std::fs, std::path, std::process, std::sync"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/activity.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "live activity regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Check usage, progress, wake notifications and observed turn lifetimes.",
+      "invariants": "Late snapshots cannot undo newer activity and control completions cannot end observer turns.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/activity.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::to_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/api_routing_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "subscription routing regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Verify account failover and the initial subscribe payload.",
+      "invariants": "Creation, attachment and reconnection all request server failover.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/api_routing_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/attachment.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "attachment lifecycle regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise creation options, attachment correlation, MCP readiness and disconnect policies.",
+      "invariants": "Explicit attachment defers directory selection to the daemon and failed subscription clears pending state.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/attachment.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, ScopedJcodeHome, only_reply_event, write_session_record, write_session_record_with_titles"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::fs, std::path"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/catalog.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "model catalog regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Test probe isolation, usage merges and model and effort changes.",
+      "invariants": "A pending catalog probe cannot consume requested history. Failed switches cannot publish a successful change.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/catalog.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ModelRouteInfo"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value, serde_json::to_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/context_cap.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "context budget regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise context cap validation and reply correlation.",
+      "invariants": "Invalid caps never reach the daemon and a valid change retains the request ID.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/context_cap.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/controls.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "command and mutation regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Test structured commands, compaction, rename, save and environment changes during a turn.",
+      "invariants": "Capability checks precede commands and a rejected mutation leaves the concurrent turn active.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/controls.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, RuntimeCommand, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "history and panel regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Check history statistics, image boundaries and side panel and applet hydration.",
+      "invariants": "Active turns hide incomplete response statistics and panel state follows correlated attachments.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/history_panels.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "session::render_messages and protocol::HistoryMessage"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "recovery_attach"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::from_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/local_state.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "local storage regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Test key provisioning, usage invalidation, rooted file access and todo acknowledgments.",
+      "invariants": "Owner-only writes reject symlinks and file queries reject paths outside the session root.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/local_state.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os, set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::translate::jcode_home_test_lock"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, ScopedJcodeHome, jcode_home_test_lock, only_reply_event, state_with_session, write_session_record"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::env, std::fs, std::os, std::process"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/messages.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "message lifecycle regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise message acceptance, soft interrupt IDs, background tools and context-only persistence.",
+      "invariants": "Interrupts preserve the original message correlation and context replies can arrive out of order.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/messages.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::Value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/model_identity.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "provider identity regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Check runtime information, route availability, account labels and reasoning effort across switches.",
+      "invariants": "Explicit null clears cached identity and a provider change cannot inherit stale effort.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/model_identity.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/models.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "note_models and runtime_info"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports Outbound, only_reply_event, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "connection isolation regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Check pre-attach routing, pipelining, ping behavior, foreign broadcasts and unknown frames.",
+      "invariants": "Wrong-session requests stay local and unrelated broadcasts cannot replace the attached session.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/request_routing.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, ScopedJcodeHome, state_with_session, write_session_record"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/retention.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "index and retention regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Verify archive reversibility, bookmark visibility and first-prompt title backfill.",
+      "invariants": "Connected users remain visible and indexed titles are derived once.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/retention.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/recent_index.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "recent_session_index_entries"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, ScopedJcodeHome, only_reply_event, write_session_record"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent"
+        },
+        {
+          "target": "external: rusqlite",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Connection and params! for recent_sessions"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BTreeMap, SystemTime, std::fs, std::os, std::time"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "checkpoint regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Check checkpoint queries, restores and replacement history ordering.",
+      "invariants": "Only the correlated terminal resolves the rewind request.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::to_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/session_list.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "session discovery regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise record validation, bounded metadata reads, connected users, edit counts and swarm membership.",
+      "invariants": "Only instance-local records and genuine live sessions enter the list.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/session_list.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os, set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/metadata.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "display_title"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/recent_index.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "recent_session_index_entries and stored_session_ids"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, ScopedJcodeHome, only_reply_event, write_session_record, write_session_record_with_titles"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, SessionEditStats, SessionInfo, record_session_edit"
+        },
+        {
+          "target": "external: rusqlite",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Connection and params! for recent_sessions"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::from_slice, serde_json::from_value"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::fs"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "response framing regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Test text deltas, message boundaries, retry rollback and post-processing corrections.",
+      "invariants": "Corrections preserve message identity and completed text is retracted only within its provider attempt.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::iter"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "tool callback regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Test session tool negotiation, callback routing, output deltas and release on detach.",
+      "invariants": "Malformed callbacks and foreign sessions cannot mutate the active turn.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame, TurnStopReason"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::to_value"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "interleaved control regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise concurrent session mutations under scoped and legacy completion rules.",
+      "invariants": "A receipt keeps fallible controls pending until their own terminal arrives.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/events.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::legacy_event_to_api"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports Outbound, state_with_session"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiEvent, ErrorCode, ServerFrame"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!"
+        }
+      ]
+    },
+    "crates/jcode-harness-api-server/src/user_response_capability_tests.rs": {
+      "owner": "phase01-command-kernel",
+      "kind": "first-party",
+      "role": "response negotiation regressions",
+      "build_identity": "jcode-harness-api-server",
+      "reusable": false,
+      "purpose": "Exercise user response opt-in during Hello, creation and attachment.",
+      "invariants": "Older clients default off and PDF support stays independent.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-harness-api-server/src/user_response_capability_tests.rs"
+      ],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-harness-api-server/src/translate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super imports BridgeState, Outbound"
+        },
+        {
+          "target": "crates/jcode-harness-api-server/src/translate/requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BridgeState::api_request_to_legacy"
+        },
+        {
+          "target": "crates/jcode-harness-api/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_harness_api exports ApiRequest"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value"
+        }
+      ]
+    }
+  }
+}

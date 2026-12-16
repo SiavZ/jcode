@@ -1,3 +1,13 @@
+// Purpose: Test text deltas, message boundaries, retry rollback and post-processing corrections.
+// Invariants: Corrections preserve message identity and completed text is retracted only within its provider attempt.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+
 use super::*;
 
 #[test]

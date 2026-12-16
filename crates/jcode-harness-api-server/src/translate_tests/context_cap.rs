@@ -1,4 +1,13 @@
-// Purpose: Implement context cap behavior for Jcode.
+// Purpose: Exercise context cap validation and reply correlation.
+// Invariants: Invalid caps never reach the daemon and a valid change retains the request ID.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/translate_tests/context_cap.rs
+// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── external: serde_json [test]
+
 use super::*;
 
 #[test]
