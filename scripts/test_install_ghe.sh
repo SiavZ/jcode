@@ -3,7 +3,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FIXTURE_ROOT="$REPO_ROOT/.ghe-installer-test-$$"
-INSTALLER="$REPO_ROOT/scripts/install_ghe.sh"
+INSTALLER="$FIXTURE_ROOT/scripts/install_ghe.sh"
+GATE="$FIXTURE_ROOT/scripts/check_auth_regressions.sh"
 readonly REPO_ROOT FIXTURE_ROOT INSTALLER
 # The installer honours JCODE_HOME; never let an inherited one reach a real store.
 unset JCODE_HOME
@@ -14,6 +15,16 @@ inode() {
 [[ ! -e "$FIXTURE_ROOT" ]] || { echo "Fixture already exists" >&2; exit 1; }
 mkdir "$FIXTURE_ROOT"
 trap 'rm -rf -- "$FIXTURE_ROOT"' EXIT
+mkdir "$FIXTURE_ROOT/scripts"
+cp "$REPO_ROOT/scripts/install_ghe.sh" "$INSTALLER"
+cat > "$GATE" <<'EOF'
+[[ -z "${JCODE_HOME:-}" && -z "${JCODE_SKIP_AUTH_GATE:-}" && "${TEST_GATE_RESULT:-fail}" == pass ]]
+EOF
+
+check_fixture() {
+  HOME="$HOME_DIR" JCODE_HOME="$HOME_DIR/.jcode" JCODE_SKIP_AUTH_GATE=1 TEST_GATE_RESULT=pass \
+    bash "$INSTALLER" --check "$FIXTURE/custom-jcode"
+}
 
 create_fixture() {
   FIXTURE="$FIXTURE_ROOT/$1"
@@ -42,6 +53,7 @@ EOF
   printf '0.91.0\n' > "$BUILDS/shared-server-version"
   printf '[features]\ncheck_updates = false # keep the custom build pinned\n' > "$HOME_DIR/.jcode/config.toml"
   printf 'original shell setup\n' > "$HOME_DIR/.bashrc"
+  check_fixture
 }
 
 run_install() {
@@ -258,6 +270,7 @@ should_reject_symlinked_current_directory() {
 should_not_pass_installer_lock_to_server() {
   create_fixture lock-inheritance
   printf '%s\n' 'test ! -e "/proc/$$/fd/9"' >> "$FIXTURE/custom-jcode"
+  check_fixture
   run_install
   assert_equal 'custom:1:--no-update server reload --force' "$(cat "$HOME_DIR/reloads")"
 }
@@ -345,6 +358,36 @@ should_honor_jcode_home_for_store_and_config() {
   [[ ! -e "$other_home/.jcode" ]] || { echo "Default home store was touched" >&2; exit 1; }
 }
 
+should_require_matching_gate() {
+  local reason="$1"
+  create_fixture "gate-$reason"
+  case "$reason" in
+    missing) mv "$GATE" "$GATE.saved" ;;
+    changed) printf '# changed\n' >> "$GATE" ;;
+    stale) printf '# rebuilt\n' >> "$FIXTURE/custom-jcode" ;;
+    copied)
+      local receipts="$FIXTURE_ROOT/target/ghe-auth" original rebuilt
+      original="$(checksum < "$FIXTURE/custom-jcode")"
+      printf '# rebuilt\n' >> "$FIXTURE/custom-jcode"
+      rebuilt="$(checksum < "$FIXTURE/custom-jcode")"
+      cp "$receipts/${original%% *}" "$receipts/${rebuilt%% *}" ;;
+    failed)
+      if HOME="$HOME_DIR" bash "$INSTALLER" --check "$FIXTURE/custom-jcode" > "$FIXTURE/output" 2>&1; then
+        echo 'Expected gate failure' >&2; exit 1
+      fi ;;
+  esac
+  if run_install; then echo "Accepted $reason gate result" >&2; exit 1; fi
+  grep -q 'auth/session' "$FIXTURE/errors"
+  for channel in current shared-server stable; do
+    assert_equal 0.91.0 "$(cat "$BUILDS/$channel-version")"
+    assert_equal "$BUILDS/versions/0.91.0/jcode" "$(readlink "$BUILDS/$channel/jcode")"
+  done
+  assert_equal "$BUILDS/stable/jcode" "$(readlink "$HOME_DIR/.local/bin/jcode")"
+  test ! -e "$HOME_DIR/reloads"
+  if [[ "$reason" == missing ]]; then mv "$GATE.saved" "$GATE"; fi
+}
+
+for reason in missing changed stale copied failed; do should_require_matching_gate "$reason"; done
 should_preserve_stable_symlink
 should_preserve_stock_payload
 should_preserve_stable_marker
@@ -375,4 +418,4 @@ should_record_resolved_backup_targets
 should_preflight_later_rollback_targets launcher
 should_preflight_later_rollback_targets server
 should_honor_jcode_home_for_store_and_config
-printf 'install_ghe: 29 regression tests passed\n'
+printf 'install_ghe: 35 regression tests passed\n'

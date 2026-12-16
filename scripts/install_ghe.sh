@@ -28,14 +28,18 @@ HAS_DIRECTORY_LOCK=0
 
 usage() {
   cat <<EOF
-Usage: bash $0 [already-built-binary]
+Usage: bash $0 --check [already-built-binary]
+       bash $0 [already-built-binary]
        bash $0 --rollback <backup-directory>
 
 Default binary: $REPO_ROOT/target/selfdev/jcode
+Run --check in the build checkout first. It runs the auth/session regression
+tests and records the binary and gate hashes without installing anything.
+Installation requires that matching result and runs no Cargo commands.
 Installs a SHA-256-addressed immutable custom-ghe version, promotes current
 and shared-server, and gracefully reloads the shared server with session handoff.
-Stable and all existing immutable versions remain untouched. No Cargo commands,
-config edits, shell startup edits, credentials, or provider requests are made.
+Stable and all existing immutable versions remain untouched. Installation
+does not edit config or shell startup files, or make provider requests.
 Requires [features] check_updates = false in $CONFIG_FILE.
 Ensure $INSTALL_DIR precedes ~/.cargo/bin in PATH.
 EOF
@@ -52,9 +56,9 @@ fail() {
 get_binary_hash() {
   local checksum
   if command -v sha256sum >/dev/null 2>&1; then
-    checksum="$(sha256sum < "$1")"
+    checksum="$(sha256sum < "$1")" || return 1
   else
-    checksum="$(shasum -a 256 < "$1")"
+    checksum="$(shasum -a 256 < "$1")" || return 1
   fi
   printf '%s\n' "${checksum%% *}"
 }
@@ -276,6 +280,7 @@ rollback_install() {
 
 main() {
   local binary binary_tool checksum version version_dir builds_root install_root
+  local check_only=0 gate="$REPO_ROOT/scripts/check_auth_regressions.sh" gate_hash receipt
   if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
     usage
     return
@@ -283,10 +288,29 @@ main() {
   if [[ "${1:-}" == --rollback ]]; then
     [[ "$#" == 2 ]] || { usage >&2; exit 1; }
   else
+    if [[ "${1:-}" == --check ]]; then
+      check_only=1
+      shift
+    fi
     [[ "$#" -le 1 ]] || { usage >&2; exit 1; }
     binary="${1:-$REPO_ROOT/target/selfdev/jcode}"
     [[ -f "$binary" && -x "$binary" ]] || fail "Already-built executable not found: $binary"
     binary="$(resolve_path "$binary")"
+    checksum="$(get_binary_hash "$binary")"
+    receipt="$REPO_ROOT/target/ghe-auth/$checksum"
+    [[ -f "$gate" ]] || fail "Missing auth/session regression gate: $gate"
+    gate_hash="$(get_binary_hash "$gate")"
+    if [[ "$check_only" == 1 ]]; then
+      rm -f -- "$receipt"
+      (unset JCODE_HOME JCODE_SKIP_AUTH_GATE; bash "$gate") || fail "Auth/session regression gate failed."
+      [[ "$(get_binary_hash "$binary")" == "$checksum" && "$(get_binary_hash "$gate")" == "$gate_hash" ]] ||
+        fail "Binary or gate changed during checks. Run --check again."
+      mkdir -p "${receipt%/*}"
+      printf '%s %s\n' "$checksum" "$gate_hash" > "$receipt"
+      return
+    fi
+    [[ -f "$receipt" && ! -L "$receipt" && "$(cat "$receipt")" == "$checksum $gate_hash" ]] ||
+      fail "Missing matching auth/session result. Run: bash \"$0\" --check \"$binary\""
     require_updates_disabled
   fi
   [[ "$INSTALL_DIR" == /* ]] || fail "JCODE_INSTALL_DIR must be absolute."
@@ -319,7 +343,6 @@ main() {
     rollback_install "$2"
     return
   fi
-  checksum="$(get_binary_hash "$binary")"
   version="custom-ghe-$checksum"
   version_dir="$BUILDS_DIR/versions/$version"
   [[ ! -L "$version_dir" ]] || fail "Refusing symlinked immutable version: $version_dir"
