@@ -228,14 +228,24 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(unknown, [])
         self.assertEqual(len(rust_edges.verify(text, 'src/foo.rs', known, [])), 3)
 
+    def test_package_build_script_resolves_siblings_only_at_crate_root(self):
+        known = {'pkg/Cargo.toml', 'pkg/inputs.rs', 'pkg/src/build/inputs.rs'}
+        self.assertEqual(rust_edges.resolve('mod inputs;', 'pkg/build.rs', known), (['pkg/inputs.rs'], []))
+        self.assertEqual(rust_edges.resolve('mod inputs;', 'pkg/src/build.rs', known), (['pkg/src/build/inputs.rs'], []))
+
     def test_renderer_preserves_rust_inner_attribute(self):
         text = '#![cfg_attr(test, allow(dead_code))]\nfn run() {}\n'
         rendered = render_headers.render(text, 'a.rs', node(), [])
         self.assertTrue(rendered.endswith(text))
         self.assertEqual(headers.verify(rendered, 'rust', 'a.rs', node(), []), [])
         self.assertEqual(render_headers.render(rendered, 'a.rs', node(), []), rendered)
-        with self.assertRaises(ValueError):
-            render_headers.render('#!/usr/bin/python3\npass\n', 'a.py', node(), [])
+
+    def test_renderer_keeps_interpreter_and_encoding_first(self):
+        preamble = '#!/usr/bin/python3\n# coding: utf-8\n'
+        rendered = render_headers.render(preamble + 'pass\n', 'a.py', node(), [])
+        self.assertEqual(rendered, preamble + source('a.py', node()) + 'pass\n')
+        self.assertEqual(render_headers.render(rendered, 'a.py', node(), []), rendered)
+        compile(rendered, 'a.py', 'exec')
 
     def test_renderer_preserves_body_and_refuses_license(self):
         text = '//! Old reviewed prose\nfn run() {}\n'
@@ -246,7 +256,8 @@ class ArchitectureTests(unittest.TestCase):
             render_headers.render('//! Copyright owner\nfn run() {}', 'a.rs', node(), [])
 
     def test_renderer_replaces_only_generated_trees(self):
-        for path, prefix in [('a.rs', '//! '), ('a.rs', '// '), ('a.py', '# ')]:
+        for path, prefix in [('a.rs', '//! '), ('a.rs', '// '), ('a.py', '# '),
+                             ('a.ts', '// '), ('a.mjs', '// '), ('a.sql', '-- ')]:
             with self.subTest(path=path, prefix=prefix):
                 body = prefix + 'Module overview.\n' + prefix.rstrip() + '\n' + prefix + 'Details.\n'
                 old = source(path, node(outbound=[{'target': 'b'}, {'target': 'c'}]), ['x', 'y'], prefix)

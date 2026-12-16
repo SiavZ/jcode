@@ -14,6 +14,15 @@ from pathlib import Path
 
 from . import headers, manifest
 
+# Rendering is opt-in. Inventory also includes block-only formats and embedded fragments.
+LINE_LANGUAGES = {
+    '.rs': 'rust', '.py': 'python', '.sh': 'shell', '.bash': 'shell',
+    '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
+    '.ts': 'typescript', '.tsx': 'typescript', '.sql': 'sql', '.swift': 'swift',
+    '.ps1': 'powershell', '.nix': 'nix', '.c': 'c', '.h': 'c', '.cpp': 'cpp',
+    '.go': 'go', '.rb': 'ruby', '.proto': 'protobuf', '.tla': 'tla',
+}
+
 
 def generated_lines(comments):
     """Follow the old trees to their final branches, even if the new edges differ."""
@@ -34,24 +43,52 @@ def generated_lines(comments):
 
 
 def render(text, path, node, consumers):
-    """Rust/Python renderer refuses block licenses rather than overwriting them."""
+    """Only replace complete generated trees in known line-comment formats."""
     lines = text.splitlines(keepends=True)
-    prefix = '//! ' if path.endswith('.rs') else '# '
-    if path.endswith('.rs') and text.startswith('// Purpose: '):
+    file = Path(path)
+    language = LINE_LANGUAGES.get(file.suffix.lower())
+    if file.name == 'Dockerfile':
+        language = 'dockerfile'
+    elif (path.startswith('.github/workflows/') and file.suffix in ('.yml', '.yaml')
+          and node.get('classification') == 'code' and node.get('language') == 'yaml'):
+        language = 'yaml'
+    elif not file.suffix and text.startswith('#!'):
+        if 'python' in lines[0]:
+            language = 'python'
+        elif any(s in lines[0] for s in ('/sh', 'bash', 'zsh')):
+            language = 'shell'
+    if language is None:
+        raise ValueError(path + ': unsupported header format')
+
+    start = 1 if headers.shebang(text, language) else 0
+    if language == 'python':
+        for i, line in enumerate(lines[:2]):
+            if headers.ENCODING.match(line):
+                start = i + 1
+    before = ''.join(lines[:start])
+    if before and not before.endswith('\n'):
+        before += '\n'
+    lines = lines[start:]
+    prefix = headers.MARKERS[language][0] + ' '
+    if language == 'rust' and lines and lines[0].startswith('// Purpose: '):
         prefix = '// '
+    # Repair the old renderer's hash-prefixed trees without consuming handwritten notes.
+    old_prefix = '# ' if lines and lines[0].startswith('# Purpose: ') else prefix
     comments = []
     for line in lines:
-        if not line.startswith(prefix.rstrip()):
+        if not line.startswith(old_prefix):
             break
+        comments.append(line.removeprefix(old_prefix).rstrip())
+    body = ''.join(lines[generated_lines(comments):])
+    if body.startswith('<!--') or (body.startswith('/*') and language not in headers.SLASH_COMMENTS | {'sql'}):
+        raise ValueError(path + ': unsupported leading material, place header manually')
+    for line in headers.first_comment(body, language):
+        if line.startswith(headers.TREE_PREFIXES):
+            raise ValueError(path + ': ambiguous existing dependency tree, place header manually')
         if any(word in line.lower() for word in ('copyright', 'license', 'spdx')):
             raise ValueError(path + ': preserve legal notices with manual header placement')
-        comments.append(line.removeprefix(prefix).rstrip())
-    if lines and (lines[0].startswith(('/*', '<!--')) or
-                  (lines[0].startswith('#!') and not
-                   (path.endswith('.rs') and lines[0].startswith('#![')))):
-        raise ValueError(path + ': unsupported leading material, place header manually')
     result = '\n'.join(prefix + line for line in headers.expected(path, node, consumers)) + '\n'
-    return result + ''.join(lines[generated_lines(comments):])
+    return before + result + body
 
 
 def main(argv=None):
@@ -69,9 +106,9 @@ def main(argv=None):
         target = root / path
         if target.is_symlink() or any(p.is_symlink() for p in target.parents if root in p.parents):
             raise ValueError('symlink source path: ' + path)
-        output = render(target.read_text(), path, files[path], manifest.inbound(files, path))
+        output = render(target.read_bytes().decode('utf-8'), path, files[path], manifest.inbound(files, path))
         if args.write:
-            target.write_text(output)
+            target.write_bytes(output.encode('utf-8'))
         else:
             print(output, end='')
     return 0

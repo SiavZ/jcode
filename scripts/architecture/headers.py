@@ -10,6 +10,21 @@
 # └── scripts/test_architecture.py
 import re
 
+ENCODING = re.compile(r'^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+')
+SLASH_COMMENTS = {'javascript', 'typescript', 'swift', 'c', 'cpp', 'go', 'protobuf'}
+MARKERS = {
+    **dict.fromkeys(('python', 'shell', 'powershell', 'nix', 'ruby', 'dockerfile', 'yaml'), ('#',)),
+    **dict.fromkeys(SLASH_COMMENTS, ('//',)),
+    'rust': ('//!', '///', '//'), 'sql': ('--',), 'tla': ('\\*',),
+}
+TREE_PREFIXES = ('├──', '└──', 'Inbound consuming', 'Outbound module')
+
+
+def shebang(line, language):
+    return line.startswith('#!') and (
+        language in ('javascript', 'typescript', 'swift', 'python', 'shell', 'ruby', 'powershell')
+        or (language == 'rust' and not line.startswith('#![')))
+
 
 def first_comment(text: str, language: str) -> list[str]:
     """Read only leading comments after optional shebang/encoding and license.
@@ -20,15 +35,17 @@ def first_comment(text: str, language: str) -> list[str]:
     lines = text.splitlines()
     result = []
     block = None
-    markers = {'rust': ('//!', '///', '//'), 'javascript': ('//',),
-               'typescript': ('//',), 'swift': ('//',), 'c': ('//',),
-               'cpp': ('//',), 'go': ('//',), 'sql': ('--',),
-               'html': (), 'css': (), 'tla': ('\\*',)}.get(language, ('#',))
+    markers = MARKERS.get(language, ())
+    opener = None
+    if language in SLASH_COMMENTS or language in ('rust', 'css', 'sql', 'nix'):
+        opener = ('/*', '*/')
+    elif language == 'html':
+        opener = ('<!--', '-->')
     for index, raw in enumerate(lines):
         line = raw.strip()
-        if index == 0 and line.startswith('#!'):
+        if index == 0 and shebang(raw, language):
             continue
-        if index < 2 and re.match(r'#.*coding[:=]\s*[-\w.]+', line):
+        if language == 'python' and index < 2 and ENCODING.match(raw):
             continue
         if not line:
             if result:
@@ -43,9 +60,7 @@ def first_comment(text: str, language: str) -> list[str]:
                     break
                 block = None
             continue
-        opener = next(((start, end) for start, end in [('/*', '*/'), ('<!--', '-->')]
-                       if line.startswith(start)), None)
-        if opener:
+        if opener and line.startswith(opener[0]):
             start, end = opener
             body = line[len(start):]
             if end in body:
@@ -90,6 +105,6 @@ def verify(text: str, language: str, path: str, node: dict, consumers: list[str]
     if actual[start:start + len(wanted)] != wanted:
         return [f'{path}: stale purpose/invariants or direct dependency tree']
     tail = actual[start + len(wanted):]
-    if any(line.startswith(('├──', '└──', 'Inbound consuming', 'Outbound module')) for line in tail):
+    if any(line.startswith(TREE_PREFIXES) for line in tail):
         return [f'{path}: unexpected extra tree entries']
     return []
