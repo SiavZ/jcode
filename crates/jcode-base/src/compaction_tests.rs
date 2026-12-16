@@ -22,7 +22,7 @@ impl Provider for MockSummaryProvider {
     }
 
     fn context_window(&self) -> usize {
-        5_000 // 4,000 prompt bytes after the output reservation
+        2_000 // Half the window leaves 4,000 prompt bytes after the output reservation.
     }
 
     fn fork(&self) -> Arc<dyn Provider> {

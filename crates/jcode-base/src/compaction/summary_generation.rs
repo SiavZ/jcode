@@ -189,10 +189,10 @@ pub(super) async fn generate_compaction_artifact(
         !requires_native,
         "Text compaction cannot preserve encrypted history without a text summary"
     );
-    let max_prompt_bytes = provider
-        .context_window()
-        .saturating_sub(4000)
-        .saturating_mul(CHARS_PER_TOKEN);
+    // Reserve room for the summary without crowding out the input on small models.
+    let window = provider.context_window();
+    let output_reserve = 4_000.min(window / 2);
+    let max_prompt_bytes = (window - output_reserve).saturating_mul(CHARS_PER_TOKEN);
     let (prompt, summarized_messages) =
         jcode_compaction_core::build_compaction_prompt_with_coverage(
             &messages,
