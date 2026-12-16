@@ -2321,7 +2321,7 @@
     ["crates/jcode-sdk/src/sdk_tests/turn_retry.rs", "test", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 417, "pending", "missing"],
     ["crates/jcode-sdk/src/shared_ssh_tests.rs", "test", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 290, "pending", "missing"],
     ["crates/jcode-sdk/src/ssh.rs", "code", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 985, "pending", "missing"],
-    ["crates/jcode-sdk/src/ssh_integration_tests.rs", "test", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 245, "pending", "missing"],
+    ["crates/jcode-sdk/src/ssh_integration_tests.rs", "test", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 253, "pending", "missing"],
     ["crates/jcode-sdk/src/structured.rs", "code", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 559, "pending", "missing"],
     ["crates/jcode-sdk/src/turn_retry.rs", "code", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 572, "pending", "missing"],
     ["crates/jcode-sdk/src/worktrees.rs", "code", "rust", "jcode-sdk", "phase01-command-kernel", "01", "phase01-command-kernel", 317, "pending", "missing"],

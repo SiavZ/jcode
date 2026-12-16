@@ -89,7 +89,7 @@ fn concurrent_setup_wait_obeys_callers_deadline_without_spawning() {
 }
 
 #[test]
-#[ignore = "requires local /usr/bin/sshd and ssh-keygen; no CLI build or shared daemon"]
+#[ignore = "requires local sshd and ssh-keygen; no CLI build or shared daemon"]
 fn real_shared_master_concurrent_independent_channels_and_cleanup() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -128,7 +128,7 @@ fn real_shared_master_concurrent_independent_channels_and_cleanup() {
     std::fs::write(&bridge, format!("import sys,json,os\nhello=json.loads({hello:?})\npong=json.loads({pong:?})\nhello['server']=str(os.getpid())\nfor line in sys.stdin:\n req=json.loads(line)\n reply=hello.copy() if req['id']==1 else pong.copy()\n reply['reply_to']=req['id']\n print(json.dumps(reply),flush=True)\n")).unwrap();
     let server_config = root.join("sshd_config");
     std::fs::write(&server_config, format!("Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nPidFile {}\nAuthorizedKeysFile {}\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nUseDNS no\nMaxSessions 4\nPermitUserRC no\nAllowUsers {}\nForceCommand /usr/bin/python3 {}\n", root.join("host").display(), root.join("pid").display(), root.join("client.pub").display(), user.trim(), bridge.display())).unwrap();
-    let mut server_command = jcode_env::command("/usr/bin/sshd");
+    let mut server_command = integration_tests::local_sshd();
     server_command.args(["-D", "-e", "-f"]).arg(server_config);
     let server = SshTransport::spawn_command(server_command).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);

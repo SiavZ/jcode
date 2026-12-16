@@ -41,8 +41,16 @@ fn connect(options: &SshConnectOptions, config: &Path) -> Result<JcodeClient> {
     JcodeClient::over_ssh(transport, options.clone())
 }
 
+pub(super) fn local_sshd() -> Command {
+    let path = ["/usr/sbin/sshd", "/usr/bin/sshd"]
+        .into_iter()
+        .find(|path| Path::new(path).is_file())
+        .expect("install the OpenSSH server to run the loopback tests");
+    jcode_env::command(path)
+}
+
 #[test]
-#[ignore = "requires /usr/bin/sshd, ssh-keygen and JCODE_SSH_TEST_BINARY freshly built CLI"]
+#[ignore = "requires local sshd, ssh-keygen and JCODE_SSH_TEST_BINARY freshly built CLI"]
 fn localhost_native_harness() {
     let binary = std::fs::canonicalize(
         jcode_env::var_os("JCODE_SSH_TEST_BINARY")
@@ -141,7 +149,7 @@ fn localhost_native_harness() {
         root.join("authorized_keys").display(), home.display(), user.trim(), remote_script.display(),
     )).unwrap();
     let sshd_log = root.join("sshd.log");
-    let mut sshd_command = jcode_env::command("/usr/bin/sshd");
+    let mut sshd_command = local_sshd();
     sshd_command
         .args(["-D", "-e", "-f"])
         .arg(&server_config)
