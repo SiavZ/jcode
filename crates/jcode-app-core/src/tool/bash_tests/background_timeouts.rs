@@ -1,4 +1,15 @@
 // Purpose: Check background shell deadlines, output preservation and commands without a timeout.
+// Invariants: Explicit timeouts report failure with exit code 124 and retain diagnostics even when both pipes close early.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]
@@ -7,7 +18,7 @@ async fn background_deadline_survives_closed_pipes_and_preserves_diagnostics() {
     let result = BashTool::new()
         .execute(
             json!({
-                "command": "echo 'coverage 72% below required 80%' >&2; exec 1>&- 2>&-; sleep 3",
+                "command": "echo 'coverage 72% below required 80%' >&2; exec sleep 3 1>&- 2>&-",
                 "run_in_background": true,
                 "timeout": 500,
                 "notify": false,

@@ -30,7 +30,8 @@
 //! ├── crates/jcode-app-core/src/ambient/runner_delivery.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_live_delivery_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
-//! └── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! └── src/cli/commands/tests/session_routing.rs
 
 use serde::{Deserialize, Serialize};
 

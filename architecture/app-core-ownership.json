@@ -248,6 +248,87 @@
         {"target": "crates/jcode-base/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_tokens re-export"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "refusal and truncation diagnostics"}
       ]
+    },
+    "crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs": {
+      "owner": "phase00-crate-jcode-app-core", "kind": "first-party", "role": "background shell deadline regressions",
+      "build_identity": "jcode-app-core", "reusable": false,
+      "purpose": "Check background shell deadlines, output preservation and commands without a timeout.",
+      "invariants": "Explicit timeouts report failure with exit code 124 and retain diagnostics even when both pipes close early.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs"],
+      "registrations": ["tool/bash_tests.rs mod background_timeouts"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/bash_tests.rs", "kind": "static", "usage": "test", "evidence": "use super::* for make_ctx, BashTool and test imports"},
+        {"target": "crates/jcode-app-core/src/tool/bash.rs", "kind": "static", "usage": "test", "evidence": "BashTool::new and execute with run_in_background"},
+        {"target": "crates/jcode-base/src/background.rs", "kind": "static", "usage": "test", "evidence": "global task manager wait, status and output"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env across command execution"},
+        {"target": "crates/jcode-background-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "BackgroundTaskStatus and BackgroundTaskProgressSource"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "async tests, polling sleeps and file cleanup"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! command inputs"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, Duration and PathBuf"}
+      ]
+    },
+    "crates/jcode-app-core/src/tool/tests/mcp_collision.rs": {
+      "owner": "phase00-crate-jcode-app-core", "kind": "first-party", "role": "MCP registry collision regressions",
+      "build_identity": "jcode-app-core", "reusable": false,
+      "purpose": "Check cached MCP aliases, registration replacement and session policy across catalog changes.",
+      "invariants": "A retired registration cannot restore tools. Legacy denies cover colliding aliases even when the SDK offers a replacement.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/tool/tests/mcp_collision.rs", "crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs"],
+      "registrations": ["tool/tests_part_05.rs mod mcp_collision"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs", "kind": "include", "usage": "test", "evidence": "include!(\"mcp_collision_stdio.rs\") in the collision test namespace"},
+        {"target": "crates/jcode-app-core/src/tool/tests_part_01.rs", "kind": "static", "usage": "test", "evidence": "MockProvider and mcp_test_context from the parent test module"},
+        {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "test", "evidence": "Registry refresh, reconciliation and unregister methods"},
+        {"target": "crates/jcode-app-core/src/tool/registry_builtins.rs", "kind": "static", "usage": "test", "evidence": "Registry::empty and Registry::new"},
+        {"target": "crates/jcode-app-core/src/tool/registry_catalog.rs", "kind": "static", "usage": "test", "evidence": "register, definitions, allowlists and session_mcp_alias_is_allowed"},
+        {"target": "crates/jcode-app-core/src/tool/registry_dispatch.rs", "kind": "static", "usage": "test", "evidence": "Registry::execute for eager alias dispatch"},
+        {"target": "crates/jcode-app-core/src/tool/policy/session.rs", "kind": "static", "usage": "test", "evidence": "set_session_tool_policy and clear_session_tool_policy"},
+        {"target": "crates/jcode-app-core/src/tool/mcp.rs", "kind": "static", "usage": "test", "evidence": "McpManagementTool registration and McpCallTool dispatch"},
+        {"target": "crates/jcode-app-core/src/tool/sdk.rs", "kind": "static", "usage": "test", "evidence": "configure and remove_session for the SDK overlay"},
+        {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "test", "evidence": "Agent::new and session_id"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env for SDK dispatch"},
+        {"target": "crates/jcode-base/src/mcp/manager.rs", "kind": "static", "usage": "test", "evidence": "McpManager::with_config"},
+        {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "test", "evidence": "McpConfig and McpToolDef fixtures"},
+        {"target": "crates/jcode-base/src/mcp/tool.rs", "kind": "static", "usage": "test", "evidence": "create_mcp_tools_from_cached_many, dispatch_name and dispatch_names"},
+        {"target": "crates/jcode-protocol/src/wire.rs", "kind": "static", "usage": "test", "evidence": "SessionToolConfig and SessionToolDefinition"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Provider trait for MockProvider"},
+        {"target": "crates/jcode-tool-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Tool trait objects for retired and current registrations"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! schemas and dispatch inputs"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, HashSet and Path"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "async tests, RwLock and SDK mpsc channel"},
+        {"target": "crates/jcode-app-core/src/agent/turn_execution.rs", "kind": "static", "usage": "test", "evidence": "tool_definitions_for_debug and execute_tool"}
+      ]
+    },
+    "crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs": {
+      "owner": "phase00-crate-jcode-app-core", "kind": "first-party", "role": "isolated MCP stdio lifecycle regression",
+      "build_identity": "jcode-app-core", "reusable": false,
+      "purpose": "Exercise colliding MCP servers through connect, discovery, dispatch, failure reporting and disconnect.",
+      "invariants": "The child runs the exact lifecycle test in a disposable home. Calls preserve original tool identities and denies survive alias changes.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs"],
+      "registrations": ["tool/tests/mcp_collision.rs includes the fixture and test in place"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/tests/mcp_collision.rs", "kind": "static", "usage": "test", "evidence": "collision_catalog and imports from the including module"},
+        {"target": "crates/jcode-app-core/src/tool/tests_part_01.rs", "kind": "static", "usage": "test", "evidence": "MockProvider and mcp_test_context"},
+        {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "test", "evidence": "Registry and downgrade for BatchTool"},
+        {"target": "crates/jcode-app-core/src/tool/registry_builtins.rs", "kind": "static", "usage": "test", "evidence": "Registry::new with MockProvider"},
+        {"target": "crates/jcode-app-core/src/tool/registry_catalog.rs", "kind": "static", "usage": "test", "evidence": "tool_names after connect and disconnect"},
+        {"target": "crates/jcode-app-core/src/tool/registry_dispatch.rs", "kind": "static", "usage": "test", "evidence": "Registry::execute for direct calls"},
+        {"target": "crates/jcode-app-core/src/tool/registry_lifecycle.rs", "kind": "static", "usage": "test", "evidence": "Registry::post_tool_event error fields"},
+        {"target": "crates/jcode-app-core/src/tool/mcp.rs", "kind": "static", "usage": "test", "evidence": "McpManagementTool and McpCallTool"},
+        {"target": "crates/jcode-app-core/src/tool/batch.rs", "kind": "static", "usage": "test", "evidence": "BatchTool::new for mixed outcomes"},
+        {"target": "crates/jcode-app-core/src/tool/policy/session.rs", "kind": "static", "usage": "test", "evidence": "set_session_tool_policy and clear_session_tool_policy"},
+        {"target": "crates/jcode-base/src/mcp/manager.rs", "kind": "static", "usage": "test", "evidence": "McpManager::with_config"},
+        {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "test", "evidence": "McpConfig::default"},
+        {"target": "crates/jcode-base/src/mcp/tool.rs", "kind": "static", "usage": "test", "evidence": "dispatch_names and dispatch_name"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os and command for isolated re-entry"},
+        {"target": "external: python3", "kind": "host-service", "usage": "test", "evidence": "python3 -I -S -u -c SERVER fixture"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for the child home"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime, timeout and RwLock"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "JSON arguments and returned tool values"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "current_exe, Stdio, Arc, HashSet, Path and Duration"}
+      ]
     }
   }
 }

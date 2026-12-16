@@ -1,4 +1,12 @@
 # Purpose: Exercise remote gateway completion and rollback handling with synthetic events.
+# Invariants: Mocked connections and pairing isolate the check. Only the matching turn can complete and discarded text cannot count as a reply.
+# Outbound module/file tree:
+# scripts/remote/test_remote_check.py
+# ├── external: contextlib [test]
+# ├── external: io [test]
+# ├── external: unittest [test]
+# ├── external: unittest.mock [test]
+# └── scripts/remote/remote_check.py
 import io
 import unittest
 from contextlib import redirect_stdout

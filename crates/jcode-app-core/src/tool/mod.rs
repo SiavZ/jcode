@@ -96,7 +96,10 @@
 //! ├── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 //! ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
-//! └── crates/jcode-app-core/src/tool/registry_output.rs
+//! ├── crates/jcode-app-core/src/tool/registry_output.rs
+//! ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+//! ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+//! └── src/cli/commands/tests/session_routing.rs
 pub(crate) const BACKGROUND_WAIT_GUIDANCE: &str = "Meanwhile, work on anything that does not depend on its result. Do not start a second copy or change inputs it is still using.";
 /// What a backgrounded task's reply tells the model about its completion.
 pub(crate) fn background_delivery_notice(wake: bool) -> &'static str {

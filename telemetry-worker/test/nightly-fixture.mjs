@@ -1,4 +1,13 @@
 // Purpose: Test scheduled retention and pricing with a deterministic offline catalog.
+// Invariants: The fixture mocks fetch, waits for every scheduled job and checks that the only request targets the pricing catalog.
+// Outbound module/file tree:
+// telemetry-worker/test/nightly-fixture.mjs
+// ├── external: node:assert/strict [test]
+// ├── telemetry-worker/src/model-pricing.js
+// └── telemetry-worker/src/worker.js
+// Inbound consuming file tree:
+// telemetry-worker/test/nightly-fixture.mjs
+// └── none
 import assert from "node:assert/strict";
 import { CATALOG_URL } from "../src/model-pricing.js";
 import worker from "../src/worker.js";

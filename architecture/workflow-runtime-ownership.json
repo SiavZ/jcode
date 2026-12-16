@@ -326,6 +326,41 @@
           "evidence": "temp directories"
         }
       ]
+    },
+    "crates/jcode-app-core/src/ambient/scheduler.rs": {
+      "owner": "phase05-workflows", "kind": "first-party", "role": "ambient usage log and adaptive scheduler",
+      "build_identity": "jcode-app-core", "reusable": true,
+      "purpose": "Track rolling token usage and choose ambient cycle delays from provider quota or token headroom.",
+      "invariants": "Unknown quota uses the maximum delay. Backoff stays within the configured interval bounds and resets on success.",
+      "public_api": ["UsageSource", "UsageRecord", "RateLimitInfo", "UsageLog", "UsageLog::load", "record", "user_rate_per_minute", "ambient_rate_per_minute", "total_tokens_in_window", "avg_tokens_per_ambient_cycle", "save", "AmbientSchedulerConfig", "AdaptiveScheduler", "AdaptiveScheduler::new", "provider_interval", "calculate_interval", "should_pause", "set_user_active", "on_rate_limit_hit", "on_successful_cycle"],
+      "tests": ["crates/jcode-app-core/src/ambient/scheduler_tests.rs"],
+      "registrations": ["ambient.rs pub mod scheduler", "ambient_scheduler.rs re-exports scheduler types", "ambient/runner.rs calls provider_interval"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/ambient/scheduler_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) path scheduler_tests.rs mod tests"},
+        {"target": "crates/jcode-ambient-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "RateLimitInfo, UsageRecord and UsageSource re-exports"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir, read_json and write_json for ambient/usage.json"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn on failed periodic save"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Provider name and serving_oauth_account_label"},
+        {"target": "crates/jcode-base/src/usage/cache.rs", "kind": "static", "usage": "runtime", "evidence": "cached_account_usage_snapshot for the serving account"},
+        {"target": "crates/jcode-base/src/usage/model.rs", "kind": "static", "usage": "runtime", "evidence": "MultiAccountProviderKind for OpenAI and Anthropic"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc and ChronoDuration for usage windows and resets"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf, temp_dir and Duration"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "UsageLog::save result"}
+      ]
+    },
+    "crates/jcode-app-core/src/ambient/scheduler_tests.rs": {
+      "owner": "phase05-workflows", "kind": "first-party", "role": "ambient interval and usage regressions",
+      "build_identity": "jcode-app-core", "reusable": false,
+      "purpose": "Check usage windows, pruning, quota pressure, token budgets, backoff and active-session pauses.",
+      "invariants": "User and ambient samples stay separate. Missing quota and zero remaining tokens select the maximum interval.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/ambient/scheduler_tests.rs"],
+      "registrations": ["ambient/scheduler.rs cfg(test) mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/ambient/scheduler.rs", "kind": "static", "usage": "test", "evidence": "use super::* for scheduler state, usage records and private helpers"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Utc and ChronoDuration for sample and reset times"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "PathBuf for test logs and Duration for intervals"}
+      ]
     }
   }
 }

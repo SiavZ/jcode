@@ -1,4 +1,15 @@
 //! Purpose: Assemble interleaved OpenAI Chat Completions tool calls by index.
+//! Invariants: Each index buffers its own arguments. A changed ID finishes the prior call and each emitted ID stays stable through end and signature events.
+//! Outbound module/file tree:
+//! crates/jcode-provider-core/src/chat_tool_calls.rs
+//! ├── crates/jcode-core/src/id.rs
+//! ├── crates/jcode-logging/src/lib.rs
+//! ├── crates/jcode-message-types/src/lib.rs
+//! ├── external: serde_json [runtime]
+//! └── external: std [runtime]
+//! Inbound consuming file tree:
+//! crates/jcode-provider-core/src/chat_tool_calls.rs
+//! └── none
 
 use jcode_message_types::StreamEvent;
 use serde_json::Value;

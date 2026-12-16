@@ -1,4 +1,25 @@
 // Purpose: Verify CLI session restoration, transcript routing and remote lease enforcement.
+// Invariants: Resume restores the saved ID. Linux transcripts reach the registered daemon and remote leases prevent both rename and clear.
+// Outbound module/file tree:
+// src/cli/commands/tests/session_routing.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-storage/src/session_lease.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: sleep [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// ├── src/cli/commands.rs
+// └── src/cli/commands_tests.rs
 use super::*;
 
 #[tokio::test]

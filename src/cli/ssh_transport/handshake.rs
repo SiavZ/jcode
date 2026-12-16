@@ -1,4 +1,15 @@
 //! Purpose: Read bounded native SSH handshakes and verify daemon protocol support.
+//! Invariants: Frames stop at the first newline within 8192 bytes. The daemon must return a matching pong and protocol version before timeout.
+//! Outbound module/file tree:
+//! src/cli/ssh_transport/handshake.rs
+//! ├── external: anyhow [runtime]
+//! ├── external: serde [runtime]
+//! ├── external: serde_json [runtime]
+//! ├── external: tokio [runtime]
+//! └── src/cli/ssh_transport.rs
+//! Inbound consuming file tree:
+//! src/cli/ssh_transport/handshake.rs
+//! └── none
 
 use super::STARTUP_TIMEOUT;
 use anyhow::{Context, Result, bail};

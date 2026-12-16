@@ -1,4 +1,15 @@
 //! Purpose: Exercise stream retries, backoff, cancellation and rollback with loopback fixtures.
+//! Invariants: Rate-limit hints survive classification, billing failures stay fatal, cancellation stops retries and rolled-back text stays out of the final answer.
+//! Outbound module/file tree:
+//! crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs
+//! ├── crates/jcode-message-types/src/lib.rs
+//! ├── crates/jcode-provider-core/src/retry_after.rs
+//! ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+//! ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+//! ├── external: reqwest [test]
+//! ├── external: serde_json [test]
+//! ├── external: std [test]
+//! └── external: tokio [test]
 use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;

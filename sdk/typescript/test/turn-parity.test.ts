@@ -1,4 +1,13 @@
 // Purpose: Check TypeScript turn handling against the Rust SDK's event fixtures.
+// Invariants: Only matching events reach a turn. Abnormal structured turns reject without retries and a buffered completion survives transport close.
+// Outbound module/file tree:
+// sdk/typescript/test/turn-parity.test.ts
+// ├── crates/jcode-sdk/tests/turn-parity.json
+// ├── external: node:assert/strict [test]
+// ├── external: node:fs [test]
+// ├── external: node:test [test]
+// ├── sdk/typescript/src/index.ts
+// └── sdk/typescript/test/mock-harness.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

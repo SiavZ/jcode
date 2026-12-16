@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-tui/src/tui/app/commands_cloud_tests/prepared_handoff.rs": {
+      "owner": "phase00-crate-jcode-tui", "kind": "first-party", "role": "cloud interrupt regressions",
+      "build_identity": "jcode-tui", "reusable": false,
+      "purpose": "Check when a prepared cloud handoff may interrupt a running turn.",
+      "invariants": "Only a prepared move requests a single interrupt. A preview preserves both queued text and soft interrupts.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui/src/tui/app/commands_cloud_tests/prepared_handoff.rs"],
+      "registrations": ["commands_cloud_tests.rs mod prepared_handoff"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/commands_cloud_tests.rs", "kind": "static", "usage": "test", "evidence": "pending handoff fixture"},
+        {"target": "crates/jcode-tui/src/tui/app/commands_cloud.rs", "kind": "static", "usage": "test", "evidence": "parse_cloud_command, poll_cloud_job_interrupt_only_for_test and take_cloud_remote_interrupt"},
+        {"target": "crates/jcode-tui/src/tui/app/commands.rs", "kind": "static", "usage": "test", "evidence": "active_session_id for the pending request"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app for local state assertions"}
+      ]
+    },
+    "scripts/remote/test_remote_check.py": {
+      "owner": "phase00-scripts-python", "kind": "first-party", "role": "remote gateway reply regressions",
+      "build_identity": "repository-scripts", "reusable": false,
+      "purpose": "Exercise remote gateway completion and rollback handling with synthetic events.",
+      "invariants": "Mocked connections and pairing isolate the check. Only the matching turn can complete and discarded text cannot count as a reply.",
+      "public_api": [],
+      "tests": ["scripts/remote/test_remote_check.py"],
+      "registrations": ["unittest discovery and unittest.main()"],
+      "outbound": [
+        {"target": "scripts/remote/remote_check.py", "kind": "static", "usage": "test", "evidence": "import:.remote_check import:remote_check package and direct script modes"},
+        {"target": "external: io", "kind": "static", "usage": "test", "evidence": "import:io StringIO output capture"},
+        {"target": "external: contextlib", "kind": "static", "usage": "test", "evidence": "import:contextlib redirect_stdout"},
+        {"target": "external: unittest", "kind": "static", "usage": "test", "evidence": "import:unittest TestCase and main"},
+        {"target": "external: unittest.mock", "kind": "static", "usage": "test", "evidence": "import:unittest.mock patch gateway, health, pairing and argv"}
+      ]
+    },
+    "sdk/typescript/test/turn-parity.test.ts": {
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "cross-SDK turn parity regression",
+      "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
+      "purpose": "Check TypeScript turn handling against the Rust SDK's event fixtures.",
+      "invariants": "Only matching events reach a turn. Abnormal structured turns reject without retries and a buffered completion survives transport close.",
+      "public_api": [],
+      "tests": ["sdk/typescript/test/turn-parity.test.ts"],
+      "registrations": ["sdk/typescript/package.json test runs node --test over test/*.test.ts"],
+      "outbound": [
+        {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "JcodeClient and ApiEvent exported through the compiled ../dist/index.js entry point"},
+        {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness supplies synthetic replies"},
+        {"target": "crates/jcode-sdk/tests/turn-parity.json", "kind": "include", "usage": "test", "evidence": "readFileSync loads shared event fixtures relative to import.meta.url"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test and cleanup hooks"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "metadata, event and rejection assertions"},
+        {"target": "external: node:fs", "kind": "static", "usage": "test", "evidence": "readFileSync for Rust fixtures"}
+      ]
+    },
+    "src/cli/cloud_move/handoff.rs": {
+      "owner": "phase00-crate-jcode", "kind": "first-party", "role": "cloud client process handoff",
+      "build_identity": "jcode", "reusable": true,
+      "purpose": "Reattach the TUI after a cloud move, resume, or return.",
+      "invariants": "Reattachment clears inherited SSH and socket state. Only a fresh migration sets the continuation message and cloud environment session.",
+      "public_api": ["stash_handoff", "take_stashed_handoff", "exec_handoff"],
+      "tests": ["src/cli/cloud_move/handoff.rs"],
+      "registrations": ["src/cli/cloud_move.rs re-exports handoff functions", "src/cli/tui_launch.rs stashes or executes handoffs", "src/cli/ssh.rs takes a deferred handoff"],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "runtime", "evidence": "CloudHandoff::Remote, RemoteResume and Local"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command and JCODE_CLOUD_REMOTE_BINARY lookup"},
+        {"target": "crates/jcode-base/src/platform.rs", "kind": "static", "usage": "runtime", "evidence": "replace_process for client reattachment"},
+        {"target": "crates/jcode-storage/src/session_lease.rs", "kind": "static", "usage": "runtime", "evidence": "read_session_lease for the local repo root"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and bail on replacement failure"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Mutex, current_exe and process::Command"}
+      ]
+    },
+    "src/cli/commands/tests/session_routing.rs": {
+      "owner": "phase00-crate-jcode", "kind": "first-party", "role": "CLI session routing regressions",
+      "build_identity": "jcode", "reusable": false,
+      "purpose": "Verify CLI session restoration, transcript routing and remote lease enforcement.",
+      "invariants": "Resume restores the saved ID. Linux transcripts reach the registered daemon and remote leases prevent both rename and clear.",
+      "public_api": [],
+      "tests": ["src/cli/commands/tests/session_routing.rs"],
+      "registrations": ["src/cli/commands_tests.rs mod session_routing"],
+      "outbound": [
+        {"target": "src/cli/commands_tests.rs", "kind": "static", "usage": "test", "evidence": "TestProvider and inherited harness imports"},
+        {"target": "src/cli/commands.rs", "kind": "static", "usage": "test", "evidence": "restore_agent_session_if_requested, run_transcript_command and run_session_rename_command"},
+        {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "test", "evidence": "Agent::new and session_id"},
+        {"target": "crates/jcode-app-core/src/agent/turn_execution.rs", "kind": "static", "usage": "test", "evidence": "run_once_capture to seed a resumable session"},
+        {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "test", "evidence": "Registry used for both agents"},
+        {"target": "crates/jcode-app-core/src/tool/registry_builtins.rs", "kind": "static", "usage": "test", "evidence": "Registry::new for isolated agents"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Provider trait for TestProvider"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env to serialize test state"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session create, rename_title, save and load"},
+        {"target": "crates/jcode-storage/src/session_lease.rs", "kind": "static", "usage": "test", "evidence": "write_session_lease and SessionLease"},
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "conditional", "usage": "test", "evidence": "TranscriptMode::Send in the Linux routing test"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard and tokio_command"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Utc lease timestamp"},
+        {"target": "external: serde_json", "kind": "conditional", "usage": "test", "evidence": "decode the transcript request on Linux"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for sockets and lease state"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "async tests, Linux UnixListener, timeout and join"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, filesystem and Duration"},
+        {"target": "external: sleep", "kind": "conditional", "usage": "test", "evidence": "Linux client registration process copied to jcode-client"}
+      ]
+    },
+    "src/cli/ssh_transport/handshake.rs": {
+      "owner": "phase00-crate-jcode", "kind": "first-party", "role": "native SSH startup framing",
+      "build_identity": "jcode", "reusable": true,
+      "purpose": "Read bounded native SSH handshakes and verify daemon protocol support.",
+      "invariants": "Frames stop at the first newline within 8192 bytes. The daemon must return a matching pong and protocol version before timeout.",
+      "public_api": ["NativeHandshake", "PROTOCOL", "HANDSHAKE_LIMIT", "read_handshake", "verify_daemon_protocol"],
+      "tests": ["src/cli/ssh_transport.rs"],
+      "registrations": ["src/cli/ssh_transport.rs mod handshake and NativeHandshake re-export"],
+      "outbound": [
+        {"target": "src/cli/ssh_transport.rs", "kind": "static", "usage": "runtime", "evidence": "super::STARTUP_TIMEOUT for daemon capability negotiation"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, Context and bail for invalid frames"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives for NativeHandshake"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_slice for handshake and pong frames"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "buffered async IO and time::timeout"}
+      ]
+    },
+    "telemetry-worker/test/nightly-fixture.mjs": {
+      "owner": "phase00-telemetry-worker", "kind": "first-party", "role": "offline nightly telemetry fixture",
+      "build_identity": "jcode-telemetry", "reusable": true,
+      "purpose": "Test scheduled retention and pricing with a deterministic offline catalog.",
+      "invariants": "The fixture mocks fetch, waits for every scheduled job and checks that the only request targets the pricing catalog.",
+      "public_api": ["opus", "fetchCatalog", "runNightly"],
+      "tests": ["telemetry-worker/test/model-pricing.test.mjs", "telemetry-worker/test/oauth-account.test.mjs", "telemetry-worker/test/usage-report.test.mjs"],
+      "registrations": ["Named fixture imports in model-pricing, oauth-account and usage-report tests"],
+      "outbound": [
+        {"target": "telemetry-worker/src/model-pricing.js", "kind": "static", "usage": "test", "evidence": "CATALOG_URL for the expected fetch"},
+        {"target": "telemetry-worker/src/worker.js", "kind": "static", "usage": "test", "evidence": "worker.scheduled with the nightly cron trigger"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "assert.deepEqual on catalog fetch calls"}
+      ]
+    }
+  }
+}

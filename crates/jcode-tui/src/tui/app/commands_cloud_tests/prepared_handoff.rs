@@ -1,4 +1,11 @@
 // Purpose: Check when a prepared cloud handoff may interrupt a running turn.
+// Invariants: Only a prepared move requests a single interrupt. A preview preserves both queued text and soft interrupts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_tests/prepared_handoff.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 
 #[test]

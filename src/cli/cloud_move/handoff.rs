@@ -1,4 +1,16 @@
 //! Purpose: Reattach the TUI after a cloud move, resume, or return.
+//! Invariants: Reattachment clears inherited SSH and socket state. Only a fresh migration sets the continuation message and cloud environment session.
+//! Outbound module/file tree:
+//! src/cli/cloud_move/handoff.rs
+//! ├── crates/jcode-base/src/platform.rs
+//! ├── crates/jcode-env/src/lib.rs
+//! ├── crates/jcode-storage/src/session_lease.rs
+//! ├── crates/jcode-tui/src/tui/app.rs
+//! ├── external: anyhow [runtime]
+//! └── external: std [runtime]
+//! Inbound consuming file tree:
+//! src/cli/cloud_move/handoff.rs
+//! └── none
 
 use crate::storage;
 use anyhow::{Result, bail};

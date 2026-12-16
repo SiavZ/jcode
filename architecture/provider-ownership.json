@@ -253,6 +253,55 @@
     },
     "crates/jcode-app-core/src/tool/feedback.rs": {"owner": "phase08-provider-controls", "kind": "first-party", "build_identity": "jcode-app-core", "role": "maintainer feedback tool", "reusable": false, "purpose": "Validate maintainer feedback input and report its delivery outcome truthfully through the report layer.", "invariants": "User-originated feedback needs explicit confirmation; the tool never claims delivery the report layer did not confirm.", "public_api": ["MaintainerFeedbackTool"], "tests": ["crates/jcode-app-core/src/tool/feedback.rs"], "registrations": ["crates/jcode-app-core/src/tool/mod.rs"], "outbound": [{"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Tool ToolContext ToolOutput"}, {"target": "crates/jcode-app-core/src/tool/feedback/report.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod report"}, {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "telemetry::is_enabled"}, {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result bail"}, {"target": "external: async_trait", "kind": "static", "usage": "runtime", "evidence": "async_trait"}, {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Deserialize"}, {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value json"}]},
     "crates/jcode-app-core/src/tool/feedback/report.rs": {"owner": "phase08-provider-controls", "kind": "first-party", "build_identity": "jcode-app-core", "role": "diagnostic report outcomes", "reusable": true, "purpose": "Sanitize a report draft and record whether it was drafted, sent with a receipt, queued, or not sent and why.", "invariants": "Text is redacted before any write or send; no not-sent outcome counts as leaving the machine; only caller-supplied text is included, never memory or transcripts.", "public_api": ["ReportOutcome", "ReportSender", "TelemetryQueueSender", "ReportRequest", "sanitize_report", "submit"], "tests": ["crates/jcode-app-core/src/tool/feedback/report_tests.rs"], "registrations": ["crates/jcode-app-core/src/tool/feedback.rs"], "outbound": [{"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "redact_secrets"}, {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "telemetry::record_feedback"}, {"target": "crates/jcode-app-core/src/tool/feedback/report_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) path tests module"}, {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result bail"}, {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fs path"}, {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "draft file name"}]},
-    "crates/jcode-app-core/src/tool/feedback/report_tests.rs": {"owner": "phase08-provider-controls", "kind": "first-party", "build_identity": "jcode-app-core", "role": "diagnostic report outcome regression", "reusable": false, "purpose": "Verify report outcomes for disabled telemetry, empty sanitized text, send failure, receipts and secret redaction.", "invariants": "Uses a temporary directory and a fake sender only; never contacts a network endpoint or reads user data.", "public_api": [], "tests": ["crates/jcode-app-core/src/tool/feedback/report_tests.rs"], "registrations": [], "outbound": [{"target": "crates/jcode-app-core/src/tool/feedback/report.rs", "kind": "static", "usage": "test", "evidence": "service under test"}, {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}, {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "bail"}, {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs RefCell"}]}
+    "crates/jcode-app-core/src/tool/feedback/report_tests.rs": {"owner": "phase08-provider-controls", "kind": "first-party", "build_identity": "jcode-app-core", "role": "diagnostic report outcome regression", "reusable": false, "purpose": "Verify report outcomes for disabled telemetry, empty sanitized text, send failure, receipts and secret redaction.", "invariants": "Uses a temporary directory and a fake sender only; never contacts a network endpoint or reads user data.", "public_api": [], "tests": ["crates/jcode-app-core/src/tool/feedback/report_tests.rs"], "registrations": [], "outbound": [{"target": "crates/jcode-app-core/src/tool/feedback/report.rs", "kind": "static", "usage": "test", "evidence": "service under test"}, {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}, {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "bail"}, {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs RefCell"}]},
+    "crates/jcode-provider-claude-code-runtime/tests/cases/windows_launcher.rs": {
+      "owner": "phase08-client-providers", "kind": "first-party", "role": "Windows fake Claude executable",
+      "build_identity": "jcode-provider-claude-code-runtime", "reusable": false,
+      "purpose": "Forward native Windows arguments and stdio to the Python Claude fixture.",
+      "invariants": "The executable directory scopes fixture state and argv logging. The launcher propagates the child exit code or falls back to 1.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs"],
+      "registrations": ["tests/fake_cli.rs Fake::new compiles this executable with rustc on Windows"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/fake_claude.py", "kind": "dynamic", "usage": "test", "evidence": "root.join(\"fake_claude.py\") passed to Python"},
+        {"target": "external: python", "kind": "host-service", "usage": "test", "evidence": "python -X utf8 with inherited stdio"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "env::current_exe, args_os, process::Command and exit"}
+      ]
+    },
+    "crates/jcode-provider-core/src/chat_tool_calls.rs": {
+      "owner": "phase08-client-providers", "kind": "first-party", "role": "streaming Chat Completions tool call accumulator",
+      "build_identity": "jcode-provider-core", "reusable": true,
+      "purpose": "Assemble interleaved OpenAI Chat Completions tool calls by index.",
+      "invariants": "Each index buffers its own arguments. A changed ID finishes the prior call and each emitted ID stays stable through end and signature events.",
+      "public_api": ["IndexedToolCalls", "IndexedToolCalls::is_empty", "IndexedToolCalls::apply", "IndexedToolCalls::finish"],
+      "tests": ["crates/jcode-provider-openrouter/src/stream_tests.rs", "crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs"],
+      "registrations": ["jcode-provider-core/src/lib.rs pub mod chat_tool_calls", "jcode-provider-openrouter/src/stream.rs tool_call_accumulators", "jcode-provider-copilot-runtime/src/lib.rs process_sse_stream"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent start, input, end and signature variants"},
+        {"target": "crates/jcode-core/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "new_id for positional IDs"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "warn when a call lacks an ID or name"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value delta fields and non-string argument serialization"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BTreeMap, VecDeque and mem::take"}
+      ]
+    },
+    "crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs": {
+      "owner": "phase08-client-providers", "kind": "first-party", "role": "OpenRouter retry and cancellation regressions",
+      "build_identity": "jcode-provider-openrouter-runtime", "reusable": false,
+      "purpose": "Exercise stream retries, backoff, cancellation and rollback with loopback fixtures.",
+      "invariants": "Rate-limit hints survive classification, billing failures stay fatal, cancellation stops retries and rolled-back text stays out of the final answer.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs"],
+      "registrations": ["openrouter_sse_stream.rs cfg(test) mod retry_tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs", "kind": "static", "usage": "test", "evidence": "stream_response, run_stream_with_retries, classification and delay helpers"},
+        {"target": "crates/jcode-provider-openrouter-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ProviderAuth::None and inherited runtime imports"},
+        {"target": "crates/jcode-provider-core/src/retry_after.rs", "kind": "static", "usage": "test", "evidence": "retry_after_from_error and MAX_RETRY_AFTER"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent::RetryRollback, TextDelta and Error"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "Client::new for loopback requests"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! request and event fixtures"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime, spawn and mpsc channels"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "TcpListener, IO, threads, atomics, mutexes and elapsed time"}
+      ]
+    }
   }
 }
