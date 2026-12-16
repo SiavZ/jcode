@@ -892,14 +892,17 @@ mod tests {
 
     #[test]
     fn final_clone_drop_kills_and_reaps_but_earlier_clone_drop_does_not() {
-        let pong = serde_json::to_string(&ServerFrame::reply(2, ApiEvent::Pong)).unwrap();
+        // Request IDs are odd (hello = 1, ping = 3). Even IDs are notifications.
+        let pong = serde_json::to_string(&ServerFrame::reply(3, ApiEvent::Pong)).unwrap();
         let script = format!(
             "read -r hello; printf '%s\\n' {}; read -r ping; printf '%s\\n' {}; exec /bin/sleep 30",
             shell_quote(&hello()),
             shell_quote(&pong)
         );
         let (transport, pid) = fake(&script);
-        let client = JcodeClient::over_ssh(transport, options()).unwrap();
+        let mut opts = options();
+        opts.request_timeout = Some(Duration::from_secs(2));
+        let client = JcodeClient::over_ssh(transport, opts).unwrap();
         assert!(client.socket_path().as_os_str().is_empty());
         let clone = client.clone();
         drop(client);
