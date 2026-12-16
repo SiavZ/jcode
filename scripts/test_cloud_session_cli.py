@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import shlex
 import sys
+import time
 
 root = Path(os.environ["CLOUD_CLI_FIXTURE"])
 if len(sys.argv) != 2:
@@ -45,6 +46,8 @@ if command == "run-detached":
     (root / "received_prompt.json").write_text(json.dumps(argv[8]))
     print(json.dumps({"session_id": "session_fixture", "state": "running", "pid": 12345}))
 elif command == "inspect":
+    if state.get("stall"):
+        time.sleep(3)
     if state.get("malformed"):
         print("{not-json")
     else:
@@ -110,6 +113,7 @@ def exercise(binary, root):
     env.update({
         "PATH": str(fake_bin) + ":/usr/bin:/bin",
         "HOME": str(home), "JCODE_HOME": str(jcode),
+        "JCODE_TEST_SESSION": "1", "JCODE_SOCKET": str(runtime / "jcode.sock"),
         "XDG_RUNTIME_DIR": str(runtime), "TMPDIR": str(root),
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_DATA_HOME": str(home / ".local/share"),
@@ -153,12 +157,20 @@ def exercise(binary, root):
     check(report["session_id"] == SESSION and report["state"] == "idle", "bad idle status")
     check(report["messages"] == [] and report["log"] == "fixture log\n", "lost report fields")
     idle = json.loads(run("wait", "--session", SESSION, "--timeout", "0", "--json").stdout)
-    check(idle["state"] == "idle", "idle wait did not complete")
+    check(idle == report, "zero-timeout wait lost status fields")
     state(state="running")
+    calls = fixture / "transport.jsonl"
+    before_wait = len(calls.read_text().splitlines())
     running = json.loads(run("wait", "--session", SESSION, "--timeout", "0", "--json", expected=2).stdout)
     check(running["state"] == "running", "timeout lost running status")
+    check(len(calls.read_text().splitlines()) == before_wait + 1, "zero timeout must inspect once")
+    state(state="idle", stall=True)
+    for timeout in ("0", "1"):
+        stalled = run("wait", "--session", SESSION, "--timeout", timeout, "--json", expected=2)
+        check(not stalled.stdout, "stalled inspection printed a status")
     state(state="failed")
-    rejects("wait", "--session", SESSION, "--timeout", "0", "--json", contains="cloud turn failed")
+    failed = rejects("wait", "--session", SESSION, "--timeout", "0", "--json", contains="cloud turn failed")
+    check(json.loads(failed.stdout)["state"] == "failed", "failed wait lost status")
     check(run("logs", "--session", SESSION, "--lines", "7").stdout == "fixture log\n", "bad logs")
     marker = root / "must-not-exist"
     prompt = f"$(touch {marker}); 'single' \"double\" `touch {marker}`\nsecond line\\end"
@@ -185,14 +197,14 @@ def exercise(binary, root):
     parsed = json.loads(problems.stdout)
     check(parsed["malformed_lines"] == 2 and len(parsed["problems"]) == 1, "bad malformed log handling")
     check("secret-value" not in problems.stdout, "problems leaked a secret")
-    calls_before = (fixture / "transport.jsonl").read_bytes()
+    calls_before = calls.read_bytes()
     protected = [lease, jcode / "cloud", jcode / "auth", jcode / "credentials.json", home / ".ssh"]
     before = snapshot(protected)
     doctor = json.loads(run("doctor", "--json").stdout)
     check(doctor["read_only"] is True and doctor["account"] == "not configured", "doctor found inherited credentials")
     check(doctor["moved_sessions"] == 1, "doctor missed moved lease")
     check(snapshot(protected) == before, "doctor mutated protected cloud/account/lease state")
-    check((fixture / "transport.jsonl").read_bytes() == calls_before, "doctor executed transport")
+    check(calls.read_bytes() == calls_before, "doctor executed transport")
     check(not (fixture / "unexpected-helper").exists(), "doctor invoked an SSH/provisioning helper")
     # Hidden inspection must reject path traversal before creating run state.
     run_state = snapshot([jcode / "cloud_runs", jcode / "session_leases"])

@@ -190,12 +190,16 @@ pub(super) fn status(reference: &str, messages: usize, json: bool) -> Result<()>
 
 pub(super) fn wait(reference: &str, timeout: u64, messages: usize, json: bool) -> Result<()> {
     let (id, host) = super::away_host(Some(reference))?;
-    let deadline = Instant::now()
+    let poll_interval = Duration::from_secs(1);
+    let start = Instant::now();
+    let deadline = start
         .checked_add(Duration::from_secs(timeout))
         .context("cloud wait timeout is too large")?;
+    // Zero allows one bounded inspection, with no time left for another poll.
+    let inspect_deadline = deadline.max(start + poll_interval);
     loop {
-        let report = remote_report(&id, &host, messages, 40, Some(deadline))?;
-        if Instant::now() >= deadline {
+        let report = remote_report(&id, &host, messages, 40, Some(inspect_deadline))?;
+        if Instant::now() >= inspect_deadline {
             return Err(WaitTimeout.into());
         }
         if report.state != "running" {
@@ -208,9 +212,7 @@ pub(super) fn wait(reference: &str, timeout: u64, messages: usize, json: bool) -
             }
             return Ok(());
         }
-        std::thread::sleep(
-            Duration::from_secs(1).min(deadline.saturating_duration_since(Instant::now())),
-        );
+        std::thread::sleep(poll_interval.min(deadline.saturating_duration_since(Instant::now())));
         if Instant::now() >= deadline {
             print_report(&report, json)?;
             return Err(WaitTimeout.into());
