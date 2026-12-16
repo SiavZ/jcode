@@ -1,0 +1,183 @@
+//! Purpose: Release transport resources and finish any retained turn before session cleanup.
+//! Invariants: Fail unanswered prompts before waiting for the Agent. A retained task keeps its completion receiver and publishes only its own unfinished generation.
+//! Outbound module/file tree:
+//! crates/jcode-app-core/src/server/client_lifecycle_disconnect.rs
+//! ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+//! ├── crates/jcode-app-core/src/server/client_processing.rs
+//! ├── crates/jcode-app-core/src/server/client_session.rs
+//! ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+//! ├── crates/jcode-base/src/logging.rs
+//! ├── external: std [runtime]
+//! └── external: tokio [runtime]
+use super::*;
+
+impl Connection<'_> {
+    pub(super) async fn disconnect(mut self, connection_result: Result<()>) -> Result<()> {
+        disconnect_response(
+            self.control.sessions,
+            self.control.client_connections,
+            &self.client_connection_id,
+            &self.client_session_id,
+        )
+        .await;
+        // Fail questions this transport can no longer answer before cleanup,
+        // which may wait on the Agent that the asking turn still holds.
+        self.supports_ask_user
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        self.ask_user_responses.lock().await.clear();
+        if let Some(session) = self.tool_approval_session.take() {
+            tool::client_approval::unroute(&session, &self.stdin_req_tx);
+        }
+        self.tool_approvals.lock().await.clear();
+
+        crate::server::client_disconnect_cleanup::record_transport_closed(
+            &self.client_session_id,
+            &self.client_connection_id,
+            self.control.client_connections,
+        )
+        .await;
+
+        // Cleanup serializes the successor decision against live attachment claims.
+        // A successor must inherit the active owner, including its completion receiver,
+        // rather than just an Agent whose processing task was already aborted.
+        let retained_handle = if !self.continue_on_disconnect {
+            let retained = with_client_terminal_env(
+                self.active_terminal_env.clone(),
+                cleanup_client_connection(
+                    self.control.sessions,
+                    &self.client_session_id,
+                    self.client_is_processing,
+                    self.continue_on_disconnect,
+                    &mut self.processing_task,
+                    self.event_handle,
+                    self.control.swarm_members,
+                    self.control.swarms_by_id,
+                    self.control.swarm_coordinators,
+                    self.control.swarm_plans,
+                    self.control.file_touch,
+                    self.control.channel_subscriptions,
+                    self.control.channel_subscriptions_by_session,
+                    &self.client_debug_state,
+                    &self.client_debug_id,
+                    self.control.client_connections,
+                    &self.client_connection_id,
+                    &self.shutdown_signals,
+                    self.control.soft_interrupt_queues,
+                    self.control.event_history,
+                    self.control.event_counter,
+                    self.control.swarm_event_tx,
+                    &self.client_event_tx,
+                    crate::server::client_disconnect_cleanup::IDLE_RECONNECT_GRACE,
+                ),
+            )
+            .await?;
+            match retained {
+                Some(handle) => handle,
+                None => return connection_result,
+            }
+        } else {
+            self.event_handle
+        };
+
+        {
+            // Retain the existing turn owner, not the socket. Its JoinHandle and
+            // completion receiver stay alive so normal finalization still runs and
+            // the daemon cannot idle-shutdown midway through remote work. New
+            // attachments receive future events through the existing session fanout.
+            detach_client_attachment(
+                &self.client_session_id,
+                &self.client_connection_id,
+                &self.client_debug_id,
+                self.control.client_connections,
+                &self.client_debug_state,
+                self.control.swarm_members,
+            )
+            .await;
+            retained_handle.abort();
+            drop(self.reader);
+            drop(self.writer);
+            // Input prompts belong to this transport and cannot safely be replayed
+            // to a new client. Close response channels instead of waiting forever.
+            self.stdin_forwarder.abort();
+            if let Err(error) = self.stdin_forwarder.await
+                && !error.is_cancelled()
+            {
+                crate::logging::warn(&format!("Client stdin forwarder failed: {error}"));
+            }
+            self.stdin_responses.lock().await.clear();
+            // The forwarder may have registered one more question before it stopped.
+            self.ask_user_responses.lock().await.clear();
+            self.tool_approvals.lock().await.clear();
+            if let Some(handle) = self.processing_task.take() {
+                crate::logging::info(&format!(
+                    "Retaining disconnected turn for session {}",
+                    self.client_session_id
+                ));
+                let owner_id = handle.id();
+                if let Err(error) = handle.await {
+                    crate::logging::warn(&format!("Disconnected turn task failed: {error}"));
+                }
+                while let Ok((done_id, result, report, owner, _finalization, published)) =
+                    self.processing_done_rx.try_recv()
+                {
+                    if Some(done_id) == self.processing_message_id
+                        && owner == owner_id
+                        && !published
+                    {
+                        record_processing_completion(
+                            self.processing_session_id.as_deref(),
+                            &result,
+                            report,
+                            &self.control.swarm_status(),
+                        )
+                        .await;
+                    }
+                }
+                self.client_is_processing = false;
+            } else {
+                // A reattached remote connection may disconnect again while the
+                // original lifecycle owns the task. Wait for its active-turn lease
+                // before attempting cleanup. Returning early here would leak the
+                // session if the original owner had just skipped cleanup for this
+                // successor. All finishers serialize cleanup against live attach.
+                while crate::turn_cancel_registry::has_active_turn(&self.client_session_id) {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                self.client_is_processing = false;
+            }
+        }
+
+        with_client_terminal_env(
+            self.active_terminal_env,
+            cleanup_client_connection(
+                self.control.sessions,
+                &self.client_session_id,
+                self.client_is_processing,
+                self.continue_on_disconnect,
+                &mut self.processing_task,
+                retained_handle,
+                self.control.swarm_members,
+                self.control.swarms_by_id,
+                self.control.swarm_coordinators,
+                self.control.swarm_plans,
+                self.control.file_touch,
+                self.control.channel_subscriptions,
+                self.control.channel_subscriptions_by_session,
+                &self.client_debug_state,
+                &self.client_debug_id,
+                self.control.client_connections,
+                &self.client_connection_id,
+                &self.shutdown_signals,
+                self.control.soft_interrupt_queues,
+                self.control.event_history,
+                self.control.event_counter,
+                self.control.swarm_event_tx,
+                &self.client_event_tx,
+                crate::server::client_disconnect_cleanup::IDLE_RECONNECT_GRACE,
+            ),
+        )
+        .await?;
+        connection_result
+    }
+}

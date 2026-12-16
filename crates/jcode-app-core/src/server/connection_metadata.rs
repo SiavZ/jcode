@@ -2,13 +2,11 @@
 
 use super::*;
 
-/// Only metadata-changing events need the shared connection write lock.
-/// Borrow tool names until the lock is held, avoiding allocations for lookup misses.
-pub(super) enum ConnectionMetadataUpdate<'a> {
-    TurnStarted,
-    ToolStarted(&'a str),
-    ToolDone,
-    TurnEnded,
+#[derive(Default)]
+pub(super) struct ConnectionMetadata {
+    turn: Option<crate::protocol::TurnIdentity>,
+    tool_id: Option<String>,
+    ended: bool,
 }
 
 pub(super) fn release_large_event_buffer(buffer: &mut Vec<u8>) {
@@ -19,40 +17,74 @@ pub(super) fn release_large_event_buffer(buffer: &mut Vec<u8>) {
     }
 }
 
-impl<'a> ConnectionMetadataUpdate<'a> {
-    pub(super) fn from_event(event: &'a ServerEvent) -> Option<Self> {
-        // Deliberately unwrap exactly one level, matching the forwarder's original
-        // behavior. Nested wrappers are not metadata transitions.
+impl ConnectionMetadata {
+    // The forwarder sees scoped events even for legacy clients. Bare Done/Error
+    // are request replies, and their request IDs are unrelated to turn IDs.
+    pub(super) fn observe<'a>(
+        &mut self,
+        event: &'a ServerEvent,
+    ) -> Option<(bool, Option<&'a str>)> {
         let observed = match event {
-            ServerEvent::TurnEvent { event, .. } => event.as_ref(),
-            event => event,
+            ServerEvent::TurnStarted { identity } => {
+                self.turn = Some(identity.clone());
+                self.ended = false;
+                self.tool_id = None;
+                return Some((true, None));
+            }
+            ServerEvent::TurnState {
+                runtime_generation,
+                turn_id,
+                ..
+            } => {
+                let turn = turn_id.map(|turn_id| crate::protocol::TurnIdentity {
+                    runtime_generation: runtime_generation.clone(),
+                    turn_id,
+                });
+                if self.turn == turn && self.turn.is_some() {
+                    return None;
+                }
+                self.turn = turn;
+                self.ended = self.turn.is_none();
+                self.tool_id = None;
+                return Some((self.turn.is_some(), None));
+            }
+            ServerEvent::TurnEvent {
+                identity, event, ..
+            } if !self.ended && self.turn.as_ref().is_none_or(|active| active == identity) => {
+                // A mid-turn attachment gets History directly on the writer and
+                // can miss TurnStarted. Its first scoped event supplies the ID.
+                if self.turn.is_none() {
+                    if self.tool_id.is_some()
+                        || matches!(event.as_ref(), ServerEvent::TurnEvent { .. })
+                    {
+                        return None;
+                    }
+                    self.turn = Some(identity.clone());
+                }
+                event.as_ref()
+            }
+            // Manual subagent calls have a tool ID but no enclosing turn.
+            ServerEvent::ToolStart { .. } | ServerEvent::ToolDone { .. } if self.turn.is_none() => {
+                event
+            }
+            _ => return None,
         };
         match observed {
-            ServerEvent::TurnStarted { .. } => Some(Self::TurnStarted),
-            ServerEvent::ToolStart { name, .. } => Some(Self::ToolStarted(name)),
-            ServerEvent::ToolDone { .. } => Some(Self::ToolDone),
+            ServerEvent::ToolStart { id, name } => {
+                self.tool_id = Some(id.clone());
+                Some((true, Some(name)))
+            }
+            ServerEvent::ToolDone { id, .. } if self.tool_id.as_ref() == Some(id) => {
+                self.tool_id = None;
+                Some((self.turn.is_some(), None))
+            }
             ServerEvent::Done { .. } | ServerEvent::Error { .. } | ServerEvent::Interrupted => {
-                Some(Self::TurnEnded)
+                self.turn = None;
+                self.ended = true;
+                self.tool_id = None;
+                Some((false, None))
             }
             _ => None,
-        }
-    }
-
-    pub(super) fn apply(self, is_processing: &mut bool, current_tool_name: &mut Option<String>) {
-        match self {
-            Self::TurnStarted => {
-                *is_processing = true;
-                *current_tool_name = None;
-            }
-            Self::ToolStarted(name) => {
-                *is_processing = true;
-                *current_tool_name = Some(name.to_owned());
-            }
-            Self::ToolDone => *current_tool_name = None,
-            Self::TurnEnded => {
-                *is_processing = false;
-                *current_tool_name = None;
-            }
         }
     }
 }

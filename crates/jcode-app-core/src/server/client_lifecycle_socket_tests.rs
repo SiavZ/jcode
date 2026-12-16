@@ -750,6 +750,40 @@ async fn sdk_socket_cancel_workflow(
     );
     send(
         &mut client_writer,
+        json!({"type":"tool_approval_response","id":51,"request_id":"other","allow":false}),
+    )
+    .await;
+    until(&mut client_reader, |e| {
+        matches!(e, ServerEvent::Done { id: 51 })
+    })
+    .await;
+    {
+        let connections = client_connections.read().await;
+        let info = connections.values().next().unwrap();
+        assert!(info.is_processing);
+        assert_eq!(info.current_tool_name.as_deref(), Some("read"));
+    }
+
+    send(
+        &mut client_writer,
+        json!({"type":"soft_interrupt","id":52,"client_id":"queued","content":"follow up"}),
+    )
+    .await;
+    send(
+        &mut client_writer,
+        json!({"type":"cancel_soft_interrupts","id":53,"client_ids":["queued"]}),
+    )
+    .await;
+    let receipts = std::cell::Cell::new(0);
+    until(&mut client_reader, |e| {
+        if matches!(e, ServerEvent::Ack { id: 52 }) {
+            receipts.set(receipts.get() + 1);
+        }
+        matches!(e, ServerEvent::SoftInterruptsCancelled { id: 53, cancelled, .. } if cancelled == &["queued"])
+    }).await;
+    assert_eq!(receipts.get(), 1);
+    send(
+        &mut client_writer,
         json!({"type":"tool_result","id":6,"call_id":call_id,"output":"SDK read output"}),
     )
     .await;
@@ -768,6 +802,13 @@ async fn sdk_socket_cancel_workflow(
         matches!(e, ServerEvent::Done { id: 4 })
     })
     .await;
+
+    {
+        let connections = client_connections.read().await;
+        let info = connections.values().next().unwrap();
+        assert!(!info.is_processing);
+        assert!(info.current_tool_name.is_none());
+    }
 
     let session_a = sessions.read().await.keys().next().unwrap().clone();
     let (observer_task, observer_stream) = connect();

@@ -44,7 +44,8 @@
 //! crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
-//! └── crates/jcode-app-core/src/server/client_lifecycle_tests/session_services.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_services.rs
+//! └── crates/jcode-app-core/src/server/client_lifecycle_tests_additional_tests.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 include!("client_lifecycle_part_01_tests.rs");
 include!("client_lifecycle_part_02_tests.rs");

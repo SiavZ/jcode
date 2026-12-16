@@ -1,7 +1,75 @@
+//! Purpose: Exercise negotiated event delivery, attached request routing and cancellation.
+//! Invariants: Use isolated socket fixtures for swarm requests and require acknowledgment before the terminal response.
+//! Outbound module/file tree:
+//! crates/jcode-app-core/src/server/client_lifecycle_tests_additional_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/mcp_controls.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+//! ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+//! ├── crates/jcode-base/src/storage.rs
+//! ├── external: serde_json [test]
+//! └── external: tokio [test]
 use super::*;
 
 #[path = "client_lifecycle_tests/mcp_controls.rs"]
 mod mcp_controls;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn attached_swarm_requests_ack_before_reply_and_keep_the_session() {
+    use super::session_metadata::{SocketClient, TestSessionEnv};
+    use super::system_prompt::SystemPromptSocketFixture;
+    use serde_json::json;
+
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let _test = TestSessionEnv::new();
+    let fixture = SystemPromptSocketFixture::new();
+    let mut client = SocketClient::new(&fixture);
+    client.subscribe(&home, None).await;
+    let binding = client.inspect().await;
+    let session_id = &binding["target"]["session"];
+
+    for request in [
+        json!({"type":"comm_list_channels","id":911,"session_id":"missing-member"}),
+        json!({"type":"comm_list_models","id":912,"session_id":session_id}),
+    ] {
+        let id = request["id"].as_u64().unwrap();
+        client.send_raw(request).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let mut acked = false;
+            loop {
+                match client.next_event().await {
+                    ServerEvent::Ack { id: received } if received == id => {
+                        assert!(!acked, "duplicate acknowledgment for {id}");
+                        acked = true;
+                    }
+                    ServerEvent::Error {
+                        id: 911, message, ..
+                    } if id == 911 => {
+                        assert!(message.contains("Not in a swarm"));
+                        break;
+                    }
+                    ServerEvent::CommListModelsResponse { id: 912, .. } if id == 912 => break,
+                    ServerEvent::Error {
+                        id: received,
+                        message,
+                        ..
+                    } if received == id => {
+                        panic!("{message}");
+                    }
+                    _ => {}
+                }
+            }
+            assert!(acked, "reply arrived before acknowledgment for {id}");
+        })
+        .await
+        .expect("swarm request stalled");
+    }
+    assert_eq!(&client.inspect().await["target"]["session"], session_id);
+    client.close().await;
+}
 
 #[test]
 fn identity_transport_negotiation_preserves_legacy_payload_shape() {
