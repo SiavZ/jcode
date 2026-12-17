@@ -294,6 +294,42 @@ fn unusable_store_fails_closed_and_is_not_overwritten() {
     assert!(revoke(project.path(), None).is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn an_owned_symlinked_state_directory_keeps_approvals() {
+    let _lock = crate::storage::lock_test_env();
+    let (home, _env) = home();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), home.path().join("state")).unwrap();
+    let project = git_repo();
+
+    grant(project.path(), Scope::Mcp, "sha256:m").unwrap();
+    assert!(is_trusted(project.path(), Scope::Mcp, "sha256:m"));
+    assert!(elsewhere.path().join(STORE_FILE).is_file());
+    assert!(revoke(project.path(), Some(Scope::Mcp)).unwrap());
+    assert!(!is_trusted(project.path(), Scope::Mcp, "sha256:m"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_state_directory_others_could_retarget_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = crate::storage::lock_test_env();
+    let (home, _env) = home();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), home.path().join("state")).unwrap();
+    std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+    let project = git_repo();
+
+    let error = grant(project.path(), Scope::Mcp, "sha256:m").unwrap_err();
+    assert!(
+        error.to_string().contains("another user could change"),
+        "{error:#}"
+    );
+    assert!(!is_trusted(project.path(), Scope::Mcp, "sha256:m"));
+    assert!(!elsewhere.path().join(STORE_FILE).exists());
+}
+
 #[test]
 fn missing_project_directory_is_untrusted_not_a_panic() {
     let _lock = crate::storage::lock_test_env();
