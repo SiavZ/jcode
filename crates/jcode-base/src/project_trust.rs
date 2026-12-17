@@ -166,6 +166,7 @@ fn load_for_write() -> Result<Store> {
 fn lock_store_file() -> Result<crate::auth::account_store::StoreLockGuard> {
     let dir = crate::storage::durable_state_dir();
     std::fs::create_dir_all(&dir)?;
+    let dir = resolve_owned_state_dir(&dir)?;
     #[cfg(unix)]
     {
         // The lock refuses a directory others can write to, which a loose
@@ -180,6 +181,45 @@ fn lock_store_file() -> Result<crate::auth::account_store::StoreLockGuard> {
         }
     }
     crate::auth::account_store::lock_store(&dir, STORE_FILE)
+}
+
+/// The store lock refuses a symlinked directory, so a `state` folder moved
+/// elsewhere and linked back made every approval fail and re-prompt each
+/// session. Follow the link only when no other user could have planted or
+/// retargeted it: this user owns the link and the folder holding it, that
+/// folder is not group- or world-writable, and the target is a directory this
+/// user owns. Locking the real directory keeps every process on one lock file.
+#[cfg(unix)]
+fn resolve_owned_state_dir(dir: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let link = std::fs::symlink_metadata(dir)?;
+    if !link.file_type().is_symlink() {
+        return Ok(dir.to_path_buf());
+    }
+    let euid = jcode_sys::geteuid();
+    let parent = dir
+        .parent()
+        .context("project trust state directory has no parent")?;
+    let holder = std::fs::metadata(parent)?;
+    anyhow::ensure!(
+        link.uid() == euid && holder.uid() == euid && holder.mode() & 0o022 == 0,
+        "project trust state directory {} is a symlink another user could change",
+        dir.display()
+    );
+    let target = std::fs::canonicalize(dir)?;
+    let real = std::fs::symlink_metadata(&target)?;
+    anyhow::ensure!(
+        real.is_dir() && real.uid() == euid,
+        "project trust state directory {} points at {}, which is not a directory you own",
+        dir.display(),
+        target.display()
+    );
+    Ok(target)
+}
+
+#[cfg(not(unix))]
+fn resolve_owned_state_dir(dir: &Path) -> Result<PathBuf> {
+    Ok(dir.to_path_buf())
 }
 
 fn save(store: &Store) -> Result<()> {

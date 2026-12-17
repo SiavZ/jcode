@@ -48,6 +48,11 @@ The store is `~/.jcode/state/project-trust.json` (`<JCODE_HOME>/state`),
 versioned. If it cannot be read or has an unknown version, nothing is trusted
 and it is never overwritten.
 
+`state` may be a symlink to a folder elsewhere. jcode follows it only when you
+own the link, the folder that holds it, and the target, and nobody else can
+write to the folder that holds the link. Otherwise approving fails and nothing
+is saved.
+
 The project key is the git top level of the working directory. A linked git
 worktree uses its **main checkout's** root, so one approval covers every
 worktree, but the scope digest must still match: a worktree whose files differ
