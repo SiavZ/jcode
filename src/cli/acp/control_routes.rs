@@ -11,6 +11,28 @@
 //! └── none
 use super::*;
 
+/// The daemon answers a model or effort change at once, unless a turn holds the
+/// agent: then it queues the change for that turn's end and replies only then.
+/// A host that sets options before each turn must not wait for a turn the
+/// daemon started itself, or that turn fails to start.
+const DEFERRED_REPLY_WAIT: std::time::Duration =
+    std::time::Duration::from_millis(if cfg!(test) { 300 } else { 2_000 });
+
+/// The reply to config request `id`, or `None` once the daemon has deferred it.
+/// shortcut: a reply slower than `DEFERRED_REPLY_WAIT` counts as deferred (the
+/// daemon sends no notice when it defers); add one if a slow idle reply's error must surface.
+async fn wait_unless_deferred(
+    session: &DaemonSession,
+    id: u64,
+    accept: impl Fn(&ServerEvent) -> bool,
+) -> Result<Option<ServerEvent>> {
+    // Cancelling the wait is safe: it restores what it read and keeps any partial frame.
+    match tokio::time::timeout(DEFERRED_REPLY_WAIT, control::wait(session, id, accept)).await {
+        Ok(reply) => reply.map(Some),
+        Err(_) => Ok(None),
+    }
+}
+
 pub(super) async fn wait_for_done(session: &DaemonSession, request_id: u64) -> Result<()> {
     control::wait(
         session,
@@ -79,13 +101,17 @@ pub(super) async fn set_session_model(
     session.ui_state.lock().await.selected_route = selection;
     Ok(())
 }
+/// A deferred change counts as made; its late `ModelChanged` updates the client.
 pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: u64) -> Result<()> {
-    let event = control::wait(
+    let Some(event) = wait_unless_deferred(
         session,
         request_id,
         |event| matches!(event, ServerEvent::ModelChanged { id, .. } if *id == request_id),
     )
-    .await?;
+    .await?
+    else {
+        return Ok(());
+    };
     if let ServerEvent::ModelChanged {
         error: Some(error), ..
     } = &event
@@ -95,11 +121,14 @@ pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: 
     session.ui_state.lock().await.apply_model_event(&event);
     Ok(())
 }
+/// False when the daemon deferred the change to the end of the running turn.
 pub(super) async fn wait_for_effort_changed(
     session: &DaemonSession,
     request_id: u64,
-) -> Result<()> {
-    let event = control::wait(session, request_id, |event| matches!(event, ServerEvent::ReasoningEffortChanged { id, .. } if *id == request_id)).await?;
+) -> Result<bool> {
+    let Some(event) = wait_unless_deferred(session, request_id, |event| matches!(event, ServerEvent::ReasoningEffortChanged { id, .. } if *id == request_id)).await? else {
+        return Ok(false);
+    };
     if let ServerEvent::ReasoningEffortChanged {
         effort,
         model,
@@ -116,5 +145,5 @@ pub(super) async fn wait_for_effort_changed(
             state.model = Some(model);
         }
     }
-    Ok(())
+    Ok(true)
 }

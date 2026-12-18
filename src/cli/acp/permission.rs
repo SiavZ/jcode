@@ -73,7 +73,7 @@ impl AcpRuntime {
             } else if runtime.routes_idle_approvals() {
                 // A daemon-started turn in a T3 thread, between prompts or with
                 // a prompt queued behind it: asked, never run unasked.
-                match ask().await {
+                match ask_shown(&session, ask()).await {
                     Ok(allow) => Some(allow),
                     Err(error) => {
                         crate::logging::info(&format!(
@@ -143,6 +143,29 @@ impl AcpRuntime {
     /// or the wake relay), which answers its approvals.
     pub(super) fn routes_idle_approvals(&self) -> bool {
         self.wake_poster.is_some() || self.ext_enabled(jcode_ext::BACKGROUND_TASKS)
+    }
+}
+
+/// `ask` for a turn no prompt drives. T3 (`wakeOnDetachedRequest`) holds such
+/// a request until a run it opens shows it, and never answers it when that run
+/// fails to start. So while no prompt of ours is open, the request fails after
+/// `ADOPT_WAIT` and is held for a wake or rejected.
+async fn ask_shown(
+    session: &DaemonSession,
+    ask: impl std::future::Future<Output = Result<bool>>,
+) -> Result<bool> {
+    tokio::pin!(ask);
+    loop {
+        match tokio::time::timeout(ADOPT_WAIT, &mut ask).await {
+            Ok(answer) => return answer,
+            Err(_)
+                if session
+                    .active_prompt_id
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_some() => {}
+            Err(_) => anyhow::bail!("no T3 run opened to show it in {ADOPT_WAIT:?}"),
+        }
     }
 }
 

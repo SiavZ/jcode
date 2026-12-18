@@ -78,11 +78,16 @@ impl AcpRuntime {
                 session
                     .send(&Request::SetReasoningEffort {
                         id: request_id,
-                        effort: value,
+                        effort: value.clone(),
                         target_session_id: None,
                     })
                     .await?;
-                wait_for_effort_changed(&session, request_id).await
+                let replied = wait_for_effort_changed(&session, request_id).await;
+                if let Ok(false) = replied {
+                    // Deferred to the running turn's end, before the host's next turn.
+                    session.ui_state.lock().await.reasoning_effort = Some(value);
+                }
+                replied.map(drop)
             }
             other => Err(anyhow::anyhow!("Unknown config option id: {other}")),
         };

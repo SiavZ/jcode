@@ -413,5 +413,65 @@ async fn failed_catalog_fetch_keeps_known_routes_and_allows_another() {
     ));
 }
 
+/// A turn the daemon started itself holds the agent, so the daemon queues an
+/// effort change for that turn's end and replies only then. The host sets its
+/// options before each turn, so waiting for that reply failed the turn's start.
+#[tokio::test]
+async fn effort_change_the_daemon_defers_behind_its_turn_is_set_at_once() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let state = SessionUiState {
+        provider_name: Some("openai".into()),
+        model: Some("gpt-5.4".into()),
+        ..Default::default()
+    };
+    // The production control timeout.
+    let session =
+        Arc::new(DaemonSession::new("fixture".into(), reader, writer, 1).with_ui_state(state));
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    let (output, capture) = tokio::io::duplex(65536);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
+    runtime
+        .sessions
+        .lock()
+        .await
+        .insert("fixture".into(), session.clone());
+    let (read, mut write) = daemon.into_split();
+    let peer = tokio::spawn(async move {
+        let mut read = BufReader::new(read);
+        let mut line = String::new();
+        read.read_line(&mut line).await.unwrap();
+        let Request::SetReasoningEffort { id, .. } = serde_json::from_str(&line).unwrap() else {
+            panic!("expected an effort change, got {line}")
+        };
+        // Deferred: acknowledged, answered when the turn ends.
+        emit(&mut write, json!({"type":"ack","id":id})).await;
+        write
+    });
+    let set = runtime.handle_set_config_option(JsonRpcMessage {
+        id: Some(json!(7)),
+        method: Some("session/set_config_option".into()),
+        params: json!({"sessionId":"fixture","configId":CONFIG_ID_EFFORT,"value":"high"}),
+    });
+    tokio::time::timeout(Duration::from_secs(5), set)
+        .await
+        .expect("a deferred effort change must not wait for the daemon turn")
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(capture).read_line(&mut line).await.unwrap();
+    let reply: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(reply["id"], 7, "{reply}");
+    let effort = reply["result"]["configOptions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["id"] == CONFIG_ID_EFFORT)
+        .cloned()
+        .unwrap();
+    assert_eq!(effort["currentValue"], "high");
+    assert!(!session.prompt_running.load(Ordering::SeqCst));
+    drop(peer.await.unwrap());
+}
+
 #[path = "route_restore_tests.rs"]
 mod route_restore_tests;

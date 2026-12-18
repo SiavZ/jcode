@@ -320,6 +320,19 @@ async fn an_approval_t3_could_not_show_is_rejected_when_no_wake_takes_it() {
     assert_eq!(approval_answer(&mut daemon, 1).await, (false, false));
 }
 
+/// T3 holds a detached request until a run it opens shows it, and never
+/// answers when that run fails to start. The daemon turn waited on it forever.
+#[tokio::test]
+async fn an_approval_t3_holds_with_no_run_open_is_rejected() {
+    let (_runtime, _session, mut daemon, mut write, mut output, mut thread) = opted_in(true).await;
+    emit(&mut write, turn_started()).await;
+    emit(&mut write, write_approval(1)).await;
+    acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    // Never answered, and no prompt opens: held with a wake, then rejected.
+    posted(&mut thread).await;
+    assert_eq!(approval_answer(&mut daemon, 1).await, (false, false));
+}
+
 #[tokio::test]
 async fn an_approval_t3_could_not_show_is_rejected_when_no_wake_can_be_posted() {
     let (runtime, _session, mut daemon, mut write, mut output, mut thread) = opted_in(false).await;
