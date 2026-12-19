@@ -295,11 +295,17 @@ pub(crate) fn handle_mcp_message_with_file_tools(
                     } else {
                         json!({"type": "object", "properties": {}})
                     };
-                    json!({
+                    let mut entry = json!({
                         "name": tool.name,
                         "description": tool.description,
                         "inputSchema": schema,
-                    })
+                    });
+                    // These replace the native Edit/Write the child is denied; deferred
+                    // behind tool search, the model edits through Bash scripts instead.
+                    if host_file_tools.contains(&tool.name) {
+                        entry["_meta"] = json!({"anthropic/alwaysLoad": true});
+                    }
+                    entry
                 })
                 .collect();
             McpAction::Reply(jsonrpc_result(&id, json!({"tools": list})))

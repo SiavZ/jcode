@@ -58,6 +58,20 @@ fn mcp_notifications_and_tools_list() {
     assert_eq!(tools.len(), 1);
     assert_eq!(tools[0]["name"], "echo");
     assert_eq!(tools[0]["inputSchema"]["type"], "object");
+    assert!(tools[0].get("_meta").is_none());
+
+    let routed = ["edit".to_string()];
+    let McpAction::Reply(reply) =
+        handle_mcp_message_with_file_tools(&list, &[tool("edit"), tool("echo")], &routed)
+    else {
+        panic!("expected reply");
+    };
+    let tools = reply["result"]["tools"].as_array().unwrap();
+    let meta = |name: &str| {
+        tools.iter().find(|t| t["name"] == name).unwrap()["_meta"]["anthropic/alwaysLoad"].clone()
+    };
+    assert_eq!(meta("edit"), json!(true));
+    assert_eq!(meta("echo"), Value::Null);
 }
 
 #[test]
