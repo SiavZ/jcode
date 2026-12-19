@@ -153,6 +153,7 @@ smaller:
   `event_mapper.rs:144`), set `_meta.is_mcp_tool_call = true` for the `mcp` tool
   when `action == "call"`.
 - **Status:** verified at runtime (DB rows) and in source.
+- **Fixed:** 5997824cb4 and 3c085e6823 (`EventMapper::mark_mcp_call`).
 
 ### G5. Background completions after `session/close` are lost
 
@@ -169,6 +170,8 @@ smaller:
   recorded `T3CODE_THREAD_ID`, post it with `t3 thread send`. That is the
   relay's CLI fallback, run from the daemon.
 - **Status:** verified at runtime (log).
+- **Fixed:** 4c94ff4e0f, hardened in f1cd9668d5 and 6fb71b79cc (`server/t3_thread_post.rs`).
+  Completions with `wake == false` are still not posted.
 
 ### G6. T3 ignores jcode's per-turn token usage
 
@@ -187,6 +190,8 @@ smaller:
 - **Side:** jcode. **Fix:** while a wake is pending, hold approvals until the
   adopting prompt arrives rather than defer.
 - **Status:** verified-source. The effective default policy was not checked.
+- **Fixed:** wake-held approvals replay in the adopting prompt or are rejected
+  after `ADOPT_WAIT`; idle approvals go through `ask_shown` (e807f13f01).
 
 ### G8. T3 does not use fork, native resume or conversation rollback for jcode
 

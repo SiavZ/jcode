@@ -4484,7 +4484,7 @@
     ["crates/jcode-tui/src/tui/app/tests/keybinding_hot_reload.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 73, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/tests/kv_cache_provider_identity.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 73, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/tests/latex_command.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 244, "reviewed", "verified"],
-    ["crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 249, "reviewed", "verified"],
+    ["crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 257, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/tests/long_session_todo_mouse.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 96, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/tests/long_transcript_scroll_perf.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 262, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/tests/merge_command.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 324, "reviewed", "verified"],

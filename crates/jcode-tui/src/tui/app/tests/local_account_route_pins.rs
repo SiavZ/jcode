@@ -144,6 +144,14 @@ fn assert_local_account_route_pins(picker: bool) {
                         .map(|pin| (format!("{method}@{}", pin.label), pin.clone()))
                         .collect(),
                 });
+                // Session::save skips untouched sessions; a visible message makes this one persist.
+                app.session.add_message(
+                    crate::message::Role::User,
+                    vec![crate::message::ContentBlock::Text {
+                        text: "fixture prompt".into(),
+                        cache_control: None,
+                    }],
+                );
                 app.session.route_api_method = Some(initial.api_method.clone());
                 app.finalize_model_switch(&initial.routed_model_spec());
                 assert_eq!(app.session.account_pins[key], pins[0]);
