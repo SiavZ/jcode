@@ -33,7 +33,7 @@ const VERSION: u64 = 1;
 /// Matched ignoring case, like the event mapper's tool kinds, so both name the same call.
 const SUBAGENT_TOOLS: [&str; 3] = ["subagent", "Task", "Agent"];
 
-fn is_subagent_tool(name: &str) -> bool {
+pub(super) fn is_subagent_tool(name: &str) -> bool {
     SUBAGENT_TOOLS
         .iter()
         .any(|tool| tool.eq_ignore_ascii_case(name))
@@ -278,7 +278,7 @@ impl SessionExt {
 
 /// The agentId in Claude Code's acknowledgement of an `Agent` launched in the
 /// background ("Async agent launched successfully. ... agentId: <id> ...").
-fn async_agent_id(output: &str) -> Option<&str> {
+pub(super) fn async_agent_id(output: &str) -> Option<&str> {
     if !output.starts_with("Async agent launched successfully.") {
         return None;
     }
@@ -401,7 +401,7 @@ fn swarm_subagent(session_id: &str, m: &SwarmMemberStatus) -> Value {
 /// Parse jcode's background-task notification text (the same parsers the TUI
 /// uses) into a structured `_jcode/background_task` update.
 #[allow(clippy::manual_ok_err)] // Explicit for the swallowed-error ratchet.
-fn background_task(session_id: &str, message: &str) -> Option<Value> {
+pub(super) fn background_task(session_id: &str, message: &str) -> Option<Value> {
     use crate::message::{
         parse_background_task_notification_markdown as finished,
         parse_background_task_progress_notification_markdown as progress,

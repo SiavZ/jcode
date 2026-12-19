@@ -16,7 +16,7 @@ pub(super) struct EventMapper {
     pub(super) activity: Arc<std::sync::Mutex<SessionActivity>>,
     tool_contents: HashMap<String, Vec<Value>>,
     current_tool_id: Option<String>,
-    tool_inputs: HashMap<String, String>,
+    pub(super) tool_inputs: HashMap<String, String>,
     /// ACP `messageId` of the model response being streamed; see `observe_boundary`.
     message_id: Option<String>,
     /// Whether the current message showed assistant text, not only thoughts.

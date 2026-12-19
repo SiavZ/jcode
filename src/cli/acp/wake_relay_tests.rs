@@ -72,6 +72,15 @@ fn t3_prompt(message: &str) -> String {
     )
 }
 
+/// T3's shape for the first prompt of a session, which closes the message in a
+/// `<user_request>` block and adds more blocks after it
+/// (`t3AcpPromptWithInstructions` in provider-core).
+fn t3_first_prompt(message: &str) -> String {
+    format!(
+        "<t3_code_instructions>\nUse send_to_user.\n</t3_code_instructions>\n\n<user_request>\n{message}\n</user_request>\n\n<runtime_info>\nthread\n</runtime_info>"
+    )
+}
+
 fn update_text(frame: &Value) -> &str {
     frame["params"]["update"]["content"]["text"]
         .as_str()
@@ -157,6 +166,80 @@ async fn another_prompt_shows_the_held_turn_and_its_late_wake_prompt_does_nothin
     let result = acp_output(&mut output, |v| v["id"] == 1).await;
     assert_eq!(result["result"]["stopReason"], "end_turn");
     no_daemon_request(&mut daemon).await;
+}
+
+/// A wake announcement for a turn no longer held, built from the relay's own
+/// constants: a test never writes the marker as a literal.
+fn announcement() -> String {
+    format!("{} {}orphan]", wake_relay::ANNOUNCEMENT, wake_relay::MARKER)
+}
+
+/// The turn a prompt sent to the daemon runs and answers normally.
+async fn runs_normally(
+    runtime: &AcpRuntime,
+    session: &Arc<DaemonSession>,
+    daemon: &mut BufReader<ReadHalf>,
+    write: &mut WriteHalf,
+    output: &mut BufReader<DuplexStream>,
+    asked: &str,
+) {
+    let task = prompt(runtime, session, asked);
+    let Request::Message { id, content, .. } = daemon_request(daemon).await else {
+        panic!("the prompt is sent to the daemon");
+    };
+    assert_eq!(content, asked);
+    emit(write, text("A wake marker announces a turn.")).await;
+    let update = acp_output(output, |v| v["method"] == "session/update").await;
+    assert_eq!(update_text(&update), "A wake marker announces a turn.");
+    emit(write, ServerEvent::Done { id }).await;
+    task.await.unwrap().unwrap();
+    let result = acp_output(output, |v| v["id"] == 1).await;
+    assert_eq!(result["result"]["stopReason"], "end_turn");
+}
+
+#[tokio::test]
+async fn a_prompt_that_only_quotes_a_wake_marker_runs_and_answers() {
+    let (runtime, session, mut daemon, mut write, mut output, _thread) = hosted(true).await;
+    let asked = format!("what is {}old] in my transcript?", wake_relay::MARKER);
+    runs_normally(
+        &runtime,
+        &session,
+        &mut daemon,
+        &mut write,
+        &mut output,
+        &asked,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_prompt_that_asks_about_a_pasted_wake_announcement_runs_and_answers() {
+    let (runtime, session, mut daemon, mut write, mut output, _thread) = hosted(true).await;
+    // The natural reaction to the pseudo message: paste it back and ask.
+    let asked = t3_first_prompt(&format!("{} <- what is this?", announcement()));
+    runs_normally(
+        &runtime,
+        &session,
+        &mut daemon,
+        &mut write,
+        &mut output,
+        &asked,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_wake_announcement_whose_turn_is_gone_ends_without_asking_the_daemon() {
+    // A daemon restart lost the held turn, but T3 still delivers its wake prompt.
+    // After a restart that is the session's first prompt, so it is wrapped.
+    for wrap in [t3_prompt, t3_first_prompt] {
+        let (runtime, session, mut daemon, _write, mut output, _thread) = hosted(true).await;
+        let task = prompt(&runtime, &session, &wrap(&announcement()));
+        task.await.unwrap().unwrap();
+        let result = acp_output(&mut output, |v| v["id"] == 1).await;
+        assert_eq!(result["result"]["stopReason"], "end_turn");
+        no_daemon_request(&mut daemon).await;
+    }
 }
 
 /// What `ToolApproval` request `r{n}` the daemon got back: (allow, defer).

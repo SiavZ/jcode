@@ -1,5 +1,6 @@
 // Purpose: Verify subagent tests behavior for Jcode.
 use super::*;
+use crate::protocol::NotificationType;
 
 fn member(session_id: &str, parent: Option<&str>, status: &str) -> Value {
     json!({
@@ -102,6 +103,177 @@ fn swarm_status_announces_spawned_subtree_then_patches_state() {
     assert_eq!(
         blocked[0].update["state"],
         json!({"state": "requires_action"})
+    );
+}
+
+fn agent_tool(id: &str) -> [ServerEvent; 2] {
+    [
+        ServerEvent::ToolStart {
+            id: id.into(),
+            name: "Agent".into(),
+        },
+        ServerEvent::ToolInput {
+            id: Some(id.into()),
+            delta: json!({"description": "Review diff", "subagent_type": "code-reviewer"})
+                .to_string(),
+        },
+    ]
+}
+
+/// Only the roster updates: a subagent tool call also streams its own tool row.
+fn roster(mapper: &mut EventMapper, event: ServerEvent) -> Vec<RoutedUpdate> {
+    mapper
+        .map_event_routed(event)
+        .into_iter()
+        .filter(|routed| routed.update["sessionUpdate"] == "subagent_update")
+        .collect()
+}
+
+/// Claude Code's in-process `Agent`/`Task` children are provider tasks, not
+/// swarm members, so the roster used to show none of them: they were visible in
+/// jcode's own TUI and invisible to every ACP client.
+#[test]
+fn native_provider_subagents_join_the_roster_beside_swarm_members() {
+    let mut mapper = subagent_mapper();
+    for event in agent_tool("toolu_1") {
+        assert!(roster(&mut mapper, event).is_empty());
+    }
+    assert_eq!(
+        roster(
+            &mut mapper,
+            ServerEvent::ToolExec {
+                id: "toolu_1".into(),
+                name: "Agent".into(),
+            }
+        ),
+        vec![RoutedUpdate::root(json!({
+            "sessionUpdate": "subagent_update",
+            "sessionId": "native:toolu_1",
+            "title": "Review diff",
+            "description": "code-reviewer",
+            "state": {"state": "running"},
+        }))]
+    );
+    // A swarm member named like the tool call is still a child of its own.
+    assert_eq!(
+        mapper.map_event_routed(swarm_status(vec![member(
+            "toolu_1",
+            Some("root"),
+            "running"
+        )])),
+        vec![RoutedUpdate::root(json!({
+            "sessionUpdate": "subagent_update",
+            "sessionId": "toolu_1",
+            "title": "toolu_1-name",
+            "description": "audit toolu_1",
+            "state": {"state": "running"},
+        }))]
+    );
+    // Patch semantics: a finished child keeps the labels it was announced with.
+    assert_eq!(
+        roster(
+            &mut mapper,
+            ServerEvent::ToolDone {
+                id: "toolu_1".into(),
+                name: "Agent".into(),
+                output: "Found two bugs".into(),
+                error: None,
+            }
+        ),
+        vec![RoutedUpdate::root(json!({
+            "sessionUpdate": "subagent_update",
+            "sessionId": "native:toolu_1",
+            "state": {"state": "idle", "stopReason": "end_turn"},
+        }))]
+    );
+}
+
+/// ACP v1 agents must not send `subagent_update` to a client that did not ask
+/// for it, native children included.
+#[test]
+fn native_provider_subagents_are_withheld_without_the_subagents_capability() {
+    let mut mapper = EventMapper::new("root".into(), AcpProfile::Standard);
+    let events = agent_tool("toolu_1").into_iter().chain([
+        ServerEvent::ToolExec {
+            id: "toolu_1".into(),
+            name: "Agent".into(),
+        },
+        ServerEvent::ToolDone {
+            id: "toolu_1".into(),
+            name: "Agent".into(),
+            output: "Found two bugs".into(),
+            error: None,
+        },
+    ]);
+    for event in events {
+        assert!(roster(&mut mapper, event).is_empty());
+    }
+}
+
+/// A background launch only acknowledges the start. The child stays running
+/// until the background task carrying its agentId ends.
+#[test]
+fn a_native_subagent_launched_in_the_background_ends_with_its_task() {
+    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus};
+    let mut mapper = subagent_mapper();
+    for event in agent_tool("toolu_bg") {
+        roster(&mut mapper, event);
+    }
+    roster(
+        &mut mapper,
+        ServerEvent::ToolExec {
+            id: "toolu_bg".into(),
+            name: "Agent".into(),
+        },
+    );
+    let ack = "Async agent launched successfully. (This tool result is internal metadata.)\n\
+               agentId: a415aa30f4f86241b (internal ID - do not mention to user.)\n\
+               The agent is working in the background.";
+    assert!(
+        roster(
+            &mut mapper,
+            ServerEvent::ToolDone {
+                id: "toolu_bg".into(),
+                name: "Agent".into(),
+                output: ack.into(),
+                error: None,
+            }
+        )
+        .is_empty()
+    );
+    let finished =
+        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
+            task_id: "a415aa30f4f86241b".into(),
+            tool_name: "subagent".into(),
+            display_name: Some("subagent: Review diff".into()),
+            session_id: "root".into(),
+            status: BackgroundTaskStatus::Completed,
+            exit_code: None,
+            output_preview: "Found two bugs".into(),
+            output_file: "/tmp/agent.output".into(),
+            duration_secs: 1.0,
+            notify: true,
+            wake: true,
+        });
+    assert_eq!(
+        roster(
+            &mut mapper,
+            ServerEvent::Notification {
+                from_session: "background_task".into(),
+                from_name: None,
+                notification_type: NotificationType::Message {
+                    scope: Some("background_task".into()),
+                    channel: None,
+                    tldr: None,
+                },
+                message: finished,
+            }
+        ),
+        vec![RoutedUpdate::root(json!({
+            "sessionUpdate": "subagent_update",
+            "sessionId": "native:toolu_bg",
+            "state": {"state": "idle", "stopReason": "end_turn"},
+        }))]
     );
 }
 

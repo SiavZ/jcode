@@ -1,5 +1,6 @@
 //! Purpose: Client capability negotiation and the session-scoped state that outlives a
-//! single prompt: the ACP `subagent_update` roster derived from swarm status.
+//! single prompt: the ACP `subagent_update` roster derived from swarm status and
+//! from the provider's own in-process subagents.
 
 use super::*;
 use crate::protocol::SwarmMemberStatus;
@@ -40,6 +41,9 @@ fn capability_enabled(value: Option<&Value>) -> bool {
 #[derive(Debug, Default)]
 pub(super) struct SessionActivity {
     subagents: HashMap<String, AnnouncedSubagent>,
+    /// Native agents Claude Code launched in the background: `agentId` -> child id.
+    /// They finish as a background task carrying the same id.
+    native_background: HashMap<String, String>,
     /// Last daemon notification mapped, to drop identical repeats.
     pub(super) last_notification: Option<String>,
 }
@@ -96,14 +100,108 @@ impl EventMapper {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .subagent_updates(&self.session_id, &members)
             }
-            event => self
-                .map_event(event)
-                .into_iter()
-                .map(RoutedUpdate::root)
-                .collect(),
+            event => {
+                // Before `map_event`: a finished tool call drops its buffered input.
+                let native = self
+                    .client
+                    .subagents
+                    .then(|| self.native_subagent(&event))
+                    .flatten();
+                self.map_event(event)
+                    .into_iter()
+                    .map(RoutedUpdate::root)
+                    .chain(native)
+                    .collect()
+            }
+        }
+    }
+
+    /// Announce or patch the native subagent a tool event belongs to. The
+    /// daemon tracks these as `ProviderTask`s, which never cross the ACP
+    /// socket, so their lifecycle is read from the tool call that launched
+    /// them: the same events `_jcode/subagent` already observes.
+    fn native_subagent(&self, event: &ServerEvent) -> Option<RoutedUpdate> {
+        let mut activity = self
+            .activity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let root = self.session_id.as_str();
+        match event {
+            ServerEvent::ToolExec { id, name } if jcode_ext::is_subagent_tool(name) => {
+                let input = self
+                    .tool_inputs
+                    .get(id)
+                    .and_then(|input| serde_json::from_str::<Value>(input).ok())
+                    .unwrap_or(Value::Null);
+                let (title, description) = native_labels(&input);
+                activity.observe_child(
+                    root,
+                    root,
+                    &native_child_id(id),
+                    title,
+                    description,
+                    subagent_state("running"),
+                )
+            }
+            ServerEvent::ToolDone {
+                id,
+                name,
+                output,
+                error,
+            } if jcode_ext::is_subagent_tool(name) => {
+                // A background launch only acknowledges the start; the agent keeps running.
+                if error.is_none()
+                    && let Some(agent) = jcode_ext::async_agent_id(output)
+                {
+                    activity
+                        .native_background
+                        .insert(agent.to_owned(), native_child_id(id));
+                    return None;
+                }
+                let status = if error.is_some() {
+                    "failed"
+                } else {
+                    "completed"
+                };
+                activity.patch_native(root, &native_child_id(id), status)
+            }
+            ServerEvent::Notification { message, .. } if !activity.native_background.is_empty() => {
+                let task = jcode_ext::background_task(root, message)?;
+                let status = task["status"].as_str()?;
+                if !matches!(status, "completed" | "failed") {
+                    return None;
+                }
+                let child = activity
+                    .native_background
+                    .remove(task["taskId"].as_str()?)?;
+                activity.patch_native(root, &child, status)
+            }
+            _ => None,
         }
     }
 }
+
+/// A native subagent's child id. The prefix keeps it out of the swarm's id
+/// space, where every child id is a real jcode session id.
+fn native_child_id(call: &str) -> String {
+    format!("native:{call}")
+}
+
+/// Roster label and role for a native subagent, from the input of the tool that
+/// launched it: the task description titles the child and the agent type
+/// describes it. This mirrors `subagent_labels` for swarm members.
+fn native_labels(input: &Value) -> (Option<String>, Option<String>) {
+    let description = non_empty(input["description"].as_str());
+    let kind = non_empty(input["subagent_type"].as_str());
+    match (description, kind) {
+        (Some(title), kind) => (Some(title), kind),
+        (None, Some(kind)) => (Some(kind), None),
+        (None, None) => (Some(NATIVE_TITLE.into()), None),
+    }
+}
+
+/// Title for a native subagent whose launch named neither a task nor a type.
+const NATIVE_TITLE: &str = "Subagent";
 
 impl SessionActivity {
     /// Diff a swarm snapshot against the announced roster and produce the
@@ -154,12 +252,51 @@ impl SessionActivity {
         member: &SwarmMemberStatus,
     ) -> Option<RoutedUpdate> {
         let (title, description) = subagent_labels(member);
-        let state = subagent_state(&member.status);
+        self.observe_child(
+            root,
+            parent,
+            &member.session_id,
+            title,
+            description,
+            subagent_state(&member.status),
+        )
+    }
+
+    /// Patch an announced native child to a terminal `ProviderTask` status,
+    /// leaving its labels alone. A child that was never announced (its launch
+    /// failed before the agent ran) is announced in that terminal state.
+    fn patch_native(&mut self, root: &str, child: &str, status: &str) -> Option<RoutedUpdate> {
+        let (title, description) = match self.subagents.get(child) {
+            Some(known) => (known.title.clone(), known.description.clone()),
+            None => (Some(NATIVE_TITLE.into()), None),
+        };
+        self.observe_child(
+            root,
+            root,
+            child,
+            title,
+            description,
+            subagent_state(status),
+        )
+    }
+
+    /// Announce a child once and patch it on change. `parent` is only used for
+    /// the first announcement: ACP forbids reparenting, so later updates stay on
+    /// the session the child was announced under.
+    fn observe_child(
+        &mut self,
+        root: &str,
+        parent: &str,
+        child: &str,
+        title: Option<String>,
+        description: Option<String>,
+        state: Value,
+    ) -> Option<RoutedUpdate> {
         let mut update = serde_json::Map::new();
         update.insert("sessionUpdate".into(), json!("subagent_update"));
-        update.insert("sessionId".into(), json!(member.session_id));
+        update.insert("sessionId".into(), json!(child));
 
-        let outer = match self.subagents.get_mut(&member.session_id) {
+        let outer = match self.subagents.get_mut(child) {
             None => {
                 if let Some(title) = &title {
                     update.insert("title".into(), json!(title));
@@ -169,7 +306,7 @@ impl SessionActivity {
                 }
                 update.insert("state".into(), state.clone());
                 self.subagents.insert(
-                    member.session_id.clone(),
+                    child.to_string(),
                     AnnouncedSubagent {
                         parent: parent.to_string(),
                         title,

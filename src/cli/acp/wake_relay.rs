@@ -34,7 +34,11 @@ use tokio::process::Command;
 pub(super) type WakePoster =
     Arc<dyn Fn(String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
-const MARKER: &str = "[jcode-wake:";
+pub(super) const MARKER: &str = "[jcode-wake:";
+/// The fixed prose `post_wake` puts in front of the marker. A prompt that only
+/// quotes a marker (a user asking what one was) must still run, so the stale
+/// branch of `claim_wake` matches the whole announcement, never the marker alone.
+pub(super) const ANNOUNCEMENT: &str = "jcode resumed on its own (a background task finished or a message arrived) and continues here.";
 const POST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// A daemon turn held until the prompt carrying `marker` arrives.
@@ -193,9 +197,13 @@ impl AcpRuntime {
             session.deferred_extend(wake.events);
             return Some(wake.end.unwrap_or(0));
         }
-        if text.contains(MARKER) {
+        if is_wake_announcement(text) {
             // A wake already shown by an earlier prompt or lost with a daemon
-            // restart: end at once, sending nothing.
+            // restart: end at once, sending nothing. Logged because a turn that
+            // ends with no output at all is otherwise impossible to diagnose.
+            crate::logging::info(
+                "ACP: a wake announcement arrived with no turn held for it (already shown, or lost in a restart); ending that prompt with no output",
+            );
             session.deferred_extend(vec![ServerEvent::Done { id: 0 }]);
             return Some(0);
         }
@@ -206,12 +214,35 @@ impl AcpRuntime {
     }
 }
 
+/// The user's own message inside T3's wrapper, else the whole prompt. T3 wraps
+/// the first prompt of a session and any whose instruction state changed, in
+/// blocks on both sides of the message (`t3AcpPromptWithInstructions`).
+fn user_request(text: &str) -> &str {
+    text.split_once("<user_request>")
+        .and_then(|(_, rest)| rest.rsplit_once("</user_request>"))
+        .map_or(text, |(request, _)| request)
+}
+
+/// Whether this prompt is an announcement `post_wake` generated and T3 sent
+/// back, rather than one that quotes a marker: asking what a marker was must
+/// still run the turn. So the whole announcement has to be the message's own
+/// last line, with its marker as the last token.
+/// shortcut: a prompt that is nothing but a pasted announcement still ends
+/// silently; keep the markers this process issued if that ever bites.
+fn is_wake_announcement(text: &str) -> bool {
+    let Some((before, marker)) = user_request(text).trim_end().rsplit_once(ANNOUNCEMENT) else {
+        return false;
+    };
+    (before.is_empty() || before.ends_with('\n')) && {
+        let marker = marker.trim_start();
+        marker.starts_with(MARKER) && marker.ends_with(']') && !marker.contains(char::is_whitespace)
+    }
+}
+
 /// Post a wake message to T3; its marker, or `None` when the post failed.
 async fn post_wake(post: &WakePoster) -> Option<String> {
     let marker = format!("{MARKER}{}]", crate::id::new_id("wake"));
-    let message = format!(
-        "jcode resumed on its own (a background task finished or a message arrived) and continues here. {marker}"
-    );
+    let message = format!("{ANNOUNCEMENT} {marker}");
     match tokio::time::timeout(POST_TIMEOUT, post(message)).await {
         Ok(Ok(())) => Some(marker),
         Ok(Err(error)) => {
