@@ -10,5 +10,11 @@ jcode-tui-style = { path = "../jcode-tui-style" }
 ratatui = "0.30"
 unicode-width = "0.2"
 
+[features]
+# Never enable in real builds. The vendored ratatui-core is a workspace member,
+# so `--workspace --all-features` turns on its `scrolling-regions`; this pulls in
+# ratatui-crossterm's matching half so its Backend impl stays complete.
+scrolling-regions = ["ratatui/scrolling-regions"]
+
 [lints]
 workspace = true
